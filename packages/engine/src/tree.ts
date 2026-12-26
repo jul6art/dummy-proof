@@ -161,6 +161,7 @@ export async function filesAt(
 const aside = [
   '.dummy-proof',
   'docs/history.md',
+  'docs/brief',
   'docs/specs.md',
   'docs/adr',
   'docs/handoff.md',

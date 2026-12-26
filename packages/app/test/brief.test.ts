@@ -23,6 +23,13 @@ it('takes the words and the file to the last character, and says where each one 
   ]);
 });
 
+it('takes a PDF as it is, byte for byte', async () => {
+  const pdf = Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x2d, 0xff, 0x00, 0xfe);
+  const [piece] = (await piecesOf('', await given('brief.pdf', pdf), 'en')) ?? [];
+  expect(piece?.from).toBe('brief.pdf');
+  expect(Buffer.from(piece?.text as Uint8Array).equals(pdf)).toBe(true);
+});
+
 it('takes nothing where there is nothing', async () => {
   expect(await piecesOf(' \n', undefined, 'en')).toEqual([]);
   expect(await piecesOf('', await given('empty.md', '\n'), 'en')).toEqual([]);
@@ -30,7 +37,9 @@ it('takes nothing where there is nothing', async () => {
 
 it('says when the file is not a text, or is too long to be read again', async () => {
   for (const content of [Uint8Array.of(0x25, 0x50, 0xff, 0xfe), 'a\0b', 'a'.repeat(900_001)]) {
-    expect(await piecesOf('An idea', await given('brief.pdf', content), 'en')).toBeUndefined();
+    expect(await piecesOf('An idea', await given('brief.docx', content), 'en')).toBeUndefined();
   }
+  // Its name does not make it one.
+  expect(await piecesOf('', await given('a.pdf', Uint8Array.of(0xff, 0xfe)), 'en')).toBeUndefined();
   await expect(piecesOf('An idea', join(tmpdir(), 'nowhere.md'), 'en')).rejects.toThrow();
 });

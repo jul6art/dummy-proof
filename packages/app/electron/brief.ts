@@ -1,44 +1,47 @@
-import { type FileHandle, open } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { Piece } from '@dummy-proof/engine/person';
 import type { Language } from './api.ts';
 
-/** Past it, the file of the brief could not be read again. */
-const longest = 900_000;
+/** Past it, a text could not be read again, and a file weighs on every copy of the project. */
+const longest = { text: 900_000, file: 32 * 1024 * 1024 };
 
 const typed: Record<Language, string> = {
   en: 'Typed on the launch screen',
   fr: "Saisi sur l'écran de lancement",
 };
 
-/** The text of a file, to the last character, or nothing when it is not one. */
-async function textOf(path: string): Promise<string | undefined> {
-  let file: FileHandle | undefined;
+/** The text of a file, to the last character, or a PDF as it is. Nothing when it is neither. */
+async function contentOf(path: string): Promise<string | Uint8Array | undefined> {
+  const file = await open(path);
   try {
-    file = await open(path);
     const found = await file.stat();
-    if (!found.isFile() || found.size > longest) return undefined;
+    if (!found.isFile() || found.size > longest.file) return undefined;
+    const content = await file.readFile();
+    if (content.subarray(0, 5).toString('latin1') === '%PDF-') return content;
+    if (content.length > longest.text) return undefined;
     // The mark at the start of some files is a character of theirs.
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.readFile());
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(content);
     return text.includes('\0') ? undefined : text;
   } catch (error) {
     if (error instanceof TypeError) return undefined;
     throw error;
   } finally {
-    await file?.close();
+    await file.close();
   }
 }
 
-/** What the person came with, each piece as they gave it. Nothing at all when their file is not a text. */
+/** What the person came with, each piece as they gave it. Nothing at all when their file cannot be kept. */
 export async function piecesOf(
   idea: string,
   brief: string | undefined,
   language: Language,
 ): Promise<Piece[] | undefined> {
-  const pieces = idea.trim() ? [{ from: typed[language], text: idea }] : [];
+  const pieces: Piece[] = idea.trim() ? [{ from: typed[language], text: idea }] : [];
   if (!brief) return pieces;
-  const text = await textOf(brief);
+  const text = await contentOf(brief);
   if (text === undefined) return undefined;
   // An empty file brings nothing. Its name can hold what a title cannot.
-  return text.trim() ? [...pieces, { from: basename(brief).replace(/\p{Cc}/gu, ' '), text }] : pieces;
+  const isEmpty = typeof text === 'string' && !text.trim();
+  return isEmpty ? pieces : [...pieces, { from: basename(brief).replace(/\p{Cc}/gu, ' '), text }];
 }

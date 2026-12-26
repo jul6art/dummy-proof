@@ -19,7 +19,7 @@ export const fr: Catalogue = {
   'launch.attach': 'Joindre un brief',
   'launch.attach.failed': "Ce brief n'a pas pu être joint.",
   'launch.attach.text':
-    "Ce brief n'est pas un fichier texte, ou il est trop long. Rien n'a commencé : joignez un texte, ou écrivez votre idée.",
+    "Ce brief n'est ni un texte ni un PDF, ou il est trop long. Rien n'a commencé : joignez-en un autre, ou écrivez votre idée.",
   'launch.detach': 'Retirer {name}',
   'launch.folder': 'Choisir le dépôt',
   'launch.enter': 'Entrée pour démarrer',

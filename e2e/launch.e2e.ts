@@ -223,16 +223,16 @@ test('the interface can neither open nor forget a folder nobody chose', async ()
 
 test('a brief that is not a text starts nothing', async () => {
   const folder = test.info().outputPath('work', 'New thing');
-  const brief = test.info().outputPath('brief.pdf');
+  const brief = test.info().outputPath('brief.docx');
   await mkdir(folder, { recursive: true });
-  await writeFile(brief, Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0xff, 0xfe));
+  await writeFile(brief, Uint8Array.of(0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe));
   const app = await launch(data());
   const window = await app.firstWindow();
   await answerPickers(app, [brief, folder]);
   await window.getByRole('button', { name: 'Attach a brief' }).click();
   await idea(window).fill('A booking tool');
   await idea(window).press('Enter');
-  await expect(window.getByRole('alert')).toContainText('This brief is not a text file');
+  await expect(window.getByRole('alert')).toContainText('This brief is neither a text nor a PDF');
   await expect(idea(window)).toHaveValue('A booking tool');
   expect(await readdir(folder)).toEqual([]);
   // The interface cannot have a file read that the person did not choose.

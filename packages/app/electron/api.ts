@@ -118,7 +118,7 @@ export interface Bridge {
   chooseBrief(): Promise<string | undefined>;
   /**
    * Starts a project in a folder that has none, and keeps there what the person came with: the words they typed, as they
-   * are, and the file they chose. Nothing is written when that file is not a text.
+   * are, and the file they chose. Nothing is written when that file is neither a text nor a PDF.
    */
   beginProject(path: string, idea: string, brief?: string): Promise<Begun>;
   /** Opens a folder the person chose, now or before. */

@@ -164,7 +164,7 @@ describe('the projects', () => {
     await press('Attach a brief');
     await press('Use my house rules');
     await vi.waitFor(() =>
-      expect(page.querySelector('[role=alert]')?.textContent).toContain('This brief is not a text file'),
+      expect(page.querySelector('[role=alert]')?.textContent).toContain('This brief is neither a text'),
     );
     expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf');
     expect(openProject).not.toHaveBeenCalled();

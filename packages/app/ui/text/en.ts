@@ -17,7 +17,7 @@ export const en = {
   'launch.attach': 'Attach a brief',
   'launch.attach.failed': 'This brief could not be attached.',
   'launch.attach.text':
-    'This brief is not a text file, or it is too long. Nothing was started: attach a text, or type your idea.',
+    'This brief is neither a text nor a PDF, or it is too long. Nothing was started: attach another, or type your idea.',
   'launch.detach': 'Remove {name}',
   'launch.folder': 'Choose the repository',
   'launch.enter': 'Enter to start',
