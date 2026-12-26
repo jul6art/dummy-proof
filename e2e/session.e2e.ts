@@ -1185,6 +1185,8 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the logo and the screens are chosen by boxes, drawn away from all, and signed: ${theme}`, async () => {
+    // It draws some thirty images, one after the other.
+    test.slow();
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const site = 'http://rivermount.invalid';
