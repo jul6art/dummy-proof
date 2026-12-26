@@ -38,16 +38,31 @@ export async function keepStart({ root }: Project, batch: string, boxes: BoxTemp
   await write(root, startOf(batch), JSON.stringify(start), longestStart);
 }
 
+interface Start {
+  files?: Record<string, string>;
+  documents?: Record<string, string | null>;
+}
+
+/** What was kept when the batch started. A file that was cut in the middle says no more than one that is not there. */
+async function startKept(root: string, batch: string): Promise<Start> {
+  const text = await read(root, startOf(batch), longestStart);
+  try {
+    const { files, documents } = Object(JSON.parse(text ?? '')) as Start;
+    return { ...(files ? { files } : {}), ...(documents ? { documents } : {}) };
+  } catch {
+    return {};
+  }
+}
+
 /**
  * The names of the files that the batch has changed. On another computer, nobody kept them as they were: the commit it was
  * started from says it. Without one, nobody knows.
  */
 async function namesOf(root: string, batch: string, from: string | undefined): Promise<string[] | undefined> {
-  const [text, files] = [await read(root, startOf(batch), longestStart), await filesCovered(root)];
+  const [{ files: kept }, files] = [await startKept(root, batch), await filesCovered(root)];
   if (!files) return undefined;
-  if (!text) return from ? (await changedSince(root, from))?.filter(isCovered) : undefined;
-  const start = Object(JSON.parse(text)) as { files?: Record<string, string> };
-  const before = new Map(Object.entries(Object(start.files) as Record<string, string>));
+  if (!kept) return from ? (await changedSince(root, from))?.filter(isCovered) : undefined;
+  const before = new Map(Object.entries(kept));
   const now = await treeOf(root, files);
   return [...new Set([...before.keys(), ...now.keys()])]
     .filter((path) => before.get(path) !== now.get(path))
@@ -85,8 +100,7 @@ export async function whyNotWritten(
 ): Promise<'no-file' | 'not-rewritten' | 'batch-not-named' | undefined> {
   const text = await read(root, path);
   if (text === undefined) return 'no-file';
-  const start = Object(JSON.parse((await read(root, startOf(batch), longestStart)) ?? '{}'));
-  const before = Object(start.documents)[path];
+  const before = (await startKept(root, batch)).documents?.[path];
   const from = await startedFrom(root, batch);
   const isSame =
     before === undefined ? !from || (await isAsIn(root, from, path)) : before === (await markOf(root, path));

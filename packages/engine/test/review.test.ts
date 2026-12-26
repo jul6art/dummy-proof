@@ -50,6 +50,7 @@ async function developed(): Promise<Project> {
       (await text(project, 'state.json')).replace(/"stage": \d/, `"stage": ${stage}`),
     );
   await write(project, record, '# Slots\n\n- [ ] A slot **never** starts in\n  the past.\n');
+  await write(project, 'docs/adr/0002-notes.md', '# Notes\n');
   await write(project, 'src/old.js', 'one\ntwo\n');
   await write(project, 'src/gone.js', 'gone\n');
   await write(project, handoff, '# Handoff\n\nBefore any batch.\n');
@@ -58,7 +59,10 @@ async function developed(): Promise<Project> {
   git(project, 'commit', '-qm', 'Before');
   await fillIdentity(project, { acceptance: 'tests/acceptance/{batch}/' });
   await at(3);
-  await setBreakdown(project, [{ id: 'slots', record, needs: [], isFoundation: true }]);
+  await setBreakdown(project, [
+    { id: 'slots', record, needs: [], isFoundation: true },
+    { id: 'notes', record: 'docs/adr/0002-notes.md', needs: [], isFoundation: false },
+  ]);
   await at(4);
   await startBatch(project, 'slots', boxes);
   await write(project, 'src/slots.js', 'export const open = (day) => day;\n');
@@ -68,6 +72,12 @@ async function developed(): Promise<Project> {
   await setWorkarounds(project, []);
   await write(project, handoff, '# Handoff\n\nThe batch slots is written.\n');
   return project;
+}
+
+/** The batch is over, whatever its boxes say. */
+async function finished(project: Project): Promise<void> {
+  for (const { id } of boxes) await waive(project, place, id, 'Not what is tried here');
+  await finishBatch(project);
 }
 
 /** Its acceptance tests are green: the review can start. */
@@ -164,6 +174,21 @@ describe('the review of a batch', () => {
     expect(await box()).toMatchObject({ reason: 'no-file' });
     await waive(project, place, 'handoff', 'There is no other session');
     await expect(startReview(project)).resolves.toMatchObject({ batch: 'slots' });
+  });
+
+  it('takes a handoff that nobody had committed for the one that was there when the batch started', async () => {
+    const project = await developed();
+    await finished(project);
+    await write(project, handoff, '# Handoff\n\nThe batch notes comes next, slots is over.\n');
+    await startBatch(project, 'notes', boxes);
+    const box = () => prove(project, { batch: 'notes' }, 'handoff');
+    // It is not the one of the last commit, and it names the batch: it was written before it all the same.
+    expect(await box()).toMatchObject({ passed: false, reason: 'not-rewritten' });
+    // Kept in the middle of a write, the start says nothing: the commit does.
+    await put(project, 'proofs/raw/batches/notes/start.json', '{ "files": ');
+    expect(await box()).toMatchObject({ passed: true });
+    expect((await gateOf(project, { batch: 'notes' })).open).toBe(false);
+    await expect(refusalToStop(project)).resolves.toContain('The gate is closed');
   });
 
   it('ticks its box when nothing is found, for the code as it was read', async () => {
