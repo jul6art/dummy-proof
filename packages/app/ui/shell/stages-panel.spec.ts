@@ -273,6 +273,21 @@ describe('a box to sign', () => {
     expect(look).toHaveBeenCalledOnce();
   });
 
+  it('leads to the decision records from each box of the breakdown', async () => {
+    const box = {
+      id: 'decisions',
+      label: 'You accepted each decision',
+      status: 'empty',
+      expects: { type: 'breakdown', holds: 'accepted' },
+    };
+    const { fixture, press } = await panel(gate({ boxes: [box], missing: ['decisions'] }));
+    const records = vi.fn();
+    fixture.componentInstance.records.subscribe(records);
+    await press('You accepted each decision');
+    await press('See the decision records');
+    expect(records).toHaveBeenCalledOnce();
+  });
+
   it('is the only one that leads there', async () => {
     const { button, press } = await panel(gate());
     await press('The suite is green');

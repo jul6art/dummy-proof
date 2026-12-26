@@ -37,7 +37,7 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
 /** What the person reads when nothing was written. */
 export const refusalOf = (outcome: Outcome): PlainKey | undefined => refusals[outcome];
 
-const none: Asked = { waiting: [], isHeld: false, toSign: [], toChoose: 0 };
+const none: Asked = { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0 };
 
 /** What the person ticked of the proposals for an element, and wrote of them. */
 export interface Picked {

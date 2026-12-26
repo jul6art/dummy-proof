@@ -69,6 +69,7 @@ test('the interface has no access to the system', async () => {
   expect(seen).toEqual({
     globals: [],
     bridge: [
+      'acceptRecords',
       'agree',
       'answerWaiver',
       'approveKit',
@@ -101,6 +102,7 @@ test('the interface has no access to the system', async () => {
       'pressInSession',
       'readSettings',
       'readings',
+      'records',
       'resizeSession',
       'rule',
       'saveSettings',

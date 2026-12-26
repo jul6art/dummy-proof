@@ -92,6 +92,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
               </div>
             }
+            @if (theirs.records > 0) {
+              <p>{{ (theirs.records === 1 ? 'where.yours.records.one' : 'where.yours.records') | t: { count: theirs.records } }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.open' | t }}</button>
+              </div>
+            }
             @if (theirs.isToSign) {
               <p>{{ 'where.yours.sign' | t }}</p>
             }
@@ -122,6 +128,7 @@ export class WherePanel {
   readonly openStages = output<void>();
   readonly openKit = output<void>();
   readonly openChoice = output<void>();
+  readonly openRecords = output<void>();
   protected readonly headings = headings;
   protected readonly badges: Record<Where['status'], PlainKey> = {
     working: 'where.working',
@@ -152,12 +159,18 @@ export class WherePanel {
     const boxes = where.pending.filter((one) => 'signature' in one).length;
     const [choices = 0] = where.pending.flatMap((one) => ('mockups' in one ? [one.mockups.elements] : []));
     const isKit = where.pending.some((one) => 'kit' in one);
-    return { commands, boxes, choices, isToSign: where.isToSign, isKit };
+    const [records = 0] = where.pending.flatMap((one) =>
+      'records' in one && !one.records.early ? [one.records.count] : [],
+    );
+    return { commands, boxes, choices, records, isToSign: where.isToSign, isKit };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
     const isAsked =
-      theirs && (theirs.commands + theirs.boxes + theirs.choices > 0 || theirs.isToSign || theirs.isKit);
+      theirs &&
+      (theirs.commands + theirs.boxes + theirs.choices + theirs.records > 0 ||
+        theirs.isToSign ||
+        theirs.isKit);
     return this.asked().length === 0 && !isAsked;
   });
 

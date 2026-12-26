@@ -24,6 +24,8 @@ import {
   checkApproval,
   checkAs,
   checkChoices,
+  checkMarks,
+  checkPaths,
   checkPlace,
   checkStage,
   checkWords,
@@ -149,6 +151,10 @@ function serveProjects(
     workspaces.signBox(list.check(path), checkPlace(place), checkText(box), checkText(print)),
   );
   answer('project:mockups', (path) => workspaces.mockups(list.check(path)));
+  answer('project:records', (path, picked) => workspaces.records(list.check(path), checkPaths(picked)));
+  answer('project:accept-records', (path, records) =>
+    workspaces.acceptRecords(list.check(path), checkMarks(records)),
+  );
   answer('project:choose-mockups', (path, choices) =>
     workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );

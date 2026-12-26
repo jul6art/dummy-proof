@@ -27,6 +27,7 @@ import {
   readPack,
   readState,
   requestWaiver,
+  setBreakdown,
   startBatch,
   untold,
 } from '@dummy-proof/engine';
@@ -38,6 +39,8 @@ import {
   checkApproval,
   checkAs,
   checkChoices,
+  checkMarks,
+  checkPaths,
   checkPlace,
   checkStage,
   checkWords,
@@ -485,6 +488,8 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
   expect(await workspaces.firstWords(root)).toBe('/dummy-proof:mockups');
   writeFileSync(state, before.replace('"stage": 0', '"stage": 3'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/3.yaml'));
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:breakdown');
+  writeFileSync(state, before.replace('"stage": 0', '"stage": 4'));
   expect(await workspaces.firstWords(root)).toBeUndefined();
   writeFileSync(state, before);
   expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');
@@ -711,4 +716,45 @@ it('takes a choice from the interface only in its form', () => {
     expect(() => checkChoices(wrong)).toThrow();
   }
   expect(() => checkChoices([{ element: 'logo', kept, remark: 4 }])).toThrow();
+});
+
+it('shows the decision records, and accepts the ones the person had in front of them', async () => {
+  const { stages } = await readPack(core);
+  const second = join(work, 'second');
+  mkdirSync(second);
+  await createProject(second, { documents: 'repository', checklist: stages[3] ?? [] });
+  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
+  const gate = readFileSync(at(second, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 3');
+  writeFileSync(at(root, 'stages/3.yaml'), gate);
+  const state = readFileSync(at(root, 'state.json'), 'utf8');
+  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 3'));
+  await fillIdentity(project, { acceptance: 'tests/acceptance/{batch}/' });
+  mkdirSync(join(root, 'docs/adr'), { recursive: true });
+  const batches = ['base', 'slots', 'booking'].map((id, i, all) => ({
+    id,
+    record: `docs/adr/000${i + 1}-${id}.md`,
+    needs: all.slice(Math.max(0, i - 1), i),
+    isFoundation: i === 0,
+  }));
+  for (const { record, id } of batches)
+    writeFileSync(join(root, record), `# ADR-0001 — The ${id}\n\nStatus: Proposed\n`);
+  await setBreakdown(project, batches);
+
+  const paths = batches.map(({ record }) => record);
+  const seen = await workspaces.records(root, [paths[2] ?? '', paths[0] ?? '']);
+  expect(seen).toMatchObject({ batches: ['base', 'slots', 'booking'], isAtWork: true });
+  expect(seen?.range).toEqual({ waits: [{ batch: 'booking', needs: ['slots'] }] });
+  expect((await workspaces.records(root, paths))?.range).toEqual({ order: ['base', 'slots', 'booking'] });
+  // The rest of the gate is not there: nobody is called yet.
+  expect(await workspaces.asked(root)).toMatchObject({ toAccept: 0, toSign: [] });
+  const marks = Object.fromEntries(seen?.records.map(({ path, print }) => [path, print]) ?? []);
+  writeFileSync(join(root, paths[1] ?? ''), '# Another one\n\nStatus: Proposed\n');
+  expect(await workspaces.acceptRecords(root, marks)).toBe('changed');
+  expect(await workspaces.acceptRecords(root, { [paths[0] ?? '']: marks[paths[0] ?? ''] ?? '' })).toBe(
+    'kept',
+  );
+  const { records = [] } = (await workspaces.records(root, [])) ?? {};
+  expect(records.map(({ status }) => status)).toEqual(['accepted', 'proposed', 'proposed']);
+  for (const wrong of [undefined, 'docs', ['a', 1]]) expect(() => checkPaths(wrong)).toThrow();
+  for (const wrong of [undefined, ['a'], { a: 1 }]) expect(() => checkMarks(wrong)).toThrow();
 });

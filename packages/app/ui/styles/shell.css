@@ -959,6 +959,106 @@ button.project {
   font-weight: 600;
 }
 
+.records {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.records-board {
+  overflow-y: auto;
+}
+
+.records-head,
+.records-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.records-foot .gate-why {
+  flex: 1;
+  min-width: 220px;
+}
+
+.records-all {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding-left: 8px;
+  cursor: pointer;
+}
+
+.records-list {
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--line);
+  list-style: none;
+}
+
+.records-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-inline: 8px;
+}
+
+.records-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  min-height: 44px;
+  align-content: center;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.records-open code {
+  color: var(--text-quiet);
+}
+
+.signing-side .records-marks {
+  justify-content: start;
+}
+
+.records-over {
+  text-decoration: line-through;
+}
+
+.records-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 4px 16px;
+  color: var(--text-quiet);
+}
+
+@media (width < 1000px) {
+  .records-list li {
+    grid-template-columns: 24px minmax(0, 1fr);
+    padding-block: 6px;
+  }
+
+  .records-list .records-marks {
+    grid-column: 2;
+    justify-content: start;
+  }
+}
+
 .document {
   display: block;
   max-width: 76ch;

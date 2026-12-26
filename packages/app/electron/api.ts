@@ -1,6 +1,7 @@
 // What crosses between the main process and the interface. Types only: the interface imports nothing else.
 import type {
   BoxSeen,
+  DecisionRecord,
   Doing,
   Expected,
   Gate,
@@ -14,6 +15,7 @@ import type {
   Progress,
   Proposal,
   Question,
+  Range,
   Reading,
   ReadingFor,
   Reason,
@@ -27,6 +29,7 @@ import type { Choice } from '@dummy-proof/engine/person';
 export type {
   BoxSeen,
   Choice,
+  DecisionRecord,
   Expected,
   IdentityField,
   Kit,
@@ -100,6 +103,19 @@ export interface Asked {
   toSign: { place: Place; box: string }[];
   /** How many elements have their proposals, for the person to choose from. */
   toChoose: number;
+  /** How many decision records are ready for them to accept. */
+  toAccept: number;
+}
+
+/** The decision records of a project, and the batches they are for. */
+export interface Board {
+  records: DecisionRecord[];
+  /** The batches, in their order. */
+  batches: string[];
+  /** The order of the ones the person ticked, or what they skipped. */
+  range: Range;
+  /** Whether they can accept: behind and ahead, it is only there to be read. */
+  isAtWork: boolean;
 }
 
 /** An image the app has drawn, or draws when it is asked for. The address is one of the interface, and holds for this one. */
@@ -254,6 +270,10 @@ export interface Bridge {
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;
+  /** `picked`: the records that are ticked. Nothing without a project there. */
+  records(path: string, picked: string[]): Promise<Board | undefined>;
+  /** Accepts records as they had them in front of them, each with its mark. All of them, or none. */
+  acceptRecords(path: string, records: Record<string, string>): Promise<Outcome>;
   /** Signs a box for the files they had in front of them. `print`: their mark. */
   signBox(path: string, place: Place, box: string, print: string): Promise<Outcome>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */

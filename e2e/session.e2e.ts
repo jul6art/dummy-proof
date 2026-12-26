@@ -106,6 +106,19 @@ async function mocking(root: string): Promise<void> {
   await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 1', '"stage": 2'));
 }
 
+/** The same project at its breakdown. */
+async function cutting(root: string): Promise<void> {
+  await planning(root);
+  const { stages } = await readPack(join(appFolder, '../pack-core'));
+  const other = `${root}-gate`;
+  await mkdir(other);
+  await createProject(other, { documents: 'repository', checklist: stages[3] ?? [] });
+  const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
+  await writeFile(join(root, '.dummy-proof/stages/3.yaml'), gate.replace('stage: 0', 'stage: 3'));
+  const state = join(root, '.dummy-proof/state.json');
+  await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 1', '"stage": 3'));
+}
+
 const screen = (window: Page) => window.locator('.xterm-rows');
 const keys = (window: Page) => window.getByRole('textbox', { name: /^Terminal (of the agent|de l'agent)/ });
 const project = (window: Page, name: string) =>
@@ -1343,6 +1356,165 @@ for (const [theme, language] of [
     const left = await app.evaluate(() => Reflect.get(globalThis, 'left') as string[]);
     expect(left.filter((url) => !url.startsWith('mockup:') && !url.startsWith('data:'))).toEqual([]);
     expect(app.windows()).toHaveLength(1);
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the batches are planned, their tests seen red, and their records accepted by the person: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    await cutting(root);
+    await writeFile(join(root, '.gitignore'), 'report.xml\n');
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    // A runner that sees each file of tests, and has it fail.
+    const runner =
+      "import{readdirSync,writeFileSync}from'node:fs';const at='tests/acceptance/';" +
+      "const all=readdirSync(at,{recursive:true}).filter((one)=>one.endsWith('.js')).map((one)=>" +
+      `'<testcase name="a" classname="'+at+one+'"><failure/></testcase>');` +
+      "writeFileSync('report.xml','<testsuite>'+all.join('')+'</testsuite>');process.exitCode=1";
+    await writeFile(join(root, 'run-tests.mjs'), runner);
+    // Nothing of this is what the agent did: the stage starts here.
+    await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+    const command = [process.execPath, 'run-tests.mjs'];
+    const sheet = { tests: { command, report: 'report.xml' } };
+    await appendFile(join(root, '.dummy-proof/project.yaml'), `tests: ${JSON.stringify(sheet.tests)}\n`);
+    await mkdir(data(), { recursive: true });
+    await writeFile(
+      join(data(), 'agreements.json'),
+      JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
+    );
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('begins with "/dummy-proof:breakdown"');
+    const act = async (step: object) => {
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await expect(screen(window)).toContainText('leads this stage');
+
+    // Where the tests go, and what the agent would have had to guess: one round.
+    const why = said('It is what a clinic uses', "C'est ce qu'un cabinet utilise");
+    const where = {
+      text: said('Where do the acceptance tests go?', "Où vont les tests d'acceptation ?"),
+      options: ['tests/acceptance/{batch}/', 'spec/{batch}/'],
+      recommended: 'tests/acceptance/{batch}/',
+      why,
+      field: 'acceptance',
+    };
+    const long = {
+      text: said('How long is a slot?', 'Combien dure un créneau ?'),
+      options: ['30 min', '15 min'],
+      recommended: '30 min',
+      why,
+    };
+    await act({ call: 'ask', input: { questions: [where, long] } });
+    const banner = window.locator('.banner');
+    await banner.getByRole('button', { name: said('Answer', 'Répondre') }).click();
+    const questions = window.locator('dp-questions-page');
+    for (const { options } of [where, long])
+      await questions.getByRole('radio', { name: options[0] ?? '' }).check();
+    await questions
+      .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
+      .click();
+    await expect(questions).toBeHidden();
+
+    // The records, from the form of the pack, and one test for each batch.
+    const form = await readFile(join(appFolder, `../pack-core/documents/record.${language}.md`), 'utf8');
+    const titles = [
+      said('The foundation', 'Le socle'),
+      said('Slot model', 'Le modèle des créneaux'),
+      said('Booking an appointment', 'Prendre rendez-vous'),
+      said('Email reminders', 'Les rappels par courriel'),
+      said('Practitioner dashboard', 'Le tableau de bord du praticien'),
+    ];
+    const ids = ['base', 'slots', 'booking', 'reminders', 'dashboard'];
+    const batches = ids.map((id, i) => ({
+      id,
+      record: `docs/adr/000${i + 1}-${id}.md`,
+      needs: i === 0 ? [] : [ids[i === 4 ? 2 : i - 1]],
+      isFoundation: i === 0,
+    }));
+    const words = said(
+      'A slot is thirty minutes (R-2).',
+      'Un créneau dure trente minutes (R-2). Tests : R-1.',
+    );
+    for (const [i, { id, record }] of batches.entries()) {
+      const text = form
+        .replace(/^# .*/, `# ADR-000${i + 1} — ${titles[i]}`)
+        .replace(/<!--[\s\S]*?-->/g, `${words} R-1.`)
+        .replace(/^- \[ \].*$/m, `- [ ] ${titles[i]}\n- [ ] ${words}`);
+      await mkdir(join(root, 'docs/adr'), { recursive: true });
+      await writeFile(join(root, record), text);
+      await mkdir(join(root, 'tests/acceptance', id), { recursive: true });
+      await writeFile(join(root, `tests/acceptance/${id}/opens.js`), '');
+    }
+    await act({ call: 'breakdown_set', input: { batches } });
+    const boxes = ['batches', 'records', 'acceptance-tests', 'no-open-question', 'rulings'];
+    for (const box of boxes) await act({ call: 'prove', input: { box } });
+    await expect(banner).toContainText(
+      said('Waiting for you: 5 decision records to accept', 'Vous attend : 5 ADR à accepter'),
+    );
+    await banner.getByRole('button', { name: said('See the decision records', 'Voir les ADR') }).click();
+    const board = window.locator('dp-records-page');
+    await expect(board.getByRole('listitem')).toHaveCount(5);
+    const box = (i: number) =>
+      board.getByRole('checkbox', { name: said(`Tick ${titles[i]}`, `Cocher ${titles[i]}`) });
+
+    // A range that skips a batch is refused, with the reason, all of it with the keyboard.
+    await box(4).focus();
+    await window.keyboard.press('Space');
+    await expect(board).toContainText(
+      said('Batch 5 needs 3 first: tick it too.', 'Le lot 5 a besoin de 3 avant lui : cochez-le aussi.'),
+    );
+    await box(4).uncheck();
+    await box(0).check();
+    await box(2).click({ modifiers: ['Shift'] });
+    await expect(board).toContainText(
+      said('Batches in this order: 1, 2, 3.', 'Lots dans cet ordre : 1, 2, 3.'),
+    );
+    await window.screenshot({ path: test.info().outputPath(`records-${theme}.png`), scale: 'css' });
+    await board.getByRole('button', { name: said('Accept the 3 ticked', 'Accepter les 3 cochées') }).click();
+    const count = board.getByRole('status');
+    await expect(count).toHaveText(said('3 accepted · 2 proposed', '3 acceptées · 2 proposées'));
+    expect(await readFile(join(root, 'docs/adr/0002-slots.md'), 'utf8')).toMatch(
+      language === 'fr' ? /^- \*\*Statut\*\* : Acceptée — 20/m : /^- \*\*Status\*\*: Accepted — 20/m,
+    );
+    await window.screenshot({ path: test.info().outputPath(`records-some-${theme}.png`), scale: 'css' });
+
+    // The others, one after the other, as they are read. The agent changes one meanwhile.
+    await board.getByRole('button', { name: titles[3] ?? '' }).click();
+    await expect(board.locator('dp-document')).toContainText(words);
+    await window.screenshot({ path: test.info().outputPath(`record-${theme}.png`), scale: 'css' });
+    const accept = board.getByRole('button', {
+      name: said('I have read it, and I accept it', "Je l'ai lue, et je l'accepte"),
+    });
+    await accept.click();
+    await expect(board.locator('dp-document')).toContainText(titles[4] ?? '');
+    expect((await gateOf(await openProject(root), { stage: 3 })).open).toBe(false);
+    await accept.click();
+    await expect(board).toBeHidden();
+    await expect(banner).toBeHidden();
+    await window.screenshot({ path: test.info().outputPath(`breakdown-${theme}.png`), scale: 'css' });
+    expect((await gateOf(await openProject(root), { stage: 3 })).open).toBe(true);
+
+    // What is accepted is not for the agent to change.
+    await window.getByRole('tab', { name: 'Session' }).click();
+    const changed = { file_path: join(root, 'docs/adr/0002-slots.md'), content: 'Something else' };
+    await act({ use: 'Write', input: changed });
+    await expect(screen(window)).toContainText('does not change any more');
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await window
+      .getByRole('button', { name: said('Sign and move to stage 4', "Signer et passer à l'étape 4") })
+      .click();
+    await expect.poll(async () => (await readState(await openProject(root))).stage).toBe(4);
     await quit(app);
   });
 }

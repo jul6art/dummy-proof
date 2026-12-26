@@ -23,7 +23,7 @@ async function show(where: object, waiting: object[] = [], language = 'en', isHe
   const now = { ...calm, strays: [], pending: [], isToSign: false, ...where } as unknown as Where;
   const bridge = {
     where: vi.fn(async (): Promise<Where | undefined> => now),
-    asked: async () => ({ waiting, isHeld, toSign: [], toChoose: 0 }) as unknown as Asked,
+    asked: async () => ({ waiting, isHeld, toSign: [], toChoose: 0, toAccept: 0 }) as unknown as Asked,
     rule: vi.fn(async () => 'kept'),
     onProject: () => {},
     listProjects: async () => [],
@@ -191,6 +191,19 @@ describe('where we are', () => {
       expect(sections['Waiting on you']).not.toContain('Nothing.');
       TestBed.resetTestingModule();
     }
+  });
+
+  it('leads to the decision records to accept, once they are ready', async () => {
+    const records = { place: { stage: 3 }, box: 'decisions', count: 4 };
+    const { fixture, page, sections } = await show({ pending: [{ records }] });
+    expect(sections['Waiting on you']).toEqual(['4 decision records wait for you to accept them.']);
+    const opened = vi.fn();
+    fixture.componentInstance.openRecords.subscribe(opened);
+    page.querySelector<HTMLButtonElement>('.ask-acts button')?.click();
+    expect(opened).toHaveBeenCalledOnce();
+    TestBed.resetTestingModule();
+    const early = await show({ pending: [{ records: { ...records, early: true } }] });
+    expect(early.sections['Waiting on you']).toEqual(['Nothing.']);
   });
 
   it('says what became of their answer', async () => {

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   type Answer,
   advance,
+  breakdownOf,
   type Conversation,
   compose,
   connectionsOf,
@@ -31,9 +32,11 @@ import {
   placeAtWork,
   type Reading,
   type ReadingFor,
+  rangeOf,
   readingsOf,
   readPack,
   readState,
+  recordsOf,
   repositoryOf,
   type State,
   type Turn,
@@ -44,6 +47,7 @@ import {
   whereOf,
 } from '@dummy-proof/engine';
 import {
+  acceptRecords,
   agree,
   answerWaiver,
   approveKit,
@@ -71,6 +75,7 @@ import {
 import type {
   Approval,
   Asked,
+  Board,
   Buttons,
   Checklist,
   Connections,
@@ -131,6 +136,18 @@ export function checkChoices(message: unknown): Choice[] {
       ...(remark === undefined ? {} : { remark: checkText(remark) }),
     };
   });
+}
+
+/** The paths of what they ticked. */
+export function checkPaths(message: unknown): string[] {
+  if (!Array.isArray(message)) throw new Error('Not paths');
+  return message.map(checkText);
+}
+
+/** What they had in front of them: the mark of each file. */
+export function checkMarks(message: unknown): Record<string, string> {
+  if (typeof message !== 'object' || message === null || Array.isArray(message)) throw new Error('Not marks');
+  return Object.fromEntries(Object.entries(message).map(([path, print]) => [path, checkText(print)]));
 }
 
 export function checkAs(message: unknown): ReadingFor {
@@ -197,7 +214,7 @@ export type Say = (path: string, message: Message, conversation?: Conversation) 
 type Message = Answer[] | Quick | { kit: string } | { skill: string };
 
 /** The skills that lead the stages, in their order. */
-const leads = ['kickoff', 'planning', 'mockups'];
+const leads = ['kickoff', 'planning', 'mockups', 'breakdown'];
 
 /** The images of a project, being made or made: what they are from, and whether it failed. */
 interface Made {
@@ -334,7 +351,7 @@ export class Workspaces {
   /** What the agent asked, and that waits for the person, each waiver with what failed. */
   async asked(path: string): Promise<Asked> {
     const project = await this.open(path);
-    if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0 };
+    if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0 };
     const waiting: Request[] = [];
     const pending = await pendingOf(project);
     for (const one of pending) {
@@ -354,7 +371,10 @@ export class Workspaces {
         : [],
     );
     const [toChoose = 0] = pending.flatMap((one) => ('mockups' in one ? [one.mockups.elements] : []));
-    return { waiting, isHeld: (await untold(project)).length > 0, toSign, toChoose };
+    const [toAccept = 0] = pending.flatMap((one) =>
+      'records' in one && !one.records.early ? [one.records.count] : [],
+    );
+    return { waiting, isHeld: (await untold(project)).length > 0, toSign, toChoose, toAccept };
   }
 
   /** What a box asks the person to sign. Behind, and once it is signed, they can still read it. */
@@ -402,6 +422,24 @@ export class Workspaces {
         }),
       })),
     };
+  }
+
+  /** The decision records, and the order of the batches of the ones that are ticked. */
+  async records(path: string, picked: string[]): Promise<Board | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const [records, batches] = [await recordsOf(project), await breakdownOf(project)];
+    const some = batches.filter(({ record }) => picked.includes(record)).map(({ id }) => id);
+    return {
+      records,
+      batches: batches.map(({ id }) => id),
+      range: rangeOf(batches, some),
+      isAtWork: (await readState(project)).stage === 3,
+    };
+  }
+
+  acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
+    return this.act(path, (project) => acceptRecords(project, records));
   }
 
   async chooseMockups(path: string, choices: Choice[]): Promise<Outcome> {
@@ -619,7 +657,9 @@ export class Workspaces {
     if (!project || stage === undefined || !lead) return undefined;
     const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
     // Asked already, it is for the person to answer.
-    const isAsked = waiting.some((one) => 'question' in one || 'mockups' in one);
+    const isAsked = waiting.some(
+      (one) => 'question' in one || 'mockups' in one || ('records' in one && !one.records.early),
+    );
     if (stage > 0) {
       const { boxes } = await gateOf(project, { stage });
       const isLeft = boxes.some(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
