@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
 import { unlessOutside } from './errors.ts';
@@ -695,18 +695,29 @@ export async function isStale(root: string, expected: Expected, evidence: Eviden
 async function hasChanged(
   root: string,
   expected: Expected,
-  { tree, reports, files: named = [], batches = [] }: Evidence,
+  { tree, reports, files: named = [], batches = [], rulings: ruled, elements }: Evidence,
 ): Promise<boolean> {
   if (expected.type === 'signature') {
     if (await hasNoMockup(root, expected.of ?? [])) return false;
     return tree !== (await printToSign(root, expected.of));
   }
   // Another one since, or a document that lost one.
-  if (expected.type === 'rulings') return (await rulingsIn(root, expected)).missing.length > 0;
+  if (expected.type === 'rulings') {
+    if ((await rulingsIn(root, expected)).missing.length > 0) return true;
+    if (expected.in) return false;
+    // Decided again: what is ticked is the answer before.
+    return !isDeepStrictEqual((await rulings(root, expected, {} as Context)).rulings, ruled);
+  }
   if (expected.type === 'identity') return (await fieldsMissing(root, expected.of)).missing.length > 0;
   if (expected.type === 'questions') return (await questionsLeft(root)) > 0;
-  if (expected.type === 'mockups') return 'reason' in (await mockups(root, expected, {} as Context));
-  if (expected.type === 'brand') return 'reason' in (await brand(root, expected, {} as Context));
+  if (expected.type === 'mockups' || expected.type === 'brand') {
+    const now =
+      expected.type === 'brand'
+        ? await brand(root, expected, {} as Context)
+        : await mockups(root, expected, {} as Context);
+    // The list is another one, or there is none any more.
+    return 'reason' in now || !isDeepStrictEqual(now.elements, elements);
+  }
   if (expected.type === 'breakdown') {
     if (expected.holds !== 'tests') return 'reason' in (await breakdown(root, expected, {} as Context));
     const all = await breakdownOf({ root });

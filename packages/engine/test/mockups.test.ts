@@ -172,6 +172,16 @@ describe('what is drawn', () => {
     expect(await pendingOf(project)).toEqual([]);
     expect(await refusalToStop(project)).toBeUndefined();
     await expect(proposeMockup(project, logo('One'))).rejects.toThrow('nothing to draw');
+    // Typed in their own words too. With something beside, it is a list.
+    for (const words of ['Nothing', 'rien', 'Rien à dessiner.']) {
+      await list(project, words);
+      expect((await mockupsOf(project)).isNothing, words).toBe(true);
+    }
+
+    // What is ticked says the last answer, and not the one before.
+    const { boxes: again } = await gateOf(project, stage);
+    expect(again.find(({ id }) => id === 'elements')).toMatchObject({ status: 'empty', stale: true });
+    expect(await passes()).toEqual(boxes.map(() => undefined));
 
     await list(project, 'home page');
     expect((await mockupsOf(project)).isNothing).toBe(false);

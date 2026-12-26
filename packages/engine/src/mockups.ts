@@ -71,9 +71,13 @@ const reserved = /^(kept|con|prn|aux|nul|com\d|lpt\d)$/;
 /** The answer of a person whose product has nothing to draw. It is a list too, and an empty one. */
 export const nothingToDraw = 'nothing';
 
+/** Typed by the person, it is said in one of the languages of the app: no element has this name. */
+const isNothing = (words: string): boolean =>
+  /^(nothing|nothing to draw|rien|rien à dessiner)\.?$/i.test(words.trim().normalize());
+
 /** The elements to draw, from the words of an option or of the person: their names, with commas. */
 export function elementsFrom(words: string): { id: string; name: string }[] {
-  if (words.trim() === nothingToDraw) return [];
+  if (isNothing(words)) return [];
   const found = words
     .split(/[,\n]/)
     .map((one) => one.trim())
