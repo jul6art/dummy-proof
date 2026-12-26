@@ -3,7 +3,7 @@ import { breakdownOf } from './breakdown.ts';
 import { format, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
-import { type Finding, type Findings, findingsFile, findingsOf } from './findings.ts';
+import { type Finding, type Findings, findingsFile, findingsOf, printOfAll } from './findings.ts';
 import { gateOf, log } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { addQuestions, checkQuestion, type Question } from './questions.ts';
@@ -220,7 +220,9 @@ export const openFinding = (project: Project, given: Record<string, unknown>): P
     const proof = await proofOf(project, given.proof);
     const id = `F-${all.findings.length + 1}`;
     const expected = line(given.expected, 'what is expected');
-    all.findings.push({ id, at: new Date().toISOString(), status: 'open', rule, proof, expected, turns: [] });
+    const tree = await printOfAll(project.root);
+    const about = { rule, proof, expected, ...(tree ? { tree } : {}) };
+    all.findings.push({ id, at: new Date().toISOString(), status: 'open', ...about, turns: [] });
     await log(project, 'finding', { batch, finding: id, status: 'open' });
     return id;
   });
@@ -230,6 +232,11 @@ export const resolveFinding = (project: Project, given: Record<string, unknown>)
   change(project, async (all, batch) => {
     mayGoOn(all);
     const one = found(all, given.finding, 'open');
+    if (one.tree && one.tree === (await printOfAll(project.root)))
+      throw new EngineError(
+        'unproven',
+        `Not a file has changed since ${one.id} was found. Correct it, or ask the person to let it go with the tool "finding_ask"`,
+      );
     const [said, proof] = [
       line(given.change, 'its correction'),
       line(given.proof, 'a proof of its correction'),

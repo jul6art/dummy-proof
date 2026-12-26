@@ -4,7 +4,7 @@ import { EngineError } from './errors.ts';
 import { read } from './files.ts';
 import type { Project } from './project.ts';
 import { checkName } from './state.ts';
-import { filesCovered, printOf, treeOf } from './tree.ts';
+import { filesCovered, isUnder, listed, printOf, treeOf } from './tree.ts';
 
 /** What the review found against a rule of the project, with what shows it. No rule, no finding. */
 export interface Finding {
@@ -17,6 +17,8 @@ export interface Finding {
   proof: { file: string; line: number } | { command: string; printed: string };
   /** What is expected. */
   expected: string;
+  /** The mark of the project when it was found. The same one says that nothing was corrected. */
+  tree?: string;
   /** What was done and said since, the last one at the end. */
   turns: { at: string; by: 'developer' | 'review' | 'person'; said: string; proof?: string }[];
 }
@@ -74,6 +76,12 @@ export async function findingsOf({ root }: { root: string }, batch: string): Pro
   const isNow = ({ at }: { at: string }) => Date.parse(at) >= Date.parse(since);
   const { findings, reviews, reading } = said;
   return { findings, reviews: reviews.filter(isNow), ...(reading && isNow(reading) ? { reading } : {}) };
+}
+
+/** The mark of all that is in the project, its documents too, and not what the engine keeps of it. */
+export async function printOfAll(root: string): Promise<string | undefined> {
+  const files = (await listed(root))?.filter((path) => !isUnder(path, '.dummy-proof'));
+  return files && printOf(await treeOf(root, files));
 }
 
 /** The mark of the code, as a run of the tests has it: the documents that end a batch are not a part of it. */

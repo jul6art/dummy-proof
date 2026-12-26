@@ -82,6 +82,12 @@ const corrected = (finding: string) => ({
   change: 'It looks at the day',
   proof: 'tests/slots.js:4',
 });
+let edits = 0;
+/** Corrects something, and says so. */
+async function correct(project: Project, finding = 'F-1'): Promise<void> {
+  await write(project, 'tests/slots.js', `// ${++edits}\n\n\n\n`);
+  await resolveFinding(project, corrected(finding));
+}
 const box = async (project: Project) =>
   (await gateOf(project, place)).boxes.find(({ id }) => id === 'quality');
 const statusOf = async (project: Project, id = 'F-1') =>
@@ -171,7 +177,7 @@ describe('the review of a batch', () => {
       findings: ['F-1'],
     });
     await expect(resolveFinding(project, { ...corrected('F-1'), proof: '' })).rejects.toThrow();
-    await resolveFinding(project, corrected('F-1'));
+    await correct(project);
     expect(await statusOf(project)).toBe('to-confirm');
     expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'open-findings' });
 
@@ -187,10 +193,22 @@ describe('the review of a batch', () => {
       expect(kept).toContain(words);
   });
 
+  it('is not corrected by a word: something has changed since it was found', async () => {
+    const project = await ready();
+    await round(project);
+    const same = resolveFinding(project, corrected('F-1'));
+    await expect(same).rejects.toThrow(/Not a file has changed.*finding_ask/);
+    expect(await statusOf(project)).toBe('open');
+    // A document is a correction too.
+    await write(project, 'docs/adr/0002-other.md', '# Why a slot can start before\n');
+    await resolveFinding(project, corrected('F-1'));
+    expect(await statusOf(project)).toBe('to-confirm');
+  });
+
   it('confirms nothing without a review at work', async () => {
     const project = await ready();
     await round(project);
-    await resolveFinding(project, corrected('F-1'));
+    await correct(project);
     const yes = { finding: 'F-1', isFixed: true, why: 'Seen' };
     await expect(confirmFinding(project, yes)).rejects.toMatchObject({ code: 'too-soon' });
     await expect(endReview(project)).rejects.toMatchObject({ code: 'too-soon' });
@@ -200,9 +218,9 @@ describe('the review of a batch', () => {
     const project = await ready();
     for (let i = 0; i < mostReviews; i++) {
       await round(project);
-      if (i < mostReviews - 1) await resolveFinding(project, corrected('F-1'));
+      if (i < mostReviews - 1) await correct(project);
     }
-    for (const again of [() => resolveFinding(project, corrected('F-1')), () => startReview(project)])
+    for (const again of [() => correct(project), () => startReview(project)])
       await expect(again()).rejects.toThrow(/the person decides now.*finding_ask.*F-1/);
     const question = {
       text: 'And now?',
@@ -218,13 +236,13 @@ describe('the review of a batch', () => {
     });
     // It waits for them, and does not go on by itself.
     expect(await refusalToStop(project)).toBeUndefined();
-    await expect(resolveFinding(project, corrected('F-1'))).rejects.toMatchObject({ code: 'changed' });
+    await expect(correct(project)).rejects.toMatchObject({ code: 'changed' });
     expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'open-findings' });
 
     await rule(project, [{ id, answer: 'Again, with the time zone' }]);
     expect(await statusOf(project)).toBe('open');
     // They decided: there are rounds again.
-    await resolveFinding(project, corrected('F-1'));
+    await correct(project);
   });
 
   it('is told by the person that a contested finding goes', async () => {
