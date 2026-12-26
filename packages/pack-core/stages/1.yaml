@@ -1,10 +1,43 @@
 boxes:
+  - id: specs-written
+    label:
+      en: The specs are written, with each of their sections
+      fr: Les specs sont écrites, avec chacune de leurs parties
+    expects:
+      type: file
+      path: docs/specs.md
+      # The titles of documents/specs.en.md and documents/specs.fr.md.
+      sections:
+        - { en: In short, fr: En bref }
+        - { en: What is decided, fr: Ce qui est tranché }
+        - { en: What is left out, fr: Ce qui est écarté }
+        - { en: What is still open, fr: Ce qui reste ouvert }
+        - { en: Who it is for, fr: Pour qui }
+        - { en: The words of the project, fr: Le vocabulaire }
+        - { en: What it does, fr: Ce que fait le produit }
+        - { en: The stack, fr: La stack }
+        - { en: The risks, fr: Les risques }
+        - { en: The inventory of the brief, fr: L'inventaire du brief }
   - id: stack
     label:
-      en: The stack is decided, and written in the specs
-      fr: La stack est tranchée, et écrite dans les specs
-    expects:
-      { type: file, path: docs/specs.md, contains: '^#+ .*\b([Ss]tack|[Pp]ile|[Tt]echnolog\w+)\b.*\n+[^#\s]' }
+      en: You decided the stack, and each of your answers is in the specs
+      fr: Vous avez tranché la stack, et chacune de vos réponses est dans les specs
+    expects: { type: rulings, in: [docs/specs.md], about: stack }
+  - id: stack-fields
+    label:
+      en: The identity sheet says where the code goes, how it runs and how it is tested
+      fr: La fiche d'identité dit où va le code, comment il se lance et comment il se teste
+    expects: { type: identity, of: [code, testCommand, testReport, localStack] }
+  - id: no-open-question
+    label:
+      en: No question waits for you
+      fr: Aucune question ne vous attend
+    expects: { type: questions }
+  - id: inventory
+    label:
+      en: Each idea of your brief has its place in the specs
+      fr: Chaque idée de votre brief a sa place dans les specs
+    expects: { type: signature, of: [docs/history.md, docs/specs.md] }
   - id: specs
     label:
       en: You signed the specs

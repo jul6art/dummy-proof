@@ -321,6 +321,23 @@ async function filesOf(
   return files;
 }
 
+/** A document that the agent is about to write, as the pack has it, in the language of the documents of the project. */
+export async function templateOf(project: Project, sources: PackSources, path: string): Promise<string> {
+  const [{ packs }, { values, usual }] = await Promise.all([packsOf(project, sources), identityOf(project)]);
+  const documents = packs.flatMap((pack) => pack.documents);
+  // The last pack knows the project best.
+  const found = documents.findLast((one) => one.path === path);
+  if (!found) {
+    const names = [...new Set(documents.map((one) => one.path))].join(', ');
+    throw new EngineError(
+      'unknown',
+      `No pack has a form for this document. There is one for: ${names || 'none'}`,
+    );
+  }
+  const all = { ...usual, ...values };
+  return fill(found.texts[languageOf(found.texts, documentsIn(all))] ?? '', { name: String(all.name) });
+}
+
 /** What goes in the commit of the kickoff with the files of the kit, when the documents are kept in the repository. */
 async function besideOf({ root, documents: kept }: Project): Promise<string[]> {
   if (kept !== 'repository') return [];

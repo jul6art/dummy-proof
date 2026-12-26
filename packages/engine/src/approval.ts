@@ -2,7 +2,7 @@ import type { Place } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Context, evidenceOf } from './evidence.ts';
 import { alone, append, write } from './files.ts';
-import { gateOf, log, personFile } from './gate.ts';
+import { gateOf, log } from './gate.ts';
 import { kitOf, ownLicense } from './kit.ts';
 import { isLicense, lacksLicense } from './licenses.ts';
 import type { PackSources } from './packs.ts';
@@ -13,6 +13,7 @@ import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
 import { takeFiles } from './strays.ts';
 import { git, treeOf } from './tree.ts';
+import { personFile } from './words.ts';
 
 const kickoff: Place = { stage: 0 };
 

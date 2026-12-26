@@ -7,14 +7,16 @@ import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
 import { readState, stages } from './state.ts';
 import { isUnder, nameOf } from './tree.ts';
+import { isSettled } from './words.ts';
 
 const history = 'docs/history.md';
+const specs = 'docs/specs.md';
 const decisions = 'docs/adr';
 
 /** What the agent writes at each stage. A folder goes with all that it holds. */
 const table: string[][] = [
   [history],
-  ['docs/specs.md'],
+  [specs],
   [],
   [decisions],
   ['docs/handoff.md'],
@@ -142,6 +144,11 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
   }
   if (isOne(name, history) && (await read(root, name))?.trim()) {
     return refusal(`"${name}" stays as it was written the first time.`, stage, allowed, askFor);
+  }
+  if (stage === 1 && isOne(name, specs) && (await isSettled(project, stage, specs))) {
+    const way =
+      'What changes there is for them to decide: ask it with the tool "ask", and write their ruling once they gave it.';
+    return refusal(`The person signed "${name}": it stays as they read it.`, stage, allowed, way);
   }
   if (isOne(name, decisions)) {
     const status = await statusOf(root, name);

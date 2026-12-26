@@ -58,7 +58,7 @@ import { WaiverCard } from './waiver-card';
             <!-- What they open is there already, by its name. -->
             @if (one.question.field; as field) {
               @if (field !== 'reads') {
-              <p class="hint">{{ 'ask.fills' | t: { field: labelOf(field, translator) } }}</p>
+                <p class="hint">{{ 'ask.fills' | t: { field: labelOf(field, translator) } }}</p>
               }
             }
           </dp-card>

@@ -30,6 +30,8 @@ export interface Pack {
   gates: Record<string, BoxTemplate[]>;
   /** The files a project starts with, and the message of the commit that holds them. */
   kit: { files: KitTemplate[]; message?: Record<string, string> };
+  /** The documents the agent writes after the kickoff, as they are before it does. */
+  documents: KitTemplate[];
   /** Where its files are. */
   folder: string;
   /** The mark of all its files: changed, it is another pack, and the person takes it again. */
@@ -91,14 +93,12 @@ export async function readPack(asked: string): Promise<Pack> {
     for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
     return boxes.map(({ status: _, ...box }) => box);
   };
-  const kitOf = async (): Promise<Pack['kit']> => {
-    const { files: kept = [], message } = (await readData(folder, 'kit.yaml')) ?? {};
-    if (message !== undefined) checkTexts(message, 'the message of its kit');
-    if (!Array.isArray(kept)) throw damaged(`The kit of the pack ${name} has files`);
+  const templatesOf = (kept: unknown = [], where: string): Promise<KitTemplate[]> => {
+    if (!Array.isArray(kept)) throw damaged(`In the pack ${name}, ${where} has files`);
     const templates = kept.map(async (one): Promise<KitTemplate> => {
       const { path, from, cites } = Object(one) as Record<string, unknown>;
-      if (typeof path !== 'string') throw damaged(`In the pack ${name}, a file of the kit has no path`);
-      checkTexts(from, `the file ${path} of the kit`);
+      if (typeof path !== 'string') throw damaged(`In the pack ${name}, a file of ${where} has no path`);
+      checkTexts(from, `the file ${path} of ${where}`);
       const texts = Object.entries(Object(from)).map(async ([language, file]) => {
         const text = await read(folder, String(file));
         if (text === undefined) throw damaged(`In the pack ${name}, there is no ${file}`);
@@ -110,10 +110,13 @@ export async function readPack(asked: string): Promise<Pack> {
         ...(cites === true ? { cites } : {}),
       };
     });
-    return {
-      files: await Promise.all(templates),
-      ...(message ? { message: message as Record<string, string> } : {}),
-    };
+    return Promise.all(templates);
+  };
+  const kitOf = async (): Promise<Pack['kit']> => {
+    const { files: kept, message } = (await readData(folder, 'kit.yaml')) ?? {};
+    if (message !== undefined) checkTexts(message, 'the message of its kit');
+    const files = await templatesOf(kept, 'the kit');
+    return { files, ...(message ? { message: message as Record<string, string> } : {}) };
   };
   const files = await filesAt(folder, ['.']);
   const gates = files.flatMap((file) => /^gates\/([^/]+)\.yaml$/.exec(file)?.[1] ?? []);
@@ -128,6 +131,7 @@ export async function readPack(asked: string): Promise<Pack> {
       await Promise.all(gates.map(async (gate) => [checkName(gate), await boxesOf(`gates/${gate}.yaml`)])),
     ),
     kit: await kitOf(),
+    documents: await templatesOf((await readData(folder, 'documents.yaml'))?.files, 'the documents'),
     folder,
     print: printOf(await treeOf(folder, files)),
   };
@@ -170,12 +174,19 @@ function isAsStrong(before: Expected, now: Expected): boolean {
     return isSame && now.atLeast >= before.atLeast;
   }
   if (before.type === 'file' && now.type === 'file') {
-    return before.path === now.path && (!before.contains || before.contains === now.contains);
+    return (
+      before.path === now.path &&
+      (!before.contains || before.contains === now.contains) &&
+      holdsAll(now.sections, before.sections)
+    );
   }
   if (before.type === 'capture' && now.type === 'capture') return holdsAll(now.images, before.images);
   // One more place to look in is one more way to find them.
-  if (before.type === 'rulings' && now.type === 'rulings') return holdsAll(before.in, now.in);
-  if (before.type === 'identity' || before.type === 'kit' || before.type === 'license')
+  if (before.type === 'rulings' && now.type === 'rulings')
+    return before.about === now.about && holdsAll(before.in, now.in);
+  if (before.type === 'identity' && now.type === 'identity')
+    return before.of === undefined ? now.of === undefined : holdsAll(now.of, before.of);
+  if (before.type === 'questions' || before.type === 'kit' || before.type === 'license')
     return before.type === now.type;
   return before.type === 'signature' && now.type === 'signature' && holdsAll(now.of, before.of);
 }

@@ -1,3 +1,10 @@
+import { isCommand, isReport } from './forms.ts';
+import { isField } from './identity.ts';
+
+/** What a question can be about, for a box to ask that it was decided. */
+export type Topic = 'stack';
+export const isTopic = (value: unknown): value is Topic => value === 'stack';
+
 /** A number of tests, or as many as the same box had in the last finished batch. */
 export type Floor = number | 'last-batch';
 
@@ -20,16 +27,24 @@ export type Expected =
   | { type: 'command'; command: string[]; prints: string; covers?: string[]; minutes?: number }
   /** A number in a JSON file, at the end of these keys. */
   | { type: 'score'; file: string; value: string[]; atLeast: number }
-  /** A file that is there, that is not empty, and that holds this regular expression. */
-  | { type: 'file'; path: string; contains?: string }
+  /**
+   * A file that is there, that is not empty, and that holds this regular expression. `sections`: its titles, each in the
+   * languages it can have, with something written under it.
+   */
+  | { type: 'file'; path: string; contains?: string; sections?: Record<string, string>[] }
   /** Images, as wide as they should be. */
   | { type: 'capture'; images: { path: string; width: number; height?: number }[] }
   /** The signature of the person, for these files as they are. */
   | { type: 'signature'; of?: string[] }
-  /** Every ruling of the person, named by its id in one of these files or folders. */
-  | { type: 'rulings'; in: string[] }
-  /** The identity sheet, each field it needs filled. */
-  | { type: 'identity' }
+  /**
+   * Every ruling of the person, named by its id in one of these files or folders. `about`: only the ones on this, and one
+   * at least.
+   */
+  | { type: 'rulings'; in: string[]; about?: Topic }
+  /** The identity sheet, each field it needs filled: the ones of the kickoff, or these. */
+  | { type: 'identity'; of?: string[] }
+  /** No question waits for the person. */
+  | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
   | { type: 'kit' }
   /** The license, in the first commit. */
@@ -42,15 +57,7 @@ export const longestRun = 15;
 
 type Check = (value: unknown) => boolean;
 const text: Check = (value) => typeof value === 'string' && value !== '';
-export const isCommand = (value: unknown): value is string[] =>
-  Array.isArray(value) &&
-  value.length > 0 &&
-  value.every((one) => typeof one === 'string') &&
-  value[0] !== '';
 const texts: Check = (value) => isCommand(value) && value.every(text);
-/** The engine removes this file: nothing else it could name ends so. */
-export const isReport = (value: unknown): value is string =>
-  typeof value === 'string' && /[^/\\]\.xml$/i.test(value);
 const count: Check = (value) => Number.isInteger(value) && (value as number) > 0;
 const time: Check = (value) => typeof value === 'number' && value > 0 && value <= 240;
 const pattern: Check = (value) => {
@@ -60,6 +67,13 @@ const pattern: Check = (value) => {
     return false;
   }
 };
+const titles: Check = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((one: unknown) => {
+    const said = Object.values(Object(one) as object);
+    return typeof one === 'object' && said.length > 0 && said.every(text);
+  });
 const images: Check = (value) =>
   Array.isArray(value) &&
   value.length > 0 &&
@@ -86,11 +100,12 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { covers: texts, minutes: time },
   ],
   score: [{ file: text, value: texts, atLeast: (value) => typeof value === 'number' }, {}],
-  file: [{ path: text }, { contains: pattern }],
+  file: [{ path: text }, { contains: pattern, sections: titles }],
   capture: [{ images }, {}],
   signature: [{}, { of: texts }],
-  rulings: [{ in: texts }, {}],
-  identity: [{}, {}],
+  rulings: [{ in: texts }, { about: isTopic }],
+  identity: [{}, { of: (value) => texts(value) && (value as string[]).every(isField) }],
+  questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],
 };

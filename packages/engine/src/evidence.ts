@@ -4,13 +4,15 @@ import { resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { unlessOutside } from './errors.ts';
-import { type Expected, isCommand, isReport, longestRun } from './expected.ts';
+import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
-import { identityOf } from './identity.ts';
+import { isCommand, isReport } from './forms.ts';
+import { type IdentityField, identityOf } from './identity.ts';
 import { type Count, countTests } from './junit.ts';
 import { licenseIn } from './licenses.ts';
-import { names, rulingsOf } from './rulings.ts';
+import { names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
+import { sectionsMissing } from './sections.ts';
 import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 
 /** Why a box stays empty. The app says each of them in the language of the person. */
@@ -38,6 +40,8 @@ const reasons = [
   'no-file',
   'empty-file',
   'not-in-file',
+  /** The document has not these sections, or nothing is written under them. */
+  'no-section',
   'no-number',
   'below',
   'not-an-image',
@@ -45,6 +49,10 @@ const reasons = [
   'not-signed',
   /** These rulings are in none of the documents. */
   'not-written-down',
+  /** Nothing was decided about this. */
+  'no-ruling',
+  /** These questions wait for the person. */
+  'not-answered',
   /** These fields of the identity sheet wait for the person. */
   'field-missing',
   /** The person has not approved the starter kit, or these files of it have changed since. */
@@ -73,6 +81,10 @@ export interface Evidence {
   rulings?: string[];
   /** The fields of the identity sheet that are filled, or the ones that are not. */
   fields?: string[];
+  /** The sections that are not in a document, each in the languages it can have. */
+  sections?: Record<string, string>[];
+  /** How many questions wait. */
+  questions?: number;
   /** Where the run wrote its report: the only file it may change. */
   reports?: string[];
   /** The marks of what was read: the report, all that was printed, and the files it depends on. */
@@ -99,6 +111,8 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   reports: isTexts,
   rulings: isTexts,
   fields: isTexts,
+  sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
+  questions: isNumber,
   report: isText,
   output: isText,
   tree: isText,
@@ -261,12 +275,14 @@ const score: Read<'score'> = async (root, { file, value, atLeast }) => {
   return { score: found, report: digest(written), ...(found >= atLeast ? {} : { reason: 'below' as const }) };
 };
 
-const file: Read<'file'> = async (root, { path, contains }) => {
+const file: Read<'file'> = async (root, { path, contains, sections = [] }) => {
   const written = await content(root, path);
   if (!written) return { reason: 'no-file', files: [path] };
   const text = written.toString('utf8');
   if (!text.trim()) return { reason: 'empty-file', files: [path] };
   if (contains && !holds(contains, text)) return { reason: 'not-in-file', files: [path] };
+  const missing = sectionsMissing(text, sections);
+  if (missing.length > 0) return { reason: 'no-section', files: [path], sections: missing };
   return { files: [path], report: digest(written) };
 };
 
@@ -316,8 +332,11 @@ const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => 
 };
 
 /** Every ruling, and the ones that none of these files names. A link that leaves the project names none. */
-async function rulingsIn(root: string, paths: string[]): Promise<{ all: string[]; missing: string[] }> {
-  const all = (await rulingsOf({ root })).map(({ id }) => id);
+async function rulingsIn(
+  root: string,
+  { in: paths, about }: Extract<Expected, { type: 'rulings' }>,
+): Promise<{ all: string[]; missing: string[] }> {
+  const all = (await rulingsOf({ root })).filter((one) => !about || one.about === about).map(({ id }) => id);
   let missing = all;
   for (const path of missing.length > 0 ? await filesAt(root, paths, { withLinks: true }) : []) {
     const text = (await content(root, path).catch(unlessOutside))?.toString('utf8') ?? '';
@@ -326,14 +345,27 @@ async function rulingsIn(root: string, paths: string[]): Promise<{ all: string[]
   return { all, missing };
 }
 
-const rulings: Read<'rulings'> = async (root, { in: paths }) => {
-  const { all, missing } = await rulingsIn(root, paths);
+const rulings: Read<'rulings'> = async (root, expected) => {
+  const { all, missing } = await rulingsIn(root, expected);
+  if (expected.about && all.length === 0) return { reason: 'no-ruling' };
   return missing.length > 0 ? { reason: 'not-written-down', rulings: missing } : { rulings: all };
 };
 
-const identity: Read<'identity'> = async (root) => {
+/** The fields a box asks for, that wait for the person. */
+async function fieldsMissing(root: string, of?: string[]): Promise<{ fields: string[]; missing: string[] }> {
   const { values, missing } = await identityOf({ root });
-  return missing.length > 0 ? { reason: 'field-missing', fields: missing } : { fields: Object.keys(values) };
+  const fields = of ?? Object.keys(values);
+  return { fields, missing: of ? of.filter((name) => values[name as IdentityField] === undefined) : missing };
+}
+
+const identity: Read<'identity'> = async (root, { of }) => {
+  const { fields, missing } = await fieldsMissing(root, of);
+  return missing.length > 0 ? { reason: 'field-missing', fields: missing } : { fields };
+};
+
+const questions: Read<'questions'> = async (root) => {
+  const count = await questionsLeft(root);
+  return { questions: count, ...(count > 0 ? { reason: 'not-answered' as const } : {}) };
 };
 
 const kit: Read<'kit'> = async (root, _, { approved }) => {
@@ -354,7 +386,19 @@ const license: Read<'license'> = async (root) => {
   return 'file' in found ? { files: [found.file] } : found;
 };
 
-const readers = { tests, command, score, file, capture, signature, rulings, identity, kit, license };
+const readers = {
+  tests,
+  command,
+  score,
+  file,
+  capture,
+  signature,
+  rulings,
+  identity,
+  questions,
+  kit,
+  license,
+};
 
 /** Reads what a box expects, and nothing else: the one who asks does not choose the command. */
 export function evidenceOf(root: string, expected: Expected, context: Context): Promise<Evidence> {
@@ -373,8 +417,9 @@ async function hasChanged(
 ): Promise<boolean> {
   if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
   // Another one since, or a document that lost one.
-  if (expected.type === 'rulings') return (await rulingsIn(root, expected.in)).missing.length > 0;
-  if (expected.type === 'identity') return (await identityOf({ root })).missing.length > 0;
+  if (expected.type === 'rulings') return (await rulingsIn(root, expected)).missing.length > 0;
+  if (expected.type === 'identity') return (await fieldsMissing(root, expected.of)).missing.length > 0;
+  if (expected.type === 'questions') return (await questionsLeft(root)) > 0;
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
   if (expected.type !== 'tests' && expected.type !== 'command') return false;

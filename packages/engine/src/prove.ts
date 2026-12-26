@@ -3,14 +3,15 @@ import { mkdir } from 'node:fs/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { stringify } from 'yaml';
 import { isAgreed } from './agreements.ts';
-import { type Box, format, type Place, readChecklist } from './checklist.ts';
+import { type Box, boxOf, format, type Place, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
 import { alone, endOf, inside, isLocked, read, write } from './files.ts';
-import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, wordsOf } from './gate.ts';
+import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { readState } from './state.ts';
-import { digestOf } from './tree.ts';
+import { digestOf, filesAt } from './tree.ts';
+import { wordsOf } from './words.ts';
 
 const raw = '.dummy-proof/proofs/raw';
 const lock = `${raw}/lock`;
@@ -137,6 +138,34 @@ const signatureOf = ({ id, expects }: Box): string[] | undefined => {
 export async function toSign(project: Project, place: Place, id: string): Promise<string> {
   const { box } = await boxAtWork(project, place, id);
   return printToSign(project.root, signatureOf(box));
+}
+
+/** What a box asks the person to sign, for them to read it. */
+export interface ToRead {
+  label: Box['label'];
+  /** Without its text when it is not one, or too long to be read there. */
+  files: { path: string; text?: string }[];
+  /** The mark of these files as they are here. */
+  print: string;
+}
+
+const longestText = 1024 * 1024;
+
+/** The files a box asks the person to sign, of the gate at work or of one behind. */
+export async function filesToSign({ root }: Project, place: Place, id: string): Promise<ToRead> {
+  const box = boxOf(await readChecklist({ root } as Project, place), place, id);
+  const of = signatureOf(box);
+  const [names, print] = [of ? await filesAt(root, of) : [], await printToSign(root, of)];
+  const files = await Promise.all(
+    names.map(async (path) => {
+      const text = await read(root, path, longestText).catch(() => undefined);
+      return { path, ...(text === undefined || text.includes('\0') ? {} : { text }) };
+    }),
+  );
+  // Changed meanwhile, it would be the mark of what they do not have in front of them.
+  if ((await printToSign(root, of)) !== print)
+    throw new EngineError('changed', `What the box ${id} is about is changing`);
+  return { label: box.label, files, print };
 }
 
 /**

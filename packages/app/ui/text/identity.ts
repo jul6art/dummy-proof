@@ -23,10 +23,17 @@ const labels: Record<IdentityField, PlainKey> = {
   packs: 'field.packs',
   work: 'field.work',
   reads: 'field.reads',
+  code: 'field.code',
+  testCommand: 'field.testCommand',
+  testReport: 'field.testReport',
+  localStack: 'field.localStack',
 };
-/** The fields of the identity sheet, in the order they are shown. What the agent reads has its own place. */
+/** What has its own place, or waits for the stack. */
+const elsewhere: IdentityField[] = ['reads', 'code', 'testCommand', 'testReport', 'localStack'];
+export const isField = (name: string): name is IdentityField => Object.hasOwn(labels, name);
+/** The fields of the identity sheet that the kickoff fills, in the order they are shown. */
 export const fields: readonly IdentityField[] = (Object.keys(labels) as IdentityField[]).filter(
-  (field) => field !== 'reads',
+  (field) => !elsewhere.includes(field),
 );
 
 const often: Record<string, PlainKey> = {

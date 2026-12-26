@@ -1,0 +1,331 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  ask,
+  fieldsOfStack,
+  filesToSign,
+  gateOf,
+  identityOf,
+  type Project,
+  pendingOf,
+  prove,
+  type Question,
+  readPack,
+  refusalToWrite,
+  templateOf,
+  whereOf,
+} from '@dummy-proof/engine';
+import { fillIdentity, rule, signBox, valueFrom } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { file, folder, start, text } from './helpers/project.ts';
+
+const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+const sources = { core, packs: join(core, 'none') };
+const boxes = (await readPack(core)).stages[1] ?? [];
+const stage = { stage: 1 };
+const specs = 'docs/specs.md';
+
+async function write(project: Project, path: string, content: string): Promise<void> {
+  const whole = join(project.root, path);
+  await mkdir(dirname(whole), { recursive: true });
+  await writeFile(whole, content);
+}
+
+/** A project at its planning, with the gate of the pack and the agreements of the person beside it. */
+async function planned(): Promise<Project> {
+  const project = await start('repository', boxes);
+  const at = (from: string) => join(project.root, '.dummy-proof', from);
+  await writeFile(
+    at('stages/1.yaml'),
+    (await readFile(at('stages/0.yaml'), 'utf8')).replace('stage: 0', 'stage: 1'),
+  );
+  await writeFile(
+    at('state.json'),
+    (await readFile(at('state.json'), 'utf8')).replace('"stage": 0', '"stage": 1'),
+  );
+  await write(project, 'docs/history.md', '# The brief\n\nBookings without a phone.\n');
+  return { ...project, agreements: join(await folder(), 'agreements.json') };
+}
+
+/** The specs of the pack, with a sentence under each title. */
+const written = async (project: Project, more = ''): Promise<string> =>
+  `${(await templateOf(project, sources, specs)).replace(/<!--[\s\S]*?-->/g, 'Something is said here.')}\n${more}`;
+
+const choice = (more: Partial<Question> = {}): Question => ({
+  text: 'Which database?',
+  options: ['SQLite', 'PostgreSQL'],
+  recommended: 'SQLite',
+  why: 'One file is enough',
+  ...more,
+});
+const answer = async (project: Project, question: Question, words: string): Promise<string> => {
+  const [id = ''] = await ask(project, [question]);
+  const [ruling] = await rule(project, [{ id, answer: words }]);
+  return ruling?.id ?? '';
+};
+const statusOf = async (project: Project, id: string) =>
+  (await gateOf(project, stage)).boxes.find((box) => box.id === id)?.status;
+const signIt = async (project: Project, id: string) => {
+  const { print } = await filesToSign(project, stage, id);
+  return signBox(project, stage, id, print);
+};
+
+describe('the form of the specs', () => {
+  it('is the one of the pack, in the language of the documents, with the name of the project', async () => {
+    const project = await planned();
+    expect(await templateOf(project, sources, specs)).toMatch(/^# engine-\w+ – The specs\n/);
+    await fillIdentity(project, { documentsLanguage: 'fr', name: 'Clinique' });
+    expect(await templateOf(project, sources, specs)).toMatch(/^# Clinique – Les specs\n/);
+    // One it does not have in German: the titles stay in English.
+    await fillIdentity(project, { documentsLanguage: 'de' });
+    expect(await templateOf(project, sources, specs)).toContain('## The stack');
+    await expect(templateOf(project, sources, 'docs/other.md')).rejects.toMatchObject({
+      code: 'unknown',
+      message: expect.stringContaining(specs),
+    });
+  });
+
+  it.each(['en', 'fr'])(
+    'has each section the gate looks for, and none is full before it is written: %s',
+    async (language) => {
+      const project = await planned();
+      await fillIdentity(project, { documentsLanguage: language });
+      const form = await templateOf(project, sources, specs);
+      await write(project, specs, form);
+      const empty = await prove(project, stage, 'specs-written');
+      expect(empty).toMatchObject({ passed: false, reason: 'no-section', files: [specs] });
+      expect(empty.sections).toHaveLength(10);
+      await write(project, specs, await written(project));
+      expect(await prove(project, stage, 'specs-written')).toMatchObject({ passed: true });
+    },
+  );
+
+  it.each([
+    ['## The stack', '## What we use'],
+    ['## The stack\n\nSomething is said here.', '## The stack\n\n### Tests\n\n---\n'],
+    ['## The stack\n\nSomething is said here.', '## The stack\n\n<!-- Something is said here. -->'],
+    ['## The stack', '```\n## The stack'],
+  ])('is not followed without its stack: %s', async (before, after) => {
+    const project = await planned();
+    const whole = await written(project);
+    expect(whole).toContain(before);
+    await write(project, specs, whole.replace(before, after));
+    const proof = await prove(project, stage, 'specs-written');
+    expect(proof.passed).toBe(false);
+    expect(proof.sections?.map(({ en }) => en)).toContain('The stack');
+  });
+
+  it('takes a title with a number, another case, or something under its own titles', async () => {
+    const project = await planned();
+    const whole = (await written(project))
+      .replace('## The stack', '## 8. the STACK ##')
+      .replace('## In short', '## **In short**')
+      .replace('## The risks\n\nSomething is said here.', '## The risks\n\n### Data\n\n| One | Two |');
+    await write(project, specs, whole);
+    expect(await prove(project, stage, 'specs-written')).toMatchObject({ passed: true });
+  });
+});
+
+describe('the stack', () => {
+  it('is decided once each ruling about it is in the specs, and one at least', async () => {
+    const project = await planned();
+    await write(project, specs, await written(project));
+    // Another ruling says nothing of it.
+    await answer(project, choice({ text: 'Which name?' }), 'SQLite');
+    expect(await prove(project, stage, 'stack')).toMatchObject({ passed: false, reason: 'no-ruling' });
+    const data = await answer(project, choice({ about: 'stack' }), 'SQLite');
+    expect(await prove(project, stage, 'stack')).toMatchObject({
+      passed: false,
+      reason: 'not-written-down',
+      rulings: [data],
+    });
+    await write(project, specs, await written(project, `SQLite (${data})`));
+    expect(await prove(project, stage, 'stack')).toMatchObject({ passed: true, rulings: [data] });
+    // One more since: the box is empty again, until it is written too.
+    await answer(project, choice({ text: 'Which language?', about: 'stack' }), 'PostgreSQL');
+    expect(await statusOf(project, 'stack')).toBe('empty');
+    await expect(ask(project, [choice({ about: 'money' as never })])).rejects.toMatchObject({
+      code: 'damaged',
+    });
+  });
+
+  it('fills its fields in the sheet, where the rest of the engine reads them, and is agreed to once', async () => {
+    const project = await planned();
+    expect(await prove(project, stage, 'stack-fields')).toMatchObject({
+      reason: 'field-missing',
+      fields: [...fieldsOfStack],
+    });
+    const fields: [string, string, string][] = [
+      ['code', 'src, tests, package.json', 'src'],
+      ['testCommand', 'npm test -- --outputFile "var/my report.xml"', 'npm test'],
+      ['testReport', 'var/junit.xml', 'junit.xml'],
+      ['localStack', "docker compose up '--wait'", 'npm start'],
+    ];
+    for (const [field, first, second] of fields) {
+      const question = choice({ options: [first, second], recommended: first, field: field as never });
+      await answer(project, question, first);
+    }
+    expect(parse(await text(project, 'project.yaml'))).toMatchObject({
+      writes: { code: ['src', 'tests', 'package.json'] },
+      tests: { command: ['npm', 'test', '--', '--outputFile', 'var/my report.xml'], report: 'var/junit.xml' },
+      stack: { command: ['docker', 'compose', 'up', '--wait'] },
+    });
+    expect(await prove(project, stage, 'stack-fields')).toMatchObject({ passed: true });
+    // They have read these commands and chosen them.
+    const kept = JSON.parse(await readFile(project.agreements ?? '', 'utf8'));
+    expect(kept[project.root].commands).toEqual([
+      ['npm', 'test', '--', '--outputFile', 'var/my report.xml'],
+      ['docker', 'compose', 'up', '--wait'],
+    ]);
+    // The kickoff does not wait for them.
+    expect((await identityOf(await start())).missing).not.toContain('testCommand');
+  });
+
+  it('has no command that only a shell would understand, and no place out of the code', () => {
+    for (const command of [
+      'npm test && rm -rf .',
+      'npm test | tee a',
+      'npm test > a',
+      'echo $HOME',
+      'echo `id`',
+      'CI=1 npm test',
+      'npm "test',
+      'a\nb',
+      'npm test\u202e',
+      'np\u200bm test',
+      '""',
+      ' ',
+    ]) {
+      expect(() => valueFrom('testCommand', command), command).toThrow('Not a value');
+    }
+    expect(valueFrom('localStack', 'make  up \'a b\'c ""')).toEqual(['make', 'up', 'a bc', '']);
+    for (const code of ['docs', './docs/a', '.', '../src', '/src', '.git', '.dummy-proof/a', 'C:\\src', ''])
+      expect(() => valueFrom('code', code), code).toThrow('Not a value');
+    expect(valueFrom('code', 'src, docsify, .github')).toEqual(['src', 'docsify', '.github']);
+    for (const report of ['../junit.xml', '/tmp/junit.xml', 'junit.json'])
+      expect(() => valueFrom('testReport', report), report).toThrow('Not a value');
+  });
+
+  it('has its place in a sheet that was left empty, or that holds something else there', async () => {
+    const project = await planned();
+    const sheet = await text(project, 'project.yaml');
+    await writeFile(file(project, 'project.yaml'), `${sheet}# Mine\ntests:\nwrites: later\n`);
+    const question = choice({
+      options: ['npm test', 'make test'],
+      recommended: 'npm test',
+      field: 'testCommand',
+    });
+    await answer(project, question, 'make test');
+    await answer(project, { ...question, options: ['src', 'app'], recommended: 'src', field: 'code' }, 'src');
+    const after = await text(project, 'project.yaml');
+    expect(after).toContain('# Mine');
+    expect(parse(after)).toMatchObject({ tests: { command: ['make', 'test'] }, writes: { code: ['src'] } });
+  });
+});
+
+describe('a question that waits', () => {
+  it('keeps the gate closed, before its box is proven and after', async () => {
+    const project = await planned();
+    const [id = ''] = await ask(project, [choice()]);
+    expect(await prove(project, stage, 'no-open-question')).toMatchObject({
+      passed: false,
+      reason: 'not-answered',
+      questions: 1,
+    });
+    await rule(project, [{ id, answer: 'SQLite' }]);
+    expect(await prove(project, stage, 'no-open-question')).toMatchObject({ passed: true });
+    expect(await statusOf(project, 'no-open-question')).toBe('ticked');
+    await ask(project, [choice({ text: 'And the backups?' })]);
+    expect(await statusOf(project, 'no-open-question')).toBe('empty');
+  });
+});
+
+describe('the specs the person signs', () => {
+  /** All that is for the agent is proven. */
+  async function ready(): Promise<{ project: Project; whole: string }> {
+    const project = await planned();
+    await fillIdentity(project, {
+      code: ['src'],
+      testCommand: ['npm', 'test'],
+      testReport: 'junit.xml',
+      localStack: ['npm', 'start'],
+    });
+    const data = await answer(project, choice({ about: 'stack' }), 'SQLite');
+    const whole = await written(project, `SQLite (${data})\n`);
+    await write(project, specs, whole);
+    for (const id of ['specs-written', 'stack', 'stack-fields', 'no-open-question'])
+      expect(await prove(project, stage, id), id).toMatchObject({ passed: true });
+    return { project, whole };
+  }
+
+  it('wait for them once the rest is there, and are theirs to read whole', async () => {
+    const early = await planned();
+    await write(early, specs, 'Not finished');
+    const signatures = async (project: Project) =>
+      (await pendingOf(project)).flatMap((one) => ('signature' in one ? [one.signature] : []));
+    // Written, and still changing: nobody is called to read it.
+    expect((await signatures(early)).every((one) => one.early)).toBe(true);
+    expect((await whereOf(early)).pending).toEqual([]);
+
+    const { project, whole } = await ready();
+    expect(await signatures(project)).toEqual([
+      { place: stage, box: 'inventory' },
+      { place: stage, box: 'specs' },
+    ]);
+    expect((await whereOf(project)).pending).toHaveLength(2);
+    const { files, label, print } = await filesToSign(project, stage, 'inventory');
+    expect(files.map(({ path }) => path)).toEqual(['docs/history.md', specs]);
+    expect(files[1]?.text).toBe(whole);
+    expect(label).toMatchObject({ en: expect.stringContaining('Each idea') });
+    // The mark of the files, as they are signed.
+    const proof = await signBox(project, stage, 'inventory', print);
+    expect(proof).toMatchObject({ passed: true, tree: print });
+    const said = (await text(project, 'person.jsonl')).trim().split('\n').at(-1) ?? '';
+    expect(JSON.parse(said)).toMatchObject({ act: 'sign', box: 'inventory', files: print });
+  });
+
+  it('are not signed as they were before they changed', async () => {
+    const { project, whole } = await ready();
+    const { print } = await filesToSign(project, stage, 'specs');
+    await write(project, specs, `${whole}One more thing\n`);
+    await expect(signBox(project, stage, 'specs', print)).rejects.toMatchObject({ code: 'changed' });
+  });
+
+  it('do not change once they are signed, until the person gives another ruling', async () => {
+    const { project, whole } = await ready();
+    expect(await refusalToWrite(project, specs)).toBeUndefined();
+    await signIt(project, 'inventory');
+    // One signature of the two: they are still at it.
+    expect(await refusalToWrite(project, specs)).toBeUndefined();
+    await signIt(project, 'specs');
+    const refused = await refusalToWrite(project, specs);
+    expect(refused).toContain('The person signed "docs/specs.md"');
+    expect(refused).toContain('"ask"');
+    expect((await gateOf(project, stage)).open).toBe(true);
+
+    // Asked, it is not decided yet.
+    const [id = ''] = await ask(project, [
+      choice({ text: 'Two languages?', options: ['Yes', 'No'], recommended: 'No' }),
+    ]);
+    expect(await refusalToWrite(project, specs)).toContain('signed');
+    const [ruling] = await rule(project, [{ id, answer: 'Yes' }]);
+    expect(await refusalToWrite(project, specs)).toBeUndefined();
+    await write(project, specs, `${whole}Two languages (${ruling?.id})\n`);
+    // What they signed is not there any more: they sign again, and it is settled again.
+    const { missing } = await gateOf(project, stage);
+    expect(missing).toEqual(expect.arrayContaining(['inventory', 'specs']));
+    for (const box of ['specs-written', 'stack', 'no-open-question']) await prove(project, stage, box);
+    await signIt(project, 'inventory');
+    await signIt(project, 'specs');
+    expect(await refusalToWrite(project, specs)).toContain('signed');
+  });
+
+  it('show the name alone of what is not a text', async () => {
+    const { project } = await ready();
+    await write(project, specs, 'a\0b');
+    expect((await filesToSign(project, stage, 'specs')).files).toEqual([{ path: specs }]);
+    await expect(filesToSign(project, stage, 'stack')).rejects.toMatchObject({ code: 'unproven' });
+  });
+});

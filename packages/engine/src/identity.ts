@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
+import { commandFrom, isCommand, isReport } from './forms.ts';
 import { licenses } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
@@ -24,7 +25,11 @@ export type IdentityField =
   | 'brand'
   | 'packs'
   | 'work'
-  | 'reads';
+  | 'reads'
+  | 'code'
+  | 'testCommand'
+  | 'testReport'
+  | 'localStack';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -47,6 +52,10 @@ const listOf =
 const isFolder: Check = (value) =>
   isLine(value) && !/^([\\/]|[a-z]:)|(^|[\\/])\.\.([\\/]|$)/i.test(value as string);
 
+/** Where the code goes: neither the documents, nor what is of git or of the engine. */
+const isOfCode: Check = (value) =>
+  isFolder(value) && !/^(\.\/)*(\.|docs|\.git|\.dummy-proof)([\\/]|$)/i.test(value as string);
+
 /** The address of a repository. Git reads a program in some, and an option in others. */
 const isAddress: Check = (value) => isLine(value) && !/^-|::|\s/.test(value as string);
 
@@ -55,11 +64,15 @@ export interface Field {
   /** What it is when the person says nothing. Without it, the field waits for them, or stays out of the sheet. */
   usual?: unknown;
   optional?: true;
+  /** It waits for the stack, at the planning. */
+  later?: true;
+  /** Its place in the sheet, when it is not under its own name. */
+  at?: [string, string];
 }
 
 const when = oneOf('each-batch', 'on-request', 'never');
 
-/** What the kickoff asks once, in the order it is shown. The tests and the code wait for the stack, at the planning. */
+/** What the kickoff asks once, in the order it is shown, then what the stack decides, at the planning. */
 const fields: Record<IdentityField, Field> = {
   name: { holds: isLine },
   remote: { holds: isAddress, optional: true },
@@ -83,6 +96,10 @@ const fields: Record<IdentityField, Field> = {
   work: { holds: oneOf('sub-agents', 'in-series'), usual: 'sub-agents' },
   // What to take after, as it is asked. The sheet has what the person opened, one by one: see readings.ts.
   reads: { holds: oneOf('none', 'rules', 'model'), optional: true },
+  code: { holds: listOf(isOfCode, 1), later: true, at: ['writes', 'code'] },
+  testCommand: { holds: isCommand, later: true, at: ['tests', 'command'] },
+  testReport: { holds: (value) => isReport(value) && isFolder(value), later: true, at: ['tests', 'report'] },
+  localStack: { holds: isCommand, later: true, at: ['stack', 'command'] },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
@@ -96,7 +113,18 @@ export const fieldsToAsk: readonly IdentityField[] = [
   'push',
 ];
 
+/** What the stack decides: the agent asks it once the stack is there. */
+export const fieldsOfStack: readonly IdentityField[] = ['code', 'testCommand', 'testReport', 'localStack'];
+
 export const all: [IdentityField, Field][] = Object.entries(fields) as [IdentityField, Field][];
+
+export const isField = (name: string): name is IdentityField => Object.hasOwn(fields, name);
+
+/** Where a field is in the sheet. */
+export const placeOf = (name: IdentityField): string[] => fields[name].at ?? [name];
+
+const saidIn = (sheet: unknown, name: IdentityField): unknown =>
+  placeOf(name).reduce((found, key) => Object(found)[key], sheet);
 
 export interface Sheet {
   values: Identity;
@@ -109,13 +137,14 @@ export interface Sheet {
 /** What the identity sheet says, and what it waits for. */
 export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet> {
   const said = await readSheet(root);
-  const good = all.filter(([name, { holds }]) => holds(said[name]));
+  const good = all.filter(([name, { holds }]) => holds(saidIn(said, name)));
   const known = new Set(good.map(([name]) => name));
-  const missing = all.flatMap(([name, { optional }]) => (known.has(name) || optional ? [] : [name]));
+  const isDue = ({ optional, later }: Field) => !optional && !later;
+  const missing = all.flatMap(([name, one]) => (known.has(name) || !isDue(one) ? [] : [name]));
   const usual: Identity = Object.fromEntries(all.map(([name, one]) => [name, one.usual]));
   usual.name = basename(root);
   return {
-    values: Object.fromEntries(good.map(([name]) => [name, said[name]])),
+    values: Object.fromEntries(good.map(([name]) => [name, saidIn(said, name)])),
     missing,
     usual: Object.fromEntries(
       missing.flatMap((name) => (usual[name] === undefined ? [] : [[name, usual[name]]])),
@@ -124,16 +153,17 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 }
 
 /** Whether a field holds a list, that a person writes with commas. */
-const isList = (name: string): boolean => name === 'interfaceLanguages' || name === 'packs';
+const isList = (name: string): boolean => ['interfaceLanguages', 'packs', 'code'].includes(name);
 
 /** The value of a field, from the words of an option or of the person. What they read is what is written. */
 export function valueFrom(name: string, words: string): unknown {
-  const value = isList(name)
-    ? words
-        .split(',')
-        .map((one) => one.trim())
-        .filter(Boolean)
-    : words.trim();
+  const isRun = name === 'testCommand' || name === 'localStack';
+  const parts = () =>
+    words
+      .split(',')
+      .map((one) => one.trim())
+      .filter(Boolean);
+  const value = isRun ? commandFrom(words) : isList(name) ? parts() : words.trim();
   check(name, value);
   return value;
 }

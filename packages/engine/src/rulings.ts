@@ -1,3 +1,4 @@
+import { isTopic, type Topic } from './expected.ts';
 import { readLines } from './files.ts';
 
 /** What the person decided when the agent asked. The documents name it by its id, where it applies. */
@@ -10,17 +11,30 @@ export interface Ruling {
   question: string;
   text: string;
   answer: string;
+  about?: Topic;
 }
 
 export const rulingsFile = '.dummy-proof/rulings.jsonl';
+/** What the agent asked: questions, and waivers. */
+export const askedFile = '.dummy-proof/questions.jsonl';
 
 /** The rulings of a project, the oldest first. */
 export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
   const lines = (await readLines(root, rulingsFile)) as unknown as Ruling[];
   return lines.filter(
-    ({ id, at, by, question, text, answer }) =>
-      /^R-\d{1,9}$/.test(id) && [at, by, question, text, answer].every((one) => typeof one === 'string'),
+    ({ id, at, by, question, text, answer, about }) =>
+      /^R-\d{1,9}$/.test(id) &&
+      [at, by, question, text, answer].every((one) => typeof one === 'string') &&
+      (about === undefined || isTopic(about)),
   );
+}
+
+/** How many questions of the agent have no ruling. */
+export async function questionsLeft(root: string): Promise<number> {
+  const ruled = new Set((await rulingsOf({ root })).map(({ question }) => question));
+  return (await readLines(root, askedFile)).filter(
+    ({ id, question }) => typeof id === 'string' && question !== undefined && !ruled.has(id),
+  ).length;
 }
 
 /** Whether a text names a ruling: `R-1` is not in `R-12`. */

@@ -1,8 +1,9 @@
 import { basename, dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
-import { type Expected, isCommand } from './expected.ts';
+import type { Expected } from './expected.ts';
 import { alone, follow, isIn, read, write } from './files.ts';
+import { isCommand } from './forms.ts';
 import { type Project, readSheet } from './project.ts';
 import { filesAt } from './tree.ts';
 

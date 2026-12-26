@@ -4,14 +4,16 @@ import { agreementOf, commandFor } from './agreements.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
+import { isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
-import { boxAtWork, gateOf, log, personFile } from './gate.ts';
+import { boxAtWork, gateOf, log } from './gate.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
-import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
+import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { filesAt, isUnder } from './tree.ts';
+import { personFile } from './words.ts';
 
 export interface Question {
   text: string;
@@ -21,6 +23,8 @@ export interface Question {
   why: string;
   /** The field of the identity sheet that the answer fills. The options are then its values, as they are written there. */
   field?: IdentityField;
+  /** It decides this: a box can ask for it. */
+  about?: Topic;
 }
 
 /**
@@ -37,7 +41,8 @@ export type Pending =
   | { id: string; at: string; question: Question }
   | { id: string; at: string; waiver: { place: Place; why: string } & ({ box: string } | FilesToWaive) }
   | { agreement: { place: Place; box: string; command: string[] } }
-  | { signature: { place: Place; box: string } }
+  /** `early`: the rest of the gate is not there yet, and what they would sign can still change. */
+  | { signature: { place: Place; box: string; early?: true } }
   /** The files of the starter kit to read and approve, or their commit. */
   | { kit: { place: Place; box: string } };
 
@@ -47,7 +52,6 @@ export type Answer = { id: string } & (
   | { waiver: ({ box: string } | { file: string }) & { reason?: string } }
 );
 
-const file = '.dummy-proof/questions.jsonl';
 const journal = '.dummy-proof/journal.jsonl';
 const longest = 4_000;
 /** More of them, nobody would read their names. */
@@ -57,7 +61,7 @@ export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= longest;
 
 function checkQuestion(value: unknown): Question {
-  const { text, options, recommended, why, field } = Object(value) as Record<string, unknown>;
+  const { text, options, recommended, why, field, about } = Object(value) as Record<string, unknown>;
   if (!isText(text) || !isText(why)) throw new EngineError('damaged', 'A question has a text, and a why');
   if (!Array.isArray(options) || options.length < 2 || options.length > 10 || !options.every(isText)) {
     throw new EngineError('damaged', 'A question has from two to ten options');
@@ -72,9 +76,12 @@ function checkQuestion(value: unknown): Question {
       'One of the options is the recommended one, and no option is there twice',
     );
   }
-  if (field === undefined) return { text, options, recommended, why };
+  if (about !== undefined && !isTopic(about))
+    throw new EngineError('damaged', 'A question can be about "stack", and nothing else');
+  const question = { text, options, recommended, why, ...(about ? { about } : {}) };
+  if (field === undefined) return question;
   for (const option of options) valueFrom(String(field), option);
-  return { text, options, recommended, why, field: field as IdentityField };
+  return { ...question, field: field as IdentityField };
 }
 
 async function add(project: Project, entries: object[]): Promise<string[]> {
@@ -82,7 +89,7 @@ async function add(project: Project, entries: object[]): Promise<string[]> {
   const ids: string[] = [];
   for (const entry of entries) {
     const id = `q-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
-    await append(project.root, file, { id, at, ...entry });
+    await append(project.root, askedFile, { id, at, ...entry });
     ids.push(id);
   }
   await log(project, 'asked', { questions: ids });
@@ -143,7 +150,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     ...(await readLines(root, rulingsFile)).map(({ question }) => question),
     ...(await readLines(root, personFile)).map(({ request }) => request),
   ]);
-  const asked = (await readLines(root, file)) as unknown as Extract<Pending, { id: string }>[];
+  const asked = (await readLines(root, askedFile)) as unknown as Extract<Pending, { id: string }>[];
   const left = asked.flatMap((one): Pending[] => {
     if (typeof one.id !== 'string' || answered.has(one.id)) return [];
     if (!('waiver' in one)) return [one];
@@ -162,6 +169,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   });
   const toSign: Pending[] = [];
   const isFilled = (await identityOf(project)).missing.length === 0;
+  const isEarly = 'stage' in place && empty.some(({ expects }) => expects.type !== 'signature');
   for (const { id: box, expects } of empty) {
     if (isFilled && (expects.type === 'kit' || expects.type === 'license'))
       toSign.push({ kit: { place, box } });
@@ -170,7 +178,8 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
       (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
     );
     // Without its files, there is nothing to sign yet: they are for the agent to write.
-    if (files.every((some) => some && some.length > 0)) toSign.push({ signature: { place, box } });
+    if (files.every((some) => some && some.length > 0))
+      toSign.push({ signature: { place, box, ...(isEarly ? { early: true } : {}) } });
   }
   return [...left, ...toAgree, ...toSign];
 }

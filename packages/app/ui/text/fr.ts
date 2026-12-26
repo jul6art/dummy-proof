@@ -443,5 +443,17 @@ export const fr: Catalogue = {
   'readings.refused.secret': "C'est un fichier qui garde des clés. Il reste fermé.",
   'readings.refused.all':
     "Il y a là tous vos fichiers, ou ce que vos programmes gardent pour eux. Choisissez le dossier d'un projet, ou un seul document.",
+  'field.code': 'Où va le code',
+  'field.testCommand': 'Commande des tests',
+  'field.testReport': 'Rapport des tests',
+  'field.localStack': 'Commande qui le lance ici',
+  'expects.identity.of': "La fiche d'identité a : {fields}",
+  'expects.questions': "Chaque question de l'agent a votre réponse",
+  'proof.identity.of': 'Chacun de ces champs est rempli',
+  'proof.questions': 'Chacune a votre réponse',
+  'reason.no-section': "{files} n'a rien sous : {titles}",
+  'reason.no-ruling': "Vous n'avez encore rien tranché à ce sujet",
+  'reason.not-answered.one': '1 question vous attend',
+  'reason.not-answered': '{count} questions vous attendent',
   'kit.file.after': 'repris de {files}',
 };

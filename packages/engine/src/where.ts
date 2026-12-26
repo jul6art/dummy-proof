@@ -82,13 +82,15 @@ export async function whereOf(
   const state = await readState(project);
   const { stage, batches, blocked } = state;
   const place = placeAtWork(state);
-  const [{ boxes, strays, open }, pending, turn, running, repository] = await Promise.all([
+  const [{ boxes, strays, open }, all, turn, running, repository] = await Promise.all([
     gateOf(project, place),
     pendingOf(project),
     turnOf(project),
     runningOf(project),
     repositoryOf(project.root),
   ]);
+  // What can still change is not for them to read yet.
+  const pending = all.filter((one) => !('signature' in one && one.signature.early));
   const isOver = stage === 7 && state.status === 'signed';
   const isLeft = stage === 4 && batches.some(({ status }) => status !== 'done');
   const isToSign = open && 'stage' in place && !isOver && !isLeft;

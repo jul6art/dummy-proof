@@ -1,9 +1,9 @@
 import { longestLines, read, readLines, write } from './files.ts';
-import { personFile } from './gate.ts';
 import { documents, type Project, readSheet } from './project.ts';
 import { allowedAt, isAllowed, settingsOf } from './rules.ts';
 import { readState } from './state.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
+import { personFile } from './words.ts';
 
 /**
  * The project as it was when its stage started. A command writes what it wants, and no hook sees it: what has changed

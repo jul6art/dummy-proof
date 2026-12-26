@@ -7,7 +7,7 @@ const core = await readPack(fileURLToPath(new URL('..', import.meta.url)));
 /** What the gate of each stage asks for, as the method says it. */
 const gates = [
   ['brief', 'identity-sheet', 'license', 'starter-kit'],
-  ['stack', 'specs'],
+  ['specs-written', 'stack', 'stack-fields', 'no-open-question', 'inventory', 'specs'],
   ['choices', 'visuals'],
   ['acceptance-tests', 'no-open-question', 'rulings', 'decisions'],
   ['batches', 'full-suite'],
@@ -44,9 +44,6 @@ it('looks for what the text says, and not for a word', () => {
     if (!pattern) throw new Error(`no pattern in ${id}`);
     return new RegExp(pattern, 'mu').test(text);
   };
-  expect(holds(1, 'stack', '# Specs\n\n## The stack\n\nSymfony')).toBe(true);
-  expect(holds(1, 'stack', '## Pile technique : Symfony\nEt React')).toBe(true);
-  expect(holds(1, 'stack', '## Stack\n\n## Next')).toBe(false);
   expect(holds(7, 'readme', '![version](https://img.example/badge/version-1.2.0)')).toBe(true);
   expect(holds(7, 'readme', 'Version 1.2')).toBe(true);
   expect(holds(7, 'readme', 'Node 24.0 or later')).toBe(false);

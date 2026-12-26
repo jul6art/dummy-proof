@@ -1,7 +1,7 @@
 import type { BoxSeen, Expected, Reason } from '../../electron/api';
 import type { BoxState } from '../kit/box';
 import type { PlainKey, TextKey } from './en';
-import { fields, labelOf } from './identity';
+import { isField, labelOf } from './identity';
 import type { Translator } from './translator';
 import { commandLine, drawn } from './written';
 
@@ -49,7 +49,16 @@ function expectedText(expects: Expected, t: Translator): string {
     case 'rulings':
       return t.text('expects.rulings', { files: expects.in.join(', ') });
     case 'identity':
-      return t.text('expects.identity');
+      return expects.of
+        ? t.text('expects.identity.of', {
+            fields: expects.of
+              .filter(isField)
+              .map((one) => labelOf(one, t))
+              .join(', '),
+          })
+        : t.text('expects.identity');
+    case 'questions':
+      return t.text('expects.questions');
     case 'kit':
       return t.text('expects.kit');
     case 'license':
@@ -75,7 +84,9 @@ function provenText({ expected, count, score, files, rulings = [] }: Proof, t: T
     case 'signature':
       return t.text('proof.signed');
     case 'identity':
-      return t.text('proof.identity');
+      return expected.of ? t.text('proof.identity.of') : t.text('proof.identity');
+    case 'questions':
+      return t.text('proof.questions');
     case 'kit':
       return t.text('proof.kit', { files: files?.join(', ') ?? '' });
     case 'license':
@@ -104,6 +115,7 @@ const plain = {
   'unreadable-report': 'reason.unreadable-report',
   'no-test': 'reason.no-test',
   'not-printed': 'reason.not-printed',
+  'no-ruling': 'reason.no-ruling',
   'no-commit': 'reason.no-commit',
   'no-license': 'reason.no-license',
   'no-license-at-first': 'reason.no-license-at-first',
@@ -144,11 +156,19 @@ function refusedText(proof: Proof, t: Translator): string {
       });
     case 'exit-code':
       return t.text('reason.exit-code', { code: exitCode ?? '?' });
+    case 'no-section':
+      return t.text('reason.no-section', {
+        files: files.join(', '),
+        titles: (proof.sections ?? []).map((one) => t.own(one)).join(', '),
+      });
+    case 'not-answered':
+      return proof.questions === 1
+        ? t.text('reason.not-answered.one')
+        : t.text('reason.not-answered', { count: proof.questions ?? 0 });
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'field-missing': {
-      const names = proof.fields?.map((name) => fields.find((one) => one === name)) ?? [];
-      const missing = names.flatMap((name) => (name ? [labelOf(name, t)] : []));
+      const missing = proof.fields?.filter(isField).map((name) => labelOf(name, t)) ?? [];
       return t.text('reason.field-missing', { fields: missing.join(', ') });
     }
     case 'no-file':
@@ -182,7 +202,8 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
   }
   if (status === 'ticked' && last) return { state: 'ok', text: dated(provenText(last, t), last.at) };
   if (stale) return { state: 'todo', text: t.text('proof.stale') };
-  if (last?.reason === 'not-agreed') return { state: 'current', text: refusedText(last, t) };
+  if (last?.reason === 'not-agreed' || last?.reason === 'not-answered')
+    return { state: 'current', text: refusedText(last, t) };
   if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
     return { state: 'current', text: expectedText(expects, t) };
   }

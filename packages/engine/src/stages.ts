@@ -2,10 +2,11 @@ import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
-import { log, openGate, personFile } from './gate.ts';
+import { log, openGate } from './gate.ts';
 import type { Project } from './project.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
+import { personFile } from './words.ts';
 
 /**
  * Goes to the next stage, with its checklist. Every box is ticked or waived, and the person signed the gate as it

@@ -8,6 +8,8 @@ It holds data only.
 - `batch.yaml`: the ones of the gate of a batch.
 - `kit.yaml`: the files a project starts with, each with its template by language, in `kit/`. `{{name}}` is filled with
   the identity sheet.
+- `documents.yaml`: the documents the agent writes after the kickoff, each with its form by language, in `documents/`.
+  The gate of a stage can ask for the sections of a form: something is written under each title, in one of its languages.
 - `licenses/`: the texts of the licenses, as their authors publish them. Only the year and the name of who holds the
   rights are filled in, where the text leaves them blank.
 

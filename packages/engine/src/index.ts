@@ -7,12 +7,19 @@ export type { Box, BoxTemplate, Place } from './checklist.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
-export type { Expected, ProofType } from './expected.ts';
+export type { Expected, ProofType, Topic } from './expected.ts';
 export { type BoxSeen, type Gate, gateOf, note, noteStrays, type Proof } from './gate.ts';
-export { fieldsToAsk, type Identity, type IdentityField, identityOf, type Sheet } from './identity.ts';
+export {
+  fieldsOfStack,
+  fieldsToAsk,
+  type Identity,
+  type IdentityField,
+  identityOf,
+  type Sheet,
+} from './identity.ts';
 export { type Count, countTests } from './junit.ts';
 export { repositoryOf } from './kickoff.ts';
-export { type Kit, type KitFile, kitOf, proposeKit } from './kit.ts';
+export { type Kit, type KitFile, kitOf, proposeKit, templateOf } from './kit.ts';
 export { type License, licenses } from './licenses.ts';
 export {
   type Checklists,
@@ -29,7 +36,7 @@ export {
 } from './packs.ts';
 export { connectionsOf, type Progress, readProgress } from './progress.ts';
 export { createProject, type Documents, openProject, type Project, pathInside } from './project.ts';
-export { outputOf, printedFor, prove, runningOf, toSign } from './prove.ts';
+export { filesToSign, outputOf, printedFor, prove, runningOf, type ToRead, toSign } from './prove.ts';
 export {
   type Answer,
   ask,

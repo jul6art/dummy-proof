@@ -1,8 +1,8 @@
-import { type Document, parseDocument } from 'yaml';
+import { type Document, isMap, parseDocument } from 'yaml';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
 import { log } from './gate.ts';
-import { all, check, type Identity, identityOf } from './identity.ts';
+import { all, check, type Identity, identityOf, placeOf } from './identity.ts';
 import { type Documents, keepDocuments, type Project, sheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
@@ -100,7 +100,11 @@ export async function fillIn(project: Project, given: Identity): Promise<void> {
   const { remote: said, ...known } = await fromGit(root);
   const whole: Identity = { ...known, ...values, ...(said === undefined ? {} : { remote: said }), ...given };
   for (const [name] of all) {
-    if (whole[name] !== undefined && whole[name] !== values[name]) document.set(name, whole[name]);
+    if (whole[name] === undefined || whole[name] === values[name]) continue;
+    const [first = name, ...rest] = placeOf(name);
+    // Left empty, or holding something else, it has no place for a value.
+    if (rest.length > 0 && !isMap(document.get(first))) document.set(first, document.createNode({}));
+    document.setIn([first, ...rest], whole[name]);
   }
   await write(root, sheet, document.toString({ lineWidth: 0 }));
   await link(root, remote);

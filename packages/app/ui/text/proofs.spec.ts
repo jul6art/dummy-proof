@@ -104,6 +104,30 @@ describe('the line under a box', () => {
       'LICENSE is committed · 4 min ago',
     ],
     [
+      'the parts that are not written, in words that are not a text of the page',
+      {
+        last: proof({
+          reason: 'no-section',
+          files: ['docs/specs.md'],
+          sections: [{ en: 'The <b>stack</b>' }],
+        }),
+      },
+      'failed',
+      'docs/specs.md has nothing under: The <b>stack</b> · 4 min ago',
+    ],
+    [
+      'the fields of the identity sheet that wait for the stack',
+      { last: proof({ reason: 'field-missing', fields: ['code', 'testCommand'] }) },
+      'failed',
+      'still to answer: Where the code goes, Command of the tests · 4 min ago',
+    ],
+    [
+      'how many questions wait',
+      { last: proof({ reason: 'not-answered', questions: 1 }) },
+      'current',
+      '1 question waits for you',
+    ],
+    [
       'who let it go, and why',
       { status: 'waived', waiver: { at: ago(130), by: 'the person', reason: 'No network here' } },
       'waived',
@@ -160,6 +184,9 @@ describe('the line under a box', () => {
       'no-commit': true,
       'no-license': true,
       'no-license-at-first': true,
+      'no-section': true,
+      'no-ruling': true,
+      'not-answered': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

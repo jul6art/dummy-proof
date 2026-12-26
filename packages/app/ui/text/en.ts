@@ -435,6 +435,18 @@ export const en = {
   'readings.refused.secret': 'This is a file that keeps keys. It stays closed.',
   'readings.refused.all':
     'This holds all your files, or what your programs keep for themselves. Choose the folder of a project, or one document.',
+  'field.code': 'Where the code goes',
+  'field.testCommand': 'Command of the tests',
+  'field.testReport': 'Report of the tests',
+  'field.localStack': 'Command that starts it here',
+  'expects.identity.of': 'The identity sheet has: {fields}',
+  'expects.questions': 'Each question of the agent has your answer',
+  'proof.identity.of': 'Each of these fields is filled',
+  'proof.questions': 'Each one has your answer',
+  'reason.no-section': '{files} has nothing under: {titles}',
+  'reason.no-ruling': 'You have decided nothing about it yet',
+  'reason.not-answered.one': '1 question waits for you',
+  'reason.not-answered': '{count} questions wait for you',
   'kit.file.after': 'taken from {files}',
 } as const;
 

@@ -18,6 +18,7 @@ import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
 import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
 import { hasReference, straysOf, takeReference } from './strays.ts';
+import { wordsOf } from './words.ts';
 
 /** What the engine read for one box, one day. */
 export interface Proof extends Evidence {
@@ -50,8 +51,6 @@ export interface Gate {
   /** The mark of all that is above, proofs included: the person signs this, and nothing that is written later. */
   print: string;
 }
-
-export const personFile = '.dummy-proof/person.jsonl';
 
 export async function log({ root }: Project, event: string, about: object = {}): Promise<void> {
   await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event, ...about });
@@ -132,17 +131,6 @@ export async function proofOf(
   const path = `.dummy-proof/proofs/${checkName(box.proof, 100)}.yaml`;
   const proof = await proofIn(root, path, place, box, since);
   return proof?.passed === true ? proof : undefined;
-}
-
-/** What the person did for one box, since it is there. */
-export async function wordsOf(
-  root: string,
-  place: Place,
-  { since }: Checklist,
-): Promise<Record<string, unknown>[]> {
-  return (await readLines(root, personFile)).filter(
-    ({ at, place: its }) => samePlace(place, its) && Date.parse(String(at)) >= Date.parse(since),
-  );
 }
 
 export function isAtWork({ stage, status, batches }: State, place: Place): boolean {
