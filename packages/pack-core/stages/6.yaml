@@ -1,0 +1,31 @@
+boxes:
+  - id: domain
+    label:
+      en: The domain answers
+      fr: Le domaine répond
+    expects: { type: signature }
+  - id: server
+    label:
+      en: The server is configured
+      fr: Le serveur est configuré
+    expects: { type: signature }
+  - id: variables
+    label:
+      en: The environment variables are filled in
+      fr: Les variables d'environnement sont renseignées
+    expects: { type: signature }
+  - id: deployment
+    label:
+      en: The project is deployed
+      fr: Le projet est déployé
+    expects: { type: signature }
+  - id: after-deployment
+    label:
+      en: You checked the project once online
+      fr: Vous avez contrôlé le projet une fois en ligne
+    expects: { type: signature }
+  - id: workarounds
+    label:
+      en: You read the workarounds still in place
+      fr: Vous avez relu les contournements encore en place
+    expects: { type: signature }

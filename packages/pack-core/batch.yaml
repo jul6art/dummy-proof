@@ -1,0 +1,36 @@
+boxes:
+  - id: acceptance-tests
+    label:
+      en: The acceptance tests of the batch are green
+      fr: Les tests d'acceptation du lot sont verts
+    expects: { type: tests, skipped: refused }
+  - id: quality
+    label:
+      en: The quality review left no open finding
+      fr: La relecture qualité ne laisse aucun manquement ouvert
+    expects: { type: signature }
+  - id: full-suite
+    label:
+      en: The whole suite is green, with no fewer tests than the batch before
+      fr: La suite complète est verte, sans moins de tests qu'au lot précédent
+    expects: { type: tests, atLeast: last-batch }
+  - id: workarounds
+    label:
+      en: No workaround is out of the register
+      fr: Aucun contournement n'est hors du registre
+    expects: { type: signature }
+  - id: handoff
+    label:
+      en: The handoff is up to date
+      fr: La passation est à jour
+    # Signed as it is: the one of the batch before would do otherwise.
+    expects: { type: signature, of: [docs/handoff.md] }
+  - id: commit
+    label:
+      en: The batch is committed
+      fr: Le lot est commité
+    expects:
+      type: command
+      command: [git, status, --porcelain, --, ., ":(exclude).dummy-proof"]
+      # Nothing at all is printed.
+      prints: '(?<![\s\S])(?![\s\S])'

@@ -1,0 +1,11 @@
+boxes:
+  - id: batches
+    label:
+      en: You saw that every batch is done
+      fr: Vous avez vu que tous les lots sont faits
+    expects: { type: signature, of: [.dummy-proof/batches] }
+  - id: full-suite
+    label:
+      en: The whole suite is green
+      fr: La suite complète est verte
+    expects: { type: tests, atLeast: last-batch }

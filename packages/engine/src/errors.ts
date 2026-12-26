@@ -24,6 +24,8 @@ export type Refusal =
   | 'unsigned'
   /** Something else comes first. */
   | 'too-soon'
+  /** A pack asks for less than the ones before it. */
+  | 'weaker'
   /** Another program is writing and does not finish, or took over. */
   | 'busy';
 

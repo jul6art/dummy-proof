@@ -1,0 +1,12 @@
+boxes:
+  - id: stack
+    label:
+      en: The stack is decided, and written in the specs
+      fr: La stack est tranchée, et écrite dans les specs
+    expects:
+      { type: file, path: docs/specs.md, contains: '^#+ .*\b([Ss]tack|[Pp]ile|[Tt]echnolog\w+)\b.*\n+[^#\s]' }
+  - id: specs
+    label:
+      en: You signed the specs
+      fr: Vous avez signé les specs
+    expects: { type: signature, of: [docs/specs.md] }

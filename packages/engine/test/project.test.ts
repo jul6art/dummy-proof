@@ -203,6 +203,12 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'openFolder',
       'refusalToRead',
       'refusalToRun',
+      // A pack has its own folder: see packs.test.ts.
+      'commandsOf',
+      'compose',
+      'fill',
+      'packsOf',
+      'readPack',
       'refusalToStop',
       'refusalToTouch',
       'refusalToWrite',

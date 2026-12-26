@@ -3,7 +3,7 @@ import { readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
-import { type Expected, isCommand, isReport } from './expected.ts';
+import { type Expected, isCommand, isReport, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
 import { type Count, countTests } from './junit.ts';
 import { type Run, run } from './run.ts';
@@ -95,7 +95,7 @@ interface Runnable {
 /** What a run says, or why it says nothing. The files have to be the same before and after: which ones ran, otherwise? */
 async function runFor(
   root: string,
-  { command, covers, minutes = 15, report }: Runnable,
+  { command, covers, minutes = longestRun, report }: Runnable,
   { env, output, signal }: Context,
 ): Promise<{ evidence: Evidence; run?: Run }> {
   const written = report ? [report] : [];

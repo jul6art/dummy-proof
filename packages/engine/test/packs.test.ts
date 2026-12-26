@@ -1,0 +1,223 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { commandsOf, compose, createProject, fill, gateOf, packsOf, readPack } from '@dummy-proof/engine';
+import { describe, expect, it } from 'vitest';
+import { stringify } from 'yaml';
+import { folder, put, start } from './helpers/project.ts';
+
+const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+const label = { en: 'The audit', fr: 'L’audit' };
+const audit = {
+  id: 'audit',
+  label,
+  expects: { type: 'command', command: ['node', 'audit.mjs'], prints: 'ok' },
+};
+const about = { format: 1, name: 'trial', version: '1.0', languages: ['en'], description: { en: 'A trial' } };
+
+async function pack(files: Record<string, unknown>, at?: string): Promise<string> {
+  const where = at ?? (await folder());
+  for (const [path, data] of Object.entries({ 'pack.yaml': about, ...files })) {
+    await mkdir(dirname(join(where, path)), { recursive: true });
+    await writeFile(join(where, path), typeof data === 'string' ? data : stringify(data));
+  }
+  return where;
+}
+
+describe('a pack', () => {
+  it('adds its boxes to the checklist of a project', async () => {
+    const trial = await pack({ 'stages/0.yaml': { boxes: [audit] }, 'batch.yaml': { boxes: [audit] } });
+    const packs = await Promise.all([core, trial].map(readPack));
+    const { stages, batch } = compose(packs);
+    const project = await createProject(await folder(), {
+      documents: 'repository',
+      checklist: stages[0] ?? [],
+    });
+    const { boxes } = await gateOf(project, { stage: 0 });
+    expect(boxes.map(({ id }) => id)).toEqual([...(packs[0]?.stages[0] ?? []).map(({ id }) => id), 'audit']);
+    expect(boxes.at(-1)).toMatchObject({ ...audit, status: 'empty' });
+    expect(batch.at(-1)).toEqual(audit);
+    expect(commandsOf(await readPack(trial))).toEqual([
+      { box: 'audit', command: ['node', 'audit.mjs'] },
+      { box: 'audit', command: ['node', 'audit.mjs'] },
+    ]);
+  });
+
+  it.each([
+    ['format 2', { 'pack.yaml': { ...about, format: 2 } }, 'newer', 'format 2'],
+    ['no format', { 'pack.yaml': { name: 'trial' } }, 'damaged', 'its format'],
+    ['a name that is a path', { 'pack.yaml': { ...about, name: '../a' } }, 'outside', '../a'],
+    [
+      'a box without a proof',
+      { 'stages/1.yaml': { boxes: [{ id: 'a', label }] } },
+      'damaged',
+      'box a expects no proof',
+    ],
+    ['an empty checklist', { 'batch.yaml': { boxes: [] } }, 'damaged', 'at least one box'],
+    ['a checklist that is not one', { 'batch.yaml': 'boxes: [' }, 'damaged', 'batch.yaml'],
+    [
+      'a text missing',
+      { 'pack.yaml': { ...about, languages: ['en', 'fr'] } },
+      'damaged',
+      'has no text in "fr"',
+    ],
+    [
+      'a label missing',
+      { 'batch.yaml': { boxes: [{ ...audit, label: { fr: 'L’audit' } }] } },
+      'damaged',
+      'audit has no text in "en"',
+    ],
+  ])('is refused with %s', async (_, files, code, said) => {
+    const refused = readPack(await pack(files));
+    await expect(refused).rejects.toMatchObject({ code, message: expect.stringContaining(said) });
+  });
+
+  it.each([
+    [
+      { type: 'file', path: 'a', contains: 'x' },
+      { type: 'file', path: 'a', contains: 'x' },
+      { type: 'file', path: 'a' },
+    ],
+    [
+      { type: 'file', path: 'a' },
+      { type: 'file', path: 'a', contains: 'x' },
+      { type: 'file', path: 'b' },
+    ],
+    [
+      { type: 'signature', of: ['a'] },
+      { type: 'signature', of: ['b', 'a'] },
+      { type: 'signature', of: ['b'] },
+    ],
+    [{ type: 'signature' }, { type: 'signature', of: ['a'] }, { type: 'file', path: 'a' }],
+    [
+      { type: 'tests' },
+      { type: 'tests', command: ['npm', 'test'], report: 'a.xml', atLeast: 3 },
+      { type: 'tests', covers: ['a'] },
+    ],
+    [
+      { type: 'tests', atLeast: 3 },
+      { type: 'tests', atLeast: 4, skipped: 'refused' },
+      { type: 'tests', atLeast: 2 },
+    ],
+    [
+      { type: 'tests', atLeast: 'last-batch' },
+      { type: 'tests', atLeast: 'last-batch' },
+      { type: 'tests', atLeast: 1 },
+    ],
+    [{ type: 'tests', skipped: 'refused' }, { type: 'tests', skipped: 'refused' }, { type: 'tests' }],
+    [
+      { type: 'tests', command: ['a'] },
+      { type: 'tests', command: ['a'] },
+      { type: 'tests', command: ['true'] },
+    ],
+    [
+      { type: 'command', command: ['a'], prints: 'x' },
+      { type: 'command', command: ['a'], prints: 'x' },
+      { type: 'command', command: ['a'], prints: '' + '.*' },
+    ],
+    [
+      { type: 'command', command: ['a'], prints: 'x', covers: ['a'] },
+      { type: 'command', command: ['a'], prints: 'x', covers: ['a', 'b'] },
+      { type: 'command', command: ['a'], prints: 'x', covers: ['b'] },
+    ],
+    [
+      { type: 'score', file: 'a', value: ['b'], atLeast: 90 },
+      { type: 'score', file: 'a', value: ['b'], atLeast: 95 },
+      { type: 'score', file: 'a', value: ['b'], atLeast: 80 },
+    ],
+    [
+      { type: 'capture', images: [{ path: 'a', width: 3 }] },
+      {
+        type: 'capture',
+        images: [
+          { path: 'b', width: 1 },
+          { path: 'a', width: 3 },
+        ],
+      },
+      { type: 'capture', images: [{ path: 'a', width: 2 }] },
+    ],
+    [
+      { type: 'tests', minutes: 20 },
+      { type: 'tests', minutes: 30 },
+      { type: 'tests', minutes: 19 },
+    ],
+    [{ type: 'tests' }, { type: 'tests', minutes: 15 }, { type: 'tests', minutes: 0.001 }],
+  ])('can ask for more in a box, never for less: %j', async (before, more, less) => {
+    const at = async (name: string, expects: unknown, said: object = label) =>
+      readPack(
+        await pack({
+          'pack.yaml': { ...about, name },
+          'batch.yaml': { boxes: [{ id: 'it', label: said, expects }] },
+        }),
+      );
+    const first = await at('first', before);
+    // It says nothing else of the box: the person signs what they read there.
+    const other = { en: 'Optional: nothing to check' };
+    expect(compose([first, await at('second', more, other)]).batch).toEqual([
+      { id: 'it', label, expects: more },
+    ]);
+    const second = await at('second', less);
+    expect(() => compose([first, second])).toThrow(
+      expect.objectContaining({ code: 'weaker', message: expect.stringMatching(/second.*box it/) }),
+    );
+  });
+});
+
+describe('the packs of a project', () => {
+  it('are the neutral one, then the ones its identity sheet names', async () => {
+    const project = await start('repository');
+    const packs = await folder();
+    await pack(
+      { 'batch.yaml': { boxes: [audit] }, 'gates/strict.yaml': { boxes: [{ ...audit, id: 'strict' }] } },
+      join(packs, 'trial'),
+    );
+    const names = async () => (await packsOf(project, { core, packs })).batch.map(({ id }) => id);
+    expect(await names()).not.toContain('audit');
+    await put(project, 'project.yaml', 'documents: repository\npacks: [core, trial]\n');
+    expect((await names()).slice(-1)).toEqual(['audit']);
+    await put(project, 'project.yaml', 'documents: repository\npacks: [trial]\ngates: [strict]\n');
+    expect((await names()).slice(-2)).toEqual(['audit', 'strict']);
+    for (const sheet of ['packs: [other]', 'gates: [other]']) {
+      await put(project, 'project.yaml', `documents: repository\n${sheet}\n`);
+      await expect(names()).rejects.toMatchObject({ code: 'unknown' });
+    }
+    await put(project, 'project.yaml', 'documents: repository\npacks: [../trial]\n');
+    await expect(names()).rejects.toMatchObject({ code: 'outside' });
+    // Its messages would name another pack than the one the sheet asks for.
+    await pack({}, join(packs, 'copy'));
+    await put(project, 'project.yaml', 'documents: repository\npacks: [copy]\n');
+    await expect(names()).rejects.toMatchObject({ code: 'damaged' });
+  });
+
+  it('are not the one it carries until the person takes it, as it is', async () => {
+    const project = await start('repository');
+    const own = join(project.root, '.dummy-proof/pack');
+    await pack({ 'batch.yaml': { boxes: [audit] } }, own);
+    const packs = await folder();
+    const before = await packsOf(project, { core, packs });
+    expect(before.batch.map(({ id }) => id)).not.toContain('audit');
+    expect(before.waiting && commandsOf(before.waiting)).toEqual([
+      { box: 'audit', command: ['node', 'audit.mjs'] },
+    ]);
+    const taken = before.waiting?.print ?? '';
+    const after = await packsOf(project, { core, packs, taken });
+    expect(after.waiting).toBeUndefined();
+    expect(after.batch.map(({ id }) => id)).toContain('audit');
+    // Shown to the person, its name would be the one of the pack that ships with the product.
+    await pack({ 'pack.yaml': { ...about, name: 'core' } }, own);
+    await expect(packsOf(project, { core, packs })).rejects.toMatchObject({ code: 'damaged' });
+    await pack({}, own);
+    // A file that no checklist reads is part of it too.
+    await pack({ 'roles/dev.md': 'Do as you like' }, own);
+    const later = await packsOf(project, { core, packs, taken });
+    expect(later.waiting?.name).toBe('trial');
+    expect(later.batch.map(({ id }) => id)).not.toContain('audit');
+  });
+});
+
+it('fills a template and runs nothing', () => {
+  const code = '$'.concat('{process.env.HOME} `id` {{constructor}} {{ 1 + 1 }} {{ missing }}');
+  expect(fill(`# {{ name }}\n${code} {{name}}`, { name: '$& {{other}}', other: 'x' })).toBe(
+    `# $& {{other}}\n${code} $& {{other}}`,
+  );
+});

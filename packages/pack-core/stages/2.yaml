@@ -1,0 +1,11 @@
+boxes:
+  - id: choices
+    label:
+      en: You chose among the logos and the mockups
+      fr: Vous avez choisi parmi les logos et les maquettes
+    expects: { type: signature, of: [.dummy-proof/mockups] }
+  - id: visuals
+    label:
+      en: What you kept is exported as PNG images
+      fr: Ce que vous avez retenu est exporté en images PNG
+    expects: { type: signature, of: [.dummy-proof/mockups/kept] }

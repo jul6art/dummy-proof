@@ -29,6 +29,9 @@ export type Expected =
 
 export type ProofType = Expected['type'];
 
+/** How many minutes a program has, when its box does not say. */
+export const longestRun = 15;
+
 type Check = (value: unknown) => boolean;
 const text: Check = (value) => typeof value === 'string' && value !== '';
 export const isCommand = (value: unknown): value is string[] =>

@@ -1,0 +1,242 @@
+import { realpath } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { parse } from 'yaml';
+import { type BoxTemplate, instantiate } from './checklist.ts';
+import { EngineError } from './errors.ts';
+import { type Expected, longestRun } from './expected.ts';
+import { read } from './files.ts';
+import { type Project, readSheet } from './project.ts';
+import { checkName } from './state.ts';
+import { filesAt, printOf, treeOf } from './tree.ts';
+
+/** The form of the files of a pack that this engine reads. */
+const packFormat = 1;
+const ownFolder = '.dummy-proof/pack';
+
+/** What a pack brings: data only. Its commands are run by the engine, once the person has taken the pack. */
+export interface Pack {
+  name: string;
+  version: string;
+  /** In each of its languages. */
+  description: Record<string, string>;
+  languages: string[];
+  /** The boxes it adds to the gate of each stage, from 0 to 7. */
+  stages: BoxTemplate[][];
+  /** The ones it adds to the gate of each batch. */
+  batch: BoxTemplate[];
+  /** The gates a project takes or leaves, by name. */
+  gates: Record<string, BoxTemplate[]>;
+  /** Where its files are. */
+  folder: string;
+  /** The mark of all its files: changed, it is another pack, and the person takes it again. */
+  print: string;
+}
+
+export type Checklists = Pick<Pack, 'stages' | 'batch'>;
+
+async function readData(folder: string, path: string): Promise<Record<string, unknown> | undefined> {
+  const text = await read(folder, path);
+  if (text === undefined) return undefined;
+  try {
+    return Object(parse(text)) as Record<string, unknown>;
+  } catch {
+    throw new EngineError('damaged', `Not a file of a pack: ${path}`);
+  }
+}
+
+/** Reads a pack, and refuses it whole when one of its boxes could never be ticked, or would be without a proof. */
+export async function readPack(asked: string): Promise<Pack> {
+  const folder = await realpath(asked).catch(() => undefined);
+  const about = folder && (await readData(folder, 'pack.yaml'));
+  if (!about) throw new EngineError('unknown', `No pack here: ${asked}`);
+  const { format, version, languages, description } = about;
+  const damaged = (why: string) => new EngineError('damaged', `${why}: ${folder}`);
+  if (typeof format === 'number' && format > packFormat) {
+    throw new EngineError(
+      'newer',
+      `This pack has the format ${format}, and this version reads ${packFormat}`,
+    );
+  }
+  if (format !== packFormat) throw damaged('A pack says its format');
+  const name = checkName(about.name);
+  if (typeof version !== 'string') throw damaged(`The pack ${name} says its version, as a text`);
+  if (!Array.isArray(languages) || !languages.includes('en')) {
+    throw damaged(`The pack ${name} says its languages, English among them`);
+  }
+  const checkTexts = (texts: unknown, what: string) => {
+    const missing = languages.find((one) => {
+      const text: unknown = Reflect.get(Object(texts), String(one));
+      return typeof text !== 'string' || !text.trim();
+    });
+    if (missing) throw damaged(`In the pack ${name}, ${what} has no text in "${missing}"`);
+  };
+  checkTexts(description, 'the description');
+
+  const boxesOf = async (path: string): Promise<BoxTemplate[]> => {
+    const data = await readData(folder, path);
+    if (!data) return [];
+    const boxes = instantiate(data.boxes as BoxTemplate[], `${path} of the pack ${name}`);
+    for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
+    return boxes.map(({ status: _, ...box }) => box);
+  };
+  const files = await filesAt(folder, ['.']);
+  const gates = files.flatMap((file) => /^gates\/([^/]+)\.yaml$/.exec(file)?.[1] ?? []);
+  return {
+    name,
+    version,
+    description: description as Record<string, string>,
+    languages: languages.map(String),
+    stages: await Promise.all(Array.from({ length: 8 }, (_, stage) => boxesOf(`stages/${stage}.yaml`))),
+    batch: await boxesOf('batch.yaml'),
+    gates: Object.fromEntries(
+      await Promise.all(gates.map(async (gate) => [checkName(gate), await boxesOf(`gates/${gate}.yaml`)])),
+    ),
+    folder,
+    print: printOf(await treeOf(folder, files)),
+  };
+}
+
+const holdsAll = (now: unknown[] = [], before: unknown[] = []) =>
+  before.every((one) => now.some((other) => isDeepStrictEqual(one, other)));
+
+/** Whether a proof asks for at least all that another one asked for. Two kinds are not compared. */
+function isAsStrong(before: Expected, now: Expected): boolean {
+  if (before.type === 'tests' && now.type === 'tests') {
+    // What was left to the identity sheet can be said. A floor that is a number only goes up.
+    const same = (['command', 'report'] as const).every(
+      (key) => before[key] === undefined || isDeepStrictEqual(before[key], now[key]),
+    );
+    const floor =
+      before.atLeast === now.atLeast ||
+      before.atLeast === undefined ||
+      (typeof before.atLeast === 'number' &&
+        typeof now.atLeast === 'number' &&
+        now.atLeast >= before.atLeast);
+    return (
+      same &&
+      floor &&
+      (!before.skipped || now.skipped === 'refused') &&
+      coversAll(before, now) &&
+      lastsAsLong(before, now)
+    );
+  }
+  if (before.type === 'command' && now.type === 'command') {
+    return (
+      isDeepStrictEqual(before.command, now.command) &&
+      before.prints === now.prints &&
+      coversAll(before, now) &&
+      lastsAsLong(before, now)
+    );
+  }
+  if (before.type === 'score' && now.type === 'score') {
+    const isSame = before.file === now.file && isDeepStrictEqual(before.value, now.value);
+    return isSame && now.atLeast >= before.atLeast;
+  }
+  if (before.type === 'file' && now.type === 'file') {
+    return before.path === now.path && (!before.contains || before.contains === now.contains);
+  }
+  if (before.type === 'capture' && now.type === 'capture') return holdsAll(now.images, before.images);
+  return before.type === 'signature' && now.type === 'signature' && holdsAll(now.of, before.of);
+}
+
+/** Without a list, a proof covers the whole project. */
+const coversAll = (before: { covers?: string[] }, now: { covers?: string[] }): boolean =>
+  !now.covers || (before.covers !== undefined && holdsAll(now.covers, before.covers));
+
+/** Too short, nothing could ever tick the box. */
+const lastsAsLong = (before: { minutes?: number }, now: { minutes?: number }): boolean =>
+  (now.minutes ?? longestRun) >= (before.minutes ?? longestRun);
+
+/**
+ * Adds the boxes of a pack to the ones before it. It cannot take one away, ask for less, or say something else of it: the
+ * person signs what they read there.
+ */
+function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemplate[] {
+  const all = [...before];
+  for (const box of boxes) {
+    const at = all.findIndex(({ id }) => id === box.id);
+    const known = all[at];
+    if (!known) all.push(box);
+    else if (isAsStrong(known.expects, box.expects)) all[at] = { ...box, label: known.label };
+    else
+      throw new EngineError(
+        'weaker',
+        `The pack ${pack} asks for less than what is there in the box ${box.id}`,
+      );
+  }
+  return all;
+}
+
+/** Puts packs together, the first ones first. The gates in option that the project took add their boxes to each batch. */
+export function compose(packs: Pack[], gates: string[] = []): Checklists {
+  let stages: BoxTemplate[][] = Array.from({ length: 8 }, () => []);
+  let batch: BoxTemplate[] = [];
+  for (const pack of packs) {
+    stages = stages.map((boxes, stage) => add(boxes, pack.stages[stage] ?? [], pack.name));
+    batch = add(batch, pack.batch, pack.name);
+  }
+  for (const gate of gates) {
+    const from = packs.filter((pack) => Object.hasOwn(pack.gates, gate));
+    if (from.length === 0) throw new EngineError('unknown', `No pack has the gate ${gate}`);
+    for (const pack of from) batch = add(batch, pack.gates[gate] ?? [], pack.name);
+  }
+  return { stages, batch };
+}
+
+/** The programs a pack asks to run, each with its box: the person reads them before taking it. */
+export function commandsOf(pack: Pack): { box: string; command: string[] }[] {
+  return [...pack.stages.flat(), ...pack.batch, ...Object.values(pack.gates).flat()].flatMap(
+    ({ id, expects }) =>
+      'command' in expects && expects.command ? [{ box: id, command: expects.command }] : [],
+  );
+}
+
+export interface PackSources {
+  /** The folder of the pack that ships with the product. */
+  core: string;
+  /** The folder where the person puts the ones they take, each in a folder of its name. */
+  packs: string;
+  /**
+   * The mark of the pack of this project that the person took. It is not kept in the project: a repository that is
+   * cloned would come with its own agreement.
+   */
+  taken?: string;
+}
+
+export interface Packs extends Checklists {
+  packs: Pack[];
+  /** The one that is in the project, and that the person has not taken, or not as it is now. It adds nothing. */
+  waiting?: Pack;
+}
+
+/** The checklists of a project: the neutral pack, the ones its identity sheet names, then the one it carries. */
+export async function packsOf(project: Project, { core, packs: kept, taken }: PackSources): Promise<Packs> {
+  const { packs: named, gates } = await readSheet(project.root);
+  const names = Array.isArray(named)
+    ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
+    : [];
+  const packs = [await readPack(core)];
+  for (const name of new Set(names)) {
+    const pack = await readPack(join(kept, name));
+    if (pack.name !== name)
+      throw new EngineError('damaged', `The folder ${name} holds the pack ${pack.name}`);
+    packs.push(pack);
+  }
+  const hasOwn = (await read(project.root, `${ownFolder}/pack.yaml`)) !== undefined;
+  const own = hasOwn ? await readPack(join(project.root, ownFolder)) : undefined;
+  if (own && packs.some(({ name }) => name === own.name)) {
+    throw new EngineError('damaged', `The pack of the project has the name of another one: ${own.name}`);
+  }
+  const isTaken = own !== undefined && own.print === taken;
+  if (isTaken) packs.push(own);
+  const wanted = Array.isArray(gates) ? gates.map((gate) => checkName(gate)) : [];
+  return { ...compose(packs, wanted), packs, ...(own && !isTaken ? { waiting: own } : {}) };
+}
+
+/** Fills a template: `{{name}}` becomes its value, and nothing else is looked at. A name nobody knows stays. */
+export function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{\s*([\w-]+)\s*\}\}/g, (whole, name: string) =>
+    Object.hasOwn(values, name) ? String(values[name]) : whole,
+  );
+}

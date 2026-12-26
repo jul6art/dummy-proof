@@ -1,0 +1,26 @@
+boxes:
+  - id: showcase
+    label:
+      en: The project card is written
+      fr: La fiche du projet est produite
+    expects: { type: file, path: docs/showcase.md }
+  - id: showcase-read
+    label:
+      en: You read the project card
+      fr: Vous avez relu la fiche du projet
+    expects: { type: signature, of: [docs/showcase.md] }
+  - id: tag
+    label:
+      en: The version is tagged
+      fr: La version est taguée
+    expects: { type: command, command: [git, tag, --points-at, HEAD], prints: '^v?\d+\.\d+' }
+  - id: changelog
+    label:
+      en: The changelog says what is in this version
+      fr: Le journal des versions dit ce que contient cette version
+    expects: { type: file, path: CHANGELOG.md, contains: '^#+ .*\d+\.\d+' }
+  - id: readme
+    label:
+      en: The README has its badges, and says the version
+      fr: Le README porte ses badges, et dit la version
+    expects: { type: file, path: README.md, contains: '([Bb]adge|[Vv]ersion|[Rr]elease)\S*[^\n]*\d+\.\d+' }

@@ -1,0 +1,16 @@
+boxes:
+  - id: acceptance-tests
+    label:
+      en: Each batch has its acceptance tests, written before any code
+      fr: Chaque lot a ses tests d'acceptation, écrits avant tout code
+    expects: { type: signature, of: [.dummy-proof/batches] }
+  - id: no-open-question
+    label:
+      en: No question is left open
+      fr: Il ne reste aucune question ouverte
+    expects: { type: signature }
+  - id: decisions
+    label:
+      en: You accepted the decision records
+      fr: Vous avez accepté les ADR
+    expects: { type: signature, of: [docs/adr] }

@@ -1,0 +1,21 @@
+boxes:
+  - id: brief
+    label:
+      en: The brief is kept as it was given
+      fr: Le brief est rangé tel qu'il a été donné
+    expects: { type: file, path: docs/history.md }
+  - id: identity-sheet
+    label:
+      en: The identity sheet is complete, and you read it
+      fr: La fiche d'identité est complète, et vous l'avez relue
+    expects: { type: signature, of: [.dummy-proof/project.yaml] }
+  - id: license
+    label:
+      en: The license is chosen, and its file is there
+      fr: La licence est choisie, et son fichier est là
+    expects: { type: signature, of: [LICENSE.md] }
+  - id: starter-kit
+    label:
+      en: You approved the files of the starter kit
+      fr: Vous avez validé les fichiers du kit de départ
+    expects: { type: signature, of: [README.md, .gitignore, .editorconfig] }

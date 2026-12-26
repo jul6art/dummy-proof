@@ -1,0 +1,11 @@
+boxes:
+  - id: delivery-record
+    label:
+      en: The delivery record is made
+      fr: Le dossier de livraison est généré
+    expects: { type: file, path: .dummy-proof/delivery/index.html }
+  - id: delivery-read
+    label:
+      en: You read the delivery record
+      fr: Vous avez relu le dossier de livraison
+    expects: { type: signature, of: [.dummy-proof/delivery] }

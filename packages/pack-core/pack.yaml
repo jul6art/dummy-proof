@@ -1,0 +1,7 @@
+format: 1
+name: core
+version: 0.0.0
+languages: [en, fr]
+description:
+  en: The gates of the eight stages, for no stack in particular.
+  fr: Les portes des huit étapes, sans stack particulière.
