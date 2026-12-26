@@ -1,20 +1,17 @@
 import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { EngineError } from './errors.ts';
+import { type Expected, wrongIn } from './expected.ts';
 import { read, write } from './files.ts';
 import type { Project } from './project.ts';
 import { checkName } from './state.ts';
 
-/** What can prove a box. Nothing here means "the agent says so". */
-export type ProofType = 'tests' | 'command' | 'score' | 'file' | 'capture' | 'signature';
-const types: unknown[] = ['tests', 'command', 'score', 'file', 'capture', 'signature'];
-
-/** A box as a pack writes it. The engine reads the kind of its proof; the rest of what it expects goes with it. */
+/** A box as a pack writes it. */
 export interface BoxTemplate {
   /** The same for ever: the proofs and the waivers name the box by it. */
   id: string;
   /** Its text, in one language or in each: `{ en: …, fr: … }`. */
   label: string | Record<string, string>;
-  expects: { type: ProofType; [parameter: string]: unknown };
+  expects: Expected;
 }
 
 export interface Box extends BoxTemplate {
@@ -41,6 +38,9 @@ export function fileOf(place: Place): string {
   throw new EngineError('outside', `Not a stage: ${JSON.stringify(place.stage)}`);
 }
 
+export const placeName = (place: Place): string =>
+  'batch' in place ? `the batch ${place.batch}` : `the stage ${place.stage}`;
+
 export const samePlace = (a: Place, b: unknown): boolean => {
   const { stage, batch } = Object(b) as Record<string, unknown>;
   return 'batch' in a ? a.batch === batch && stage === undefined : a.stage === stage && batch === undefined;
@@ -59,9 +59,8 @@ function checkTemplates(value: unknown, where: string): BoxTemplate[] {
   if (new Set(ids).size < ids.length) throw damaged('A box is there twice');
   for (const { id, label, expects } of value as Record<string, unknown>[]) {
     if (!isLabel(label)) throw damaged(`The box ${id} has no label`);
-    if (!types.includes((Object(expects) as Record<string, unknown>).type)) {
-      throw damaged(`The box ${id} expects no proof the engine knows`);
-    }
+    const wrong = wrongIn(expects);
+    if (wrong) throw damaged(`The box ${id} expects ${wrong}`);
   }
   return value as BoxTemplate[];
 }
@@ -76,17 +75,14 @@ export function instantiate(templates: BoxTemplate[], where: string): Box[] {
   }));
 }
 
-export async function writeChecklist(
-  root: string,
-  place: Place,
-  about: Record<string, unknown>,
-  boxes: Box[],
-): Promise<void> {
-  await write(root, fileOf(place), stringify({ ...place, ...about, boxes }, format));
+export async function writeChecklist(root: string, place: Place, boxes: Box[]): Promise<void> {
+  await write(root, fileOf(place), stringify({ ...place, since: new Date().toISOString(), boxes }, format));
 }
 
 export interface Checklist {
   boxes: Box[];
+  /** When it was given to the project. What was proven, signed or waived before says nothing of it. */
+  since: string;
   /** Everything else in the file, in the order it was written. */
   document: Document;
 }
@@ -99,9 +95,19 @@ export async function readChecklist({ root }: Project, place: Place): Promise<Ch
   if (document.errors.length > 0 || !isMap(document.contents)) {
     throw new EngineError('damaged', `Not a checklist: ${path}`);
   }
-  const { boxes } = document.toJS() as Record<string, unknown>;
+  const { boxes, since } = document.toJS() as Record<string, unknown>;
   if (boxes === undefined) throw new EngineError('unknown', `No checklist yet: ${path}`);
-  return { boxes: checkTemplates(boxes, path) as Box[], document };
+  if (typeof since !== 'string' || Number.isNaN(Date.parse(since))) {
+    throw new EngineError('damaged', `A checklist says since when: ${path}`);
+  }
+  return { boxes: checkTemplates(boxes, path) as Box[], since, document };
+}
+
+/** The box of a checklist, by its name. */
+export function boxOf({ boxes }: Checklist, place: Place, id: string): Box {
+  const box = boxes.find((one) => one.id === checkName(id));
+  if (!box) throw new EngineError('unknown', `No box ${id} in the gate of ${placeName(place)}`);
+  return box;
 }
 
 /** Changes one box, and leaves the rest of the file as it was written, comments included. */

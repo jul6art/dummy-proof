@@ -1,0 +1,274 @@
+import { createHash } from 'node:crypto';
+import { readFile, rm, stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
+import { runInNewContext } from 'node:vm';
+import { type Expected, isCommand, isReport } from './expected.ts';
+import { inside, isByLink } from './files.ts';
+import { type Count, countTests } from './junit.ts';
+import { type Run, run } from './run.ts';
+import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from './tree.ts';
+
+/** Why a box stays empty. The app says it in the language of the person. */
+export type Reason =
+  | 'no-command'
+  | 'no-repository'
+  | 'covers-nothing'
+  | 'not-started'
+  | 'too-long'
+  | 'too-much'
+  | 'exit-code'
+  | 'files-changed'
+  | 'report-is-code'
+  | 'report-is-link'
+  | 'no-report'
+  | 'unreadable-report'
+  | 'no-test'
+  | 'red-tests'
+  | 'fewer-tests'
+  | 'skipped-tests'
+  | 'not-printed'
+  | 'no-file'
+  | 'empty-file'
+  | 'not-in-file'
+  | 'no-number'
+  | 'below'
+  | 'not-an-image'
+  | 'wrong-size'
+  | 'not-signed';
+
+/** What the engine read. The nature of the proof decides what is there. */
+export interface Evidence {
+  /** Missing when it proves the box. */
+  reason?: Reason;
+  command?: string[];
+  seconds?: number;
+  exitCode?: number;
+  count?: Count;
+  /** The fewest tests that would do. */
+  atLeast?: number;
+  score?: number;
+  /** The files or the images the reason speaks of. */
+  files?: string[];
+  /** Where the run wrote its report: the only file it may change. */
+  reports?: string[];
+  /** The marks of what was read: the report, all that was printed, and the files it depends on. */
+  report?: string;
+  output?: string;
+  tree?: string;
+}
+
+/** Bigger than any report or page. */
+const longest = 64 * 1024 * 1024;
+
+async function content(root: string, path: string): Promise<Buffer | undefined> {
+  const file = await inside(root, path);
+  try {
+    const found = await stat(file);
+    return found.isFile() && found.size <= longest ? await readFile(file) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Looks for a regular expression a pack wrote. Some take years on the wrong text: this one has a second. */
+function holds(pattern: string, text: string): boolean {
+  try {
+    return (
+      runInNewContext("new RegExp(pattern, 'mu').test(text)", { pattern, text }, { timeout: 1_000 }) === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+const digest = (content: Buffer) => createHash('sha256').update(content).digest('hex');
+
+interface Runnable {
+  command: string[];
+  covers?: string[];
+  minutes?: number;
+  report?: string;
+}
+
+/** What a run says, or why it says nothing. The files have to be the same before and after: which ones ran, otherwise? */
+async function runFor(
+  root: string,
+  { command, covers, minutes = 15, report }: Runnable,
+  { env, output }: Context,
+): Promise<{ evidence: Evidence; run?: Run }> {
+  const written = report ? [report] : [];
+  const covered = async (): Promise<Tree | undefined> => {
+    const files = await filesCovered(root, covers, written);
+    return files && treeOf(root, files);
+  };
+  const before = await covered();
+  if (!before) return { evidence: { reason: 'no-repository' } };
+  // It would never be out of date.
+  if (covers && before.size === 0) return { evidence: { reason: 'covers-nothing', files: covers } };
+  const done = await run(root, command, { env, minutes, output });
+  const evidence: Evidence = {
+    command,
+    seconds: done.seconds,
+    ...(done.exitCode === undefined ? {} : { exitCode: done.exitCode }),
+    ...(report ? { reports: written } : {}),
+    output: done.output,
+    tree: printOf(before),
+  };
+  if (done.stopped) return { evidence: { ...evidence, reason: done.stopped } };
+  if (done.exitCode === undefined) return { evidence: { ...evidence, reason: 'not-started' } };
+  const after = (await covered()) ?? new Map<string, string>();
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+    (path) => before.get(path) !== after.get(path),
+  );
+  if (changed.length > 0)
+    return { evidence: { ...evidence, reason: 'files-changed', files: changed.slice(0, 5) } };
+  return { evidence, run: done };
+}
+
+export interface Context {
+  env: NodeJS.ProcessEnv;
+  /** Where what the program prints is kept. */
+  output: string;
+  /** How to run the tests of this project, from its identity sheet. */
+  tests: { command?: unknown; report?: unknown };
+  /** The number of tests of the last finished batch. */
+  floor(): Promise<number>;
+  /** Whether the person signed files as they are. */
+  isSigned(print: string): Promise<boolean>;
+}
+
+type Read<Type extends Expected['type']> = (
+  root: string,
+  expected: Extract<Expected, { type: Type }>,
+  context: Context,
+) => Promise<Evidence>;
+
+const tests: Read<'tests'> = async (root, expected, context) => {
+  const command = expected.command ?? context.tests.command;
+  const report = expected.report ?? context.tests.report;
+  if (!isCommand(command) || !isReport(report)) return { reason: 'no-command' };
+  // The last report goes before the run: it would speak for this one. Never a file of the project.
+  const known = await git(root, 'ls-files', '-z', '--', `:(literal)${await nameOf(root, report)}`);
+  if (known === undefined) return { reason: 'no-repository' };
+  if (known) return { reason: 'report-is-code', files: [report] };
+  // Behind a link, another file would be removed: one of the person, that git ignores.
+  if (await isByLink(root, report)) return { reason: 'report-is-link', files: [report] };
+  try {
+    await rm(resolve(root, report), { force: true });
+  } catch {
+    return { reason: 'unreadable-report', files: [report] };
+  }
+
+  const { evidence, run: done } = await runFor(root, { ...expected, command, report }, context);
+  if (!done) return evidence;
+  const written = await content(root, report);
+  if (!written) return { ...evidence, reason: 'no-report' };
+  const count = countTests(written.toString('utf8'));
+  if (!count) return { ...evidence, reason: 'unreadable-report' };
+  const atLeast = expected.atLeast === 'last-batch' ? await context.floor() : (expected.atLeast ?? 0);
+  const read = { ...evidence, count, ...(atLeast > 0 ? { atLeast } : {}), report: digest(written) };
+  if (count.failures + count.errors > 0) return { ...read, reason: 'red-tests' };
+  if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
+  if (done.exitCode !== 0) return { ...read, reason: 'exit-code' };
+  if (count.tests < atLeast) return { ...read, reason: 'fewer-tests' };
+  if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
+  return read;
+};
+
+const command: Read<'command'> = async (root, expected, context) => {
+  const { evidence, run: done } = await runFor(root, expected, context);
+  if (!done) return evidence;
+  if (done.exitCode !== 0) return { ...evidence, reason: 'exit-code' };
+  const printed = stripVTControlCharacters((await content(root, context.output))?.toString('utf8') ?? '');
+  return holds(expected.prints, printed) ? evidence : { ...evidence, reason: 'not-printed' };
+};
+
+const score: Read<'score'> = async (root, { file, value, atLeast }) => {
+  const written = await content(root, file);
+  if (!written) return { reason: 'no-file', files: [file] };
+  let found: unknown;
+  try {
+    found = JSON.parse(written.toString('utf8'));
+  } catch {
+    // Said below.
+  }
+  for (const key of value) {
+    found = typeof found === 'object' && found !== null ? Reflect.get(found, key) : undefined;
+  }
+  if (typeof found !== 'number') return { reason: 'no-number', files: [file] };
+  return { score: found, report: digest(written), ...(found >= atLeast ? {} : { reason: 'below' as const }) };
+};
+
+const file: Read<'file'> = async (root, { path, contains }) => {
+  const written = await content(root, path);
+  if (!written) return { reason: 'no-file', files: [path] };
+  const text = written.toString('utf8');
+  if (!text.trim()) return { reason: 'empty-file', files: [path] };
+  if (contains && !holds(contains, text)) return { reason: 'not-in-file', files: [path] };
+  return { files: [path], report: digest(written) };
+};
+
+/** The size a PNG says, when it is whole. */
+function sizeOf(image: Buffer): { width: number; height: number } | undefined {
+  const starts = image.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (!starts || image.length < 45 || image.toString('latin1', 12, 16) !== 'IHDR') return undefined;
+  if (image.toString('latin1', image.length - 8, image.length - 4) !== 'IEND') return undefined;
+  return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+}
+
+const capture: Read<'capture'> = async (root, { images }) => {
+  const found = await Promise.all(
+    images.map(async ({ path, width, height }) => {
+      const image = await content(root, path);
+      const size = image && sizeOf(image);
+      const fits = size?.width === width && (height === undefined || size.height === height);
+      const reason: Reason | undefined = !image
+        ? 'no-file'
+        : !size
+          ? 'not-an-image'
+          : fits
+            ? undefined
+            : 'wrong-size';
+      return { path, reason };
+    }),
+  );
+  const [first] = found.filter(({ reason }) => reason);
+  if (!first?.reason) return { files: images.map(({ path }) => path) };
+  return {
+    reason: first.reason,
+    files: found.filter(({ reason }) => reason === first.reason).map(({ path }) => path),
+  };
+};
+
+/** The mark of the files a signature is for, as they are now. */
+export async function printToSign(root: string, of: string[] = []): Promise<string> {
+  return printOf(await treeOf(root, await filesAt(root, of)));
+}
+
+const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => {
+  for (const path of of) {
+    if ((await filesAt(root, [path])).length === 0) return { reason: 'no-file', files: [path] };
+  }
+  const tree = await printToSign(root, of);
+  return { tree, ...((await isSigned(tree)) ? {} : { reason: 'not-signed' as const }) };
+};
+
+const readers = { tests, command, score, file, capture, signature };
+
+/** Reads what a box expects, and nothing else: the one who asks does not choose the command. */
+export function evidenceOf(root: string, expected: Expected, context: Context): Promise<Evidence> {
+  return (readers[expected.type] as Read<Expected['type']>)(root, expected as never, context);
+}
+
+/** Whether what a proof was read from has changed since. */
+export async function isStale(
+  root: string,
+  expected: Expected,
+  { tree, reports }: Evidence,
+): Promise<boolean> {
+  if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
+  if (expected.type !== 'tests' && expected.type !== 'command') return false;
+  const files = await filesCovered(root, expected.covers, reports);
+  return !files || tree !== printOf(await treeOf(root, files));
+}

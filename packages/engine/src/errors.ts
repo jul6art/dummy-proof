@@ -12,11 +12,13 @@ export type Refusal =
   | 'damaged'
   /** The box, the batch or the stage does not exist. */
   | 'unknown'
-  /** What was given is not a proof of this box. */
+  /** Another kind of proof is expected here. */
   | 'unproven'
+  /** The stage or the batch is over, or has not started. */
+  | 'not-at-work'
   /** A box of the gate is empty. */
   | 'closed'
-  /** The gate is not the one the person has in front of them. */
+  /** It is not what the person, or the proof, had in front of them. */
   | 'changed'
   /** The person has not signed the gate as it is. */
   | 'unsigned'

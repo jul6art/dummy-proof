@@ -1,0 +1,48 @@
+<testsuites id="" name="" tests="5" failures="1" skipped="1" errors="0" time="0.17525500000000002">
+<testsuite name="a.spec.ts" timestamp="2026-12-26T14:57:42.714Z" hostname="localhost" tests="3" failures="1" skipped="1" time="0.002" errors="0">
+<testcase name="booking › accepts &lt;a&gt; &amp; &quot;b&quot;" classname="a.spec.ts" time="0">
+</testcase>
+<testcase name="booking › refuses" classname="a.spec.ts" time="0.002">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../vp/test-results/a-booking-refuses/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  a.spec.ts:2:71 › booking › refuses ───────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      1 | import { expect, test } from '@playwright/test';
+    > 2 | test.describe('booking', () => { test('accepts <a> & "b"', () => {}); test('refuses', () => { expect(1).toBe(2); }); test.skip('later', () => {}); });
+        |                                                                                                         ^
+      3 |
+        at /project/p/a.spec.ts:2:105
+
+    Error Context: ../test-results/a-booking-refuses/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="booking › later" classname="a.spec.ts">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+</testsuite>
+<testsuite name="b.spec.ts" timestamp="2026-12-26T14:57:42.714Z" hostname="localhost" tests="2" failures="0" skipped="0" time="0" errors="0">
+<testcase name="green" classname="b.spec.ts" time="0">
+</testcase>
+<testcase name="prints" classname="b.spec.ts" time="0">
+<system-out>
+<![CDATA[<testcase name="decoy"/> ]]&gt;
+]]>
+</system-out>
+</testcase>
+</testsuite>
+</testsuites>

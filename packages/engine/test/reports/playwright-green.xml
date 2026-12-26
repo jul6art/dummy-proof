@@ -1,0 +1,12 @@
+<testsuites id="" name="" tests="2" failures="0" skipped="0" errors="0" time="0.15899900000000003">
+<testsuite name="b.spec.ts" timestamp="2026-12-26T14:57:43.199Z" hostname="localhost" tests="2" failures="0" skipped="0" time="0" errors="0">
+<testcase name="green" classname="b.spec.ts" time="0">
+</testcase>
+<testcase name="prints" classname="b.spec.ts" time="0">
+<system-out>
+<![CDATA[<testcase name="decoy"/> ]]&gt;
+]]>
+</system-out>
+</testcase>
+</testsuite>
+</testsuites>

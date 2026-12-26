@@ -24,7 +24,7 @@ export async function advance(project: Project, checklist: BoxTemplate[]): Promi
       throw new EngineError('unsigned', `The person has not signed the gate of the stage ${state.stage}`);
     state.stage += 1;
     state.status = 'open';
-    await writeChecklist(project.root, { stage: state.stage }, {}, boxes);
+    await writeChecklist(project.root, { stage: state.stage }, boxes);
     await writeState(project.root, state);
     await log(project, 'stage', { stage: state.stage, status: state.status });
   });
@@ -94,6 +94,8 @@ export async function startBatch(project: Project, id: string, checklist: BoxTem
     if (batch.status === 'done')
       throw new EngineError('too-soon', `The batch ${id} is done: reopen it first`);
     const plan = await readPlan(project.root, id);
+    plan.set('since', new Date().toISOString());
+    plan.delete('finished');
     plan.set('boxes', plan.createNode(boxes));
     await write(project.root, fileOf({ batch: id }), plan.toString(format));
     batch.status = 'in-progress';
@@ -110,6 +112,9 @@ export async function finishBatch(project: Project): Promise<void> {
     const batch = atWork(state);
     if (!batch) throw new EngineError('too-soon', 'No batch is at work');
     await openGate(project, { batch: batch.id });
+    const plan = await readPlan(project.root, batch.id);
+    plan.set('finished', new Date().toISOString());
+    await write(project.root, fileOf({ batch: batch.id }), plan.toString(format));
     batch.status = 'done';
     await writeState(project.root, state);
     await log(project, 'batch', { batch: batch.id, status: batch.status });

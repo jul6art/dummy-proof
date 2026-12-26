@@ -1,0 +1,130 @@
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { closeSync, openSync, writeSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { constants } from 'node:os';
+import { dirname } from 'node:path';
+import { inside } from './files.ts';
+
+export interface Run {
+  /** Missing when the program did not start, or was stopped. */
+  exitCode?: number;
+  stopped?: 'too-long' | 'too-much';
+  seconds: number;
+  /** The mark of all that it printed. */
+  output: string;
+}
+
+/** Enough for the longest suites. Past it, a program prints in a loop and would fill the disk. */
+const most = 64 * 1024 * 1024;
+
+/** At work now. The program that asked for them can leave before they do. */
+const running = new Set<ChildProcess>();
+process.on('exit', () => running.forEach(stop));
+
+/** Stops a program and the ones it started. */
+function stop(child: ChildProcess): void {
+  if (!child.pid) return;
+  if (process.platform === 'win32') {
+    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {});
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // They have all left.
+  }
+}
+
+/** Longer than it takes to read what a program printed before it left. */
+const last = 1_000;
+
+/** Runs a program in the project: a file and its arguments, never a line for a shell to read. */
+export async function run(
+  root: string,
+  [file = '', ...args]: string[],
+  options: { env: NodeJS.ProcessEnv; minutes: number; output: string },
+): Promise<Run> {
+  const path = await inside(root, options.output);
+  await mkdir(dirname(path), { recursive: true });
+  const output = openSync(path, 'w');
+  const hash = createHash('sha256');
+  const start = performance.now();
+  let stopped: Run['stopped'];
+  let left = most;
+  try {
+    const exitCode = await new Promise<number | undefined>((done, fail) => {
+      const child = spawn(file, args, {
+        cwd: root,
+        env: options.env,
+        // Through the engine: a program that got away would write in the file for as long as it wants.
+        stdio: ['ignore', 'pipe', 'pipe'],
+        // At the head of a group, which can be stopped whole.
+        detached: process.platform !== 'win32',
+        windowsHide: true,
+        shell: false,
+      });
+      running.add(child);
+      const end = (why: NonNullable<Run['stopped']>) => {
+        stopped ??= why;
+        stop(child);
+      };
+      const limit = setTimeout(() => end('too-long'), options.minutes * 60_000);
+      const sides = [child.stdout, child.stderr].map((stream) => ({ stream, line: [] as Buffer[] }));
+      const finish = (settle: () => void) => {
+        clearTimeout(limit);
+        running.delete(child);
+        for (const { stream } of sides) stream.destroy();
+        settle();
+      };
+      const write = (...parts: Buffer[]) => {
+        try {
+          for (const part of parts) {
+            for (let at = 0; at < part.length; ) at += writeSync(output, part, at);
+            hash.update(part);
+          }
+        } catch (error) {
+          stop(child);
+          finish(() => fail(error));
+        }
+      };
+      // Each side has its own pipe: a line is written whole, or it could fall in the middle of one of the other side.
+      for (const side of sides) {
+        side.stream.on('data', (chunk: Buffer) => {
+          const kept = chunk.subarray(0, left);
+          left -= kept.length;
+          const whole = kept.lastIndexOf('\n') + 1;
+          if (whole > 0) write(...side.line.splice(0), kept.subarray(0, whole));
+          side.line.push(kept.subarray(whole));
+          if (kept.length < chunk.length) end('too-much');
+        });
+      }
+      child.on('error', () => finish(() => done(undefined)));
+      child.on('exit', (code, signal) => {
+        // What it left running would go on in the back of the person.
+        stop(child);
+        // As a shell says it: 128, and the number of the signal that ended it.
+        const said = code ?? 128 + (signal ? constants.signals[signal] : 0);
+        const settle = () => {
+          // The last lines, when they have no end.
+          const [one = Buffer.alloc(0), other = Buffer.alloc(0)] = sides.map(({ line }) =>
+            Buffer.concat(line.splice(0)),
+          );
+          write(one, Buffer.from(one.length > 0 && other.length > 0 ? '\n' : ''), other);
+          finish(() => done(stopped ? undefined : said));
+        };
+        child.on('close', settle);
+        // One that left the group holds the other end: nobody waits for it, and it has nobody to write to any more.
+        setTimeout(() => setImmediate(settle), last).unref();
+      });
+    });
+    return {
+      ...(exitCode === undefined ? {} : { exitCode }),
+      ...(stopped ? { stopped } : {}),
+      seconds: Math.round((performance.now() - start) / 100) / 10,
+      output: hash.digest('hex'),
+    };
+  } finally {
+    closeSync(output);
+  }
+}

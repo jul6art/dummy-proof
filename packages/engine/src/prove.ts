@@ -1,0 +1,110 @@
+import { randomBytes } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { stringify } from 'yaml';
+import { type Box, format, type Place, readChecklist } from './checklist.ts';
+import { EngineError } from './errors.ts';
+import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
+import { alone, inside, write } from './files.ts';
+import { boxAtWork, changeBox, lastRunOf, type Proof, proofOf, wordsOf } from './gate.ts';
+import { type Project, readSheet } from './project.ts';
+import { readState } from './state.ts';
+
+const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
+
+/**
+ * How many tests the last finished batch had, for the same box: a suite that lost some is not green. Where the person
+ * let fewer of them go, the floor goes down to that number, and no lower. Where nothing was counted, the batch before
+ * still speaks.
+ */
+async function floorOf(project: Project, place: Place, id: string): Promise<number> {
+  const { batches } = await readState(project);
+  const counts: { finished: string; tests: number }[] = [];
+  for (const { id: batch, status } of batches) {
+    if (status !== 'done' || ('batch' in place && place.batch === batch)) continue;
+    const checklist = await readChecklist(project, { batch });
+    const { boxes, since, document } = checklist;
+    const box = boxes.find((one) => one.id === id);
+    if (!box) continue;
+    const tests =
+      box.status === 'waived'
+        ? (await wordsOf(project.root, { batch }, checklist)).findLast(
+            ({ act, box }) => act === 'waive' && box === id,
+          )?.tests
+        : (await proofOf(project.root, { batch }, box, since))?.count?.tests;
+    if (typeof tests === 'number')
+      counts.push({ finished: String(document.get('finished') ?? since), tests });
+  }
+  // The dates are written the same way: they sort as text. Of two at the same instant, the last one of the list.
+  return counts.reduce((last, one) => (one.finished < last.finished ? last : one), { finished: '', tests: 0 })
+    .tests;
+}
+
+/** Writes what was read, and ticks the box or empties it. */
+async function record(project: Project, proof: Proof): Promise<void> {
+  const { place, box: id, at } = proof;
+  await changeBox(project, place, id, async (box, { since }) => {
+    if (!isDeepStrictEqual(box.expects, proof.expected) || Date.parse(at) < Date.parse(since)) {
+      throw new EngineError('changed', `The box ${id} has changed during its proof`);
+    }
+    if (!proof.passed) {
+      await write(project.root, lastRunOf(place, id).attempt, written(proof));
+      // What the person waived stays so: it is known not to be proven.
+      const status = box.status === 'waived' ? 'waived' : 'empty';
+      return { event: 'refused', status, ...(proof.reason ? { reason: proof.reason } : {}) };
+    }
+    // Readable, and never the same twice.
+    const name = `${id}-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
+    await write(project.root, `.dummy-proof/proofs/${name}.yaml`, written(proof));
+    return { event: 'ticked', status: 'ticked', proof: name };
+  });
+}
+
+/**
+ * Proves a box of the gate at work: the engine reads what the box expects, and ticks it or says why it does not. The
+ * one who asks chooses the box, never the command.
+ */
+export async function prove(
+  project: Project,
+  place: Place,
+  id: string,
+  { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
+): Promise<Proof> {
+  const { root } = project;
+  const {
+    box: { expects: expected },
+    checklist,
+  } = await boxAtWork(project, place, id);
+  const work = async (): Promise<Proof> => {
+    const at = new Date().toISOString();
+    const evidence: Evidence = await evidenceOf(root, expected, {
+      env,
+      output: lastRunOf(place, id).output,
+      tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
+      floor: () => floorOf(project, place, id),
+      isSigned: async (print) =>
+        (await wordsOf(root, place, checklist)).some(
+          ({ act, box, files }) => act === 'sign' && box === id && files === print,
+        ),
+    });
+    const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
+    await record(project, proof);
+    return proof;
+  };
+  if (expected.type !== 'tests' && expected.type !== 'command') return work();
+  // One run at a time: two of them would write the same report.
+  const raw = '.dummy-proof/proofs/raw';
+  await mkdir(await inside(root, raw), { recursive: true });
+  return alone(root, work, { path: `${raw}/lock`, wait: Number.POSITIVE_INFINITY });
+}
+
+const signatureOf = ({ id, expects }: Box): string[] | undefined => {
+  if (expects.type === 'signature') return expects.of;
+  throw new EngineError('unproven', `The box ${id} expects ${expects.type}, not a signature`);
+};
+
+/** The mark of what a box asks the person to sign, as it is now. The app shows the files, then signs this. */
+export async function toSign(project: Project, place: Place, id: string): Promise<string> {
+  const { box } = await boxAtWork(project, place, id);
+  return printToSign(project.root, signatureOf(box));
+}

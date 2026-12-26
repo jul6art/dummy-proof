@@ -12,16 +12,17 @@ import {
   type Project,
   pathInside,
   planBatches,
+  prove,
   readProgress,
   readState,
   reopenBatch,
   startBatch,
-  tick,
+  toSign,
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
-import { sign, waive } from '@dummy-proof/engine/person';
+import { sign, signBox, waive } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
-import { box, file, folder, proofOf, put, start, text } from './helpers/project.ts';
+import { box, file, folder, put, start, text } from './helpers/project.ts';
 
 const stage = { stage: 0 };
 /** The person signs what they have in front of them. */
@@ -55,38 +56,39 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     expect(await readProgress(project.root)).toEqual({ stage: 0 });
   });
 
-  it('ticks a box for a proof, and for nothing else', async () => {
+  it('ticks a box for its own proof, and for nothing else', async () => {
     const project = await start(documents);
-    const proof = proofOf(stage, 'one');
-    for (const wrong of [
-      undefined,
-      null,
-      {},
-      'it is done',
-      { ...proof, passed: false },
-      { ...proof, passed: 'yes' },
-      { ...proof, type: 'tests' },
-      { ...proof, box: 'two' },
-      { ...proof, place: { stage: 1 } },
-      { ...proof, at: 'yesterday' },
-    ]) {
-      await expect(tick(project, stage, 'one', wrong as never), JSON.stringify(wrong)).rejects.toThrow(
-        expect.objectContaining({ code: 'unproven' }),
-      );
-    }
     expect((await gateOf(project, stage)).missing).toEqual(['one', 'two']);
-    expect(await readdir(file(project, 'proofs'))).toEqual(['raw']);
-    await tick(project, stage, 'one', { ...proof, tests: 12 });
-    const gate = await gateOf(project, stage);
-    expect(gate.missing).toEqual(['two']);
-    expect(await text(project, `proofs/${gate.boxes[0]?.proof}.yaml`)).toContain('tests: 12');
-    await expect(tick(project, stage, 'three', proofOf(stage, 'three'))).rejects.toThrow('three');
+    await prove(project, stage, 'one');
+    const { boxes, missing } = await gateOf(project, stage);
+    expect(missing).toEqual(['two']);
+    const path = `proofs/${boxes[0]?.proof}.yaml`;
+    const written = await text(project, path);
+    for (const [from, to] of [
+      ['passed: true', 'passed: false'],
+      ['passed: true', 'passed: "yes"'],
+      ['box: one', 'box: two'],
+      ['stage: 0', 'stage: 1'],
+      ['path: ready.md', 'path: other.md'],
+      [/at: .*/, 'at: yesterday'],
+      [/at: .*/, 'at: 2020-01-01T00:00:00.000Z'],
+      [/[\s\S]*/, 'it is done'],
+      [/[\s\S]*/, ''],
+    ] as const) {
+      const wrong = written.replace(from, to);
+      expect(wrong).not.toBe(written);
+      await put(project, path, wrong);
+      expect((await gateOf(project, stage)).missing, to).toEqual(['one', 'two']);
+    }
+    await put(project, path, written);
+    expect((await gateOf(project, stage)).missing).toEqual(['two']);
+    await expect(prove(project, stage, 'three')).rejects.toThrow('three');
   });
 
   it('opens a gate once every box is ticked or waived, never before', async () => {
     const project = await start(documents);
     expect(await gateOf(project, stage)).toMatchObject({ open: false, missing: ['one', 'two'] });
-    await tick(project, stage, 'one', proofOf(stage, 'one'));
+    await prove(project, stage, 'one');
     expect(await gateOf(project, stage)).toMatchObject({ open: false, missing: ['two'] });
     expect((await readState(project)).status).toBe('open');
     await expect(waive(project, stage, 'two', ' ')).rejects.toThrow('reason');
@@ -99,8 +101,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     const project = await start(documents);
     await expect(advance(project, next)).rejects.toMatchObject({ code: 'closed' });
     await expect(signed(project)).rejects.toMatchObject({ code: 'closed' });
-    await tick(project, stage, 'one', proofOf(stage, 'one'));
-    await tick(project, stage, 'two', proofOf(stage, 'two'));
+    await prove(project, stage, 'one');
+    await prove(project, stage, 'two');
     await expect(advance(project, next)).rejects.toMatchObject({ code: 'unsigned' });
     await signed(project);
 
@@ -109,27 +111,27 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     await put(project, 'stages/0.yaml', proven.replace('status: ticked', 'status: empty'));
     await expect(advance(project, next)).rejects.toMatchObject({ code: 'closed' });
     // Proven again: what the person signed was another proof.
-    await tick(project, stage, 'one', proofOf(stage, 'one'));
+    await prove(project, stage, 'one');
     await expect(advance(project, next)).rejects.toMatchObject({ code: 'unsigned' });
 
     // Signed, then a file is changed by hand: what a box says, what it expects, or its proof.
     await signed(project);
     const { boxes } = await gateOf(project, stage);
-    for (const [path, from, to] of [
-      ['stages/0.yaml', 'en: The box one', 'en: The box 1'],
-      ['stages/0.yaml', 'type: file', 'type: file\n      contains: anything'],
-      [`proofs/${boxes[1]?.proof}.yaml`, 'passed: true', 'passed: true\ntests: 900'],
+    for (const [path, from, to, code] of [
+      ['stages/0.yaml', 'en: The box one', 'en: The box 1', 'unsigned'],
+      ['stages/0.yaml', 'path: ready.md', 'path: other.md', 'closed'],
+      [`proofs/${boxes[1]?.proof}.yaml`, 'passed: true', 'passed: true\nscore: 900', 'unsigned'],
     ] as const) {
       const before = await text(project, path);
       expect(before).toContain(from);
       await put(project, path, before.replace(from, to));
-      await expect(advance(project, next), to).rejects.toMatchObject({ code: 'unsigned' });
+      await expect(advance(project, next), to).rejects.toMatchObject({ code });
       await put(project, path, before);
     }
 
     // What the person has in front of them is not what the gate has become.
     const { print } = await gateOf(project, stage);
-    await tick(project, stage, 'two', proofOf(stage, 'two'));
+    await prove(project, stage, 'two');
     await expect(sign(project, print)).rejects.toMatchObject({ code: 'changed' });
     await signed(project);
     expect((await readState(project)).status).toBe('signed');
@@ -137,20 +139,21 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     expect(await readState(project)).toMatchObject({ stage: 1, status: 'open' });
     expect((await gateOf(project, { stage: 1 })).missing).toEqual(['next']);
     // The signature of a stage says nothing of the next one.
-    await tick(project, { stage: 1 }, 'next', proofOf({ stage: 1 }, 'next'));
+    await prove(project, { stage: 1 }, 'next');
     await expect(advance(project, next)).rejects.toMatchObject({ code: 'unsigned' });
   });
 
   it('refuses a path that leaves the project, whatever the function', async () => {
     const project = await start(documents);
     const out = '../elsewhere';
-    const proof = proofOf(stage, 'one');
     const calls: Record<string, () => Promise<unknown>> = {
       pathInside: () => pathInside(project, out),
       createProject: () =>
         createProject(join(project.root, 'docs'), { documents, checklist: [{ ...box('one'), id: out }] }),
       gateOf: () => gateOf(project, { batch: out }),
-      tick: () => tick(project, stage, out, { ...proof, box: out }),
+      prove: () => prove(project, stage, out),
+      toSign: () => toSign(project, stage, out),
+      signBox: () => signBox(project, stage, out, ''),
       planBatches: () => planBatches(project, [{ id: out, adr: 'docs/adr/1.md', tests: ['it works'] }]),
       startBatch: () => startBatch(project, out, next),
       reopenBatch: () => reopenBatch(project, out),
@@ -159,7 +162,17 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     for (const [name, call] of Object.entries(calls)) {
       await expect(call(), name).rejects.toMatchObject({ code: 'outside' });
     }
-    await expect(tick(project, { batch: out }, 'one', proof)).rejects.toMatchObject({ code: 'outside' });
+    await expect(prove(project, { batch: out }, 'one')).rejects.toMatchObject({ code: 'outside' });
+    const leaving = await start(documents, [
+      box('file', { type: 'file', path: out }),
+      box('score', { type: 'score', file: out, value: ['a'], atLeast: 1 }),
+      box('image', { type: 'capture', images: [{ path: out, width: 1 }] }),
+      box('signed', { type: 'signature', of: [out] }),
+      box('report', { type: 'tests', command: ['node'], report: `${out}.xml` }),
+    ]);
+    for (const id of ['file', 'score', 'image', 'signed', 'report']) {
+      await expect(prove(leaving, stage, id), id).rejects.toMatchObject({ code: 'outside' });
+    }
     await expect(waive(project, { batch: out }, 'one', 'because')).rejects.toMatchObject({ code: 'outside' });
     await expect(gateOf(project, { stage: out as never })).rejects.toMatchObject({ code: 'outside' });
     await expect(advance(project, [{ ...box('a'), id: out }])).rejects.toMatchObject({ code: 'outside' });
@@ -167,7 +180,14 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       code: 'outside',
     });
     // The others take no path and no name. A new one has to choose its side.
-    const without = ['EngineError', 'engineVersion', 'openProject', 'readProgress', 'readState'];
+    const without = [
+      'EngineError',
+      'countTests',
+      'engineVersion',
+      'openProject',
+      'readProgress',
+      'readState',
+    ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),
     );
@@ -200,14 +220,14 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     expect(await readProgress(project.root)).toEqual({ stage: 4, batch: { position: 1, count: 2 } });
     await expect(finishBatch(project)).rejects.toMatchObject({ code: 'closed' });
     const place = { batch: '0001-base' };
-    await tick(project, place, 'next', proofOf(place, 'next'));
+    await prove(project, place, 'next');
     expect((await readState(project)).batches[0]?.status).toBe('gate-ready');
     expect((await readState(project)).status).toBe('open');
     await finishBatch(project);
     await expect(finishBatch(project)).rejects.toMatchObject({ code: 'too-soon' });
     await startBatch(project, '0002-booking', next);
     expect(await readProgress(project.root)).toEqual({ stage: 4, batch: { position: 2, count: 2 } });
-    await tick(project, { batch: '0002-booking' }, 'next', proofOf({ batch: '0002-booking' }, 'next'));
+    await prove(project, { batch: '0002-booking' }, 'next');
     await finishBatch(project);
 
     // Opened again, a batch goes through its whole gate again.
@@ -224,8 +244,9 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     const project = await start(documents);
     const path = 'stages/0.yaml';
     const written = await text(project, path);
-    expect(written).toMatchInlineSnapshot(`
+    expect(written.replace(/^since: .*Z$/m, 'since: that day')).toMatchInlineSnapshot(`
       "stage: 0
+      since: that day
       boxes:
         - id: one
           label:
@@ -233,6 +254,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
             fr: La case one
           expects:
             type: file
+            path: ready.md
           status: empty
         - id: two
           label:
@@ -240,6 +262,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
             fr: La case two
           expects:
             type: file
+            path: ready.md
           status: empty
       "
     `);
@@ -248,7 +271,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     await gateOf(project, stage);
     await openProject(project.root);
     expect(await text(project, path)).toBe(commented);
-    await tick(project, stage, 'two', proofOf(stage, 'two'));
+    await prove(project, stage, 'two');
     const { boxes } = await gateOf(project, stage);
     // One box changed, and the two lines that say so.
     expect(await text(project, path)).toBe(
@@ -260,9 +283,9 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     const label = `A box ${'whose label goes on and on '.repeat(10)}`.trim();
     const project = await start(documents, [box('one'), box('two'), { ...box('long'), label }]);
     expect(await text(project, 'stages/0.yaml')).toContain(`label: ${label}\n`);
-    await tick(project, stage, 'one', proofOf(stage, 'one'));
+    await prove(project, stage, 'one');
     const before = await stat(file(project, 'state.json'), { bigint: true });
-    await tick(project, stage, 'two', proofOf(stage, 'two'));
+    await prove(project, stage, 'two');
     const after = await stat(file(project, 'state.json'), { bigint: true });
     expect([after.ino, after.mtimeNs]).toEqual([before.ino, before.mtimeNs]);
     expect(await text(project, 'stages/0.yaml')).toContain(`label: ${label}\n`);
@@ -278,7 +301,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
         env: { ...process.env, GIT_CONFIG_GLOBAL: join(project.root, 'none'), GIT_CONFIG_NOSYSTEM: '1' },
       });
     git('init', '-q');
-    await tick(project, stage, 'one', proofOf(stage, 'one'));
+    await prove(project, stage, 'one');
     await put(project, 'proofs/raw/1.txt', 'the output of a command');
     for (const name of ['history.md', 'specs.md', 'handoff.md', 'workarounds.md', 'adr/0001.md', 'mine.md']) {
       await writeFile(join(project.root, 'docs', name), '# Written during the project\n');
@@ -288,7 +311,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       .split('\n')
       .filter(Boolean)
       .map((line) => line.slice(3).replace(/one-.*\.yaml/, 'one-….yaml'));
-    const always = ['code.ts', 'docs/mine.md'];
+    const always = ['code.ts', 'docs/mine.md', 'ready.md'];
     expect(seen).toEqual(
       documents === 'local'
         ? always
@@ -307,6 +330,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
             'docs/mine.md',
             'docs/specs.md',
             'docs/workarounds.md',
+            'ready.md',
           ],
     );
   });
@@ -315,7 +339,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
 it('accepts the longest name, and not the ones a system keeps for itself', async () => {
   const id = 'a'.repeat(64);
   const project = await start('repository', [box(id)]);
-  await tick(project, stage, id, proofOf(stage, id));
+  await prove(project, stage, id);
   expect((await gateOf(project, stage)).open).toBe(true);
   for (const wrong of [`${id}a`, 'con', 'nul', 'com1', 'Upper', 'a b', '-a', '', 'a/b', 'a.b']) {
     await expect(
@@ -353,13 +377,13 @@ it('says that the project is gone when it is', async () => {
   const project = await start();
   await rm(file(project, '.'), { recursive: true });
   for (const call of [
-    () => tick(project, stage, 'one', proofOf(stage, 'one')),
+    () => prove(project, stage, 'one'),
     () => readState(project),
     () => sign(project, ''),
   ]) {
     await expect(call()).rejects.toMatchObject({ code: 'no-project' });
   }
-  expect(await readdir(project.root)).toEqual(['docs']);
+  expect((await readdir(project.root)).sort()).toEqual(['docs', 'ready.md']);
 });
 
 describe('what the engine does not trust', () => {
@@ -390,7 +414,7 @@ describe('what the engine does not trust', () => {
     ]);
     // The proof of a box is not the proof of another.
     await put(project, 'stages/0.yaml', written);
-    await tick(project, stage, 'one', proofOf(stage, 'one'));
+    await prove(project, stage, 'one');
     const proof = (await gateOf(project, stage)).boxes[0]?.proof;
     expect(await missing(written.replaceAll('status: empty', `status: ticked\n    proof: ${proof}`))).toEqual(
       ['two'],
@@ -410,7 +434,7 @@ describe('what the engine does not trust', () => {
     const root = await folder();
     for (const checklist of [
       [box('one'), box('one')],
-      [box('one', 'promise' as never)],
+      [box('one', { type: 'promise' } as never)],
       [{ id: 'one', label: 'One' } as never],
       [{ ...box('one'), label: '' }],
     ]) {
@@ -425,7 +449,7 @@ describe('what the engine does not trust', () => {
     async (damaged) => {
       const project = await start();
       await put(project, 'state.json', damaged);
-      await expect(tick(project, stage, 'one', proofOf(stage, 'one'))).rejects.toMatchObject({
+      await expect(prove(project, stage, 'one')).rejects.toMatchObject({
         code: 'damaged',
       });
       expect(await text(project, 'state.json')).toBe(damaged);
@@ -437,7 +461,7 @@ describe('what the engine does not trust', () => {
     async (damaged) => {
       const project = await start();
       await put(project, 'stages/0.yaml', damaged);
-      await expect(tick(project, stage, 'one', proofOf(stage, 'one'))).rejects.toMatchObject({
+      await expect(prove(project, stage, 'one')).rejects.toMatchObject({
         code: 'damaged',
       });
       expect(await text(project, 'stages/0.yaml')).toBe(damaged);
@@ -469,7 +493,6 @@ describe('what the engine does not trust', () => {
       ['outside', () => pathInside(project, 3 as never)],
       ['damaged', () => advance(project, undefined as never)],
       ['outside', () => startBatch(project, undefined as never, next)],
-      ['damaged', () => tick(project, stage, 'one', { ...proofOf(stage, 'one'), all: 'a'.repeat(2 ** 20) })],
     ];
     for (const [code, call] of calls) {
       await expect(call(), String(call)).rejects.toMatchObject({ name: 'EngineError', code });
@@ -480,6 +503,10 @@ describe('what the engine does not trust', () => {
       createProject(root, { documents: 'both' as never, checklist: [box('one')] }),
     ).rejects.toMatchObject({ code: 'damaged' });
     expect(await readdir(root)).toEqual([]);
+    // It could be written, and never read again.
+    await expect(
+      createProject(root, { documents: 'local', checklist: [{ ...box('one'), label: 'a'.repeat(2 ** 20) }] }),
+    ).rejects.toMatchObject({ code: 'damaged' });
   });
 
   it.skipIf(process.platform === 'win32')('waits for no pipe put in place of a file', async () => {

@@ -3,9 +3,9 @@ import { type ChildProcess, fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { gateOf, openProject, type Project, readState, tick } from '@dummy-proof/engine';
+import { gateOf, openProject, type Project, prove, readState } from '@dummy-proof/engine';
 import { expect, it, onTestFinished } from 'vitest';
-import { box, file, proofOf, put, start, text } from './helpers/project.ts';
+import { box, file, put, start, text } from './helpers/project.ts';
 
 const here = (name: string) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url));
 const stage = { stage: 0 };
@@ -46,7 +46,7 @@ it('two calls of one program wait for each other too', async () => {
     'repository',
     ids.map((id) => box(id)),
   );
-  await Promise.all(ids.map((id) => tick(project, stage, id, proofOf(stage, id))));
+  await Promise.all(ids.map((id) => prove(project, stage, id)));
   expect((await gateOf(project, stage)).open).toBe(true);
 });
 
@@ -65,7 +65,7 @@ it('a program killed while it writes leaves the file as it was, and stops nobody
   expect(await text(project, 'stages/0.yaml')).toBe(before);
   expect(await readdir(file(project, '.'))).toContain('lock');
   const started = performance.now();
-  await tick(await openProject(project.root), stage, 'two', proofOf(stage, 'two'));
+  await prove(await openProject(project.root), stage, 'two');
   expect(performance.now() - started).toBeLessThan(1_000);
   expect((await gateOf(project, stage)).missing).toEqual(['one']);
 });
@@ -89,7 +89,7 @@ it.skipIf(process.platform === 'win32')(
       await new Promise((later) => setTimeout(later, 10));
     }
     await utimes(lock, new Date(), new Date(Date.now() - 60_000));
-    await tick(project, stage, 'two', proofOf(stage, 'two'));
+    await prove(project, stage, 'two');
     const before = await text(project, 'stages/0.yaml');
     const over = once(child, 'exit');
     child.kill('SIGCONT');
@@ -113,8 +113,8 @@ it('a program killed at any moment leaves files that can be read', async () => {
     await readState(project);
     await gateOf(project, stage);
   }
-  await tick(project, stage, 'one', proofOf(stage, 'one'));
-  await tick(project, stage, 'two', proofOf(stage, 'two'));
+  await prove(project, stage, 'one');
+  await prove(project, stage, 'two');
   expect((await gateOf(project, stage)).open).toBe(true);
 }, 30_000);
 
@@ -124,13 +124,13 @@ it('a lock nobody will ever give back is taken after a while, a live one is wait
   // The number of a program that is running, as when the system gives the number of a dead one to another.
   await writeFile(lock, `${process.pid} from-another-day`);
   await utimes(lock, new Date(), new Date(Date.now() - 60_000));
-  await tick(project, stage, 'one', proofOf(stage, 'one'));
+  await prove(project, stage, 'one');
 
   // Killed before it wrote its name.
   await writeFile(lock, '');
   await utimes(lock, new Date(), new Date(Date.now() - 2_000));
   const started = performance.now();
-  await tick(project, stage, 'one', proofOf(stage, 'one'));
+  await prove(project, stage, 'one');
   expect(performance.now() - started).toBeLessThan(1_000);
 
   // Killed while it was removing the lock of another one that was killed.
@@ -139,12 +139,12 @@ it('a lock nobody will ever give back is taken after a while, a live one is wait
   await writeFile(lock, `${gone.pid} killed`);
   await writeFile(`${lock}.break`, `${gone.pid} killed-too`);
   const again = performance.now();
-  await tick(project, stage, 'one', proofOf(stage, 'one'));
+  await prove(project, stage, 'one');
   expect(performance.now() - again).toBeLessThan(1_000);
 
   await writeFile(lock, `${process.pid} at-work`);
   let ticked = false;
-  const waiting = tick(project, stage, 'two', proofOf(stage, 'two')).then(() => {
+  const waiting = prove(project, stage, 'two').then(() => {
     ticked = true;
   });
   await new Promise((later) => setTimeout(later, 300));

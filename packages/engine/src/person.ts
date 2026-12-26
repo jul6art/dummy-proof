@@ -2,8 +2,9 @@
 import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append } from './files.ts';
-import { changeBox, log, openGate, personFile } from './gate.ts';
+import { changeBox, lastRunOf, log, openGate, type Proof, personFile, proofIn } from './gate.ts';
 import type { Project } from './project.ts';
+import { prove, toSign } from './prove.ts';
 import { readState, writeState } from './state.ts';
 
 /** No name and no address: the files of a project can be public. */
@@ -30,11 +31,26 @@ export async function sign(project: Project, seen: string): Promise<void> {
   });
 }
 
+/** Signs what a box asks the person to look at. `seen` is the mark of the files they had in front of them. */
+export async function signBox(project: Project, place: Place, box: string, seen: string): Promise<Proof> {
+  await alone(project.root, async () => {
+    if ((await toSign(project, place, box)) !== seen) {
+      throw new EngineError('changed', `What the box ${box} is about has changed since it was read`);
+    }
+    await write(project, 'sign', { place, box, files: seen });
+    await log(project, 'signed', { place, box });
+  });
+  return prove(project, place, box);
+}
+
 /** Lets a box go without its proof, for a reason that stays written. */
 export async function waive(project: Project, place: Place, box: string, reason: string): Promise<void> {
   if (typeof reason !== 'string' || !reason.trim()) throw new EngineError('damaged', 'A waiver has a reason');
-  await changeBox(project, place, box, async () => {
-    await write(project, 'waive', { place, box, reason });
+  await changeBox(project, place, box, async (one, { since }) => {
+    const last = await proofIn(project.root, lastRunOf(place, box).attempt, place, one, since);
+    // The number of tests they let go: the next batch has no fewer.
+    const tests = last?.reason === 'fewer-tests' ? last.count?.tests : undefined;
+    await write(project, 'waive', { place, box, reason, ...(tests === undefined ? {} : { tests }) });
     return { event: 'waived', status: 'waived' };
   });
 }

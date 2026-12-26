@@ -54,6 +54,16 @@ export async function inside(root: string, path: string): Promise<string> {
   }
 }
 
+/** Whether a path of the project goes through a link, wherever it leads. */
+export async function isByLink(root: string, path: string): Promise<boolean> {
+  let at = resolve(root, path);
+  while (at !== root && at !== dirname(at)) {
+    if ((await lstat(at).catch(() => undefined))?.isSymbolicLink()) return true;
+    at = dirname(at);
+  }
+  return at !== root;
+}
+
 /** Opens a file of the project, and nothing else: a pipe would wait for somebody to write to it. */
 async function withFile<T>(
   root: string,
@@ -217,8 +227,12 @@ async function stillAlone(): Promise<void> {
 }
 
 /** Runs one change of the project at a time, whatever the number of programs at work on it. */
-export async function alone<T>(root: string, change: () => Promise<T>): Promise<T> {
-  const lock = await inside(root, '.dummy-proof/lock');
+export async function alone<T>(
+  root: string,
+  change: () => Promise<T>,
+  { path = '.dummy-proof/lock', wait = patience }: { path?: string; wait?: number } = {},
+): Promise<T> {
+  const lock = await inside(root, path);
   const token = `${process.pid} ${randomUUID()}`;
   const start = performance.now();
   const gone = (error: unknown) => {
@@ -227,10 +241,11 @@ export async function alone<T>(root: string, change: () => Promise<T>): Promise<
   };
   while (!(await take(lock, token).catch(gone))) {
     await release(lock);
-    if (performance.now() - start > patience) {
+    const waited = performance.now() - start;
+    if (waited > wait) {
       throw new EngineError('busy', 'Another program has been writing in this project for too long');
     }
-    await pause(1 + Math.random() * 4);
+    await pause(1 + Math.random() * 4 + Math.min(200, waited / 50));
   }
   const beating = setInterval(() => {
     const now = new Date();

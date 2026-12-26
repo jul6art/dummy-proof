@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="8" failures="1" errors="0" time="0.004600584">
+    <testsuite name="v/a.test.ts" timestamp="2026-12-26T14:57:24.826Z" hostname="localhost" tests="6" failures="1" errors="0" skipped="1" time="0.003331042">
+        <testcase classname="v/a.test.ts" name="booking &gt; creation &gt; accepts &lt;a&gt; &amp; &quot;b&quot;" time="0.000496375">
+        </testcase>
+        <testcase classname="v/a.test.ts" name="booking &gt; creation &gt; refuses" time="0.002124709">
+            <failure message="expected 1 to be 2 // Object.is equality" type="AssertionError">
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ v/a.test.ts:3:97
+            </failure>
+        </testcase>
+        <testcase classname="v/a.test.ts" name="booking &gt; counts 1" time="0.000065375">
+        </testcase>
+        <testcase classname="v/a.test.ts" name="booking &gt; counts 2" time="0.000040417">
+        </testcase>
+        <testcase classname="v/a.test.ts" name="booking &gt; counts 3" time="0.000034042">
+        </testcase>
+        <testcase classname="v/a.test.ts" name="booking &gt; later" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+    <testsuite name="v/b.test.ts" timestamp="2026-12-26T14:57:24.828Z" hostname="localhost" tests="2" failures="0" errors="0" skipped="0" time="0.001269542">
+        <testcase classname="v/b.test.ts" name="green" time="0.000499291">
+        </testcase>
+        <testcase classname="v/b.test.ts" name="prints" time="0.000299917">
+            <system-out>
+&lt;testcase name=&quot;decoy&quot;/&gt; ]]&gt;
+
+            </system-out>
+        </testcase>
+    </testsuite>
+</testsuites>

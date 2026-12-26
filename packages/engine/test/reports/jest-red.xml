@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="8" failures="1" errors="0" time="0.201">
+  <testsuite name="undefined" errors="0" failures="0" skipped="0" timestamp="2026-12-26T14:57:30" time="0.072" tests="2">
+    <testcase classname=" green" name=" green" time="0.001">
+    </testcase>
+    <testcase classname=" prints" name=" prints" time="0.001">
+    </testcase>
+  </testsuite>
+  <testsuite name="booking" errors="0" failures="1" skipped="1" timestamp="2026-12-26T14:57:30" time="0.08" tests="6">
+    <testcase classname="booking creation accepts &lt;a&gt; &amp; &quot;b&quot;" name="booking creation accepts &lt;a&gt; &amp; &quot;b&quot;" time="0.001">
+    </testcase>
+    <testcase classname="booking creation refuses a date in the past" name="booking creation refuses a date in the past" time="0.001">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 2
+Received: 1
+    at Object.toBe (/project/tests/a.test.js:4:58)
+    at Promise.finally.completed (/project/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/project/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)
+    at _callCircusTest (/project/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at _runTestInContext (/project/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)
+    at runTestWithContext (/project/node_modules/jest-circus/build/jestAdapterInit.js:996:5)
+    at _runTestsForDescribeBlockOnce (/project/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)
+    at _runTestsForDescribeBlock (/project/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/project/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/project/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at _runTestsForDescribeBlockOnce (/project/node_modules/jest-circus/build/jestAdapterInit.js:1003:11)
+    at _runTestsForDescribeBlock (/project/node_modules/jest-circus/build/jestAdapterInit.js:824:5)
+    at run (/project/node_modules/jest-circus/build/jestAdapterInit.js:789:3)
+    at runAndTransformResultsToJestFormat (/project/node_modules/jest-circus/build/jestAdapterInit.js:2300:21)
+    at jestAdapter (/project/node_modules/jest-circus/build/runner.js:111:19)
+    at runTestInternal (/project/node_modules/jest-runner/build/testWorker.js:247:16)
+    at runTest (/project/node_modules/jest-runner/build/testWorker.js:315:7)
+    at Object.worker (/project/node_modules/jest-runner/build/testWorker.js:479:12)</failure>
+    </testcase>
+    <testcase classname="booking counts 1" name="booking counts 1" time="0">
+    </testcase>
+    <testcase classname="booking counts 2" name="booking counts 2" time="0">
+    </testcase>
+    <testcase classname="booking counts 3" name="booking counts 3" time="0">
+    </testcase>
+    <testcase classname="booking later" name="booking later" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>

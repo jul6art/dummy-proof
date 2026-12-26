@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="/project/phpunit.xml" tests="2" assertions="2" errors="0" failures="0" skipped="0" time="0.000160">
+    <testsuite name="unit" tests="2" assertions="2" errors="0" failures="0" skipped="0" time="0.000160">
+      <testsuite name="GreenTest" file="/project/tests/GreenTest.php" tests="2" assertions="2" errors="0" failures="0" skipped="0" time="0.000160">
+        <testcase name="testGreen" file="/project/tests/GreenTest.php" line="4" class="GreenTest" classname="GreenTest" assertions="1" time="0.000099"/>
+        <testcase name="testGreenToo" file="/project/tests/GreenTest.php" line="5" class="GreenTest" classname="GreenTest" assertions="1" time="0.000061"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

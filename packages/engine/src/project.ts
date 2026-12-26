@@ -76,7 +76,7 @@ export async function createProject(
       `# The identity sheet of the project.\n# Where its state and its documents are kept: "repository", with the code, or "local".\ndocuments: ${options.documents}\n`,
     );
     for (const name of ['person', 'rulings']) await write(root, `.dummy-proof/${name}.jsonl`, '');
-    await writeChecklist(root, { stage: 0 }, {}, boxes);
+    await writeChecklist(root, { stage: 0 }, boxes);
     await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event: 'created' });
     // The last one: until it is there, there is no project.
     await writeState(root, { schema: 1, stage: 0, status: 'open', batches: [] });
@@ -84,15 +84,20 @@ export async function createProject(
   return openProject(root);
 }
 
+/** What the identity sheet says. A file that cannot be read says nothing. */
+export async function readSheet(root: string): Promise<Record<string, unknown>> {
+  const text = (await read(root, sheet)) ?? '';
+  try {
+    return Object(parse(text)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
 export async function openProject(folder: string): Promise<Project> {
   const root = await rootOf(folder);
   if (!(await findState(root))) throw new EngineError('no-project', `No project in this folder: ${root}`);
-  let kept: unknown;
-  try {
-    kept = (Object(parse((await read(root, sheet)) ?? '')) as Record<string, unknown>).documents;
-  } catch {
-    // Said below.
-  }
+  const { documents: kept } = await readSheet(root);
   if (kept !== 'repository' && kept !== 'local') {
     throw new EngineError(
       'damaged',

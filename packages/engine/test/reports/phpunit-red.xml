@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="/project/phpunit.xml" tests="8" assertions="6" errors="1" failures="1" skipped="1" time="0.000848">
+    <testsuite name="unit" tests="8" assertions="6" errors="1" failures="1" skipped="1" time="0.000848">
+      <testsuite name="BookingTest" file="/project/tests/BookingTest.php" tests="6" assertions="4" errors="1" failures="1" skipped="1" time="0.000751">
+        <testsuite name="BookingTest::testCounts" tests="3" assertions="3" errors="0" failures="0" skipped="0" time="0.000245">
+          <testcase name="testCounts with data set &quot;one &amp; only&quot;" file="/project/tests/BookingTest.php" line="6" class="BookingTest" classname="BookingTest" assertions="1" time="0.000114"/>
+          <testcase name="testCounts with data set &quot;two&quot;" file="/project/tests/BookingTest.php" line="6" class="BookingTest" classname="BookingTest" assertions="1" time="0.000069"/>
+          <testcase name="testCounts with data set &quot;&lt;three&gt;&quot;" file="/project/tests/BookingTest.php" line="6" class="BookingTest" classname="BookingTest" assertions="1" time="0.000062"/>
+        </testsuite>
+        <testcase name="testRefuses" file="/project/tests/BookingTest.php" line="7" class="BookingTest" classname="BookingTest" assertions="1" time="0.000261">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">BookingTest::testRefuses
+a &lt; b &amp; "c"
+Failed asserting that 2 is identical to 1.
+
+/project/tests/BookingTest.php:7</failure>
+        </testcase>
+        <testcase name="testNeedsADatabase" file="/project/tests/BookingTest.php" line="8" class="BookingTest" classname="BookingTest" assertions="0" time="0.000194">
+          <error type="RuntimeException">BookingTest::testNeedsADatabase
+RuntimeException: no database
+
+/project/tests/BookingTest.php:8</error>
+        </testcase>
+        <testcase name="testLater" file="/project/tests/BookingTest.php" line="9" class="BookingTest" classname="BookingTest" assertions="0" time="0.000051">
+          <skipped/>
+        </testcase>
+      </testsuite>
+      <testsuite name="GreenTest" file="/project/tests/GreenTest.php" tests="2" assertions="2" errors="0" failures="0" skipped="0" time="0.000097">
+        <testcase name="testGreen" file="/project/tests/GreenTest.php" line="4" class="GreenTest" classname="GreenTest" assertions="1" time="0.000052"/>
+        <testcase name="testGreenToo" file="/project/tests/GreenTest.php" line="5" class="GreenTest" classname="GreenTest" assertions="1" time="0.000045"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

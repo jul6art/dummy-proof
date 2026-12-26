@@ -1,27 +1,39 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { parse, stringify } from 'yaml';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { parse } from 'yaml';
 import {
   type Box,
-  format,
+  boxOf,
+  type Checklist,
   type Place,
-  type ProofType,
+  placeName,
   readChecklist,
   samePlace,
   writeBox,
 } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read, readLines, write } from './files.ts';
+import { type Evidence, isStale } from './evidence.ts';
+import type { Expected } from './expected.ts';
+import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
-import { checkName, readState, writeState } from './state.ts';
+import { checkName, readState, type State, writeState } from './state.ts';
 
-/** What the engine read, for one box. The kind of proof adds what it has to say: a count, a score, a file. */
-export interface Proof {
+/** What the engine read for one box, one day. */
+export interface Proof extends Evidence {
   place: Place;
   box: string;
-  type: ProofType;
+  /** What the box expected. Another expectation needs another proof. */
+  expected: Expected;
   at: string;
   passed: boolean;
-  [detail: string]: unknown;
+}
+
+/** A box as it is, not as its file says. */
+export interface BoxSeen extends Box {
+  /** The last proof taken: the one that ticks the box, or the one that says why it is empty. */
+  last?: Proof;
+  /** It was ticked, and the files it covers have changed since. */
+  stale?: true;
 }
 
 export interface Gate {
@@ -29,60 +41,100 @@ export interface Gate {
   open: boolean;
   /** The boxes that are not. */
   missing: string[];
-  boxes: Box[];
+  boxes: BoxSeen[];
   /** The mark of all that is above, proofs included: the person signs this, and nothing that is written later. */
   print: string;
 }
 
 export const personFile = '.dummy-proof/person.jsonl';
-export const placeName = (place: Place): string =>
-  'batch' in place ? `the batch ${place.batch}` : `the stage ${place.stage}`;
 
 export async function log({ root }: Project, event: string, about: object = {}): Promise<void> {
   await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event, ...about });
 }
 
-function isProof(value: unknown, place: Place, { id, expects }: Box): value is Proof {
-  const { place: its, box, type, at, passed } = Object(value) as Record<string, unknown>;
-  return (
-    passed === true &&
-    box === id &&
-    type === expects.type &&
-    samePlace(place, its) &&
-    typeof at === 'string' &&
-    !Number.isNaN(Date.parse(at))
-  );
+/** Where the last run of a box is kept, out of git: what it printed, and why it did not tick the box. */
+export function lastRunOf(place: Place, box: string): { output: string; attempt: string } {
+  const folder = 'batch' in place ? `batches/${checkName(place.batch)}` : `stages/${place.stage}`;
+  const path = `.dummy-proof/proofs/raw/${folder}/${checkName(box)}`;
+  return { output: `${path}.txt`, attempt: `${path}.yaml` };
 }
 
-/** What the proof of a box says, when it is one. */
-async function readProof({ root }: Project, place: Place, box: Box): Promise<string | undefined> {
+/** A proof taken for this box, as it is now. Written by hand, for another one, or before this checklist: nothing. */
+export async function proofIn(
+  root: string,
+  path: string,
+  place: Place,
+  { id, expects }: Box,
+  since: string,
+): Promise<Proof | undefined> {
   try {
-    const text = await read(root, `.dummy-proof/proofs/${checkName(box.proof, 100)}.yaml`);
-    return text !== undefined && isProof(parse(text), place, box) ? text : undefined;
+    const proof = Object(parse((await read(root, path)) ?? '')) as Proof;
+    const isIts =
+      proof.box === id && samePlace(place, proof.place) && isDeepStrictEqual(proof.expected, expects);
+    return isIts && Date.parse(proof.at) >= Date.parse(since) ? proof : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** The proof that ticks a box, if there is one. */
+export async function proofOf(
+  root: string,
+  place: Place,
+  box: Box,
+  since: string,
+): Promise<Proof | undefined> {
+  if (box.status !== 'ticked' || !box.proof) return undefined;
+  const path = `.dummy-proof/proofs/${checkName(box.proof, 100)}.yaml`;
+  const proof = await proofIn(root, path, place, box, since);
+  return proof?.passed === true ? proof : undefined;
+}
+
+/** What the person did for one box, since it is there. */
+export async function wordsOf(
+  root: string,
+  place: Place,
+  { since }: Checklist,
+): Promise<Record<string, unknown>[]> {
+  return (await readLines(root, personFile)).filter(
+    ({ at, place: its }) => samePlace(place, its) && Date.parse(String(at)) >= Date.parse(since),
+  );
+}
+
+export function isAtWork({ stage, status, batches }: State, place: Place): boolean {
+  // Signed, a stage can still change until the next one: it only needs another signature. The last one is the end.
+  if (!('batch' in place)) return place.stage === stage && !(stage === 7 && status === 'signed');
+  const batch = batches.find(({ id }) => id === place.batch);
+  return batch?.status === 'in-progress' || batch?.status === 'gate-ready';
+}
+
 /** Reads the boxes, and believes none of them: a ticked box has its proof, a waived one the word of the person. */
 export async function gateOf(project: Project, place: Place): Promise<Gate> {
+  const { root } = project;
   const checklist = await readChecklist(project, place);
+  // What is behind is shown as it was: the project has moved on since.
+  const atWork = isAtWork(await readState(project), place);
   const waived = new Set(
-    (await readLines(project.root, personFile))
-      .filter((line) => line.act === 'waive' && samePlace(place, line.place))
-      .map(({ box }) => box),
+    (await wordsOf(root, place, checklist)).filter(({ act }) => act === 'waive').map(({ box }) => box),
   );
-  const read = await Promise.all(
-    checklist.boxes.map(async (box): Promise<{ box: Box; proof?: string }> => {
-      const { proof: _, ...rest } = box;
-      if (box.status === 'waived' && waived.has(box.id)) return { box: { ...rest, status: 'waived' } };
-      const proof = box.status === 'ticked' ? await readProof(project, place, box) : undefined;
-      return proof === undefined ? { box: { ...rest, status: 'empty' } } : { box, proof };
-    }),
-  );
-  const boxes = read.map(({ box }) => box);
+  const boxes: BoxSeen[] = [];
+  // One after the other: they read the same files, and the second one finds them read.
+  for (const { proof: name, ...box } of checklist.boxes) {
+    if (box.status === 'waived' && waived.has(box.id)) {
+      boxes.push(box);
+      continue;
+    }
+    const proof = await proofOf(root, place, { ...box, ...(name ? { proof: name } : {}) }, checklist.since);
+    if (proof && name && !(atWork && (await isStale(root, box.expects, proof)))) {
+      boxes.push({ ...box, proof: name, last: proof });
+      continue;
+    }
+    const last =
+      proof ?? (await proofIn(root, lastRunOf(place, box.id).attempt, place, box, checklist.since));
+    boxes.push({ ...box, status: 'empty', ...(last ? { last } : {}), ...(proof ? { stale: true } : {}) });
+  }
   const missing = boxes.filter(({ status }) => status === 'empty').map(({ id }) => id);
-  const print = createHash('sha256').update(JSON.stringify(read)).digest('hex');
+  const print = createHash('sha256').update(JSON.stringify(boxes)).digest('hex');
   return { open: missing.length === 0, missing, boxes, print };
 }
 
@@ -100,10 +152,8 @@ async function follow(project: Project, place: Place): Promise<void> {
   const [{ open }, state] = [await gateOf(project, place), await readState(project)];
   if ('batch' in place) {
     const batch = state.batches.find(({ id }) => id === place.batch);
-    if (batch?.status === 'in-progress' || batch?.status === 'gate-ready') {
-      batch.status = open ? 'gate-ready' : 'in-progress';
-    }
-  } else if (place.stage === state.stage) {
+    if (batch) batch.status = open ? 'gate-ready' : 'in-progress';
+  } else {
     state.status = open ? 'gate-ready' : 'open';
   }
   await writeState(project.root, state);
@@ -112,6 +162,23 @@ async function follow(project: Project, place: Place): Promise<void> {
 /** What a change of box writes in it, and what the journal says of it. */
 export interface Change extends Pick<Box, 'status' | 'proof'> {
   event: string;
+  reason?: string;
+}
+
+/** The box of a gate at work, and its checklist. The ones behind and ahead are not touched. */
+export async function boxAtWork(
+  project: Project,
+  place: Place,
+  id: string,
+): Promise<{ box: Box; checklist: Checklist }> {
+  checkName(id);
+  const state = await readState(project);
+  const checklist = await readChecklist(project, place);
+  const box = boxOf(checklist, place, id);
+  if (!isAtWork(state, place)) {
+    throw new EngineError('not-at-work', `The gate of ${placeName(place)} is not the one at work`);
+  }
+  return { box, checklist };
 }
 
 /** Changes one box, alone at work on the project. */
@@ -119,30 +186,14 @@ export async function changeBox(
   project: Project,
   place: Place,
   id: string,
-  prepare: (box: Box) => Promise<Change>,
+  prepare: (box: Box, checklist: Checklist) => Promise<Change>,
 ): Promise<void> {
-  checkName(id);
   await alone(project.root, async () => {
-    await readState(project);
-    const checklist = await readChecklist(project, place);
-    const box = checklist.boxes.find((one) => one.id === id);
-    if (!box) throw new EngineError('unknown', `No box ${id} in the gate of ${placeName(place)}`);
-    const { event, ...change } = await prepare(box);
+    const { box, checklist } = await boxAtWork(project, place, id);
+    const { event, reason, ...change } = await prepare(box, checklist);
     await writeBox(project, place, checklist, id, change);
     await follow(project, place);
-    await log(project, event, { place, box: id, ...(change.proof ? { proof: change.proof } : {}) });
-  });
-}
-
-/** Ticks a box: only a proof does, the one this box expects. */
-export async function tick(project: Project, place: Place, id: string, proof: Proof): Promise<void> {
-  await changeBox(project, place, id, async (box) => {
-    if (!isProof(proof, place, box)) {
-      throw new EngineError('unproven', `Not a proof of the box ${id}: it expects ${box.expects.type}`);
-    }
-    // Readable, and never the same twice.
-    const name = `${id}-${proof.at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
-    await write(project.root, `.dummy-proof/proofs/${name}.yaml`, stringify(proof, format));
-    return { event: 'ticked', status: 'ticked', proof: name };
+    const { proof } = change;
+    await log(project, event, { place, box: id, ...(proof ? { proof } : {}), ...(reason ? { reason } : {}) });
   });
 }

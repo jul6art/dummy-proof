@@ -5,25 +5,16 @@ import {
   type BoxTemplate,
   createProject,
   type Documents,
-  type Place,
+  type Expected,
   type Project,
-  type Proof,
-  type ProofType,
 } from '@dummy-proof/engine';
 import { onTestFinished } from 'vitest';
 
-export const box = (id: string, type: ProofType = 'file'): BoxTemplate => ({
+/** A box that asks for a file every project of the tests has. */
+export const box = (id: string, expects: Expected = { type: 'file', path: 'ready.md' }): BoxTemplate => ({
   id,
   label: { en: `The box ${id}`, fr: `La case ${id}` },
-  expects: { type },
-});
-
-export const proofOf = (place: Place, id: string, type: ProofType = 'file'): Proof => ({
-  place,
-  box: id,
-  type,
-  at: '2026-01-05T10:00:00.000Z',
-  passed: true,
+  expects,
 });
 
 export async function folder(): Promise<string> {
@@ -37,7 +28,9 @@ export async function start(
   documents: Documents = 'repository',
   checklist: BoxTemplate[] = [box('one'), box('two')],
 ): Promise<Project> {
-  return createProject(await folder(), { documents, checklist });
+  const root = await folder();
+  await writeFile(join(root, 'ready.md'), 'Ready\n');
+  return createProject(root, { documents, checklist });
 }
 
 export const file = (project: Project, path: string): string => join(project.root, '.dummy-proof', path);

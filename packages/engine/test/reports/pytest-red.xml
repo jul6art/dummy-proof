@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="1" skipped="1" tests="8" time="0.024" timestamp="2026-12-26T15:57:25.635126+01:00" hostname="localhost"><testcase classname="test_a.TestBooking" name="test_counts[1]" time="0.000" /><testcase classname="test_a.TestBooking" name="test_counts[2]" time="0.000" /><testcase classname="test_a.TestBooking" name="test_counts[3]" time="0.000" /><testcase classname="test_a.TestBooking" name="test_refuses" time="0.000"><failure message="AssertionError: a &lt; b &amp; &quot;c&quot;&#10;assert 1 == 2">self = &lt;test_a.TestBooking object at 0x10acd5e00&gt;
+
+&gt;   #x1B[0m#x1B[94mdef#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[92mtest_refuses#x1B[39;49;00m(#x1B[96mself#x1B[39;49;00m): #x1B[94massert#x1B[39;49;00m #x1B[94m1#x1B[39;49;00m == #x1B[94m2#x1B[39;49;00m, #x1B[33m'#x1B[39;49;00m#x1B[33ma &lt; b &amp; #x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[33mc#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[33m'#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^#x1B[90m#x1B[39;49;00m
+#x1B[1m#x1B[31mE   AssertionError: a &lt; b &amp; "c"#x1B[0m
+#x1B[1m#x1B[31mE   assert 1 == 2#x1B[0m
+
+#x1B[1m#x1B[31mtest_a.py#x1B[0m:5: AssertionError</failure></testcase><testcase classname="test_a.TestBooking" name="test_later" time="0.000"><skipped type="pytest.skip" message="later">/project/test_a.py:6: later</skipped></testcase><testcase classname="test_a" name="test_needs_a_database" time="0.000"><error message="failed on setup with &quot;RuntimeError: no database&quot;">#x1B[0m#x1B[37m@pytest#x1B[39;49;00m.fixture#x1B[90m#x1B[39;49;00m
+&gt;   #x1B[94mdef#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[92mbroken#x1B[39;49;00m(): #x1B[94mraise#x1B[39;49;00m #x1B[96mRuntimeError#x1B[39;49;00m(#x1B[33m"#x1B[39;49;00m#x1B[33mno database#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^#x1B[90m#x1B[39;49;00m
+#x1B[1m#x1B[31mE   RuntimeError: no database#x1B[0m
+
+#x1B[1m#x1B[31mtest_a.py#x1B[0m:9: RuntimeError</error></testcase><testcase classname="test_b" name="test_green" time="0.000" /><testcase classname="test_b" name="test_green_too" time="0.000" /></testsuite></testsuites>
