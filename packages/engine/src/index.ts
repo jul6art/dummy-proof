@@ -73,6 +73,7 @@ export {
   untold,
 } from './questions.ts';
 export {
+  filesOpened,
   isOpened,
   type Reading,
   type ReadingFor,

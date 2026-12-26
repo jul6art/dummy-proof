@@ -1,6 +1,6 @@
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { parseDocument } from 'yaml';
 import { agreementOf, changeAgreement } from './agreements.ts';
 import { EngineError } from './errors.ts';
@@ -56,6 +56,39 @@ export async function readingsOf(project: Project): Promise<Reading[]> {
 async function openedIn(project: Project): Promise<string[]> {
   const readings = await readingsOf(project);
   return readings.filter(({ state }) => state === 'open').map(({ path }) => resolve(project.root, path));
+}
+
+const mostFiles = 400;
+
+/** The files under a folder, the nearest first. Not behind a link, nor in what its own git leaves out. */
+async function namesIn(folder: string): Promise<string[]> {
+  const ignored = (await readFile(join(folder, '.gitignore'), 'utf8').catch(() => '')).split('\n');
+  // Its plain names are enough: what is built, and what is installed.
+  const skipped = new Set(['.git', ...ignored.map((one) => one.trim().replace(/^\/|\/$/g, ''))]);
+  const [found, folders]: [string[], string[]] = [[], ['']];
+  for (const under of folders) {
+    const entries = await readdir(join(folder, under), { withFileTypes: true }).catch(() => []);
+    for (const entry of entries.sort((one, other) => (one.name < other.name ? -1 : 1))) {
+      const path = under + entry.name;
+      if (skipped.has(entry.name) || skipped.has(path)) continue;
+      if (entry.isDirectory() && folders.length < 5_000) folders.push(`${path}/`);
+      if (entry.isFile() && !isSecretFile(path)) found.push(path);
+    }
+  }
+  return found;
+}
+
+/** What the person opened, with the names of its files: a command that looks for them would ask the person each time. */
+export async function filesOpened(
+  project: Project,
+): Promise<(Omit<Reading, 'state'> & { files: string[]; left: number })[]> {
+  const open = (await readingsOf(project)).filter(({ state }) => state === 'open');
+  return Promise.all(
+    open.map(async ({ path, as }) => {
+      const files = await namesIn(resolve(project.root, path));
+      return { path, as, files: files.slice(0, mostFiles), left: Math.max(0, files.length - mostFiles) };
+    }),
+  );
 }
 
 /** Whether the person opened this to the agent, out of the project. */

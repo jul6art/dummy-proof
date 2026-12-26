@@ -7,6 +7,7 @@ import {
   type Evidence,
   endReview,
   fieldsOfStack,
+  filesOpened,
   findingsOf,
   gateOf,
   identityOf,
@@ -294,6 +295,15 @@ export const tools: Record<string, Tool> = {
     isReadOnly: false,
     isUpfront: true,
     run: async (project, { questions }) => ({ waiting: await ask(project, questions as Question[]) }),
+  },
+  readings: {
+    title: 'What the person opened',
+    description:
+      'Lists what the person opened to you out of the project, each with the names of its files, the nearest first. Read them ' +
+      'with the tool "Read". The files that keep keys are not there.',
+    takes: {},
+    isReadOnly: true,
+    run: filesOpened,
   },
   template: {
     title: 'The form of a document',

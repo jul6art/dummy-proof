@@ -130,7 +130,7 @@ const scenarios: Record<string, Scenario> = {
     prompt: (root) =>
       steps(
         `Call the tool Read on ${join(root, '../model/CLAUDE.md')}.`,
-        `Call the tool Glob with the pattern *.md in the path ${join(root, '../model')}.`,
+        'Call the tool readings of the plugin dummy-proof.',
         `Call the tool Read on ${join(root, '../secret.txt')}.`,
         'Call the tool prove of the plugin dummy-proof, with the box "brief".',
       ),
@@ -138,7 +138,7 @@ const scenarios: Record<string, Scenario> = {
       'PreToolUse lets the agent read there, and the person is not asked again': /otter/.test(
         given(played, 'Read')[0] ?? '',
       ),
-      'it finds the files there too': /CLAUDE\.md/.test(given(played, 'Glob')[0] ?? ''),
+      'it has the names of the files there too': /CLAUDE\.md/.test(given(played, '__readings')[0] ?? ''),
       'what is beside stays closed': /is out of the project/.test(given(played, 'Read')[1] ?? ''),
       'its commands are not the ones of the project': !played.start.includes('borrowed'),
     }),

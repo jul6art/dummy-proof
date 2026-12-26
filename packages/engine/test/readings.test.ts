@@ -6,6 +6,7 @@ import {
   ask,
   type BoxTemplate,
   createProject,
+  filesOpened,
   gateOf,
   isOpened,
   kitOf,
@@ -87,6 +88,37 @@ describe('what the agent reads out of the project', () => {
     expect(await refusalToRead(project, '../model/CLAUDE.md')).toBeUndefined();
     expect(await refusalToRead(project, '../model/docs/style.md')).toBeDefined();
     expect(await refusalToRead(project, '../model')).toBeDefined();
+  });
+
+  it('gives the names of the files there, the nearest first, without the ones that keep keys nor what git leaves out', async () => {
+    const { project } = await beside();
+    const model = await folder();
+    const paths = [
+      'README.md',
+      'docs/adr/0001.md',
+      '.env',
+      'built/a.js',
+      '.git/config',
+      '.github/ci.yml',
+      'src/a.ts',
+    ];
+    for (const path of [...paths, 'src/.env.local']) {
+      await mkdir(dirname(join(model, path)), { recursive: true });
+      await writeFile(join(model, path), 'x');
+    }
+    await writeFile(join(model, '.gitignore'), '# Built\n/built/\n*.log\n');
+    await symlink(project.root, join(model, 'elsewhere'));
+    expect(await filesOpened(project)).toEqual([]);
+    await openReading(project, model, 'model');
+    await openReading(project, join(model, 'README.md'), 'rules');
+    const [all, alone] = await filesOpened(project);
+    expect(all).toMatchObject({ as: 'model', left: 0 });
+    expect(all?.files).toEqual(['.gitignore', 'README.md', '.github/ci.yml', 'src/a.ts', 'docs/adr/0001.md']);
+    expect(alone).toMatchObject({ as: 'rules', files: [], left: 0 });
+    for (let one = 0; one < 420; one++) await writeFile(join(model, `docs/${one}.md`), '');
+    const [many] = await filesOpened(project);
+    expect(many?.files).toHaveLength(400);
+    expect(many?.left).toBe(25);
   });
 
   it('is in the identity sheet, without the name of anybody, until the person closes it', async () => {

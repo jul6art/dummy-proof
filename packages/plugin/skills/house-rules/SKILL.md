@@ -9,8 +9,9 @@ propose. You change nothing there, and you copy nothing of it anywhere else than
 
 ## What you read
 
-The tool `state` gives `readings`, each with its path from this project, and what it is for: `rules` or `model`. Read there and
-nowhere else: not the folder above, not the settings of the person on this computer.
+The tool `readings` gives what they opened, each with its path from this project, what it is for, `rules` or `model`, and the
+names of its files. Open them with the tool `Read`, by the two paths together: a command there would ask the person each time.
+Read there and nowhere else: not the folder above, not the settings of the person on this computer.
 
 Look first for the files that hold rules: `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, and what they name. In a model project,
 look too at its README, the layout of its documents, its license, and its last commit messages when a document speaks of them.

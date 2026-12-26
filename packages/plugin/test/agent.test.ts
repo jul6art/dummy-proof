@@ -140,6 +140,7 @@ describe('the hooks', () => {
       use('Read', { file_path: join(model, '../a.md') }),
       use('Edit', { file_path: join(model, 'CLAUDE.md') }),
       { call: 'state' },
+      { call: 'readings' },
     ];
     const said = await play(root, steps, { env: await openTo(project, model) });
     const allowed = 'done, and nobody was asked';
@@ -151,6 +152,9 @@ describe('the hooks', () => {
     expect(said[9]).toContain('names the files');
     for (const one of said.slice(10, 13)) expect(one).toMatch(/^refused: /);
     expect(read(said[13]).value.readings).toEqual([{ path: relative(root, model), as: 'model' }]);
+    expect(read(said[14]).value).toEqual([
+      { path: relative(root, model), as: 'model', files: ['CLAUDE.md'], left: 0 },
+    ]);
 
     // The same sheet, on the machine of somebody who opened nothing.
     const [other = '', state] = await play(root, [steps[0] ?? {}, { call: 'state' }]);
@@ -821,6 +825,7 @@ describe('the server', () => {
       ['where', []],
       ['prove', ['box']],
       ['ask', ['questions']],
+      ['readings', []],
       ['template', ['path']],
       ['kit', []],
       ['kit_propose', ['files']],
@@ -967,6 +972,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'kit_propose',
     'mockup_propose',
     'prove',
+    'readings',
     'review_end',
     'review_start',
     'state',

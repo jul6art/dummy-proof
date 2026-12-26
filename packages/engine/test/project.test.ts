@@ -255,6 +255,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       // A path out of the project is their subject: see readings.test.ts.
       'closeReading',
       'isOpened',
+      'filesOpened',
       'openReading',
       'readingsOf',
       // Their fields and their one file are fixed: see identity.test.ts and brief.test.ts.
