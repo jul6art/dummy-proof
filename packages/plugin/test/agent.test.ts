@@ -414,25 +414,9 @@ describe('the hooks', () => {
         { event: 'UserPromptSubmit', with: { prompt } },
         { use: 'Write', input: story },
         ran('git commit -m "All"'),
-        ran('git status && touch more'),
-        ran('git diff --output=more'),
-        ran('git -c core.pager=touch status'),
-        // The shell takes these marks out, and git reads the option.
+        // The other forms are in answering.test.ts.
         ran('git diff --\\output=more'),
-        ran('git log -1 --""output=more'),
-        ran("git show --ou''tput=more"),
-        ran('git show --ext-diff'),
-        ran('git diff -omore'),
-        { use: 'Bash', input: { command: 'tail -f ready.md', run_in_background: true } },
-        ran('ls\ntouch more'),
-        ...['Edit', 'NotebookEdit', 'PowerShell', 'Monitor', 'Agent', 'AskUserQuestion'].map((use) => ({
-          use,
-          input: {},
-        })),
-        ...['EnterWorktree', 'CronCreate', 'TaskStop', 'Skill', 'SendMessage'].map((use) => ({
-          use,
-          input: {},
-        })),
+        { use: 'EnterWorktree', input: {} },
         ...tools([`${state}prove`, `${state}ask`, 'mcp__other__where']),
         { use: 'Read', input: { file_path: join(root, 'ready.md') } },
         ran('git status --short'),
@@ -444,7 +428,7 @@ describe('the hooks', () => {
         { stop: true },
       ]);
       const refused = said.map((one) => one.startsWith('refused: This is a question, not a go-ahead'));
-      expect(refused, prompt).toEqual([false, ...Array(26).fill(true), ...Array(9).fill(false)]);
+      expect(refused, prompt).toEqual([false, ...Array(7).fill(true), ...Array(9).fill(false)]);
       expect(said.at(-3), prompt).toBe('stopped');
       expect(said.at(-1), prompt).toContain('The gate is closed');
     }
