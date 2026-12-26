@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engine from '@dummy-proof/engine';
 import {
+  addWorkaround,
   advance,
   createProject,
   type Documents,
   filesToSign,
   finishBatch,
   gateOf,
+  leftBy,
   openProject,
   outputOf,
   type Project,
@@ -171,6 +173,9 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       printedFor: () => printedFor(project, stage, out),
       waiveStray: () => waiveStray(project, out, 'because'),
       readImage: () => readImage(project, `${out}/a.png`),
+      leftBy: () => leftBy(project, out),
+      addWorkaround: () =>
+        addWorkaround(project, { what: 'a', files: [out], why: 'b', remove: 'c', check: 'd' }),
       proposeKit: () =>
         proposeKit(project, [{ path: out, text: 'Text' }], {
           core: fileURLToPath(new URL('../../pack-core', import.meta.url)),
@@ -298,6 +303,10 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'refusalToWrite',
       'strayed',
       'writableNow',
+      'markWorkaround',
+      'removeWorkaround',
+      'setWorkarounds',
+      'workaroundsOf',
     ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),

@@ -22,6 +22,7 @@ import { Terminals } from './terminals';
 import { WaitingBanner } from './waiting-banner';
 import { WaitingCard } from './waiting-card';
 import { WherePanel } from './where-panel';
+import { WorkaroundsPage } from './workarounds-page';
 import { afterOf, Workbench } from './workbench';
 
 /** A project on screen: its agent, where it is, and what its kickoff starts from. */
@@ -48,6 +49,7 @@ import { afterOf, Workbench } from './workbench';
     WaitingBanner,
     WaitingCard,
     WherePanel,
+    WorkaroundsPage,
   ],
   host: { class: 'content' },
   template: `
@@ -88,7 +90,13 @@ import { afterOf, Workbench } from './workbench';
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
       @if (project().progress; as progress) {
-        @if (toSign(); as one) {
+        @if (active() === 'workarounds') {
+          <dp-workarounds-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.workarounds' | t"
+            [path]="project().path"
+          />
+        } @else if (toSign(); as one) {
           <dp-sign-page
             role="tabpanel"
             [attr.aria-label]="(active() === 'stages' ? 'tabs.stages' : 'tabs.session') | t"
@@ -259,6 +267,10 @@ export class ProjectPage {
   protected readonly tabs = computed<Tab[]>(() => [
     { id: 'session', label: this.translator.text('tabs.session'), icon: 'terminal' },
     { id: 'stages', label: this.translator.text('tabs.stages') },
+    // There is no code to work around before.
+    ...((this.project().progress?.stage ?? 0) >= 4
+      ? [{ id: 'workarounds', label: this.translator.text('tabs.workarounds') }]
+      : []),
   ]);
   /** Of an agent that runs: the plugin of another one says nothing. */
   protected readonly connections = computed(() => {

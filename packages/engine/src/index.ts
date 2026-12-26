@@ -119,3 +119,13 @@ export { refusalToStop, strayed } from './stop.ts';
 export { type Doing, doingOf, isAtRest, type Turn, turnOf } from './turn.ts';
 export { type NoPush, noPushOf, type Repository, type Where, whereOf } from './where.ts';
 export { type Work, workOf } from './work.ts';
+export {
+  addWorkaround,
+  type Left,
+  leftBy,
+  markWorkaround,
+  removeWorkaround,
+  setWorkarounds,
+  type Workaround,
+  workaroundsOf,
+} from './workarounds.ts';

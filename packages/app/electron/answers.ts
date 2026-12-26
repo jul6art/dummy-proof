@@ -1,4 +1,4 @@
-import type { Answer } from '@dummy-proof/engine';
+import type { Answer, Workaround } from '@dummy-proof/engine';
 import type { Speech } from './speech.ts';
 
 const texts = {
@@ -12,6 +12,10 @@ const texts = {
     right: (batch: string) => `I looked at the screens of the batch "${batch}": they are right.`,
     wrong: (batch: string) => `I looked at the screens of the batch "${batch}", and this is wrong:`,
     again: 'Correct it, and have it reviewed again: I look at the new images after that.',
+    check: ({ id, what, check }: Workaround) =>
+      `Look whether the check of the workaround ${id} holds now. ${what}: ${check}`,
+    checked:
+      'Say what you saw. When it holds, say how you would remove it. When it does not, use the tool "workaround_mark".',
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
   },
   fr: {
@@ -24,6 +28,10 @@ const texts = {
     right: (batch: string) => `J'ai regardé les écrans du lot « ${batch} » : ils sont bons.`,
     wrong: (batch: string) => `J'ai regardé les écrans du lot « ${batch} », et voici ce qui ne va pas :`,
     again: 'Corrige, et fais relire : je regarde les nouvelles images après.',
+    check: ({ id, what, check }: Workaround) =>
+      `Regarde si le contrôle du contournement ${id} tient maintenant. ${what} : ${check}`,
+    checked:
+      "Dis ce que tu as vu. S'il tient, dis comment tu le retirerais. Sinon, utilise l'outil « workaround_mark ».",
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
   },
 };
@@ -61,3 +69,7 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
 /** What the person wants otherwise in the starter kit. The words are theirs. */
 export const changeOf = ({ language, answer }: Speech, words: string): string =>
   [texts[language].kit, words, ...(answer ? [answer] : [])].join('\n\n');
+
+/** What the person wants to know of a workaround, as the message they would have typed. */
+export const lookOf = ({ language, answer }: Speech, one: Workaround): string =>
+  [texts[language].check(one), texts[language].checked, ...(answer ? [answer] : [])].join('\n\n');

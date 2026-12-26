@@ -1709,6 +1709,37 @@ for (const [theme, language] of [
       await expect(screen(window)).toContainText('This project works in series');
     }
     await act({ call: 'screens_set', input: { screens: [] } });
+    // What it works around, for now: it is in the register, and it says that this is all it leaves.
+    const stands = {
+      what: said('Calendar pinned to an old version', 'Agenda figé sur une vieille version'),
+      files: ['src/booking.js'],
+      why: said('The new one loses the time zone', 'La nouvelle perd le fuseau horaire'),
+      remove: said('Take the new one', 'Prendre la nouvelle'),
+      check: said('A version keeps the time zone', 'Une version garde le fuseau horaire'),
+    };
+    await act({ call: 'workaround_add', input: stands });
+    await act({ use: 'Write', input: { file_path: join(root, 'docs/workarounds.md'), content: 'Mine' } });
+    await expect(screen(window)).toContainText('"workaround_add"');
+    await act({ call: 'workarounds_set', input: { workarounds: ['W-1'] } });
+    await act({ call: 'prove', input: { box: 'workarounds' } });
+    await seen();
+    await expect(line(said('No workaround is out', "Aucun contournement n'est hors"))).toContainText(
+      said('1 workaround, in the register', '1 contournement, au registre'),
+    );
+    await window.getByRole('tab', { name: said('Workarounds', 'Contournements') }).click();
+    const card = window.locator('.workarounds-list > li');
+    await expect(card).toContainText(stands.check);
+    await expect(window.locator('dp-workarounds-page')).toContainText(said('1 in place', '1 en place'));
+    await card.getByRole('button', { name: said('View', 'Voir') }).click();
+    await expect(card).toContainText(stands.remove);
+    await window.screenshot({ path: test.info().outputPath(`workarounds-${theme}.png`), scale: 'css' });
+    await card.getByRole('button', { name: said('Have it checked', 'Faire vérifier') }).click();
+    await expect(card).toContainText(said('to check', 'à vérifier'));
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await expect(screen(window)).toContainText(
+      said('Look whether the check of', 'Regarde si le contrôle du'),
+    );
+
     await act({ call: 'review_start' });
     const rule = { from: 'quality', words: 'each file of code the batch changed has a test' };
     const expected = said('A test that opens a booking', 'Un essai qui ouvre un rendez-vous');

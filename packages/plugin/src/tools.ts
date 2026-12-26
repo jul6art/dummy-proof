@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import {
+  addWorkaround,
   ask,
   askAboutFindings,
   breakdownOf,
@@ -13,7 +14,9 @@ import {
   gateOf,
   identityOf,
   kitOf,
+  leftBy,
   lookOf,
+  markWorkaround,
   mockupsOf,
   openFinding,
   type PackSources,
@@ -28,15 +31,18 @@ import {
   readingsOf,
   readState,
   recordsOf,
+  removeWorkaround,
   requestWaiver,
   resolveFinding,
   rulingsOf,
   setBreakdown,
   setScreens,
+  setWorkarounds,
   startReview,
   templateOf,
   wantScreens,
   whereOf,
+  workaroundsOf,
   workOf,
   writableNow,
 } from '@dummy-proof/engine';
@@ -96,8 +102,12 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
           ),
           // What it said, and where the app and the person are with it. The images are for the person.
           screens: await screensIn(project, place.batch),
+          // Null before it has said it. None is an answer too.
+          workaroundsLeft: (await leftBy(project, place.batch))?.left.map(({ id }) => id) ?? null,
         }
       : {}),
+    // What stands until something else follows. The ones "to-check" wait for you: see whether their check holds now.
+    workarounds: await standingIn(project),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
       id,
       text,
@@ -107,6 +117,17 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
   };
+}
+
+/** The register, or why nobody can read it: the rest of the state does not wait for that. */
+async function standingIn(project: Project): Promise<unknown> {
+  try {
+    const all = await workaroundsOf(project);
+    return all.map(({ id, what, files, check, status }) => ({ id, what, files, check, status }));
+  } catch (error) {
+    if (error instanceof EngineError) return { cannotBeRead: error.message };
+    throw error;
+  }
 }
 
 async function screensIn(project: Project, batch: string): Promise<Record<string, unknown>> {
@@ -529,6 +550,69 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { screens }) => ({ screens: await setScreens(project, screens) }),
+  },
+  workaround_add: {
+    title: 'Write a workaround down',
+    description:
+      'Writes a workaround in the register, when you put it there and not later: a version that is pinned, a warning that is ' +
+      'left out, a rule that is off, until something that the project depends on follows. What the project chose for itself ' +
+      'is not one. In the language of the documents.',
+    takes: {
+      what: text('What is worked around, in one sentence', 400),
+      files: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 20,
+        items: text('A file that carries it, from the root of the project', 400),
+      },
+      why: text('What is missing, and where', 400),
+      remove: text('What to do to remove it', 400),
+      check: text('What will make it useless: a version that is out, a ticket that is closed', 400),
+    },
+    isReadOnly: false,
+    run: async (project, given) => ({ id: await addWorkaround(project, given) }),
+  },
+  workaround_mark: {
+    title: 'Mark a workaround',
+    description:
+      'Says that the check of a workaround is to be looked at, or that it was and does not hold yet. When it holds, remove the ' +
+      'workaround instead.',
+    takes: {
+      workaround: text('The id of the workaround, like "W-3"', 20),
+      isToCheck: { type: 'boolean', description: 'Whether its check is to be looked at' },
+    },
+    isReadOnly: false,
+    run: async (project, { workaround, isToCheck }) => {
+      const { id, status } = await markWorkaround(project, workaround, isToCheck);
+      return { id, status };
+    },
+  },
+  workaround_remove: {
+    title: 'Take a workaround out of the register',
+    description:
+      'Takes a workaround out of the register, once it is out of the code: each of its files has changed in the batch at work, ' +
+      'or is gone. The review looks at that.',
+    takes: { workaround: text('The id of the workaround, like "W-3"', 20) },
+    isReadOnly: false,
+    run: async (project, { workaround }) => {
+      await removeWorkaround(project, workaround);
+      return { removed: workaround };
+    },
+  },
+  workarounds_set: {
+    title: 'Say which workarounds the batch leaves',
+    description:
+      'Says which workarounds of the register the batch at work leaves in the project, before its review. An empty list says ' +
+      'that it leaves none, and the review checks that.',
+    takes: {
+      workarounds: {
+        type: 'array',
+        maxItems: 100,
+        items: text('The id of a workaround, like "W-3"', 20),
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { workarounds }) => ({ left: await setWorkarounds(project, workarounds) }),
   },
   review_start: {
     title: 'Start the review of a batch',

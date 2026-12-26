@@ -39,6 +39,10 @@ At every depth:
 - `screens` is what the batch says it changes on screen: a page, a template, a style or a text that it changed and that no
   screen of this list shows is a finding, and an empty list too when one of them changed. So is a screen that shows the data of
   real people, or an account that is not of demonstration. The box `screens` says so, and it can be quoted.
+- `workarounds` is what the batch says it leaves to remove later, and what it says it has removed. A version that is pinned, a
+  warning or a rule that is off, a test that is left out, code that says it is there for now: when the batch put it there for
+  something outside of the project, and `left` does not have it, it is a finding. So is one of `removed` that a file still
+  carries. The box `workarounds` says so, and it can be quoted.
 
 ## A finding
 

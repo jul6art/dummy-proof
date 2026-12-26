@@ -1127,6 +1127,65 @@ button.project {
   }
 }
 
+.workarounds {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.workarounds-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workarounds-list > li {
+  overflow-wrap: anywhere;
+}
+
+.workaround-on {
+  border-color: var(--accent);
+}
+
+.workaround-marks,
+.workaround-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workaround-marks {
+  justify-content: space-between;
+}
+
+.workaround-foot {
+  margin-top: auto;
+}
+
+.workaround-foot > * {
+  flex: 1;
+}
+
+.workarounds-list dl,
+.workarounds-list dd {
+  margin: 0;
+}
+
+.workarounds-list dd {
+  margin-block: 2px 10px;
+}
+
+.workaround-file {
+  display: block;
+}
+
 .document {
   display: block;
   max-width: 76ch;

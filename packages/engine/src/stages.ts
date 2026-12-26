@@ -1,11 +1,11 @@
 import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { breakdownOf } from './breakdown.ts';
+import { keepStart } from './changes.ts';
 import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
 import { log, openGate } from './gate.ts';
 import type { Project } from './project.ts';
-import { keepStart } from './review.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
 import { personFile } from './words.ts';

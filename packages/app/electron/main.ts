@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { type PackSources, readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
-import { changeOf, messageOf } from './answers.ts';
+import { changeOf, lookOf, messageOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -162,6 +162,10 @@ function serveProjects(
   answer('project:choose-mockups', (path, choices) =>
     workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );
+  answer('project:workarounds', (path) => workspaces.workarounds(list.check(path)));
+  answer('project:check-workaround', (path, id) =>
+    workspaces.checkWorkaround(list.check(path), checkText(id)),
+  );
   answer('project:screens', (path) => workspaces.screens(list.check(path)));
   answer('project:look-at', (path, print, remarks) =>
     workspaces.lookAt(list.check(path), checkText(print), checkRemarks(remarks)),
@@ -223,6 +227,7 @@ function serveSessions(
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
     if ('skill' in message) return sessions.send(path, `/dummy-proof:${message.skill}`);
+    if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };
   let agent: Promise<Installed | undefined> | undefined;

@@ -38,7 +38,7 @@ boxes:
     label:
       en: No workaround is out of the register
       fr: Aucun contournement n'est hors du registre
-    expects: { type: signature }
+    expects: { type: workarounds }
   - id: handoff
     label:
       en: The handoff is up to date

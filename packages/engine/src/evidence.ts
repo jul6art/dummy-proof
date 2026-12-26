@@ -28,6 +28,7 @@ import { type Run, run } from './run.ts';
 import { type Failure, failures, lookOf, printToReview } from './screens.ts';
 import { sectionsMissing } from './sections.ts';
 import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
+import { leftBy, register } from './workarounds.ts';
 
 /** Why a box stays empty. The app says each of them in the language of the person. */
 const reasons = [
@@ -93,6 +94,8 @@ const reasons = [
   'not-seen-yet',
   /** The person said what is wrong in these ones. */
   'to-redo',
+  /** The batch has not said which workarounds it leaves, or the register says otherwise. */
+  'no-workarounds',
   /** The person has not accepted these decision records as they are. */
   'not-accepted',
   /** These fields of the identity sheet wait for the person. */
@@ -133,6 +136,8 @@ export interface Evidence {
   findings?: string[];
   /** The screens that the person saw, or the ones that wait. None: the batch changes no screen. */
   screens?: string[];
+  /** The workarounds that the batch leaves, or the ones that the register says otherwise. */
+  workarounds?: string[];
   /** Why a screen could not be taken, and what it is about. */
   failure?: Failure;
   about?: string;
@@ -172,6 +177,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   questions: isNumber,
   findings: isTexts,
   screens: isTexts,
+  workarounds: isTexts,
   failure: (value) => failures.includes(value as Failure),
   about: isText,
   redAt: isText,
@@ -639,6 +645,15 @@ const screens: Read<'screens'> = async (root, _, { batch }) => {
   return { reason: 'to-redo', screens: wrong, files, ...its };
 };
 
+const workarounds: Read<'workarounds'> = async (root, _, { batch }) => {
+  if (!batch) return { reason: 'not-planned' };
+  const [said, its] = [await leftBy({ root }, batch), { batches: [batch] }];
+  if (!said) return { reason: 'no-workarounds', ...its };
+  if (said.isUnreadable) return { reason: 'no-workarounds', files: [register], ...its };
+  if (said.wrong.length > 0) return { reason: 'no-workarounds', workarounds: said.wrong, ...its };
+  return { workarounds: said.left.map(({ id }) => id), ...its };
+};
+
 const questions: Read<'questions'> = async (root) => {
   const count = await questionsLeft(root);
   return { questions: count, ...(count > 0 ? { reason: 'not-answered' as const } : {}) };
@@ -677,6 +692,7 @@ const readers = {
   acceptance,
   review,
   screens,
+  workarounds,
   questions,
   kit,
   license,
@@ -695,7 +711,7 @@ export async function isStale(root: string, expected: Expected, evidence: Eviden
 async function hasChanged(
   root: string,
   expected: Expected,
-  { tree, reports, files: named = [], batches = [], rulings: ruled, elements }: Evidence,
+  { tree, reports, files: named = [], batches = [], rulings: ruled, elements, workarounds: left }: Evidence,
 ): Promise<boolean> {
   if (expected.type === 'signature') {
     if (await hasNoMockup(root, expected.of ?? [])) return false;
@@ -730,6 +746,11 @@ async function hasChanged(
   if (expected.type === 'screens') {
     const [batch = ''] = batches;
     return 'reason' in (await screens(root, expected, { batch } as Context));
+  }
+  if (expected.type === 'workarounds') {
+    const [batch = ''] = batches;
+    const now = await workarounds(root, expected, { batch } as Context);
+    return 'reason' in now || !isDeepStrictEqual(now.workarounds, left);
   }
   if (expected.type === 'review') {
     const [batch = ''] = batches;

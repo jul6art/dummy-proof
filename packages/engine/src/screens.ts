@@ -14,6 +14,7 @@ import { looksSecret } from './secrets.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
 import { personFile } from './words.ts';
+import { printOfLeft } from './workarounds.ts';
 
 /** How wide a screen is taken: the window of a computer, and a phone. */
 export const widths = { desktop: 1440, phone: 390 } as const;
@@ -206,10 +207,11 @@ export async function setScreens(project: Project, given: unknown): Promise<stri
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-/** What a review reads: the code, and what the batch says of its screens. */
+/** What a review reads: the code, and what the batch says of its screens and of its workarounds. */
 export async function printToReview(root: string, batch: string): Promise<string | undefined> {
   const [code, said] = [await printOfCode(root), await screensOf({ root }, batch)];
-  return code && (said ? digest([code, said.screens]) : code);
+  const left = await printOfLeft(root, batch);
+  return code && (said || left ? digest([code, said?.screens ?? null, left ?? null]) : code);
 }
 
 /** The images of a batch, by their paths, and the mark of them all: what the person looks at. */

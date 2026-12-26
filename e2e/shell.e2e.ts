@@ -77,6 +77,7 @@ test('the interface has no access to the system', async () => {
       'asked',
       'beginProject',
       'buttons',
+      'checkWorkaround',
       'checklist',
       'chooseBrief',
       'chooseFolder',
@@ -119,6 +120,7 @@ test('the interface has no access to the system', async () => {
       'typeInSession',
       'waiting',
       'where',
+      'workarounds',
     ],
   });
   const preferences = await app.evaluate(({ BrowserWindow }) => {

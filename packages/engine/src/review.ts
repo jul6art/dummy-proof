@@ -1,5 +1,6 @@
 import { stringify } from 'yaml';
 import { breakdownOf } from './breakdown.ts';
+import { type Changes, changedBy } from './changes.ts';
 import { format, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
@@ -9,55 +10,13 @@ import { type Project, readSheet } from './project.ts';
 import { addQuestions, checkQuestion, type Question } from './questions.ts';
 import { printToReview, type Screen, screensOf } from './screens.ts';
 import { isSecretFile, looksSecret } from './secrets.ts';
-import { checkName, placeAtWork, readState } from './state.ts';
-import { filesCovered, git, isUnder, nameOf, treeOf } from './tree.ts';
+import { placeAtWork, readState } from './state.ts';
+import { isUnder, nameOf } from './tree.ts';
+import { type Left, leftBy, register } from './workarounds.ts';
 
 /** After so many reviews that leave something open, the person decides. */
 export const mostReviews = 3;
 const longest = 2_000;
-const longestStart = 64 * 1024 * 1024;
-const longestDiff = 40_000;
-/** The files as they were when the batch started, out of git. */
-const startOf = (batch: string) => `.dummy-proof/proofs/raw/batches/${checkName(batch)}/start.json`;
-
-/** Keeps the files as they are when a batch starts: what it changed is known from there. */
-export async function keepStart({ root }: Project, batch: string): Promise<void> {
-  const files = await filesCovered(root);
-  if (!files) return;
-  const commit = (await git(root, 'rev-parse', '--verify', 'HEAD'))?.trim();
-  const start = { ...(commit ? { commit } : {}), files: Object.fromEntries(await treeOf(root, files)) };
-  await write(root, startOf(batch), JSON.stringify(start), longestStart);
-}
-
-/**
- * What the batch has changed: the names of the files, and the lines of the ones git knew when it started. Nothing when
- * nobody knows: it was started on another computer.
- */
-async function changedBy(root: string, batch: string): Promise<Pick<ToReview, 'changed' | 'diff'>> {
-  const [text, files] = [await read(root, startOf(batch), longestStart), await filesCovered(root)];
-  if (!text || !files) return { changed: null };
-  const start = Object(JSON.parse(text)) as { commit?: unknown; files?: Record<string, string> };
-  const before = new Map(Object.entries(Object(start.files) as Record<string, string>));
-  const now = await treeOf(root, files);
-  const changed = [...new Set([...before.keys(), ...now.keys()])]
-    .filter((path) => before.get(path) !== now.get(path))
-    .sort();
-  const shown = changed.filter((path) => !isSecretFile(path)).map((path) => `:(literal)${path}`);
-  if (typeof start.commit !== 'string' || !/^[0-9a-f]{40,64}$/.test(start.commit) || shown.length === 0)
-    return { changed };
-  // No program that the repository names runs here.
-  const given = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', start.commit, '--', ...shown];
-  const diff = (await git(root, ...given)) ?? '';
-  return {
-    changed,
-    ...(diff.length > longestDiff
-      ? { diff: `${diff.slice(0, longestDiff)}\n[Too long: read the other files]` }
-      : diff
-        ? { diff }
-        : {}),
-  };
-}
-
 const line = (value: unknown, what: string): string => {
   if (typeof value !== 'string' || !value.trim() || value.length > longest)
     throw new EngineError('damaged', `A finding has ${what}`);
@@ -159,16 +118,15 @@ async function depthOf(root: string): Promise<Depth> {
   return depths.find((one) => one === depth) ?? 'standard';
 }
 
-export interface ToReview {
+export interface ToReview extends Changes {
   batch: string;
   record: string;
   tests: string[];
-  /** Null when nobody knows. */
-  changed: string[] | null;
-  diff?: string;
   boxes: { id: string; label: unknown }[];
   /** The screens that the batch says it changes: none is to be checked too. */
   screens?: Screen[];
+  /** The workarounds that it says it leaves, and the ones it says it has removed. */
+  workarounds?: Pick<Left, 'left' | 'removed'>;
   depth: Depth;
   /** What was corrected since the last review, for this one to confirm. */
   toConfirm: Finding[];
@@ -190,6 +148,17 @@ export async function startReview(project: Project): Promise<ToReview> {
         'too-soon',
         'The review reads which screens the batch changes: say it first, with the tool "screens_set"',
       );
+    const stand = await leftBy(project, batch);
+    if (!stand && boxes.some(({ expects, status }) => expects.type === 'workarounds' && status === 'empty'))
+      throw new EngineError(
+        'too-soon',
+        'The review reads which workarounds the batch leaves: say it first, with the tool "workarounds_set"',
+      );
+    if (stand && (stand.isUnreadable || stand.wrong.length > 0))
+      throw new EngineError(
+        'changed',
+        `${register} does not say what the batch says: read it, then use the tool "workarounds_set" again`,
+      );
     const tree = await printToReview(project.root, batch);
     if (!tree) throw new EngineError('no-project', 'There is no repository here');
     all.reading = { at: new Date().toISOString(), tree };
@@ -202,6 +171,7 @@ export async function startReview(project: Project): Promise<ToReview> {
       ...(await changedBy(project.root, batch)),
       boxes: boxes.map(({ id, label }) => ({ id, label })),
       ...(said ? { screens: said.screens } : {}),
+      ...(stand ? { workarounds: { left: stand.left, removed: stand.removed } } : {}),
       depth: await depthOf(project.root),
       toConfirm: all.findings.filter(({ status }) => status === 'to-confirm'),
       open,

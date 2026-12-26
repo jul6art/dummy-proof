@@ -12,6 +12,7 @@ import {
   createProject,
   type Doing,
   doingOf,
+  EngineError,
   type Finding,
   fieldsToAsk,
   filesToSign,
@@ -21,6 +22,7 @@ import {
   type Kit,
   kitOf,
   lookOf,
+  markWorkaround,
   mockupsOf,
   noPushOf,
   note,
@@ -46,9 +48,11 @@ import {
   turnOf,
   untold,
   type Where,
+  type Workaround,
   waitingIn,
   wantScreens,
   whereOf,
+  workaroundsOf,
   workOf,
 } from '@dummy-proof/engine';
 import {
@@ -233,7 +237,7 @@ async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
  * the agent took it.
  */
 export type Say = (path: string, message: Message, conversation?: Conversation) => boolean;
-type Message = Answer[] | Quick | { kit: string } | { skill: string };
+type Message = Answer[] | Quick | { kit: string } | { skill: string } | { workaround: Workaround };
 
 /** The skills that lead the stages, in their order. */
 const leads = ['kickoff', 'planning', 'mockups', 'breakdown'];
@@ -535,6 +539,31 @@ export class Workspaces {
     const done = takeScreens(project, (one) => this.take(one)).catch(console.error);
     this.taken.set(path, { print: left.print, done });
     return done;
+  }
+
+  /** What stands in the project until something else follows, or nothing when somebody wrote in the register by hand. */
+  async workarounds(path: string): Promise<Workaround[] | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    return workaroundsOf(project).catch((error: unknown) => {
+      if (error instanceof EngineError && error.code === 'damaged') return undefined;
+      throw error;
+    });
+  }
+
+  /** Marks a workaround, then asks the agent. When it reads no message now, it finds the mark later. */
+  async checkWorkaround(path: string, id: string): Promise<Outcome> {
+    let marked: Workaround | undefined;
+    const outcome = await this.act(path, async (project) => {
+      marked = await markWorkaround(project, id, true);
+    });
+    const one = marked;
+    if (one)
+      await this.inOrder(path, async () => {
+        const project = await this.open(path);
+        if (project) await this.type(path, project, { workaround: one });
+      });
+    return outcome;
   }
 
   /** The decision records, and the order of the batches of the ones that are ticked. */

@@ -166,6 +166,33 @@ describe('the line under a box', () => {
       '2 screens, right for you · 4 min ago',
     ],
     [
+      'which workarounds the batch leaves',
+      { status: 'ticked', last: proof({ expected: { type: 'workarounds' }, workarounds: ['W-1', 'W-2'] }) },
+      'ok',
+      '2 workarounds, in the register · 4 min ago',
+    ],
+    [
+      'that the batch leaves no workaround',
+      { status: 'ticked', last: proof({ expected: { type: 'workarounds' }, workarounds: [] }) },
+      'ok',
+      'the batch leaves no workaround · 4 min ago',
+    ],
+    [
+      'which workarounds the register has otherwise',
+      { expects: { type: 'workarounds' }, last: proof({ reason: 'no-workarounds', workarounds: ['W-1'] }) },
+      'failed',
+      'the batch and the register do not say the same: W-1 · 4 min ago',
+    ],
+    [
+      'that somebody wrote in the register',
+      {
+        expects: { type: 'workarounds' },
+        last: proof({ reason: 'no-workarounds', files: ['docs/workarounds.md'] }),
+      },
+      'failed',
+      'docs/workarounds.md cannot be read any more: what was written there by hand goes elsewhere · 4 min ago',
+    ],
+    [
       'that the batch changes no screen',
       { status: 'ticked', last: proof({ expected: { type: 'screens' }, screens: [] }) },
       'ok',
@@ -346,6 +373,7 @@ describe('the line under a box', () => {
       'take-failed': true,
       'not-seen-yet': true,
       'to-redo': true,
+      'no-workarounds': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

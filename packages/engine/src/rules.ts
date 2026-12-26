@@ -11,6 +11,7 @@ import { isOpened } from './readings.ts';
 import { placeAtWork, readState, stages } from './state.ts';
 import { folded, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
+import { register } from './workarounds.ts';
 
 const history = 'docs/history.md';
 const specs = 'docs/specs.md';
@@ -149,6 +150,11 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
   if (isKept(name)) return refusal(kept, stage, allowed, instead);
   if (isSettings(name) || (await settingsOf(root)).includes(name)) {
     return refusal(`"${name}" is for the person to write.`, stage, allowed, askFor);
+  }
+  if (isOne(name, register)) {
+    const way =
+      'Write one down with the tool "workaround_add", and take it out with the tool "workaround_remove".';
+    return refusal(`"${name}" is written by its tools alone.`, stage, allowed, way);
   }
   if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
   if (isFrozen(name, allowed)) {

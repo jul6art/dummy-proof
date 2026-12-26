@@ -838,6 +838,10 @@ describe('the server', () => {
       ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
       ['breakdown_set', ['batches']],
       ['screens_set', ['screens']],
+      ['workaround_add', ['what', 'files', 'why', 'remove', 'check']],
+      ['workaround_mark', ['workaround', 'isToCheck']],
+      ['workaround_remove', ['workaround']],
+      ['workarounds_set', ['workarounds']],
       ['review_start', []],
       ['finding_open', ['rule', 'proof', 'expected']],
       ['finding_confirm', ['finding', 'isFixed', 'why']],
@@ -987,6 +991,10 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'template',
     'waiver_request',
     'where',
+    'workaround_add',
+    'workaround_mark',
+    'workaround_remove',
+    'workarounds_set',
   ]);
   const waiver = { box: 'brief', why: 'There is no brief', reason: 'Fine', waive: true };
   await play(project.root, [

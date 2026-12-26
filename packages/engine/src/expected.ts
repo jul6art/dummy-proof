@@ -69,6 +69,8 @@ export type Expected =
   | { type: 'review' }
   /** Each screen that the batch changes was taken by the app as it is now, and the person saw that it is right. */
   | { type: 'screens' }
+  /** The batch says which workarounds it leaves, or none, and the register says the same. The review reads that. */
+  | { type: 'workarounds' }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -143,6 +145,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   ],
   review: [{}, {}],
   screens: [{}, {}],
+  workarounds: [{}, {}],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],

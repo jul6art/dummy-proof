@@ -1,6 +1,6 @@
 import type { Answer } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
-import { changeOf, messageOf } from '../electron/answers.ts';
+import { changeOf, lookOf, messageOf } from '../electron/answers.ts';
 
 const en = { language: 'en', answer: '' } as const;
 const fr = { language: 'fr', answer: 'Réponds en français.' } as const;
@@ -83,4 +83,25 @@ it('says which files the change is for, with the words of the person as they are
     'A change in the starter kit, that you propose with the tool "kit_propose":\n\n Shorter,\nplease',
   );
   expect(changeOf(fr, 'Plus court')).toMatch(/« kit_propose » :\n\nPlus court\n\nRéponds en français\.$/);
+});
+
+it('asks whether the check of a workaround holds, in the words of the register', () => {
+  const one = {
+    id: 'W-2',
+    what: 'Cache extension pinned',
+    files: ['Dockerfile'],
+    why: 'No version',
+    remove: 'Take it',
+    check: 'A version is published',
+    at: '2026-01-10',
+    status: 'to-check',
+  } as const;
+  const workaround = { ...one, files: [...one.files] };
+  expect(lookOf(en, workaround)).toBe(
+    'Look whether the check of the workaround W-2 holds now. Cache extension pinned: A version is published\n\n' +
+      'Say what you saw. When it holds, say how you would remove it. When it does not, use the tool "workaround_mark".',
+  );
+  expect(lookOf(fr, workaround)).toMatch(
+    /^Regarde si le contrôle du contournement W-2 .*\n\nRéponds en français\.$/s,
+  );
 });

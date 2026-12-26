@@ -106,3 +106,41 @@ it('says which file cannot be read, and not only that something failed', async (
     expect(said).not.toContain('blocking because');
   }
 });
+
+it('writes a workaround down with its tools alone, and is told of the ones to look at', async () => {
+  const project = await atWork('sub-agents');
+  await write(project, 'Dockerfile', 'FROM base\n');
+  const file = join(project.root, 'docs/workarounds.md');
+  const words = { what: 'Pinned', files: ['Dockerfile'], why: 'None', remove: 'Take it', check: 'It is out' };
+  const said = await play(project.root, [
+    { call: 'workaround_add', input: words },
+    { call: 'workaround_add', input: { ...words, check: '' } },
+    { use: 'Write', input: { file_path: file, content: '# Workarounds\n' } },
+    { use: 'Edit', input: { file_path: file, old_string: 'Pinned', new_string: 'Gone' } },
+    { call: 'workarounds_set', input: { workarounds: [] } },
+    { call: 'workarounds_set', input: { workarounds: ['W-1'] } },
+    { call: 'workaround_mark', input: { workaround: 'W-1', isToCheck: true } },
+    { call: 'state' },
+    { call: 'workaround_remove', input: { workaround: 'W-1' } },
+  ]);
+  expect(read(said[0]).value).toEqual({ id: 'W-1' });
+  expect(read(said[1]).isError).toBe(true);
+  for (const one of [said[2], said[3]]) expect(one).toMatch(/^refused.*workaround_add.*workaround_remove/s);
+  expect(read(said[4]).isError).toBe(true);
+  expect(read(said[5]).value).toEqual({ left: ['W-1'] });
+  expect(read(said[7]).value).toMatchObject({
+    workarounds: [
+      { id: 'W-1', what: 'Pinned', files: ['Dockerfile'], check: 'It is out', status: 'to-check' },
+    ],
+    workaroundsLeft: ['W-1'],
+  });
+  // The file was there when the batch started, and is the same.
+  expect(read(said[8]).isError).toBe(false);
+  const starts = { event: 'SessionStart', with: { source: 'startup' } };
+  expect((await play(project.root, [starts])).join('')).not.toContain('to be looked at');
+  await play(project.root, [
+    { call: 'workaround_add', input: words },
+    { call: 'workaround_mark', input: { workaround: 'W-2', isToCheck: true } },
+  ]);
+  expect((await play(project.root, [starts])).join('')).toContain('check is to be looked at: W-2');
+});

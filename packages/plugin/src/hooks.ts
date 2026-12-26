@@ -22,6 +22,7 @@ import {
   strayed,
   turnOf,
   untold,
+  workaroundsOf,
   workOf,
   writableNow,
 } from '@dummy-proof/engine';
@@ -219,9 +220,15 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
   const answers = await untold(project);
   const told = fitting(answers);
   const left = answers.length - told.length;
+  const toCheck = (await workaroundsOf(project).catch(() => [])).filter(
+    ({ status }) => status === 'to-check',
+  );
   const news = [
     ...(told.length > 0 ? [`They answered since: ${sayOf(told)}`] : []),
     ...(left > 0 ? [`Answers that come in their next message: ${left}.`] : []),
+    ...(toCheck.length > 0
+      ? [`Workarounds whose check is to be looked at: ${toCheck.map(({ id }) => id).join(', ')}.`]
+      : []),
   ];
   const words =
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +

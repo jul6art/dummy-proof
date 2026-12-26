@@ -19,6 +19,7 @@ import {
   resolveFinding,
   setBreakdown,
   setScreens,
+  setWorkarounds,
   startBatch,
   startReview,
   workOf,
@@ -62,6 +63,7 @@ async function developed(): Promise<Project> {
   await write(project, 'src/old.js', 'one\nthree\n');
   git(project, 'rm', '-q', 'src/gone.js');
   await setScreens(project, []);
+  await setWorkarounds(project, []);
   return project;
 }
 

@@ -91,6 +91,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.review');
     case 'screens':
       return t.text('expects.screens');
+    case 'workarounds':
+      return t.text('expects.workarounds');
     case 'questions':
       return t.text('expects.questions');
     case 'kit':
@@ -114,6 +116,7 @@ function provenText(
     batches = [],
     findings = [],
     screens = [],
+    workarounds = [],
     tree,
     fields,
   }: Proof,
@@ -165,6 +168,11 @@ function provenText(
       if (length === 0) return t.text('proof.review.none');
       return length === 1 ? t.text('proof.review.one') : t.text('proof.review', { count: length });
     }
+    case 'workarounds':
+      if (workarounds.length === 0) return t.text('proof.workarounds.none');
+      return workarounds.length === 1
+        ? t.text('proof.workarounds.one')
+        : t.text('proof.workarounds', { count: workarounds.length });
     case 'screens':
       if (screens.length === 0) return t.text('proof.screens.none');
       return screens.length === 1
@@ -296,6 +304,13 @@ function refusedText(proof: Proof, t: Translator): string {
       ].join(' ');
     case 'not-seen-yet':
       return imagesToSee(files.length, t);
+    case 'no-workarounds': {
+      if (files.length > 0) return t.text('reason.register', { files: files.join(', ') });
+      const { workarounds = [] } = proof;
+      return workarounds.length > 0
+        ? t.text('reason.workarounds-differ', { ids: workarounds.join(', ') })
+        : t.text('reason.no-workarounds');
+    }
     case 'to-redo':
       return t.text('reason.to-redo', { screens: proof.screens?.join(', ') ?? '' });
     case 'not-written-down':
