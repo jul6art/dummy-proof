@@ -4,6 +4,7 @@ import type { Asked } from '../../electron/api';
 import { BRIDGE } from './preferences';
 import { QuestionsPage } from './questions-page';
 import { Requests } from './requests';
+import { Terminals } from './terminals';
 import { WaitingBanner } from './waiting-banner';
 
 const question = (id: string, more: object = {}) => ({
@@ -245,6 +246,26 @@ describe('the line of what waits', () => {
     expect(bridge.rule).toHaveBeenCalledExactlyOnceWith('/work/clinic', [{ id: 'q1', answer: 'Yes' }]);
     expect(page.querySelector('.banner')?.textContent).toContain('The agent is told as soon as');
     expect(banner?.querySelector('button')).toBeNull();
+  });
+
+  it('gives the keyboard back once the answer has left the screen, and not before', async () => {
+    const { bridge } = await show([question('q1')]);
+    const resume = vi.spyOn(TestBed.inject(Terminals), 'resume').mockImplementation(() => {});
+    const reads: ((asked: Asked) => void)[] = [];
+    bridge.asked.mockImplementation(() => new Promise((done) => reads.push(done)));
+    const requests = TestBed.inject(Requests);
+    const ruled = requests.rule('/work/clinic', [{ id: 'q1', answer: 'Yes' }]);
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    // The file has changed too, and is read again before the first answer comes.
+    void requests.read('/work/clinic');
+    reads[0]?.({ waiting: [], isHeld: true });
+    await new Promise((done) => setTimeout(done));
+    expect(requests.asked().waiting).toHaveLength(1);
+    expect(resume).not.toHaveBeenCalled();
+    reads[1]?.({ waiting: [], isHeld: true });
+    await ruled;
+    expect(requests.asked().waiting).toEqual([]);
+    expect(resume).toHaveBeenCalledExactlyOnceWith('/work/clinic');
   });
 
   it('leads to the page for anything else', async () => {

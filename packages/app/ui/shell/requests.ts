@@ -24,10 +24,16 @@ export class Requests {
   private readonly terminals = inject(Terminals);
   private readonly drafts = signal<Readonly<Record<string, Draft>>>({});
   private reads = 0;
+  private last: Promise<void> = Promise.resolve();
   readonly asked = signal<Asked>(none);
   readonly failure = signal<PlainKey | undefined>(undefined);
 
-  async read(path: string): Promise<void> {
+  read(path: string): Promise<void> {
+    this.last = this.readNow(path);
+    return this.last;
+  }
+
+  private async readNow(path: string): Promise<void> {
     const read = ++this.reads;
     const asked = await this.bridge.asked(path).catch(() => none);
     // Asked again since, or for another project: the last answer is the one to show.
@@ -78,7 +84,13 @@ export class Requests {
       (): PlainKey => 'ask.broken',
     );
     this.failure.set(why);
-    await this.read(path);
+    void this.read(path);
+    // Read again meanwhile, what they pressed stays on screen until the last one is there.
+    let last: Promise<void>;
+    do {
+      last = this.last;
+      await last;
+    } while (last !== this.last);
     this.terminals.resume(path);
   }
 }
