@@ -1,13 +1,87 @@
 import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { conversationOf, identityOf, openProject } from '@dummy-proof/engine';
-import { fillIdentity } from '@dummy-proof/engine/person';
+import {
+  ask,
+  conversationOf,
+  EngineError,
+  type IdentityField,
+  identityOf,
+  openProject,
+  pendingOf,
+  rulingsOf,
+} from '@dummy-proof/engine';
+import { fillIdentity, rule } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { folder, put, start, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
 /** Written in two parts: what looks for keys in this repository would find one. */
 const key = `ghp${'_'}${'a1B2'.repeat(9)}`;
+
+describe('a question about the sheet', () => {
+  const about = (field: IdentityField, options: string[]) => ({
+    text: 'Which one?',
+    options,
+    recommended: options[0] ?? '',
+    why: 'The brief says so',
+    field,
+  });
+
+  it('fills its field with the words of the person, and is a ruling like the others', async () => {
+    const project = await start();
+    const [license = '', languages = '', push = ''] = await ask(project, [
+      about('license', ['MIT', 'All rights reserved']),
+      about('interfaceLanguages', ['en', 'en, fr']),
+      about('push', ['on-request', 'never']),
+    ]);
+    expect((await identityOf(project)).values.license).toBeUndefined();
+    await rule(project, [
+      { id: license, answer: 'My own license' },
+      { id: languages, answer: 'en, fr' },
+    ]);
+    const { values, missing } = await identityOf(project);
+    expect(values).toMatchObject({ license: 'My own license', interfaceLanguages: ['en', 'fr'] });
+    expect(missing).toEqual([]);
+    expect((await rulingsOf(project)).map(({ answer }) => answer)).toEqual(['My own license', 'en, fr']);
+    // The one they left is still asked, and the usual waits in its place.
+    expect((await pendingOf(project)).map((one) => 'id' in one && one.id)).toEqual([push]);
+  });
+
+  it('is refused when an option is not a value, so that what is read is what is written', async () => {
+    const project = await start();
+    for (const [field, options] of [
+      ['visibility', ['private', 'Public, for everyone']],
+      ['conversation', ['fr', 'the language of the moon']],
+      ['license', ['MIT', key]],
+      ['documents', ['repository', 'outside']],
+      ['constructor', ['a', 'b']],
+    ] as [IdentityField, string[]][]) {
+      await expect(ask(project, [about(field, options)]), field).rejects.toThrow(EngineError);
+    }
+    expect(await pendingOf(project)).toEqual([]);
+  });
+
+  it('writes nothing at all when one answer is not a value, or looks like a key', async () => {
+    const project = await start();
+    const [license = '', visibility = ''] = await ask(project, [
+      about('license', ['MIT', 'Other']),
+      about('visibility', ['private', 'public']),
+    ]);
+    const sheet = await text(project, 'project.yaml');
+    for (const answers of [
+      [
+        { id: license, answer: 'MIT' },
+        { id: visibility, answer: 'only my friends' },
+      ],
+      [{ id: license, answer: key }],
+    ]) {
+      await expect(rule(project, answers)).rejects.toThrow(EngineError);
+    }
+    expect(await text(project, 'project.yaml')).toBe(sheet);
+    expect(await rulingsOf(project)).toEqual([]);
+    expect(await pendingOf(project)).toHaveLength(2);
+  });
+});
 
 describe('the identity sheet', () => {
   it('has every field once the person has chosen a license, and says that it waits for it', async () => {

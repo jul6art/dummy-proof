@@ -3,6 +3,7 @@ import {
   EngineError,
   type Evidence,
   gateOf,
+  identityOf,
   type Project,
   pendingOf,
   placeAtWork,
@@ -48,6 +49,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
+    // The fields that nobody has filled: ask for these, and for no other.
+    ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer }) => ({ id, text, answer })),
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
@@ -136,6 +139,11 @@ export const tools: Record<string, Tool> = {
             },
             recommended: text('The option you would take, word for word'),
             why: text('Why you would take it'),
+            field: text(
+              'Only for a field of the identity sheet, as the tool "state" names those that are missing: the answer fills ' +
+                'it. Each option is then a value as the sheet keeps it, like "private" or "en, fr", and the text says ' +
+                'what it means',
+            ),
           },
           required: ['text', 'options', 'recommended', 'why'],
           additionalProperties: false,

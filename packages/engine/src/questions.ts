@@ -6,6 +6,7 @@ import { samePlace } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log, personFile } from './gate.ts';
+import { type IdentityField, valueFrom } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState } from './state.ts';
@@ -18,6 +19,8 @@ export interface Question {
   /** One of the options, and why the agent would take it. */
   recommended: string;
   why: string;
+  /** The field of the identity sheet that the answer fills. The options are then its values, as they are written there. */
+  field?: IdentityField;
 }
 
 /**
@@ -52,7 +55,7 @@ export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= longest;
 
 function checkQuestion(value: unknown): Question {
-  const { text, options, recommended, why } = Object(value) as Record<string, unknown>;
+  const { text, options, recommended, why, field } = Object(value) as Record<string, unknown>;
   if (!isText(text) || !isText(why)) throw new EngineError('damaged', 'A question has a text, and a why');
   if (!Array.isArray(options) || options.length < 2 || options.length > 10 || !options.every(isText)) {
     throw new EngineError('damaged', 'A question has from two to ten options');
@@ -67,7 +70,9 @@ function checkQuestion(value: unknown): Question {
       'One of the options is the recommended one, and no option is there twice',
     );
   }
-  return { text, options, recommended, why };
+  if (field === undefined) return { text, options, recommended, why };
+  for (const option of options) valueFrom(String(field), option);
+  return { text, options, recommended, why, field: field as IdentityField };
 }
 
 async function add(project: Project, entries: object[]): Promise<string[]> {

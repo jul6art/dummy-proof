@@ -6,6 +6,7 @@ import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines, write as writeFile } from './files.ts';
 import { changeBox, follow, lastRunOf, log, openGate, type Proof, personFile, proofIn } from './gate.ts';
+import { fillIn, type Identity, valueFrom } from './identity.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import { changeFolders, type Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
@@ -131,16 +132,21 @@ async function unblock(project: Project): Promise<void> {
 export async function rule(project: Project, answers: { id: string; answer: string }[]): Promise<Ruling[]> {
   return alone(project.root, async () => {
     const waiting = await pendingOf(project);
+    const fields: Identity = {};
     const given = answers.map(({ id, answer }) => {
       const asked = waiting.find((one) => 'question' in one && one.id === id);
       if (!asked || !('question' in asked)) throw new EngineError('changed', `Nothing is asked under ${id}`);
       if (!isText(answer)) throw new EngineError('damaged', 'An answer has a text');
-      return { question: id, text: asked.question.text, answer };
+      const { text, field } = asked.question;
+      if (field) fields[field] = valueFrom(field, answer);
+      return { question: id, text, answer };
     });
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
       throw new EngineError('damaged', 'One answer for each question');
     }
     await begin(project);
+    // Before the rulings: stopped between the two, the question is still there to answer.
+    if (Object.keys(fields).length > 0) await fillIn(project, fields);
     const last = Math.max(0, ...(await rulingsOf(project)).map(({ id }) => Number(id.slice(2))));
     const at = new Date().toISOString();
     const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));

@@ -815,17 +815,22 @@ describe('the server', () => {
       [{ ...good, recommended: 'Gamma' }],
       [{ ...good, text: ' ' }],
       [good, { ...good, why: 3 }],
+      // What the person would read is not what the sheet would say.
+      [{ ...good, field: 'visibility' }],
     ];
+    const push = { ...good, options: ['never', 'on-request'], recommended: 'never', field: 'push' };
     const said = await play(root, [
       ...asked.map((questions) => ({ call: 'ask', input: { questions } })),
       { call: 'waiver_request', input: { box: 'nothing', why: 'Because' } },
       { call: 'state' },
-      { call: 'ask', input: { questions: [good, good] } },
+      { call: 'ask', input: { questions: [good, push] } },
       { call: 'state' },
     ]);
-    expect(said.slice(0, 7).map((one) => read(one).isError)).toEqual(Array(7).fill(true));
-    expect(read(said[7]).value.waitingForThePerson).toEqual([]);
-    expect(read(said[9]).value.waitingForThePerson).toMatchObject([{ question: good }, { question: good }]);
+    expect(said.slice(0, 8).map((one) => read(one).isError)).toEqual(Array(8).fill(true));
+    const before = read(said[8]).value;
+    expect(before.waitingForThePerson).toEqual([]);
+    expect((before.identitySheet as { missing: string[] }).missing).toContain('license');
+    expect(read(said[10]).value.waitingForThePerson).toMatchObject([{ question: good }, { question: push }]);
   });
 });
 

@@ -94,6 +94,21 @@ export async function identityOf({
   };
 }
 
+/** Whether a field holds a list, that a person writes with commas. */
+const isList = (name: string): boolean => name === 'interfaceLanguages' || name === 'packs';
+
+/** The value of a field, from the words of an option or of the person. What they read is what is written. */
+export function valueFrom(name: string, words: string): unknown {
+  const value = isList(name)
+    ? words
+        .split(',')
+        .map((one) => one.trim())
+        .filter(Boolean)
+    : words.trim();
+  check(name, value);
+  return value;
+}
+
 function check(name: string, value: unknown): void {
   const field = Object.hasOwn(fields, name) ? fields[name as IdentityField] : undefined;
   if (!field?.holds(value)) throw new EngineError('damaged', `Not a value of the identity sheet: ${name}`);
@@ -121,19 +136,20 @@ async function fromGit(root: string): Promise<Identity> {
  */
 export async function fillIdentity(project: Project, given: Identity): Promise<void> {
   for (const [name, value] of Object.entries(given)) check(name, value);
+  await alone(project.root, () => fillIn(project, given));
+}
+
+/** The same, for the one who holds the project already, and has checked what is given. */
+export async function fillIn(project: Project, given: Identity): Promise<void> {
   const { root } = project;
-  await alone(root, async () => {
-    const document: Document = parseDocument((await read(root, sheet)) ?? '');
-    if (document.errors.length > 0) throw new EngineError('damaged', `Not an identity sheet: ${sheet}`);
-    const { values } = await identityOf(project);
-    const usual = Object.fromEntries(
-      all.flatMap(([name, one]) => ('usual' in one ? [[name, one.usual]] : [])),
-    );
-    const whole: Identity = { name: basename(root), ...usual, ...(await fromGit(root)), ...values, ...given };
-    for (const [name] of all) {
-      if (whole[name] !== undefined && whole[name] !== values[name]) document.set(name, whole[name]);
-    }
-    await write(root, sheet, document.toString({ lineWidth: 0 }));
-    await log(project, 'identity', { fields: Object.keys(given) });
-  });
+  const document: Document = parseDocument((await read(root, sheet)) ?? '');
+  if (document.errors.length > 0) throw new EngineError('damaged', `Not an identity sheet: ${sheet}`);
+  const { values } = await identityOf(project);
+  const usual = Object.fromEntries(all.flatMap(([name, one]) => ('usual' in one ? [[name, one.usual]] : [])));
+  const whole: Identity = { name: basename(root), ...usual, ...(await fromGit(root)), ...values, ...given };
+  for (const [name] of all) {
+    if (whole[name] !== undefined && whole[name] !== values[name]) document.set(name, whole[name]);
+  }
+  await write(root, sheet, document.toString({ lineWidth: 0 }));
+  await log(project, 'identity', { fields: Object.keys(given) });
 }
