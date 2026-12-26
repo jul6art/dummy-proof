@@ -1,5 +1,5 @@
 // Three programs write in the same project: the app, the server of the plugin and its hooks.
-import { type ChildProcess, fork, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +86,12 @@ it.skipIf(process.platform === 'win32')(
     const said = child.stderr.setEncoding('utf8').toArray();
     const lock = file(project, 'lock');
     while (!(await readdir(file(project, 'proofs'))).some((name) => name.endsWith('.yaml'))) {
+      await new Promise((later) => setTimeout(later, 10));
+    }
+    // It stops an instant after that. Woken up before, it would sleep for ever.
+    while (
+      !execFileSync('ps', ['-o', 'state=', '-p', String(child.pid)], { encoding: 'utf8' }).startsWith('T')
+    ) {
       await new Promise((later) => setTimeout(later, 10));
     }
     await utimes(lock, new Date(), new Date(Date.now() - 60_000));
