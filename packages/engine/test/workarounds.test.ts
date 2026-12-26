@@ -78,6 +78,9 @@ describe('the register of the workarounds', () => {
       [{ check: '' }, 'damaged'],
       [{ check: undefined }, 'damaged'],
       [{ files: [] }, 'damaged'],
+      // Neither the state nor what keeps keys is code: nothing of it is worked around.
+      [{ files: ['.dummy-proof/state.json'] }, 'damaged'],
+      [{ files: ['.env'] }, 'damaged'],
       [{ files: undefined }, 'damaged'],
       [{ files: ['src/none.js'] }, 'unknown'],
       [{ files: ['docker'] }, 'unknown'],
@@ -164,6 +167,9 @@ describe('the register of the workarounds', () => {
       [said.replace('in place', 'gone'), 12],
       [said.replace(/- \*\*Where\*\*.*\n/, ''), 7],
       ['Nothing\n', 1],
+      // The same one twice, and one that no tool would write: nothing of a file is typed to the agent as long as that.
+      [`${said}\n${said.slice(said.indexOf('## W-1'))}`, 14],
+      [said.replace('A version is published', 'So '.repeat(200).trim()), 5],
     ] as const) {
       await write(project, register, wrong);
       await expect(workaroundsOf(project), wrong).rejects.toMatchObject({

@@ -9,10 +9,10 @@ import { alone, read, readYaml, write } from './files.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import type { Project } from './project.ts';
-import { looksSecret } from './secrets.ts';
+import { isSecretFile, looksSecret } from './secrets.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
 import { straysOf, takeFiles } from './strays.ts';
-import { filesAt, nameOf } from './tree.ts';
+import { filesAt, isUnder, nameOf } from './tree.ts';
 
 /** What stands in the project until something that it depends on follows: a tool, a library. It is there to go. */
 export interface Workaround {
@@ -36,6 +36,7 @@ export interface Workaround {
 
 export const register = 'docs/workarounds.md';
 const most = 100;
+const longest = 400;
 const mostFiles = 20;
 
 const words = {
@@ -125,11 +126,20 @@ function readText(text: string): { all: Workaround[]; language: Language } {
   });
   const again = textOf(all, language).split('\n');
   const wrong = (again.length > lines.length ? again : lines).findIndex((_, i) => lines[i] !== again[i]);
-  const isTwice = new Set(all.map(({ id }) => id)).size < all.length;
-  if (wrong >= 0 || isTwice || all.some(({ files }) => files.length === 0))
+  // It can have come with the repository: nothing of it is longer than what the tools write, and each id is said once.
+  const isWrong = ({ id, what, files, why, remove, check }: Workaround, i: number) =>
+    files.length === 0 ||
+    files.length > mostFiles ||
+    [what, ...files, why, remove, check].some((one) => one.length > longest) ||
+    i >= most ||
+    all.findIndex((one) => one.id === id) < i;
+  const first = all.find(isWrong);
+  const line = wrong >= 0 ? wrong + 1 : first && lines.lastIndexOf(`## ${first.id} — ${first.what}`) + 1;
+  if (line)
     throw new EngineError(
       'damaged',
-      `Not the register any more: ${register}${wrong >= 0 ? `, line ${wrong + 1}` : ''}. What was written there by hand goes elsewhere`,
+      `Not the register any more: ${register}, line ${line}. What was written there by hand goes elsewhere`,
+      line,
     );
   return { all, language };
 }
@@ -209,7 +219,7 @@ export async function printOfLeft(root: string, batch: string): Promise<string |
 
 const line = (value: unknown, what: string): string => {
   const text = typeof value === 'string' ? value.normalize().replace(/\s+/g, ' ').trim() : '';
-  if (!text || text.length > 400) throw new EngineError('damaged', `A workaround has ${what}`);
+  if (!text || text.length > longest) throw new EngineError('damaged', `A workaround has ${what}`);
   if (looksSecret(text)) throw new EngineError('secret', 'This looks like it holds a key');
   return text;
 };
@@ -277,6 +287,9 @@ export async function addWorkaround(project: Project, given: Record<string, unkn
   const files = [
     ...new Set(await Promise.all(given.files.map((path) => nameOf(project.root, line(path, 'its files'))))),
   ];
+  const kept = files.find((path) => isUnder(path, '.dummy-proof') || path === register || isSecretFile(path));
+  if (kept)
+    throw new EngineError('damaged', `"${kept}" is not a file of the code: nothing is worked around there`);
   for (const path of files)
     if (path.includes('`') || !(await filesAt(project.root, [path])).includes(path))
       throw new EngineError(

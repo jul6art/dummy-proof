@@ -35,11 +35,14 @@ export type Refusal =
 
 export class EngineError extends Error {
   readonly code: Refusal;
+  /** Where it is in the file, when that says something to the person. */
+  readonly line: number | undefined;
 
-  constructor(code: Refusal, message: string) {
+  constructor(code: Refusal, message: string, line?: number) {
     super(message);
     this.name = 'EngineError';
     this.code = code;
+    this.line = line;
   }
 }
 
