@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { State } from '@dummy-proof/engine';
 import { type ElectronApplication, _electron as electron, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
 
@@ -16,6 +17,16 @@ export const electronPath = createRequire(join(appFolder, 'package.json'))('elec
 export function agentsOn(path: string): string[] {
   const names = ['claude', 'claude.exe', 'claude.cmd', 'claude.bat', 'claude.ps1'];
   return path.split(delimiter).filter((folder) => names.some((name) => existsSync(join(folder, name))));
+}
+
+/** The state of a project, as the engine writes it. The batch is one of seven. */
+export function stateOf(stage: number, batch?: number): State {
+  if (!batch) return { schema: 1, stage, status: 'open', batches: [] };
+  const batches = Array.from({ length: 7 }, (_, i) => {
+    const status = i + 1 < batch ? 'done' : i + 1 === batch ? 'in-progress' : 'todo';
+    return { id: `batch-${i + 1}`, status } as const;
+  });
+  return { schema: 1, stage, status: 'open', batch: `batch-${batch}`, batches };
 }
 
 /** The environment of a machine where the only agent is the fake one. */

@@ -22,7 +22,8 @@
                       "electron/**",
                       "@angular/**",
                       "@dummy-proof/**",
-                      "!@dummy-proof/engine"
+                      "!@dummy-proof/engine",
+                      "!@dummy-proof/engine/**"
                     ],
                     "message": "The engine runs without the app, the agent plugin or any pack."
                   }
@@ -51,6 +52,10 @@
                       "@dummy-proof/app/**"
                     ],
                     "message": "The plugin is loaded by the agent, without the app."
+                  },
+                  {
+                    "group": ["@dummy-proof/engine/person", "**/engine/*/person*"],
+                    "message": "Only the person signs and waives, in the app."
                   }
                 ]
               }

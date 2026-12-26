@@ -2,16 +2,16 @@ import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
-import { appFolder, fakeAgent, fakeShell, launch, quit } from './app.ts';
+import { appFolder, fakeAgent, fakeShell, launch, quit, stateOf } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 
 /** Three projects at the stages of the mockup, and the list the app would have kept of them. */
 async function projects(): Promise<string[]> {
   const states = {
-    'Clinic bookings': { schema: 1, stage: 4, batch: { position: 3, count: 7 } },
-    'Stock tool': { schema: 1, stage: 2 },
-    'Marketing site': { schema: 1, stage: 6 },
+    'Clinic bookings': stateOf(4, 3),
+    'Stock tool': stateOf(2),
+    'Marketing site': stateOf(6),
   };
   const paths: string[] = [];
   for (const [name, state] of Object.entries(states)) {
@@ -100,7 +100,7 @@ test('the projects show their stage and their batch, read from their files each 
   await expect(rail).toHaveAttribute('aria-label', 'Stage 4 · Development');
   await expect(rail.locator('.segment-done')).toHaveCount(4);
 
-  await writeFile(join(clinic, '.dummy-proof/state.json'), JSON.stringify({ schema: 1, stage: 5 }));
+  await writeFile(join(clinic, '.dummy-proof/state.json'), JSON.stringify(stateOf(5)));
   await list.nth(1).getByRole('button').click();
   await window.getByRole('button', { name: 'New project' }).click();
   await expect(window.getByText('Stage 5 · delivery')).toBeVisible();
@@ -237,7 +237,7 @@ test('two paths to one folder are one project', async () => {
 test('nothing is read outside the data of the app before a folder is chosen', async () => {
   const folder = test.info().outputPath('work', 'New thing');
   await mkdir(join(folder, '.dummy-proof'), { recursive: true });
-  await writeFile(join(folder, '.dummy-proof/state.json'), JSON.stringify({ schema: 1, stage: 1 }));
+  await writeFile(join(folder, '.dummy-proof/state.json'), JSON.stringify(stateOf(1)));
   const app = await launch(data(), {
     before: ['-r', fileURLToPath(new URL('./reads.cjs', import.meta.url))],
   });

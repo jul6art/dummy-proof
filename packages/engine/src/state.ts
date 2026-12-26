@@ -1,0 +1,79 @@
+import { EngineError } from './errors.ts';
+import { read, write } from './files.ts';
+import type { Project } from './project.ts';
+
+export type BatchStatus = 'todo' | 'in-progress' | 'gate-ready' | 'done' | 'reopened';
+
+/** Where a project is. Written for a person to read it too, in `.dummy-proof/state.json`. */
+export interface State {
+  schema: 1;
+  /** From 0, the kickoff, to 7, the showcase. */
+  stage: number;
+  /** `gate-ready` once every box is ticked or waived, then `signed` by the person. The files decide, this says it. */
+  status: 'open' | 'gate-ready' | 'signed';
+  /** The batch at work, or the last one that was. */
+  batch?: string;
+  batches: { id: string; status: BatchStatus }[];
+}
+
+export const schema = 1;
+const path = '.dummy-proof/state.json';
+const statuses: unknown[] = ['open', 'gate-ready', 'signed'];
+const batchStatuses: unknown[] = ['todo', 'in-progress', 'gate-ready', 'done', 'reopened'];
+
+// Windows keeps a few names for its devices, whatever the folder.
+const name = /^(?!(con|prn|aux|nul|com\d|lpt\d)$)[a-z0-9][a-z0-9-]*$/;
+const longest = 64;
+
+/** A name becomes the name of a file: nothing in it can lead elsewhere. */
+export function checkName(value: unknown, most: number = longest): string {
+  if (typeof value === 'string' && value.length <= most && name.test(value)) return value;
+  throw new EngineError('outside', `Not a name the engine accepts: ${JSON.stringify(value)}`);
+}
+
+function isState(value: unknown): value is State {
+  const { schema: written, stage, status, batch, batches } = Object(value) as Record<string, unknown>;
+  if (written !== schema || !statuses.includes(status) || !Array.isArray(batches)) return false;
+  if (!Number.isInteger(stage) || (stage as number) < 0 || (stage as number) > 7) return false;
+  const ids = batches.map((one: unknown) => (Object(one) as Record<string, unknown>).id);
+  return (
+    ids.every((id) => typeof id === 'string' && id.length <= longest && name.test(id)) &&
+    new Set(ids).size === ids.length &&
+    batches.every((one: { status?: unknown }) => batchStatuses.includes(one.status)) &&
+    (batch === undefined || ids.includes(batch))
+  );
+}
+
+export function parseState(text: string): State {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    // Said below.
+  }
+  const { schema: written } = Object(value) as Record<string, unknown>;
+  if (typeof written === 'number' && written > schema) {
+    throw new EngineError(
+      'newer',
+      `The state of this project is in version ${written}, and this engine reads version ${schema}: update it`,
+    );
+  }
+  if (!isState(value)) throw new EngineError('damaged', `Not the state of a project: ${path}`);
+  return value;
+}
+
+/** Reads the state as text, or nothing when the folder has none. */
+export async function findState(root: string): Promise<State | undefined> {
+  const text = await read(root, path);
+  return text === undefined ? undefined : parseState(text);
+}
+
+export async function readState({ root }: Project): Promise<State> {
+  const state = await findState(root);
+  if (!state) throw new EngineError('no-project', `No project in this folder: ${root}`);
+  return state;
+}
+
+export async function writeState(root: string, state: State): Promise<void> {
+  await write(root, path, `${JSON.stringify(state, null, 2)}\n`);
+}

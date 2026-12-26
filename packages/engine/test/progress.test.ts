@@ -15,12 +15,17 @@ const state = async (text: string) => {
   await mkdir(join(project, '.dummy-proof'), { recursive: true });
   await writeFile(join(project, '.dummy-proof/state.json'), text);
 };
+const at = (stage: unknown, more: object = {}) =>
+  JSON.stringify({ schema: 1, stage, status: 'open', batches: [], ...more });
+const batches = Array.from({ length: 7 }, (_, i) => ({ id: `b${i + 1}`, status: i < 3 ? 'done' : 'todo' }));
 
 it('reads the stage and the batch of a project', async () => {
-  await state('{ "schema": 1, "stage": 4, "batch": { "position": 3, "count": 7 } }');
+  await state(at(4, { batch: 'b3', batches }));
   expect(await readProgress(project)).toEqual({ stage: 4, batch: { position: 3, count: 7 } });
-  await state('{ "schema": 1, "stage": 6 }');
+  await state(at(6));
   expect(await readProgress(project)).toEqual({ stage: 6 });
+  await state(at(4, { batches }));
+  expect(await readProgress(project)).toEqual({ stage: 4 });
 });
 
 it('puts a folder that has no state yet at the kickoff', async () => {
@@ -39,20 +44,25 @@ it.each([
   'null',
   '[]',
   '{ "stage": 4 }',
-  '{ "schema": 2, "stage": 4 }',
-  '{ "schema": 1, "stage": 8 }',
-  '{ "schema": 1, "stage": -1 }',
-  '{ "schema": 1, "stage": 1.5 }',
-  '{ "schema": 1, "stage": "4" }',
-  '{ "schema": 1, "stage": 4, "batch": { "position": 8, "count": 7 } }',
-  '{ "schema": 1, "stage": 4, "batch": 3 }',
+  at(4, { schema: 2 }),
+  at(4, { schema: undefined }),
+  at(8),
+  at(-1),
+  at(1.5),
+  at('4'),
+  at(4, { status: 'almost' }),
+  at(4, { batches: undefined }),
+  at(4, { batches: [{ id: 'b1', status: 'almost' }] }),
+  at(4, { batches: [{ id: '../b1', status: 'todo' }] }),
+  at(4, { batches: [batches[0], batches[0]] }),
+  at(4, { batches, batch: 'b8' }),
 ])('gives nothing for a state it cannot trust: %s', async (text) => {
   await state(text);
   expect(await readProgress(project)).toBeUndefined();
 });
 
 it('gives nothing for a state no project could need', async () => {
-  await state(`{ "schema": 1, "stage": 4 }${' '.repeat(1024 * 1024)}`);
+  await state(at(4) + ' '.repeat(1024 * 1024));
   expect(await readProgress(project)).toBeUndefined();
 });
 
@@ -61,7 +71,7 @@ describe.skipIf(process.platform === 'win32')('a state that is not a plain file 
   let outside: string;
   beforeEach(async () => {
     outside = await mkdtemp(join(tmpdir(), 'outside-'));
-    await writeFile(join(outside, 'state.json'), '{ "schema": 1, "stage": 6 }');
+    await writeFile(join(outside, 'state.json'), at(6));
   });
   afterEach(() => rm(outside, { recursive: true, force: true }));
 
@@ -75,7 +85,7 @@ describe.skipIf(process.platform === 'win32')('a state that is not a plain file 
   });
 
   it('is followed inside the project, and the project can be a link itself', async () => {
-    await writeFile(join(project, 'kept.json'), '{ "schema": 1, "stage": 5 }');
+    await writeFile(join(project, 'kept.json'), at(5));
     await mkdir(join(project, '.dummy-proof'));
     await symlink('../kept.json', join(project, '.dummy-proof/state.json'));
     expect(await readProgress(project)).toEqual({ stage: 5 });

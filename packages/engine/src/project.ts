@@ -1,0 +1,108 @@
+import { lstat, mkdir, realpath, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
+import { EngineError } from './errors.ts';
+import { alone, append, inside, read, write } from './files.ts';
+import { findState, writeState } from './state.ts';
+
+/** `repository`: the state and the documents are committed with the code. `local`: git does not see them. */
+export type Documents = 'repository' | 'local';
+
+export interface Project {
+  /** Its folder, links followed. Every path is held inside. */
+  readonly root: string;
+  readonly documents: Documents;
+}
+
+const sheet = '.dummy-proof/project.yaml';
+const documents = ['history.md', 'specs.md', 'adr/', 'handoff.md', 'workarounds.md'];
+/** Its last line hides this file too. */
+const hidden = {
+  path: 'docs/.gitignore',
+  text: [...documents, '.gitignore'].map((name) => `/${name}\n`).join(''),
+};
+
+async function rootOf(folder: string): Promise<string> {
+  const root = await realpath(folder).catch(() => undefined);
+  if (root && (await stat(root)).isDirectory()) return root;
+  throw new EngineError('no-project', `No folder here: ${folder}`);
+}
+
+/** Tells git what to leave out, from inside the two folders: the files of the person are not touched. */
+async function hide(root: string, kept: Documents): Promise<void> {
+  const passing = ['proofs/raw/', 'journal.jsonl', 'lock', 'lock.break', '*.tmp'];
+  const lines = kept === 'local' ? ['*'] : passing;
+  await write(root, '.dummy-proof/.gitignore', `${lines.join('\n')}\n`);
+  if (kept === 'local') await write(root, hidden.path, hidden.text);
+}
+
+/** To hide the documents of the project would hide the ones of the person too, where they have the same name. */
+async function checkRoom(root: string): Promise<void> {
+  if ((await read(root, hidden.path)) === hidden.text) return;
+  const names = ['.gitignore', ...documents];
+  const found = await Promise.all(
+    names.map((name) => lstat(join(root, 'docs', name)).catch(() => undefined)),
+  );
+  const taken = names.filter((_, i) => found[i]);
+  if (taken.length === 0) return;
+  throw new EngineError(
+    'exists',
+    `The documents cannot stay out of git: docs/ has its own ${taken.join(', ')}`,
+  );
+}
+
+/** Starts a project in a folder, at the kickoff, with the checklist of that stage. */
+export async function createProject(
+  folder: string,
+  options: { documents: Documents; checklist: BoxTemplate[] },
+): Promise<Project> {
+  const root = await rootOf(folder);
+  const boxes = instantiate(options.checklist, 'the kickoff');
+  if (options.documents === 'local') await checkRoom(root);
+  else if (options.documents !== 'repository')
+    throw new EngineError('damaged', 'Where are the documents kept?');
+  await mkdir(await inside(root, '.dummy-proof'), { recursive: true });
+  await alone(root, async () => {
+    if (await findState(root)) throw new EngineError('exists', `There is a project here already: ${root}`);
+    for (const path of ['batches', 'mockups', 'proofs/raw', 'stages']) {
+      await mkdir(await inside(root, `.dummy-proof/${path}`), { recursive: true });
+    }
+    await mkdir(await inside(root, 'docs/adr'), { recursive: true });
+    await hide(root, options.documents);
+    await write(
+      root,
+      sheet,
+      `# The identity sheet of the project.\n# Where its state and its documents are kept: "repository", with the code, or "local".\ndocuments: ${options.documents}\n`,
+    );
+    for (const name of ['person', 'rulings']) await write(root, `.dummy-proof/${name}.jsonl`, '');
+    await writeChecklist(root, { stage: 0 }, {}, boxes);
+    await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event: 'created' });
+    // The last one: until it is there, there is no project.
+    await writeState(root, { schema: 1, stage: 0, status: 'open', batches: [] });
+  });
+  return openProject(root);
+}
+
+export async function openProject(folder: string): Promise<Project> {
+  const root = await rootOf(folder);
+  if (!(await findState(root))) throw new EngineError('no-project', `No project in this folder: ${root}`);
+  let kept: unknown;
+  try {
+    kept = (Object(parse((await read(root, sheet)) ?? '')) as Record<string, unknown>).documents;
+  } catch {
+    // Said below.
+  }
+  if (kept !== 'repository' && kept !== 'local') {
+    throw new EngineError(
+      'damaged',
+      `The identity sheet does not say where the documents are kept: ${sheet}`,
+    );
+  }
+  return { root, documents: kept };
+}
+
+/** Where a path of the project really leads, its links followed. Refused when it leaves the project. */
+export async function pathInside({ root }: Project, path: string): Promise<string> {
+  return inside(root, path);
+}

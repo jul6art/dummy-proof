@@ -35,6 +35,8 @@ describe('what a package may import', () => {
     ['packages/plugin/src/a.ts', 'electron'],
     ['packages/plugin/src/a.ts', '@angular/core'],
     ['packages/plugin/src/a.ts', '@dummy-proof/app'],
+    ['packages/plugin/src/a.ts', '@dummy-proof/engine/person'],
+    ['packages/plugin/src/a.ts', '../../engine/src/person.ts'],
   ])('%s cannot import %s', async (file, imported) => {
     const result = await lint(file, imported);
     expect(result.status).toBe(1);
@@ -45,6 +47,7 @@ describe('what a package may import', () => {
     ['packages/engine/src/a.ts', 'node:fs'],
     ['packages/plugin/src/a.ts', '@dummy-proof/engine'],
     ['packages/app/electron/a.ts', 'electron'],
+    ['packages/app/electron/a.ts', '@dummy-proof/engine/person'],
   ])('%s can import %s', async (file, imported) => {
     const result = await lint(file, imported);
     expect(result.stderr).not.toContain('noRestrictedImports');

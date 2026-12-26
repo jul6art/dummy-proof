@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
-import { appFolder, launch, type Options, quit } from './app.ts';
+import { appFolder, launch, type Options, quit, stateOf } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 
@@ -15,8 +15,7 @@ async function projects(...names: string[]): Promise<string[]> {
   }));
   for (const { path } of list) {
     await mkdir(join(path, '.dummy-proof'), { recursive: true });
-    const state = { schema: 1, stage: 4, batch: { position: 3, count: 7 } };
-    await writeFile(join(path, '.dummy-proof/state.json'), JSON.stringify(state));
+    await writeFile(join(path, '.dummy-proof/state.json'), JSON.stringify(stateOf(4, 3)));
   }
   await mkdir(data(), { recursive: true });
   await writeFile(join(data(), 'projects.json'), JSON.stringify(list));

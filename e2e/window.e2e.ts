@@ -68,7 +68,9 @@ async function copyApp(folder: string, parts: string[]): Promise<string> {
       recursive: true,
     });
   }
-  await cp(join(appFolder, '../../node_modules/node-pty'), join(modules, 'node-pty'), { recursive: true });
+  for (const name of ['node-pty', 'yaml']) {
+    await cp(join(appFolder, '../../node_modules', name), join(modules, name), { recursive: true });
+  }
   return copy;
 }
 

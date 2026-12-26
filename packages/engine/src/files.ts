@@ -1,0 +1,240 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+import { constants, type Stats } from 'node:fs';
+import {
+  type FileHandle,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { EngineError } from './errors.ts';
+
+/** Far more than a state needs: past it, the file is something else. */
+const longest = 1024 * 1024;
+/** The files that only grow have years to do so. */
+const longestLines = 64 * longest;
+
+const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
+
+function isIn(root: string, path: string): boolean {
+  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+}
+
+/** Where a path of the project really leads, its links followed. It may not exist yet. */
+export async function inside(root: string, path: string): Promise<string> {
+  if (typeof path !== 'string' || path.includes('\0')) {
+    throw new EngineError('outside', `Not a path: ${JSON.stringify(path)}`);
+  }
+  const asked = resolve(root, path);
+  const out = new EngineError('outside', `This path leaves the project: ${path}`);
+  // The part that exists can have links in it. The rest cannot.
+  for (let known = asked; ; ) {
+    try {
+      const real = join(await realpath(known), asked.slice(known.length));
+      if (isIn(root, real)) return real;
+      throw out;
+    } catch (error) {
+      if (codeOf(error) !== 'ENOENT') throw error;
+    }
+    const found = await lstat(known).catch(() => undefined);
+    // A link to something that is not there: writing to it would create it, wherever it is.
+    if (found?.isSymbolicLink()) throw out;
+    // Otherwise it was created since, by another program: it is looked at again.
+    if (!found) known = dirname(known);
+  }
+}
+
+/** Opens a file of the project, and nothing else: a pipe would wait for somebody to write to it. */
+async function withFile<T>(
+  root: string,
+  path: string,
+  { flags, most }: { flags: number; most: number },
+  use: (file: FileHandle, size: number) => Promise<T>,
+): Promise<T> {
+  const handle = await open(await inside(root, path), flags | constants.O_NONBLOCK);
+  try {
+    const found = await handle.stat();
+    if (found.isFile() && found.size <= most) return await use(handle, found.size);
+  } finally {
+    await handle.close();
+  }
+  throw new EngineError('damaged', `Not a file the engine writes: ${path}`);
+}
+
+/** Reads a file of the project. Nothing comes back when it is not there. */
+export async function read(root: string, path: string, most: number = longest): Promise<string | undefined> {
+  try {
+    return await withFile(root, path, { flags: constants.O_RDONLY, most }, (file) => file.readFile('utf8'));
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
+/** On Windows, a file cannot be replaced while an antivirus or an indexer looks at it. */
+async function replace(draft: string, file: string): Promise<void> {
+  for (let left = 20; ; left--) {
+    try {
+      return await rename(draft, file);
+    } catch (error) {
+      if (left === 0 || !['EPERM', 'EACCES', 'EBUSY'].includes(codeOf(error) ?? '')) throw error;
+    }
+    await pause(50);
+  }
+}
+
+/** Writes beside, then moves: whatever happens, the file is the old one or the new one. Unchanged, it is left alone. */
+export async function write(root: string, path: string, text: string): Promise<void> {
+  if ((await read(root, path)) === text) return;
+  // It would not be read again.
+  if (Buffer.byteLength(text) > longest) throw new EngineError('damaged', `Too long to be written: ${path}`);
+  const file = await inside(root, path);
+  await mkdir(dirname(file), { recursive: true });
+  const draft = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(draft, text, { flag: 'wx' });
+    await stillAlone();
+    await replace(draft, file);
+  } catch (error) {
+    await rm(draft, { force: true });
+    throw error;
+  }
+}
+
+/** Adds a line to a file that only grows. */
+export async function append(root: string, path: string, line: object): Promise<void> {
+  await stillAlone();
+  const flags = constants.O_RDWR | constants.O_APPEND | constants.O_CREAT;
+  await withFile(root, path, { flags, most: longestLines }, async (file, size) => {
+    const last = Buffer.alloc(1);
+    if (size > 0) await file.read(last, 0, 1, size - 1);
+    // A program killed in the middle of a line left it without its end: only that line is lost.
+    const start = size > 0 && last.toString() !== '\n' ? '\n' : '';
+    await file.appendFile(`${start}${JSON.stringify(line)}\n`);
+  });
+}
+
+/** The lines of a file that only grows. The ones that were cut short are not there. */
+export async function readLines(root: string, path: string): Promise<Record<string, unknown>[]> {
+  const text = (await read(root, path, longestLines)) ?? '';
+  return text.split('\n').flatMap((line) => {
+    try {
+      const value: unknown = JSON.parse(line);
+      return typeof value === 'object' && value !== null ? [value as Record<string, unknown>] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** A program at work touches its lock now and then: one this old belongs to nobody. */
+const abandoned = 10_000;
+const beat = 2_000;
+/** Between the lock and the name of its program there is an instant: killed there, it leaves an empty one. */
+const nameless = 1_000;
+const patience = 15_000;
+
+async function take(lock: string, token: string): Promise<boolean> {
+  try {
+    await writeFile(lock, token, { flag: 'wx' });
+    // Stopped for a while before it wrote its name, it may have lost the lock.
+    return (await heldBy(lock))?.token === token;
+  } catch (error) {
+    // Windows says EPERM while the last one is being removed.
+    if (codeOf(error) === 'EEXIST' || (process.platform === 'win32' && codeOf(error) === 'EPERM'))
+      return false;
+    throw error;
+  }
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    return codeOf(error) !== 'ESRCH';
+  }
+}
+
+interface Held {
+  token: string;
+  since: number;
+}
+
+async function heldBy(lock: string): Promise<Held | undefined> {
+  try {
+    const found: Stats = await stat(lock);
+    return { token: await readFile(lock, 'utf8'), since: found.mtimeMs };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Removes the lock of a program that was killed. */
+async function release(lock: string): Promise<void> {
+  const found = await heldBy(lock);
+  if (!found) return;
+  const pid = Number.parseInt(found.token, 10);
+  const alive = Date.now() - found.since < (pid > 0 ? abandoned : nameless);
+  if (alive && !(pid > 0 && !isRunning(pid))) return;
+  // One at a time: a second one, late, would remove the lock taken since by somebody else.
+  const breaking = `${lock}.break`;
+  if (!(await take(breaking, ''))) {
+    const other = await heldBy(breaking);
+    if (other && Date.now() - other.since > abandoned) await rm(breaking, { force: true });
+    return;
+  }
+  try {
+    const now = await heldBy(lock);
+    if (now?.token === found.token && now.since === found.since) await rm(lock, { force: true });
+  } finally {
+    await rm(breaking, { force: true });
+  }
+}
+
+/** The lock the change at work runs under. */
+const held = new AsyncLocalStorage<{ lock: string; token: string }>();
+
+/** Stopped for a while, as by a computer that sleeps, a program can have lost its lock: it writes nothing more. */
+async function stillAlone(): Promise<void> {
+  const mine = held.getStore();
+  if (mine && (await heldBy(mine.lock))?.token !== mine.token) {
+    throw new EngineError('busy', 'Another program took over while this one was stopped');
+  }
+}
+
+/** Runs one change of the project at a time, whatever the number of programs at work on it. */
+export async function alone<T>(root: string, change: () => Promise<T>): Promise<T> {
+  const lock = await inside(root, '.dummy-proof/lock');
+  const token = `${process.pid} ${randomUUID()}`;
+  const start = performance.now();
+  const gone = (error: unknown) => {
+    if (codeOf(error) !== 'ENOENT') throw error;
+    throw new EngineError('no-project', `No project in this folder: ${root}`);
+  };
+  while (!(await take(lock, token).catch(gone))) {
+    await release(lock);
+    if (performance.now() - start > patience) {
+      throw new EngineError('busy', 'Another program has been writing in this project for too long');
+    }
+    await pause(1 + Math.random() * 4);
+  }
+  const beating = setInterval(() => {
+    const now = new Date();
+    utimes(lock, now, now).catch(() => {});
+  }, beat).unref();
+  try {
+    return await held.run({ lock, token }, change);
+  } finally {
+    clearInterval(beating);
+    if ((await heldBy(lock))?.token === token) await rm(lock, { force: true });
+  }
+}
