@@ -9,12 +9,14 @@ import { changeBox, follow, lastRunOf, log, openGate, type Proof, personFile, pr
 import { type PackSources, waitingIn } from './packs.ts';
 import { changeFolders, type Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
+import { isText, pendingOf } from './questions.ts';
+import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 
 /** No name and no address: the files of a project can be public. */
-async function write({ root }: Project, act: 'sign' | 'waive', about: object): Promise<void> {
+async function write({ root }: Project, act: 'sign' | 'waive' | 'refuse', about: object): Promise<void> {
   await append(root, personFile, { at: new Date().toISOString(), by: 'the person', act, ...about });
 }
 
@@ -53,14 +55,31 @@ export async function signBox(project: Project, place: Place, box: string, seen:
   return prove(project, place, box);
 }
 
+interface Asked {
+  /** The request of the agent they answer. */
+  request?: string;
+  /** When the last proof they had in front of them was taken. Empty when there was none. */
+  seen?: string;
+}
+
 /** Lets a box go without its proof, for a reason that stays written. */
-export async function waive(project: Project, place: Place, box: string, reason: string): Promise<void> {
+export async function waive(
+  project: Project,
+  place: Place,
+  box: string,
+  reason: string,
+  { request, seen }: Asked = {},
+): Promise<void> {
   checkReason(reason);
   await changeBox(project, place, box, async (one, { since }) => {
     const last = await proofIn(project.root, lastRunOf(place, box).attempt, place, one, since);
+    if (seen !== undefined && seen !== (last?.at ?? '')) {
+      throw new EngineError('changed', `The box ${box} was proven again since it was read`);
+    }
     // The number of tests they let go: the next batch has no fewer.
     const tests = last?.reason === 'fewer-tests' ? last.count?.tests : undefined;
-    await write(project, 'waive', { place, box, reason, ...(tests === undefined ? {} : { tests }) });
+    const about = { place, box, reason, ...(request ? { request } : {}) };
+    await write(project, 'waive', { ...about, ...(tests === undefined ? {} : { tests }) });
     return { event: 'waived', status: 'waived' };
   });
 }
@@ -69,17 +88,74 @@ export async function waive(project: Project, place: Place, box: string, reason:
  * Lets a file stay as it is now, though the stage does not allow it, or all the ones of a folder. Changed again, it
  * needs another waiver. It lasts as long as the stage, whatever batch is at work.
  */
-export async function waiveStray(project: Project, path: string, reason: string): Promise<void> {
+export async function waiveStray(
+  project: Project,
+  path: string,
+  reason: string,
+  { request }: Pick<Asked, 'request'> = {},
+): Promise<void> {
   checkReason(reason);
   const asked = await nameOf(project.root, path);
   await alone(project.root, async () => {
     const place = placeAtWork(await readState(project));
     const strays = [...(await straysOf(project))].filter(([name]) => isUnder(name, asked));
     if (strays.length === 0) throw new EngineError('unknown', `Nothing to let go in ${asked}`);
-    for (const [file, print] of strays) await write(project, 'waive', { place, file, print, reason });
+    const about = { reason, ...(request ? { request, asked } : {}) };
+    for (const [file, print] of strays) await write(project, 'waive', { place, file, print, ...about });
     await follow(project, place, true);
     await log(project, 'waived', { place, files: strays.map(([file]) => file) });
   });
+}
+
+/** They answered: the agent has something new to go on with. */
+async function unblock(project: Project): Promise<void> {
+  const { blocked, ...state } = await readState(project);
+  if (blocked) await writeState(project.root, state);
+}
+
+/** Records what the person answered, word for word. Each answer is a ruling, under an id that the documents name. */
+export async function rule(project: Project, answers: { id: string; answer: string }[]): Promise<Ruling[]> {
+  return alone(project.root, async () => {
+    const waiting = await pendingOf(project);
+    const given = answers.map(({ id, answer }) => {
+      const asked = waiting.find((one) => 'question' in one && one.id === id);
+      if (!asked || !('question' in asked)) throw new EngineError('changed', `Nothing is asked under ${id}`);
+      if (!isText(answer)) throw new EngineError('damaged', 'An answer has a text');
+      return { question: id, text: asked.question.text, answer };
+    });
+    if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
+      throw new EngineError('damaged', 'One answer for each question');
+    }
+    const last = Math.max(0, ...(await rulingsOf(project)).map(({ id }) => Number(id.slice(2))));
+    const at = new Date().toISOString();
+    const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));
+    for (const ruling of rulings) await append(project.root, rulingsFile, ruling);
+    await unblock(project);
+    await log(project, 'ruled', { rulings: rulings.map(({ id }) => id) });
+    return rulings;
+  });
+}
+
+/** Answers a waiver the agent asked for: it is given for a reason, or it is not given and the gate stays as it is. */
+export async function answerWaiver(
+  project: Project,
+  id: string,
+  { reason, seen }: { reason?: string; seen?: string },
+): Promise<void> {
+  const asked = (await pendingOf(project)).find((one) => 'waiver' in one && one.id === id);
+  if (!asked || !('waiver' in asked)) throw new EngineError('changed', `No waiver is asked under ${id}`);
+  const { place, why, ...what } = asked.waiver;
+  if (reason === undefined) {
+    await alone(project.root, async () => {
+      await write(project, 'refuse', { place, ...what, request: id });
+      await unblock(project);
+      await log(project, 'kept', { place, ...what });
+    });
+  } else if ('box' in what) {
+    await waive(project, place, what.box, reason, { request: id, ...(seen === undefined ? {} : { seen }) });
+  } else {
+    await waiveStray(project, what.file, reason, { request: id });
+  }
 }
 
 /** Lets the agent read a folder out of the project, from its next session on. */

@@ -1,14 +1,14 @@
 import { alone, readLines } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import type { Project } from './project.ts';
-import { pendingOf } from './questions.ts';
+import { pendingOf, untold } from './questions.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 
 /** After so many refusals in a row, one more would change nothing: the person is needed. */
 const patience = 3;
 export const strayed = 'The gate is closed: these files changed, and the stage does not allow it.';
 /** What the journal says when something moved. */
-const progress = ['ticked', 'waived', 'signed', 'stage', 'batch', 'planned'];
+const progress = ['ticked', 'waived', 'signed', 'ruled', 'kept', 'stage', 'batch', 'planned'];
 
 /**
  * Why the agent cannot stop now, or nothing when it can: every box it can fill is full, the person has something to
@@ -21,6 +21,8 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const place = placeAtWork(state);
     const pending = await pendingOf(project);
     if (pending.some((one) => 'id' in one)) return undefined;
+    // They answered while it worked: it is told once it has stopped.
+    if ((await untold(project)).length > 0) return undefined;
     // What only the person can fill is not for the agent.
     const theirs = pending.flatMap((one) => {
       if ('signature' in one) return [one.signature.box];

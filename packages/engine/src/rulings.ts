@@ -1,0 +1,24 @@
+import { readLines } from './files.ts';
+
+/** What the person decided when the agent asked. The documents name it by its id, where it applies. */
+export interface Ruling {
+  /** `R-12`. */
+  id: string;
+  at: string;
+  by: string;
+  /** The id of the question. */
+  question: string;
+  text: string;
+  answer: string;
+}
+
+export const rulingsFile = '.dummy-proof/rulings.jsonl';
+
+/** The rulings of a project, the oldest first. */
+export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
+  const lines = (await readLines(root, rulingsFile)) as unknown as Ruling[];
+  return lines.filter(
+    ({ id, at, by, question, text, answer }) =>
+      /^R-\d+$/.test(id) && [at, by, question, text, answer].every((one) => typeof one === 'string'),
+  );
+}

@@ -1,0 +1,218 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  ask,
+  gateOf,
+  isAtRest,
+  note,
+  noteStrays,
+  noteTold,
+  type Project,
+  pendingOf,
+  prove,
+  type Question,
+  readState,
+  refusalToStop,
+  requestWaiver,
+  rulingsOf,
+  untold,
+} from '@dummy-proof/engine';
+import { answerWaiver, rule } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { box, put, start, text } from './helpers/project.ts';
+import { repository } from './helpers/repository.ts';
+
+const stage = { stage: 0 };
+const question = (words: string): Question => ({
+  text: words,
+  options: ['Yes', 'No'],
+  recommended: 'Yes',
+  why: 'It is simpler',
+});
+const statusOf = async (project: Project, id: string) =>
+  (await gateOf(project, stage)).boxes.find((one) => one.id === id)?.status;
+
+describe('what the person answers', () => {
+  it('is a ruling for each question, word for word, under an id that goes on', async () => {
+    const project = await start();
+    const [first = '', second = '', third = ''] = await ask(project, [
+      question('Without an account?'),
+      question('In two languages?'),
+      question('On a phone?'),
+    ]);
+    const free = ' Only for the vets,\nand not "before" 8 <b>am</b>… ';
+    const given = await rule(project, [
+      { id: second, answer: 'No' },
+      { id: first, answer: free },
+    ]);
+    expect(given).toMatchObject([
+      { id: 'R-1', by: 'the person', question: second, text: 'In two languages?', answer: 'No' },
+      { id: 'R-2', by: 'the person', question: first, text: 'Without an account?', answer: free },
+    ]);
+    expect(await rulingsOf(project)).toEqual(given);
+    // What was not answered still waits.
+    expect(await pendingOf(project)).toMatchObject([{ id: third }]);
+    expect(await rule(project, [{ id: third, answer: 'Yes' }])).toMatchObject([{ id: 'R-3' }]);
+    expect(await pendingOf(project)).toEqual([]);
+  });
+
+  it('is refused when nothing waits under that name, and then none of it is written', async () => {
+    const project = await start();
+    const [id = ''] = await ask(project, [question('Without an account?')]);
+    const yes = { id, answer: 'Yes' };
+    for (const [answers, code] of [
+      [[yes, { id: 'q-1', answer: 'Yes' }], 'changed'],
+      [[yes, yes], 'damaged'],
+      [[{ id, answer: ' ' }], 'damaged'],
+      [[{ id, answer: 'a'.repeat(4_001) }], 'damaged'],
+      [[], 'damaged'],
+    ] as const) {
+      await expect(rule(project, [...answers])).rejects.toMatchObject({ code });
+    }
+    expect(await text(project, 'rulings.jsonl')).toBe('');
+    await rule(project, [yes]);
+    await expect(rule(project, [yes])).rejects.toMatchObject({ code: 'changed' });
+  });
+
+  it('gives something to go on with to an agent that was stuck', async () => {
+    const project = await start();
+    for (let i = 0; i < 4; i++) await refusalToStop(project);
+    expect((await readState(project)).blocked).toBeDefined();
+    const [id = ''] = await ask(project, [question('Without an account?')]);
+    await rule(project, [{ id, answer: 'Yes' }]);
+    expect((await readState(project)).blocked).toBeUndefined();
+    // It stops to be told, and then its boxes are asked for again.
+    expect(await refusalToStop(project)).toBeUndefined();
+    await noteTold(project, await untold(project));
+    expect(await refusalToStop(project)).toContain('one');
+  });
+
+  it('is told once, the oldest first, with what they decided of a waiver', async () => {
+    const project = await start();
+    const [id = ''] = await ask(project, [question('Without an account?')]);
+    const waived = await requestWaiver(project, stage, 'one', 'There is no brief');
+    const kept = await requestWaiver(project, stage, 'two', 'There is no sheet');
+    expect(await untold(project)).toEqual([]);
+    await rule(project, [{ id, answer: 'Yes' }]);
+    await answerWaiver(project, waived, { reason: 'Not here' });
+    await answerWaiver(project, kept, {});
+    const answers = await untold(project);
+    expect(answers).toMatchObject([
+      { id, ruling: { id: 'R-1', answer: 'Yes' } },
+      { id: waived, waiver: { box: 'one', reason: 'Not here' } },
+      { id: kept, waiver: { box: 'two' } },
+    ]);
+    expect(answers[2]).toEqual({ id: kept, waiver: { box: 'two' } });
+    await noteTold(project, answers.slice(0, 1));
+    expect((await untold(project)).map((one) => one.id)).toEqual([waived, kept]);
+    await noteTold(project, answers);
+    expect(await untold(project)).toEqual([]);
+  });
+});
+
+describe('a waiver the agent asked for', () => {
+  it('opens nothing until the person gives it, and says which gate, which box, when and why', async () => {
+    const project = await start();
+    const id = await requestWaiver(project, stage, 'one', 'There is no brief');
+    expect(await statusOf(project, 'one')).toBe('empty');
+    await answerWaiver(project, id, { reason: 'It is a small tool' });
+    expect(await statusOf(project, 'one')).toBe('waived');
+    expect(JSON.parse(await text(project, 'person.jsonl'))).toEqual({
+      at: expect.stringMatching(/^\d{4}-.*Z$/),
+      by: 'the person',
+      act: 'waive',
+      place: stage,
+      box: 'one',
+      reason: 'It is a small tool',
+      request: id,
+    });
+    expect(await pendingOf(project)).toEqual([]);
+    await expect(answerWaiver(project, id, { reason: 'Again' })).rejects.toMatchObject({ code: 'changed' });
+  });
+
+  it('leaves the box as it is when they do not give it, and asks no more', async () => {
+    const project = await start();
+    const id = await requestWaiver(project, stage, 'one', 'There is no brief');
+    await answerWaiver(project, id, {});
+    expect(await statusOf(project, 'one')).toBe('empty');
+    expect((await gateOf(project, stage)).open).toBe(false);
+    expect(await pendingOf(project)).toEqual([]);
+    // The agent can ask again, for another reason.
+    await requestWaiver(project, stage, 'one', 'It was removed');
+    expect(await pendingOf(project)).toHaveLength(1);
+  });
+
+  it('is for the proof they had in front of them', async () => {
+    const project = await start('repository', [box('one', { type: 'file', path: 'gone.md' }), box('two')]);
+    const id = await requestWaiver(project, stage, 'one', 'There is no brief');
+    const seen = (await prove(project, stage, 'one')).at;
+    await new Promise((done) => setTimeout(done, 5));
+    await prove(project, stage, 'one');
+    for (const old of [seen, '']) {
+      const given = answerWaiver(project, id, { reason: 'Fine', seen: old });
+      await expect(given).rejects.toMatchObject({ code: 'changed' });
+    }
+    expect(await text(project, 'person.jsonl')).toBe('');
+    const now = (await gateOf(project, stage)).boxes[0]?.last?.at ?? '';
+    await answerWaiver(project, id, { reason: 'Fine', seen: now });
+    expect(await statusOf(project, 'one')).toBe('waived');
+  });
+
+  it('can be for the files of a folder, and is told as one', async () => {
+    const project = await repository({ one: { type: 'file', path: 'ready.md' } });
+    await noteStrays(project);
+    await mkdir(join(project.root, 'src'), { recursive: true });
+    for (const name of ['a.ts', 'b.ts']) await writeFile(join(project.root, 'src', name), 'export {};\n');
+    expect(await noteStrays(project)).toHaveLength(2);
+    const id = await requestWaiver(project, stage, 'src', 'The generator needs them');
+    await answerWaiver(project, id, { reason: 'Fine' });
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+    expect(await untold(project)).toEqual([{ id, waiver: { file: 'src', reason: 'Fine' } }]);
+    // Changed again, a file needs another request: the one before was answered.
+    await writeFile(join(project.root, 'src/a.ts'), 'export default 1;\n');
+    expect(await pendingOf(project)).toEqual([]);
+  });
+});
+
+describe('the agent reads a message', () => {
+  const after = async (...events: [string, object?][]) => {
+    const project = await start();
+    for (const [event, about] of events) await note(project, event, about);
+    return isAtRest(project);
+  };
+
+  it('once its session is there, its turn is over, or it was interrupted', async () => {
+    expect(await after(['start'], ['SessionStart', { source: 'startup' }])).toBe(true);
+    expect(await after(['start'], ['UserPromptSubmit'], ['Stop'])).toBe(true);
+    expect(await after(['start'], ['PermissionRequest'], ['Interrupt'])).toBe(true);
+    expect(await after(['start'], ['UserPromptSubmit'], ['Notification', { type: 'idle_prompt' }])).toBe(
+      true,
+    );
+    expect(await after(['start'], ['Stop'], ['SubagentStop'], ['server'])).toBe(true);
+  });
+
+  it('and not in the middle of a turn, where it can be asking for a permission', async () => {
+    expect(await after()).toBe(false);
+    expect(await after(['start'])).toBe(false);
+    // The plugin of the session before.
+    expect(await after(['start'], ['Stop'], ['start'])).toBe(false);
+    expect(await after(['start'], ['Stop'], ['UserPromptSubmit'])).toBe(false);
+    // One of its sub-agents asks, while it is itself at rest.
+    expect(await after(['start'], ['Stop'], ['PermissionRequest'])).toBe(false);
+    expect(
+      await after(['start'], ['PermissionRequest'], ['Notification', { type: 'permission_prompt' }]),
+    ).toBe(false);
+    expect(await after(['start'], ['UserPromptSubmit'], ['SessionStart', { source: 'compact' }])).toBe(false);
+    expect(await after(['start'], ['Stop'], ['SessionEnd'])).toBe(false);
+  });
+});
+
+it('keeps the answers it can read, and no others', async () => {
+  const project = await start();
+  const ruling = { id: 'R-7', at: '2026-01-09', by: 'the person', question: 'q-1', text: 'A?', answer: 'B' };
+  const wrong = [{ ...ruling, id: 'R-x' }, { ...ruling, answer: 4 }, { question: 'q-2' }];
+  await put(project, 'rulings.jsonl', [ruling, ...wrong].map((one) => `${JSON.stringify(one)}\n`).join(''));
+  expect(await rulingsOf(project)).toEqual([ruling]);
+  const [id = ''] = await ask(project, [question('Without an account?')]);
+  expect(await rule(project, [{ id, answer: 'Yes' }])).toMatchObject([{ id: 'R-8' }]);
+});

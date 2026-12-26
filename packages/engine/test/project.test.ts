@@ -191,7 +191,13 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     // The others take no path and no name. A new one has to choose its side.
     const without = [
       'EngineError',
+      'answerWaiver',
       'ask',
+      'isAtRest',
+      'noteTold',
+      'rule',
+      'rulingsOf',
+      'untold',
       'countTests',
       'engineVersion',
       'note',

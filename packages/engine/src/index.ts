@@ -25,7 +25,17 @@ export {
 export { connectionsOf, type Progress, readProgress } from './progress.ts';
 export { createProject, type Documents, openProject, type Project, pathInside } from './project.ts';
 export { outputOf, printedFor, prove, toSign } from './prove.ts';
-export { ask, type Pending, pendingOf, type Question, requestWaiver } from './questions.ts';
+export {
+  type Answer,
+  ask,
+  isAtRest,
+  noteTold,
+  type Pending,
+  pendingOf,
+  type Question,
+  requestWaiver,
+  untold,
+} from './questions.ts';
 export {
   openFolders,
   refusalToRead,
@@ -34,6 +44,7 @@ export {
   refusalToWrite,
   writableNow,
 } from './rules.ts';
+export { type Ruling, rulingsOf } from './rulings.ts';
 export {
   advance,
   type BatchPlan,

@@ -5,8 +5,9 @@ import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
-import { boxAtWork, gateOf, log } from './gate.ts';
+import { boxAtWork, gateOf, log, personFile } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
+import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState } from './state.ts';
 import { filesAt, isUnder } from './tree.ts';
 
@@ -25,10 +26,17 @@ export type Pending =
   | { agreement: { place: Place; box: string; command: string[] } }
   | { signature: { place: Place; box: string } };
 
+/** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
+export type Answer = { id: string } & (
+  | { ruling: Ruling }
+  | { waiver: ({ box: string } | { file: string }) & { reason?: string } }
+);
+
 const file = '.dummy-proof/questions.jsonl';
+const journal = '.dummy-proof/journal.jsonl';
 const longest = 4_000;
 
-const isText = (value: unknown): value is string =>
+export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= longest;
 
 function checkQuestion(value: unknown): Question {
@@ -94,17 +102,17 @@ export async function requestWaiver(
 
 /**
  * What waits for the person: what they were asked, the oldest first, then the commands they have not agreed to, and the
- * boxes they can sign. A waiver of a box
- * that is not empty any more waits for nobody.
+ * boxes they can sign. A waiver of a box that is not empty any more waits for nobody.
  */
 export async function pendingOf(project: Project): Promise<Pending[]> {
   const { root } = project;
   const place = placeAtWork(await readState(project));
   const { boxes, strays } = await gateOf(project, place);
   const empty = boxes.filter(({ status }) => status === 'empty');
-  const answered = new Set(
-    (await readLines(root, '.dummy-proof/rulings.jsonl')).map(({ question }) => question),
-  );
+  const answered = new Set([
+    ...(await readLines(root, rulingsFile)).map(({ question }) => question),
+    ...(await readLines(root, personFile)).map(({ request }) => request),
+  ]);
   const asked = (await readLines(root, file)) as unknown as Extract<Pending, { id: string }>[];
   const waits = (one: (typeof asked)[number]) => {
     if (!('waiver' in one)) return true;
@@ -132,4 +140,58 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     if (files.every((some) => some.length > 0)) toSign.push({ signature: { place, box } });
   }
   return [...left, ...toAgree, ...toSign];
+}
+
+/** What the person answered and that no message has told the agent yet, the oldest first. */
+export async function untold(project: Project): Promise<Answer[]> {
+  const { root } = project;
+  const told = new Set(
+    (await readLines(root, journal)).flatMap(({ event, answers }) =>
+      event === 'told' && Array.isArray(answers) ? answers : [],
+    ),
+  );
+  const rulings = (await rulingsOf(project)).map((ruling) => ({
+    id: ruling.question,
+    at: ruling.at,
+    ruling,
+  }));
+  const waivers = new Map<string, Answer & { at: string }>();
+  for (const { act, at, request: id, box, file, reason, asked } of await readLines(root, personFile)) {
+    if (typeof id !== 'string') continue;
+    const what = box === undefined ? { file: String(asked ?? file) } : { box: String(box) };
+    waivers.set(id, {
+      id,
+      at: String(at),
+      waiver: { ...what, ...(act === 'waive' ? { reason: String(reason) } : {}) },
+    });
+  }
+  return [...rulings, ...waivers.values()]
+    .filter(({ id }) => !told.has(id))
+    .sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))
+    .map(({ at, ...answer }) => answer);
+}
+
+/** Writes that the agent was told these answers, and by which way: they are not told twice. */
+export async function noteTold(project: Project, answers: Answer[]): Promise<void> {
+  if (answers.length > 0) await log(project, 'told', { answers: answers.map(({ id }) => id) });
+}
+
+/** What the plugin writes when the agent ends its turn, and what it writes when it is in one, or asks the person. */
+const rest = ['Stop', 'Interrupt', 'SessionStart'];
+const busy = ['UserPromptSubmit', 'PermissionRequest', 'SessionEnd'];
+
+/**
+ * Whether the agent the app started reads a message, and nothing else. In the middle of a turn it could be asking for a
+ * permission: a text and the Enter key would then answer in the place of the person.
+ */
+export async function isAtRest({ root }: Project): Promise<boolean> {
+  const events = await readLines(root, journal);
+  const since = events.slice(events.findLastIndex(({ event }) => event === 'session/start') + 1);
+  const last = since.findLast(({ event, type, source }) => {
+    const name = String(event).replace('session/', '');
+    // A conversation that is made shorter starts again in the middle of a turn.
+    if (name === 'SessionStart') return source !== 'compact';
+    return rest.includes(name) || busy.includes(name) || (name === 'Notification' && type === 'idle_prompt');
+  });
+  return last !== undefined && !busy.includes(String(last.event).replace('session/', ''));
 }
