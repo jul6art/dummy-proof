@@ -172,6 +172,37 @@ describe('a waiver the agent asked for', () => {
     await writeFile(join(project.root, 'src/a.ts'), 'export default 1;\n');
     expect(await pendingOf(project)).toEqual([]);
   });
+
+  it('is for the files the person was shown, as they were then, and not for what came after', async () => {
+    const project = await repository({ one: { type: 'file', path: 'ready.md' } });
+    await noteStrays(project);
+    const change = async (name: string, content = 'export {};\n') => {
+      await mkdir(join(project.root, 'src'), { recursive: true });
+      await writeFile(join(project.root, 'src', name), content);
+    };
+    await change('a.ts');
+    await change('b.ts');
+    const id = await requestWaiver(project, stage, '.', 'The generator needs them');
+    const shown = async () => {
+      const [asked] = await pendingOf(project);
+      return asked && 'waiver' in asked && 'file' in asked.waiver ? Object.keys(asked.waiver.files) : [];
+    };
+    expect(await shown()).toEqual(['src/a.ts', 'src/b.ts']);
+    await change('b.ts', 'export default 1;\n');
+    await change('c.ts');
+    expect(await shown()).toEqual(['src/a.ts']);
+    await answerWaiver(project, id, { reason: 'Fine' });
+    expect((await gateOf(project, stage)).strays).toEqual(['src/b.ts', 'src/c.ts']);
+    const lines = (await text(project, 'person.jsonl')).trim().split('\n');
+    expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ act: 'waive', file: 'src/a.ts' }]);
+    // Nothing is left of what was asked: nobody can say yes to it any more.
+    const other = await requestWaiver(project, stage, 'src/c.ts', 'It too');
+    await change('c.ts', 'export default 2;\n');
+    expect(await pendingOf(project)).toEqual([]);
+    await expect(answerWaiver(project, other, { reason: 'Fine' })).rejects.toMatchObject({ code: 'changed' });
+    for (let i = 0; i < 49; i++) await change(`more-${i}.ts`);
+    await expect(requestWaiver(project, stage, '.', 'All of it')).rejects.toMatchObject({ code: 'damaged' });
+  });
 });
 
 describe('the box of the rulings', () => {

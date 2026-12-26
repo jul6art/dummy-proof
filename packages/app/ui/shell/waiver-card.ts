@@ -24,6 +24,14 @@ type Asked = Extract<Request, { waiver: unknown }>;
         <dp-proof-sheet [path]="path()" [place]="request().waiver.place" [box]="box.seen" />
       } @else {
         <p><code>{{ file() }}</code></p>
+        @if (files().length > 0) {
+          <p class="hint">{{ 'waiver.files' | t: { count: files().length } }}</p>
+          <ul class="waived-files">
+            @for (one of files(); track one) {
+              <li><code>{{ one }}</code></li>
+            }
+          </ul>
+        }
       }
       <p class="said"><strong>{{ 'waiver.why' | t }}</strong> {{ drawn(request().waiver.why) }}</p>
       <dp-writing [label]="'waiver.reason' | t" [(value)]="reason" />
@@ -58,6 +66,12 @@ export class WaiverCard {
   protected readonly file = computed(() => {
     const { waiver } = this.request();
     return 'file' in waiver ? drawn(waiver.file) : '';
+  });
+  /** What their word is for, when the agent named a folder. */
+  protected readonly files = computed(() => {
+    const { waiver } = this.request();
+    if (!('file' in waiver) || (waiver.files.length === 1 && waiver.files[0] === waiver.file)) return [];
+    return waiver.files.map(drawn);
   });
 
   protected decide(reason?: string): void {

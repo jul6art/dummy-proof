@@ -104,6 +104,8 @@ export const fr: Catalogue = {
   'ask.broken': "Votre réponse n'a pas pu être enregistrée.",
   'waiver.title.box': "L'agent vous demande de lever une case",
   'waiver.title.file': "L'agent vous demande de lever un écart",
+  'waiver.files':
+    "Fichiers modifiés à cet endroit : {count}. Votre décision vaut pour ceux-ci, tels qu'ils étaient à la demande.",
   'waiver.why': 'Il dit :',
   'waiver.reason': 'Votre raison',
   'waiver.hint': 'Elle reste écrite dans le projet, avec la date.',

@@ -187,6 +187,22 @@ describe('the page of the questions', () => {
     expect(bridge.answerWaiver).toHaveBeenLastCalledWith('/work/clinic', 'w1', seen, undefined);
   });
 
+  it('names each file that a waiver is for, and not only their folder', async () => {
+    const files = (file: string, files: string[]) => ({
+      id: 'w2',
+      waiver: { place: { stage: 0 }, why: 'The generator needs them', file, files },
+    });
+    const { page, set } = await show([files('src', ['src/a.ts', 'src/\u202eb.ts'])]);
+    const list = () => [...page.querySelectorAll('.waived-files li')].map((one) => one.textContent?.trim());
+    expect(list()).toEqual(['src/a.ts', expect.stringMatching(/^src\/[^\u202e]+b\.ts$/)]);
+    expect(page.querySelector('dp-waiver-card')?.textContent).toContain('Files that changed there: 2.');
+    await set([files('src/a.ts', ['src/a.ts'])]);
+    expect(list()).toEqual([]);
+    // A folder of one file is not that file.
+    await set([files('src', ['src/a.ts'])]);
+    expect(list()).toEqual(['src/a.ts']);
+  });
+
   it('says when nothing was recorded, and why', async () => {
     const { bridge, page, pick, press } = await show([question('q1')], false, {
       rule: vi.fn(async () => false),

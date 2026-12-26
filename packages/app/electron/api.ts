@@ -54,7 +54,13 @@ export interface Checklist extends Gate {
 /** What the agent asked, and that waits for the person: a question, or a waiver with the box as it is. */
 export type Request = { id: string } & (
   | { question: Question }
-  | { waiver: { place: Place; why: string } & ({ box: BoxSeen } | { file: string }) }
+  | {
+      waiver: { place: Place; why: string } & (
+        | { box: BoxSeen }
+        /** What the agent named, and each file that changed there when it asked. */
+        | { file: string; files: string[] }
+      );
+    }
 );
 
 export interface Asked {

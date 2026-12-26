@@ -9,6 +9,7 @@ import { boxAtWork, gateOf, log, personFile } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState } from './state.ts';
+import { straysOf } from './strays.ts';
 import { filesAt, isUnder } from './tree.ts';
 
 export interface Question {
@@ -19,10 +20,19 @@ export interface Question {
   why: string;
 }
 
+/**
+ * A file, or a folder, and the marks of what changed there when the agent asked. The person lets these go, as they were
+ * then, and nothing that came after.
+ */
+export interface FilesToWaive {
+  file: string;
+  files: Record<string, string>;
+}
+
 /** What waits for the person: an answer, a waiver, their agreement or a signature. Only they give one, in the app. */
 export type Pending =
   | { id: string; at: string; question: Question }
-  | { id: string; at: string; waiver: { place: Place; why: string } & ({ box: string } | { file: string }) }
+  | { id: string; at: string; waiver: { place: Place; why: string } & ({ box: string } | FilesToWaive) }
   | { agreement: { place: Place; box: string; command: string[] } }
   | { signature: { place: Place; box: string } };
 
@@ -35,6 +45,8 @@ export type Answer = { id: string } & (
 const file = '.dummy-proof/questions.jsonl';
 const journal = '.dummy-proof/journal.jsonl';
 const longest = 4_000;
+/** More of them, nobody would read their names. */
+const mostFiles = 50;
 
 export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= longest;
@@ -91,14 +103,24 @@ export async function requestWaiver(
 ): Promise<string> {
   if (!isText(why)) throw new EngineError('damaged', 'A request for a waiver says why');
   return alone(project.root, async () => {
-    const isStray = (await gateOf(project, place)).strays.some((name) => isUnder(name, what));
-    if (!isStray) await boxAtWork(project, place, what);
-    const [id = ''] = await add(project, [
-      { waiver: { place, ...(isStray ? { file: what } : { box: what }), why } },
-    ]);
+    const strays = (await gateOf(project, place)).strays.length > 0 ? [...(await straysOf(project))] : [];
+    const files = strays.filter(([name]) => isUnder(name, what));
+    if (files.length === 0) await boxAtWork(project, place, what);
+    if (files.length > mostFiles) {
+      const why = `${files.length} files changed there, and the person reads the name of each: ask for ${mostFiles} at most`;
+      throw new EngineError('damaged', why);
+    }
+    const about = files.length > 0 ? { file: what, files: Object.fromEntries(files) } : { box: what };
+    const [id = ''] = await add(project, [{ waiver: { place, ...about, why } }]);
     return id;
   });
 }
+
+/** The files of a request that are still as they were when the agent asked. */
+export const stillThere = (strays: Map<string, string>, { files }: FilesToWaive): [string, string][] =>
+  Object.entries(Object(files)).filter(
+    (one): one is [string, string] => typeof one[1] === 'string' && strays.get(one[0]) === one[1],
+  );
 
 /**
  * What waits for the person: what they were asked, the oldest first, then the commands they have not agreed to, and the
@@ -107,24 +129,23 @@ export async function requestWaiver(
 export async function pendingOf(project: Project): Promise<Pending[]> {
   const { root } = project;
   const place = placeAtWork(await readState(project));
-  const { boxes, strays } = await gateOf(project, place);
+  const { boxes, strays: names } = await gateOf(project, place);
+  const strays = names.length > 0 ? await straysOf(project) : new Map<string, string>();
   const empty = boxes.filter(({ status }) => status === 'empty');
   const answered = new Set([
     ...(await readLines(root, rulingsFile)).map(({ question }) => question),
     ...(await readLines(root, personFile)).map(({ request }) => request),
   ]);
   const asked = (await readLines(root, file)) as unknown as Extract<Pending, { id: string }>[];
-  const waits = (one: (typeof asked)[number]) => {
-    if (!('waiver' in one)) return true;
+  const left = asked.flatMap((one): Pending[] => {
+    if (typeof one.id !== 'string' || answered.has(one.id)) return [];
+    if (!('waiver' in one)) return [one];
     const { waiver } = one;
-    return (
-      samePlace(place, waiver.place) &&
-      ('file' in waiver
-        ? strays.some((name) => isUnder(name, waiver.file))
-        : empty.some(({ id }) => id === waiver.box))
-    );
-  };
-  const left = asked.filter((one) => typeof one.id === 'string' && !answered.has(one.id) && waits(one));
+    if (!samePlace(place, waiver.place)) return [];
+    if (!('file' in waiver)) return empty.some(({ id }) => id === waiver.box) ? [one] : [];
+    const files = Object.fromEntries(stillThere(strays, waiver));
+    return Object.keys(files).length > 0 ? [{ ...one, waiver: { ...waiver, files } }] : [];
+  });
   const { commands } = await agreementOf(project);
   const sheet = await readSheet(root);
   const toAgree = empty.flatMap(({ id: box, expects }): Pending[] => {

@@ -28,6 +28,7 @@ export { outputOf, printedFor, prove, runningOf, toSign } from './prove.ts';
 export {
   type Answer,
   ask,
+  type FilesToWaive,
   noteTold,
   type Pending,
   pendingOf,

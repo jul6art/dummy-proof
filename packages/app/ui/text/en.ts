@@ -102,6 +102,7 @@ export const en = {
   'ask.broken': 'Your answer could not be recorded.',
   'waiver.title.box': 'The agent asks you to waive a box',
   'waiver.title.file': 'The agent asks you to waive a change',
+  'waiver.files': 'Files that changed there: {count}. Your word is for these, as they were when it asked.',
   'waiver.why': 'It says:',
   'waiver.reason': 'Your reason',
   'waiver.hint': 'It stays written in the project, with the date.',

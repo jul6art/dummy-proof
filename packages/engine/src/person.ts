@@ -9,7 +9,7 @@ import { changeBox, follow, lastRunOf, log, openGate, type Proof, personFile, pr
 import { type PackSources, waitingIn } from './packs.ts';
 import { changeFolders, type Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
-import { isText, pendingOf } from './questions.ts';
+import { type FilesToWaive, isText, pendingOf, stillThere } from './questions.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { straysOf } from './strays.ts';
@@ -85,21 +85,26 @@ export async function waive(
 }
 
 /**
- * Lets a file stay as it is now, though the stage does not allow it, or all the ones of a folder. Changed again, it
- * needs another waiver. It lasts as long as the stage, whatever batch is at work.
+ * Lets a file stay as it is now, though the stage does not allow it, or all the ones of a folder. Asked by the agent,
+ * it is for the files it named, as they were then. Changed again, a file needs another waiver. It lasts as long as the
+ * stage, whatever batch is at work.
  */
 export async function waiveStray(
   project: Project,
   path: string,
   reason: string,
-  { request }: Pick<Asked, 'request'> = {},
+  { request, files }: Pick<Asked, 'request'> & Partial<Pick<FilesToWaive, 'files'>> = {},
 ): Promise<void> {
   checkReason(reason);
-  const asked = await nameOf(project.root, path);
+  const asked = request ? path : await nameOf(project.root, path);
   await alone(project.root, async () => {
     const place = placeAtWork(await readState(project));
-    const strays = [...(await straysOf(project))].filter(([name]) => isUnder(name, asked));
-    if (strays.length === 0) throw new EngineError('unknown', `Nothing to let go in ${asked}`);
+    const all = await straysOf(project);
+    const strays = files
+      ? stillThere(all, { file: asked, files })
+      : [...all].filter(([name]) => isUnder(name, asked));
+    if (strays.length === 0)
+      throw new EngineError(files ? 'changed' : 'unknown', `Nothing to let go in ${asked}`);
     const about = { reason, ...(request ? { request, asked } : {}) };
     for (const [file, print] of strays) await write(project, 'waive', { place, file, print, ...about });
     await follow(project, place, true);
@@ -146,15 +151,16 @@ export async function answerWaiver(
   if (!asked || !('waiver' in asked)) throw new EngineError('changed', `No waiver is asked under ${id}`);
   const { place, why, ...what } = asked.waiver;
   if (reason === undefined) {
+    const about = { place, ...('box' in what ? { box: what.box } : { file: what.file }) };
     await alone(project.root, async () => {
-      await write(project, 'refuse', { place, ...what, request: id });
+      await write(project, 'refuse', { ...about, request: id });
       await unblock(project);
-      await log(project, 'kept', { place, ...what });
+      await log(project, 'kept', about);
     });
   } else if ('box' in what) {
     await waive(project, place, what.box, reason, { request: id, ...(seen === undefined ? {} : { seen }) });
   } else {
-    await waiveStray(project, what.file, reason, { request: id });
+    await waiveStray(project, what.file, reason, { request: id, files: what.files });
   }
 }
 
