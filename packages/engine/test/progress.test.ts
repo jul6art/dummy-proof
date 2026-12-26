@@ -84,11 +84,13 @@ describe.skipIf(process.platform === 'win32')('a state that is not a plain file 
     expect(await readProgress(project)).toBeUndefined();
   });
 
-  it('is followed inside the project, and the project can be a link itself', async () => {
+  it('is not followed inside the project either, but the project can be a link itself', async () => {
     await writeFile(join(project, 'kept.json'), at(5));
     await mkdir(join(project, '.dummy-proof'));
     await symlink('../kept.json', join(project, '.dummy-proof/state.json'));
-    expect(await readProgress(project)).toEqual({ stage: 5 });
+    expect(await readProgress(project)).toBeUndefined();
+    await rm(join(project, '.dummy-proof/state.json'));
+    await writeFile(join(project, '.dummy-proof/state.json'), at(5));
     await symlink(project, join(outside, 'link'));
     expect(await readProgress(join(outside, 'link'))).toEqual({ stage: 5 });
   });

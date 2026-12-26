@@ -40,8 +40,9 @@ export async function inside(root: string, path: string): Promise<string> {
   for (let known = asked; ; ) {
     try {
       const real = join(await realpath(known), asked.slice(known.length));
-      if (isIn(root, real)) return real;
-      throw out;
+      // What the engine keeps is never a link: it would write over a file of the person.
+      if (!isIn(root, real) || (real !== asked && isIn(join(root, '.dummy-proof'), asked))) throw out;
+      return real;
     } catch (error) {
       if (codeOf(error) !== 'ENOENT') throw error;
     }
