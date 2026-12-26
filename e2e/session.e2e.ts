@@ -1,8 +1,9 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { access, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, delimiter, join } from 'node:path';
+import { createProject, gateOf } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
-import { appFolder, launch, type Options, quit, stateOf } from './app.ts';
+import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 
@@ -93,10 +94,52 @@ test('opening a project starts the agent in its folder, with three options and n
     '--session-id',
     expect.stringMatching(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/),
   ]);
-  expect(JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'))).toEqual({});
+  expect(JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'))).toEqual({
+    disableAllHooks: false,
+    env: { DUMMY_PROOF_RUNTIME: electronPath },
+  });
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
   await expect(window.getByText('Stage 4 · Development')).toBeVisible();
   await expect(window.getByText('Batch 3 of 7', { exact: true })).toBeVisible();
+  await quit(app);
+});
+
+test('the plugin holds the agent to the gate, with no other runtime than the app', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const root = test.info().outputPath('held');
+  await mkdir(root, { recursive: true });
+  const label = { en: 'The brief', fr: 'Le brief' };
+  const held = await createProject(root, {
+    documents: 'repository',
+    checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/brief.md' } }],
+  });
+  await mkdir(data(), { recursive: true });
+  const known = [{ path: root, name: 'held', lastOpened: '2026-01-09T00:00:00.000Z' }];
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  // The node of the person is there, and does not work.
+  const broken = test.info().outputPath('bin');
+  await mkdir(broken, { recursive: true });
+  await writeFile(join(broken, 'node'), '#!/bin/sh\nexit 1\n');
+  await chmod(join(broken, 'node'), 0o755);
+
+  const app = await launch(data(), { env: { PATH: [broken, environment().PATH].join(delimiter) } });
+  const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await project(window, 'held').click();
+  await expect(screen(window)).toContainText('ready');
+  const act = (step: object) => tell(window, JSON.stringify(step));
+
+  await act({ use: 'Write', input: { file_path: join(root, 'code.ts'), content: '' } });
+  await expect(screen(window)).toContainText('refused: The project is at the stage 0');
+  await expect(access(join(root, 'code.ts'))).rejects.toThrow();
+  await act({ use: 'Write', input: { file_path: join(root, 'docs/brief.md'), content: 'Brief' } });
+  await expect(screen(window)).toContainText('done');
+  await act({ stop: true });
+  await expect(screen(window)).toContainText('refused: The gate is closed: one box is empty');
+  await act({ call: 'prove', input: { box: 'brief' } });
+  await expect.poll(async () => (await gateOf(held, { stage: 0 })).missing).toEqual([]);
+  await act({ stop: true });
+  await expect(screen(window)).toContainText('stopped');
   await quit(app);
 });
 

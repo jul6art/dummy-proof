@@ -59,6 +59,8 @@ function environmentOf(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(own),
     COLORTERM: 'truecolor',
+    // The hooks and the server of the plugin run with this program: nothing else has to be installed.
+    DUMMY_PROOF_RUNTIME: process.execPath,
     TERM_PROGRAM: 'Dummy-Proof',
     TERM_PROGRAM_VERSION: '',
   };

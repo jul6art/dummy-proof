@@ -74,7 +74,9 @@ function serveProjects(window: BrowserWindow): ProjectList {
 
 function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
   const settings = join(app.getPath('userData'), 'session.json');
-  writeJson(settings, {});
+  // Above the settings of the project, which the agent can write: it could turn off the hooks that hold it, or have
+  // them run by another program.
+  writeJson(settings, { disableAllHooks: false, env: { DUMMY_PROOF_RUNTIME: process.execPath } });
   const plugin = app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
   const sessions = new Sessions({ plugin, settings }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
