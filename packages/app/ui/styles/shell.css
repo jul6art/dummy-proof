@@ -940,6 +940,14 @@ button.project {
 }
 
 /* The width of a computer beside the one of a phone. */
+.launch-copy {
+  max-width: 640px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
 .looking-pair {
   display: grid;
   flex: 1;

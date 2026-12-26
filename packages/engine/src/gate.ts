@@ -52,6 +52,13 @@ export interface Gate {
   print: string;
 }
 
+/** A box that is empty, in one line for the agent: what it asks for, and why it is not ticked. */
+export function lineOf({ id, label, last, stale }: BoxSeen): string {
+  const why = stale ? 'its files have changed since its proof' : last?.reason;
+  const text = typeof label === 'string' ? label : (label.en ?? Object.values(label)[0]);
+  return `- ${id}: ${text}${why ? ` (${why})` : ''}`;
+}
+
 export async function log({ root }: Project, event: string, about: object = {}): Promise<void> {
   await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event, ...about });
 }

@@ -1,8 +1,9 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gateOf, openProject } from '@dummy-proof/engine';
+import { createProject, gateOf, openProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import { appFolder, fakeAgent, fakeShell, launch, quit, stateOf } from './app.ts';
 
@@ -173,6 +174,37 @@ test('starting asks for the folder first, then opens the kickoff with the text',
   expect(kept).toContain('## Typed on the launch screen\n');
   expect(kept).toContain('\n\nA booking tool\nfor clinics\n');
   expect((await gateOf(await openProject(folder), { stage: 0 })).missing).toContain('brief');
+  await quit(app);
+});
+
+test('the folder of a project opens it, and a copy without its state says what is not there', async () => {
+  const copy = test.info().outputPath('work', 'Clinic');
+  const other = test.info().outputPath('work', 'Atlas');
+  await mkdir(copy, { recursive: true });
+  await mkdir(other, { recursive: true });
+  // What the starter kit has in git, on a computer where the state never was.
+  const kit = await readFile(join(appFolder, '../pack-core/kit/project.en.md'), 'utf8');
+  await writeFile(join(copy, 'CLAUDE.md'), kit);
+  const brief = {
+    id: 'brief',
+    label: { en: 'The brief', fr: 'Le brief' },
+    expects: { type: 'signature' as const },
+  };
+  await createProject(other, { documents: 'repository', checklist: [brief] });
+  const app = await launch(data(), { settings: { theme: 'light', language: 'en' } });
+  const window = await app.firstWindow();
+  await answerPickers(app, [copy, other]);
+  await idea(window).fill('Go on');
+  await idea(window).press('Enter');
+  await expect(window.getByRole('alert')).toContainText(
+    '“Clinic” was led by Dummy-Proof on another computer',
+  );
+  await window.screenshot({ path: test.info().outputPath('launch-copy.png'), scale: 'css' });
+  // Nothing was started over it.
+  expect(existsSync(join(copy, '.dummy-proof'))).toBe(false);
+  await idea(window).fill('');
+  await window.getByRole('button', { name: 'Clinic' }).click();
+  await expect(window.getByRole('heading', { name: 'Atlas' })).toBeVisible();
   await quit(app);
 });
 

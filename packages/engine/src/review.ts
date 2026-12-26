@@ -1,6 +1,6 @@
 import { stringify } from 'yaml';
 import { breakdownOf } from './breakdown.ts';
-import { type Changes, changedBy } from './changes.ts';
+import { type Changes, changedBy, whyNotWritten, written } from './changes.ts';
 import { format, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
@@ -127,6 +127,8 @@ export interface ToReview extends Changes {
   screens?: Screen[];
   /** The workarounds that it says it leaves, and the ones it says it has removed. */
   workarounds?: Pick<Left, 'left' | 'removed'>;
+  /** The documents that each batch writes again: what they say is to be checked against what changed. */
+  documents?: string[];
   depth: Depth;
   /** What was corrected since the last review, for this one to confirm. */
   toConfirm: Finding[];
@@ -159,6 +161,15 @@ export async function startReview(project: Project): Promise<ToReview> {
         'changed',
         `${register} does not say what the batch says: read it, then use the tool "workarounds_set" again`,
       );
+    for (const { expects, status } of boxes) {
+      if (expects.type !== 'file' || !expects.during || status !== 'empty') continue;
+      if (await whyNotWritten(project.root, batch, expects.path))
+        throw new EngineError(
+          'too-soon',
+          `The review reads ${expects.path} with what the batch changed: write it again first, for "${batch}", by its name`,
+        );
+    }
+    const documents = written(boxes);
     const tree = await printToReview(project.root, batch);
     if (!tree) throw new EngineError('no-project', 'There is no repository here');
     all.reading = { at: new Date().toISOString(), tree };
@@ -172,6 +183,7 @@ export async function startReview(project: Project): Promise<ToReview> {
       boxes: boxes.map(({ id, label }) => ({ id, label })),
       ...(said ? { screens: said.screens } : {}),
       ...(stand ? { workarounds: { left: stand.left, removed: stand.removed } } : {}),
+      ...(documents.length > 0 ? { documents } : {}),
       depth: await depthOf(project.root),
       toConfirm: all.findings.filter(({ status }) => status === 'to-confirm'),
       open,

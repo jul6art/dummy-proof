@@ -101,6 +101,9 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
           </div>
         </div>
       </form>
+      @if (isCopy()) {
+        <p class="launch-copy" role="alert">{{ 'launch.copy' | t: { name: nameOf(folder() ?? '') } }}</p>
+      }
       @if (workbench.failure(); as failure) {
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
@@ -127,6 +130,8 @@ export class LaunchPage {
   protected readonly nameOf = nameOf;
   protected readonly idea = signal('');
   protected readonly folder = signal<string | undefined>(undefined);
+  /** The folder is the copy of a project whose state is not there. */
+  protected readonly isCopy = signal(false);
   protected readonly brief = signal<string | undefined>(undefined);
   protected readonly found = computed(() => {
     const agent = this.workbench.agent();
@@ -142,7 +147,13 @@ export class LaunchPage {
   }
 
   protected async choose(): Promise<void> {
-    this.folder.set((await this.workbench.chooseFolder()) ?? this.folder());
+    const chosen = await this.workbench.chooseFolder();
+    if (!chosen) return;
+    // It is there already: there is nothing to start. What they have typed goes there with them.
+    if (chosen.holds === 'project' && !this.idea().trim() && !this.brief())
+      return this.workbench.open(chosen.path);
+    this.folder.set(chosen.path);
+    this.isCopy.set(chosen.holds === 'copy');
   }
 
   protected async attach(): Promise<void> {
@@ -163,7 +174,11 @@ export class LaunchPage {
       this.field().nativeElement.focus();
       return;
     }
-    if (!this.folder()) await this.choose();
+    if (!this.folder()) {
+      await this.choose();
+      // To start again is another decision than the one they had taken.
+      if (this.isCopy()) return;
+    }
     const folder = this.folder();
     if (!folder) return;
     await this.workbench.open(folder, { idea, ...(brief && { brief }), ...(shortcut && { shortcut }) });

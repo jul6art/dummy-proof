@@ -13,6 +13,18 @@
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "hooks": [

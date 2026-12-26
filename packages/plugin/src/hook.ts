@@ -4,4 +4,5 @@ import { answer, type HookInput } from './hooks.ts';
 
 const input = Object(JSON.parse(await text(process.stdin))) as HookInput;
 const output = await answer(input, process.env.CLAUDE_PROJECT_DIR || String(input.cwd));
-if (output) process.stdout.write(JSON.stringify(output));
+// What is said of a conversation to sum up is read as it is.
+if (output) process.stdout.write(typeof output === 'string' ? output : JSON.stringify(output));

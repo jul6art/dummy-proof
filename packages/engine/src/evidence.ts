@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
+import { whyNotWritten } from './changes.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
@@ -55,6 +56,10 @@ const reasons = [
   'no-file',
   'empty-file',
   'not-in-file',
+  /** The document is the one that the batch before had left. */
+  'not-rewritten',
+  /** It does not name the batch. */
+  'batch-not-named',
   /** The document has not these sections, or nothing is written under them. */
   'no-section',
   'no-number',
@@ -359,7 +364,7 @@ const score: Read<'score'> = async (root, { file, value, atLeast }) => {
   return { score: found, report: digest(written), ...(found >= atLeast ? {} : { reason: 'below' as const }) };
 };
 
-const file: Read<'file'> = async (root, { path, contains, sections = [] }) => {
+const file: Read<'file'> = async (root, { path, contains, sections = [], during }, { batch }) => {
   const written = await content(root, path);
   if (!written) return { reason: 'no-file', files: [path] };
   const text = written.toString('utf8');
@@ -367,7 +372,10 @@ const file: Read<'file'> = async (root, { path, contains, sections = [] }) => {
   if (contains && !holds(contains, text)) return { reason: 'not-in-file', files: [path] };
   const missing = sectionsMissing(text, sections);
   if (missing.length > 0) return { reason: 'no-section', files: [path], sections: missing };
-  return { files: [path], report: digest(written) };
+  if (during && !batch) return { reason: 'not-planned' };
+  const why = during && batch ? await whyNotWritten(root, batch, path) : undefined;
+  if (why) return { reason: why, files: [path], ...(batch ? { batches: [batch] } : {}) };
+  return { files: [path], report: digest(written), ...(during && batch ? { batches: [batch] } : {}) };
 };
 
 /** The size a PNG says, when it is whole. */
@@ -757,6 +765,10 @@ async function hasChanged(
   if (expected.type === 'review') {
     const [batch = ''] = batches;
     return 'reason' in (await review(root, expected, { batch } as Context));
+  }
+  if (expected.type === 'file' && expected.during) {
+    const [batch = ''] = batches;
+    return (await whyNotWritten(root, batch, expected.path)) !== undefined;
   }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));

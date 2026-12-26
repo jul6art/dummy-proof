@@ -1,15 +1,20 @@
 # Passation
 
-Où en est le travail, pour la session qui vient. Ce fichier se réécrit à la fin de chaque lot.
+Ce que la prochaine session doit savoir et qu'aucun autre fichier ne dit. Ce fichier se réécrit à chaque lot, avant sa
+relecture. Les cases, les questions et les arbitrages se lisent dans `.dummy-proof/` : ils ne se recopient pas ici.
 
-## Fait
+## Où on en est
 
-L'accueil : le brief est rangé, la fiche d'identité est remplie, et le kit de départ est validé.
+L'accueil est fini : le brief est rangé, la fiche d'identité est remplie, et le kit de départ est validé.
 
-## La suite
+## Ce qui vient d'être fait, et appris
 
-La planification : les specs, dans `docs/specs.md`.
+Rien pour l'instant : les pièges rencontrés, et les choix que le code n'explique pas.
 
-## À savoir
+## Ce qui reste, dans l'ordre
 
-Rien pour l'instant.
+1. La planification : les specs, dans `docs/specs.md`.
+
+## Ce qui attend la personne
+
+Rien.

@@ -1,15 +1,20 @@
 # Handoff
 
-Where the work stands, for the session that comes next. It is written again at the end of each batch.
+What the next session has to know and that no other file says. It is written again in each batch, before its review. The boxes,
+the questions and the rulings are read in `.dummy-proof/`: they are not copied here.
 
-## Done
+## Where we are
 
-The kickoff: the brief is kept, the identity sheet is filled, and the starter kit is approved.
+The kickoff is done: the brief is kept, the identity sheet is filled, and the starter kit is approved.
 
-## Next
+## Just done, and learned
 
-The planning: the specs, in `docs/specs.md`.
+Nothing yet: the traps that were met, and the choices that the code does not explain.
 
-## To know
+## Left to do, in order
 
-Nothing yet.
+1. The planning: the specs, in `docs/specs.md`.
+
+## Waiting for the person
+
+Nothing.

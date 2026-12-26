@@ -1,5 +1,5 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
-import type { Agent, Project, ReadingFor } from '../../electron/api';
+import type { Agent, Chosen, Project, ReadingFor } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 
@@ -55,7 +55,7 @@ export class Workbench {
     await Promise.all([projects, agent]).catch(console.error);
   }
 
-  chooseFolder(): Promise<string | undefined> {
+  chooseFolder(): Promise<Chosen | undefined> {
     return this.attempt('projects.failed', () => this.bridge.chooseFolder());
   }
 

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -33,6 +33,7 @@ import { git, repository } from './helpers/repository.ts';
 const { batch: boxes } = await readPack(fileURLToPath(new URL('../../pack-core', import.meta.url)));
 const place = { batch: 'slots' };
 const record = 'docs/adr/0001-slots.md';
+const handoff = 'docs/handoff.md';
 
 async function write(project: Project, path: string, words: string): Promise<void> {
   await mkdir(dirname(join(project.root, path)), { recursive: true });
@@ -51,6 +52,7 @@ async function developed(): Promise<Project> {
   await write(project, record, '# Slots\n\n- [ ] A slot **never** starts in\n  the past.\n');
   await write(project, 'src/old.js', 'one\ntwo\n');
   await write(project, 'src/gone.js', 'gone\n');
+  await write(project, handoff, '# Handoff\n\nBefore any batch.\n');
   await write(project, '.env', 'KEY=of-before\n');
   git(project, 'add', '-A');
   git(project, 'commit', '-qm', 'Before');
@@ -64,6 +66,7 @@ async function developed(): Promise<Project> {
   git(project, 'rm', '-q', 'src/gone.js');
   await setScreens(project, []);
   await setWorkarounds(project, []);
+  await write(project, handoff, '# Handoff\n\nThe batch slots is written.\n');
   return project;
 }
 
@@ -119,6 +122,50 @@ describe('the review of a batch', () => {
     expect(given.diff).not.toContain('KEY');
   });
 
+  it('reads the handoff with what the batch changed: the one of this batch, that names it', async () => {
+    const project = await ready();
+    const box = () => prove(project, place, 'handoff');
+    const isTooSoon = () =>
+      expect(startReview(project)).rejects.toMatchObject({
+        code: 'too-soon',
+        message: expect.stringContaining(handoff),
+      });
+    // The one that was there when the batch started, whoever wrote it.
+    await write(project, handoff, '# Handoff\n\nBefore any batch.\n');
+    expect(await box()).toMatchObject({ passed: false, reason: 'not-rewritten', files: [handoff] });
+    await isTooSoon();
+    for (const words of ['Something else.', 'The batches slots-2 and my-slots.', 'Timeslots.']) {
+      await write(project, handoff, `# Handoff\n\n${words}\n`);
+      expect(await box(), words).toMatchObject({ reason: 'batch-not-named', batches: ['slots'] });
+      await isTooSoon();
+    }
+    await write(project, handoff, '# Handoff\n\nThe batch `slots`: a day has a time zone.\n');
+    expect(await box()).toMatchObject({ passed: true, files: [handoff] });
+    expect((await startReview(project)).documents).toEqual([handoff]);
+    await endReview(project);
+    // Written once more, it is still the one of this batch, and the review of the code stays.
+    await prove(project, place, 'quality');
+    const seen = async (id: string) => (await gateOf(project, place)).boxes.find((one) => one.id === id);
+    await write(project, handoff, '# Handoff\n\nThe batch `slots`, and more.\n');
+    expect(await seen('handoff')).toMatchObject({ status: 'ticked' });
+    expect(await seen('quality')).toMatchObject({ status: 'ticked' });
+    await write(project, handoff, '# Handoff\n\nThe batch is over.\n');
+    expect(await seen('handoff')).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('knows on another computer that the handoff was written again, from the last commit', async () => {
+    const project = await ready();
+    const box = () => prove(project, place, 'handoff');
+    await rm(join(project.root, '.dummy-proof/proofs/raw'), { recursive: true });
+    expect(await box()).toMatchObject({ passed: true });
+    git(project, 'checkout', '-q', '--', handoff);
+    expect(await box()).toMatchObject({ reason: 'not-rewritten' });
+    await rm(join(project.root, handoff));
+    expect(await box()).toMatchObject({ reason: 'no-file' });
+    await waive(project, place, 'handoff', 'There is no other session');
+    await expect(startReview(project)).resolves.toMatchObject({ batch: 'slots' });
+  });
+
   it('ticks its box when nothing is found, for the code as it was read', async () => {
     const project = await ready();
     expect(await prove(project, place, 'quality')).toMatchObject({ passed: false, reason: 'not-reviewed' });
@@ -128,7 +175,7 @@ describe('the review of a batch', () => {
     expect(await endReview(project)).toBe(0);
     expect(await prove(project, place, 'quality')).toMatchObject({ passed: true, findings: [] });
     // The documents that end a batch are not its code.
-    await write(project, 'docs/handoff.md', 'Next.\n');
+    await write(project, handoff, 'Next.\n');
     expect(await box(project)).toMatchObject({ status: 'ticked' });
     await write(project, 'src/slots.js', 'export const open = () => true;\n');
     expect(await box(project)).toMatchObject({ status: 'empty', stale: true });

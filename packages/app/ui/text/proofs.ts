@@ -61,7 +61,7 @@ function expectedText(expects: Expected, t: Translator): string {
     case 'score':
       return t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
     case 'file':
-      return t.text('expects.file', { path: expects.path });
+      return t.text(expects.during ? 'expects.file.during' : 'expects.file', { path: expects.path });
     case 'capture':
       return t.text('expects.images');
     case 'signature':
@@ -223,6 +223,8 @@ const ofFiles = {
   'no-file': 'reason.no-file',
   'empty-file': 'reason.empty-file',
   'not-in-file': 'reason.not-in-file',
+  'not-rewritten': 'reason.not-rewritten',
+  'batch-not-named': 'reason.batch-not-named',
   'no-number': 'reason.no-number',
   'not-an-image': 'reason.not-an-image',
   'wrong-size': 'reason.wrong-size',
@@ -325,10 +327,12 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'no-file':
     case 'empty-file':
     case 'not-in-file':
+    case 'not-rewritten':
+    case 'batch-not-named':
     case 'no-number':
     case 'not-an-image':
     case 'wrong-size':
-      return t.text(ofFiles[reason], { files: files.join(', ') });
+      return t.text(ofFiles[reason], { files: files.join(', '), batches: proof.batches?.join(', ') ?? '' });
     default:
       return t.text(plain[reason]);
   }

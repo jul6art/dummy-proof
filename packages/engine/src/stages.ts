@@ -119,7 +119,7 @@ export async function startBatch(project: Project, id: string, checklist: BoxTem
     plan.set('work', await workInSheet(project));
     plan.set('boxes', plan.createNode(boxes));
     await write(project.root, fileOf({ batch: id }), plan.toString(format));
-    await keepStart(project, id);
+    await keepStart(project, id, boxes);
     batch.status = 'in-progress';
     state.batch = id;
     await writeState(project.root, moved(state));

@@ -93,6 +93,17 @@ export async function keepDocuments({ root }: Project, kept: Documents): Promise
   await hide(root, kept);
 }
 
+/**
+ * Whether a folder without a state is a copy of a project that has one: a file it started with still says where that state
+ * was. It was kept out of git, and stayed on the other computer.
+ */
+export async function isCopy(folder: string, names: string[]): Promise<boolean> {
+  const root = await rootOf(folder);
+  if (await findState(root)) return false;
+  for (const name of names) if ((await read(root, name).catch(() => undefined))?.includes(sheet)) return true;
+  return false;
+}
+
 /** Starts a project in a folder, at the kickoff, with the checklist of that stage. */
 export async function createProject(
   folder: string,

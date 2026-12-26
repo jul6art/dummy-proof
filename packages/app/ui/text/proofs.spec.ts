@@ -345,6 +345,8 @@ describe('the line under a box', () => {
       'no-file': true,
       'empty-file': true,
       'not-in-file': true,
+      'not-rewritten': true,
+      'batch-not-named': true,
       'no-number': true,
       below: true,
       'not-an-image': true,

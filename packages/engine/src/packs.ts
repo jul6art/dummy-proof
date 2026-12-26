@@ -177,6 +177,7 @@ function isAsStrong(before: Expected, now: Expected): boolean {
     return (
       before.path === now.path &&
       (!before.contains || before.contains === now.contains) &&
+      (!before.during || before.during === now.during) &&
       holdsAll(now.sections, before.sections)
     );
   }

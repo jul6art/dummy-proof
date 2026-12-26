@@ -1,6 +1,6 @@
 import type { Expected } from './expected.ts';
 import { alone, readLines } from './files.ts';
-import { gateOf, log } from './gate.ts';
+import { gateOf, lineOf, log } from './gate.ts';
 import { screensLeft } from './looks.ts';
 import { keptFolder, mockupsOf } from './mockups.ts';
 import type { Project } from './project.ts';
@@ -83,11 +83,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
       return undefined;
     }
     await log(project, 'sent-back', { place });
-    const left = missing.map(({ id, label, last: attempt, stale }) => {
-      const why = stale ? 'its files have changed since its proof' : attempt?.reason;
-      const text = typeof label === 'string' ? label : (label.en ?? Object.values(label)[0]);
-      return `- ${id}: ${text}${why ? ` (${why})` : ''}`;
-    });
+    const left = missing.map(lineOf);
     const several = (lines: string[]) =>
       lines.length > 20 ? [...lines.slice(0, 20), `- and ${lines.length - 20} more`] : lines;
     const empty = `The gate is closed: ${left.length === 1 ? 'one box is' : `${left.length} boxes are`} empty.`;

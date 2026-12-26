@@ -43,6 +43,9 @@ At every depth:
   warning or a rule that is off, a test that is left out, code that says it is there for now: when the batch put it there for
   something outside of the project, and `left` does not have it, it is a finding. So is one of `removed` that a file still
   carries. The box `workarounds` says so, and it can be quoted.
+- `documents` are the ones that each batch writes again. Read them: what they say is done is in what changed, what was learned
+  is there for the next session, and what is left is left. One that repeats the boxes, or that says something else than the
+  code, is a finding. The box `handoff` says so, and it can be quoted.
 
 ## A finding
 

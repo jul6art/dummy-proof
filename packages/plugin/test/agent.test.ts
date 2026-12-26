@@ -433,7 +433,7 @@ describe('the hooks', () => {
       { event: 'Notification', with: { notification_type: 'idle_prompt', message: 'a secret' } },
       { event: 'SessionEnd', with: { reason: 'other' } },
     ]);
-    expect(said[0]).toContain('"empty":["brief","sheet"]');
+    expect(said[0]).toMatch(/Its boxes that are empty:\n- brief: .*\n- sheet: /);
     expect(said.slice(1)).toEqual(['told', 'told', 'told']);
     const journal = await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8');
     expect(journal).toContain('"event":"session/SubagentStart","agent":"Explore"');
@@ -549,6 +549,55 @@ describe('the hooks', () => {
     expect(await events({ event: 'UserPromptSubmit' }, batch)).toBe('UserPromptSubmit');
     expect(await events({ event: 'PermissionRequest' })).toBe('PermissionRequest');
     expect(await events(batch)).toBe('PostToolBatch');
+  });
+
+  it('tell a session that starts where the project is, always in the same words', async () => {
+    const project = await start(box('brief'), box('sheet'), box('seen', { type: 'signature' }));
+    const starts = async (source: string) =>
+      (await play(project.root, [{ event: 'SessionStart', with: { source } }]))[0] ?? '';
+    // At the kickoff, there is nothing to read of a session before.
+    expect(await starts('startup')).not.toContain('docs/handoff.md before anything else');
+    await goTo(project, 1);
+    await ask(project, [question]);
+    await play(project.root, [{ call: 'prove', input: { box: 'brief' } }]);
+    const first = await starts('startup');
+    expect(first).toContain('Read docs/handoff.md before anything else');
+    expect(first).toContain('- brief: The box brief (no-file)');
+    expect(first).toContain('- sheet: The box sheet');
+    expect(first).toMatch(/What waits for the person:\n- their answer, q-[\w-]+: /);
+    expect(first).toMatch(/What is written now: .*docs\/specs\.md/);
+    for (const source of ['resume', 'clear', 'fork']) expect(await starts(source), source).toBe(first);
+    // Made shorter, it has lost what it had learned.
+    const again = await starts('compact');
+    expect(again).toContain('This conversation was made shorter: write in docs/handoff.md');
+    expect(again.replace(/This conversation was made shorter: .*? when it can be written\. /, '')).toBe(
+      first,
+    );
+  });
+
+  it('stay short enough to be read whole, whatever the project is', async () => {
+    const long = 'A long line, that goes on and on. '.repeat(30);
+    const project = await start(
+      ...Array.from({ length: 60 }, (_, i) => ({ ...box(`box-${i}`), label: { en: long, fr: long } })),
+    );
+    await goTo(project, 1);
+    for (let i = 0; i < 4; i++)
+      await ask(
+        project,
+        Array.from({ length: 4 }, (_, j) => ({ ...question, text: `${i}${j} ${long}`.slice(0, 300) })),
+      );
+    const [said = ''] = await play(project.root, [{ event: 'SessionStart', with: { source: 'compact' } }]);
+    expect(said).toContain('- and 45 more');
+    expect(said).toContain('- and 6 more');
+    // Past 10,000 characters, the agent has the name of a file instead. The answers of the person come on top, 3,000 at most.
+    expect(said.length).toBeLessThan(7_000);
+  });
+
+  it('say what to keep of a conversation that is made shorter, in words and not in a form', async () => {
+    const project = await start();
+    const [said = ''] = await play(project.root, [{ event: 'PreCompact', with: { trigger: 'auto' } }]);
+    expect(said).toMatch(/^Dummy-Proof leads this project\..*the traps that were met.*docs\/handoff\.md/s);
+    expect(await play(await folder(), [{ event: 'PreCompact' }])).toEqual(['told']);
   });
 
   it('have the agent speak to each person in the language they write in', async () => {

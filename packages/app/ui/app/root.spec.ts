@@ -159,7 +159,7 @@ describe('the projects', () => {
       listProjects,
       beginProject,
       openProject,
-      chooseFolder: async () => '/work/new',
+      chooseFolder: async () => ({ path: '/work/new', holds: 'nothing' }),
       chooseBrief: async () => '/work/brief.pdf',
     });
     await press('Attach a brief');
@@ -169,6 +169,32 @@ describe('the projects', () => {
     );
     expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf', 'rules');
     expect(openProject).not.toHaveBeenCalled();
+  });
+
+  it('open the one of the folder that is chosen, and say when it is a copy without its state', async () => {
+    const openProject = vi.fn(async () => clinic);
+    const beginProject = vi.fn(async () => 'kept' as const);
+    let holds: 'copy' | 'project' = 'copy';
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      beginProject,
+      openProject,
+      chooseFolder: async () => ({ path: '/work/clone', holds }),
+    });
+    await press('Use my house rules');
+    const alert = () => page.querySelector('[role=alert]')?.textContent;
+    await vi.waitFor(() => expect(alert()).toContain('“clone” was led by Dummy-Proof on another computer'));
+    // They had not decided to start it again.
+    expect(beginProject).not.toHaveBeenCalled();
+    await press('Use my house rules');
+    await vi.waitFor(() => expect(beginProject).toHaveBeenCalledOnce());
+    await press('New project');
+    holds = 'project';
+    openProject.mockClear();
+    // Its button has the name of the folder that is chosen.
+    await press('clone');
+    await vi.waitFor(() => expect(openProject).toHaveBeenCalledExactlyOnceWith('/work/clone'));
+    expect(beginProject).toHaveBeenCalledOnce();
   });
 
   it('do not say there is none before they are read', async () => {

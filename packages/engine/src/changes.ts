@@ -1,3 +1,4 @@
+import type { BoxTemplate } from './checklist.ts';
 import { inside, read, write } from './files.ts';
 import type { Project } from './project.ts';
 import { isSecretFile } from './secrets.ts';
@@ -16,6 +17,10 @@ export interface Changes {
   diff?: string;
 }
 
+/** The document that every batch writes again, by the boxes of its gate. */
+export const written = (boxes: BoxTemplate[]): string[] =>
+  boxes.flatMap(({ expects }) => (expects.type === 'file' && expects.during ? [expects.path] : []));
+
 /**
  * Whether a file is the one of the last commit. A batch has only one, at its end: where nobody knows how it started, this
  * says what it has not changed. Without git nobody can say, and it is the same.
@@ -27,11 +32,17 @@ export const markOf = async (root: string, path: string): Promise<string | null>
   digestOf(await inside(root, path)).catch(() => null);
 
 /** Keeps the files as they are when a batch starts: what it changed is known from there. */
-export async function keepStart({ root }: Project, batch: string): Promise<void> {
+export async function keepStart({ root }: Project, batch: string, boxes: BoxTemplate[] = []): Promise<void> {
   const files = await filesCovered(root);
   if (!files) return;
   const commit = (await git(root, 'rev-parse', '--verify', 'HEAD'))?.trim();
-  const start = { ...(commit ? { commit } : {}), files: Object.fromEntries(await treeOf(root, files)) };
+  const documents: Record<string, string | null> = {};
+  for (const path of written(boxes)) documents[path] = await markOf(root, path);
+  const start = {
+    ...(commit ? { commit } : {}),
+    files: Object.fromEntries(await treeOf(root, files)),
+    documents,
+  };
   await write(root, startOf(batch), JSON.stringify(start), longestStart);
 }
 
@@ -62,4 +73,25 @@ export async function changedBy(root: string, batch: string): Promise<Changes> {
         ? { diff }
         : {}),
   };
+}
+
+/**
+ * Why a document does not speak of the batch: it is the one of the batch before. On another computer nobody knows how it
+ * was when the batch started, and the last commit says it: a batch has only one, at its end.
+ */
+export async function whyNotWritten(
+  root: string,
+  batch: string,
+  path: string,
+): Promise<'no-file' | 'not-rewritten' | 'batch-not-named' | undefined> {
+  const text = await read(root, path);
+  if (text === undefined) return 'no-file';
+  const start = Object(JSON.parse((await read(root, startOf(batch), longestStart)) ?? '{}'));
+  const before = Object(start.documents)[path];
+  const isSame =
+    before === undefined ? await isAsCommitted(root, path) : before === (await markOf(root, path));
+  if (isSame) return 'not-rewritten';
+  // Its name, and not the one of another batch that has it inside.
+  const isNamed = new RegExp(`(?<![\\w-])${checkName(batch)}(?![\\w-])`, 'u').test(text);
+  return isNamed ? undefined : 'batch-not-named';
 }

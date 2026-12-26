@@ -19,6 +19,7 @@ import {
   findingsOf,
   gateOf,
   identityOf,
+  isCopy,
   type Kit,
   kitOf,
   lookOf,
@@ -96,6 +97,7 @@ import type {
   Board,
   Buttons,
   Checklist,
+  Chosen,
   Connections,
   Given,
   Identity,
@@ -776,6 +778,14 @@ export class Workspaces {
     if (this.typed.has(path) && isDeepStrictEqual(this.typed.get(path), turn)) return 'working';
     this.typed.delete(path);
     return doingOf(turn);
+  }
+
+  /** What the folder that the person chose has of a project. One that cannot be read is there too. */
+  async holds(path: string): Promise<Chosen['holds']> {
+    if (await this.open(path).then(Boolean, () => true)) return 'project';
+    const { kit } = await readPack(this.packs.core);
+    const names = kit.files.map(({ path: name }) => name);
+    return (await isCopy(path, names)) ? 'copy' : 'nothing';
   }
 
   /** Starts a project at its kickoff, with the brief of the person. One that is there is left as it is. */

@@ -237,6 +237,15 @@ export interface Identity extends Sheet {
   kit?: 'waits' | 'approved' | 'committed';
 }
 
+/**
+ * A folder the person chose. `copy`: it is the one of a project whose state is not there, since it was kept out of git on
+ * another computer.
+ */
+export interface Chosen {
+  path: string;
+  holds: 'nothing' | 'project' | 'copy';
+}
+
 /** `there`: the folder has a project already, and it stays as it is. */
 export type Begun = 'kept' | 'there' | 'not-text';
 
@@ -258,7 +267,7 @@ export interface Bridge {
   detectAgent(): Promise<Agent>;
   listProjects(): Promise<Project[]>;
   /** Opens the picker of the system. Nothing comes back when the person closes it. */
-  chooseFolder(): Promise<string | undefined>;
+  chooseFolder(): Promise<Chosen | undefined>;
   chooseBrief(): Promise<string | undefined>;
   /**
    * Starts a project in a folder that has none, and keeps there what the person came with: the words they typed, as they

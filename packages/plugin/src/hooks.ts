@@ -7,9 +7,11 @@ import {
   findingsOf,
   gateOf,
   isOpened,
+  lineOf,
   note,
   noteStrays,
   noteTold,
+  type Pending,
   type Project,
   pendingOf,
   placeAtWork,
@@ -175,7 +177,7 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
 }
 
 /** Longer, what is told would push the rest aside: the app types what is left in a message. */
-const longestAnswers = 4_000;
+const longestAnswers = 3_000;
 
 const sayOf = (answers: Answer[]) =>
   JSON.stringify(
@@ -203,19 +205,35 @@ async function languageOf(project: Project): Promise<string> {
   );
 }
 
-/** What a session has to know when it starts, and the answers that are told by it. */
-async function welcome(project: Project): Promise<{ words: string; told: Answer[] }> {
+const short = (line: string) => (line.length > 160 ? `${line.slice(0, 159)}…` : line);
+const some = (lines: string[], most: number) =>
+  lines.length > most ? [...lines.slice(0, most), `- and ${lines.length - most} more`] : lines;
+
+/** What the person is waited for, in one line: their answer, or what they have to see. */
+function waitsFor(one: Pending): string {
+  if ('question' in one) return `their answer, ${one.id}: ${one.question.text}`;
+  if ('waiver' in one) return `their word on what you asked to let go, ${one.id}: ${one.waiver.why}`;
+  if ('agreement' in one) return `their agreement to run ${JSON.stringify(one.agreement.command)}`;
+  if ('signature' in one) return `their signature: ${one.signature.box}`;
+  if ('kit' in one) return `the starter kit: ${one.kit.box}`;
+  if ('mockups' in one) return `their choice of mockups: ${one.mockups.box}`;
+  if ('records' in one) return `their decision records to accept: ${one.records.count}`;
+  return `their eyes on the screens: ${one.screens.box}`;
+}
+
+const handoff = 'docs/handoff.md';
+/**
+ * What a session has to know when it starts, and the answers that are told by it. Always the same for a project that has
+ * not changed, and short enough for the agent to have all of it in front of it.
+ */
+async function welcome(project: Project, isShortened: boolean): Promise<{ words: string; told: Answer[] }> {
   const state = await readState(project);
   const place = placeAtWork(state);
-  const { missing } = await gateOf(project, place);
-  const about = {
-    ...place,
-    stage: state.stage,
-    status: state.status,
-    empty: missing.slice(0, 20),
-    emptyCount: missing.length,
-    waitingForThePerson: (await pendingOf(project)).length,
-  };
+  const { missing, boxes, strays } = await gateOf(project, place);
+  const about = { ...place, stage: state.stage, status: state.status };
+  const empty = boxes.filter(({ id }) => missing.includes(id)).map((one) => short(lineOf(one)));
+  const waiting = (await pendingOf(project)).map((one) => `- ${short(waitsFor(one))}`);
+  const now = (await writableNow(project)).join(', ') || 'nothing by you';
   // Told by these words, and by no message typed after them.
   const answers = await untold(project);
   const told = fitting(answers);
@@ -224,6 +242,10 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
     ({ status }) => status === 'to-check',
   );
   const news = [
+    ...(empty.length > 0 ? ['Its boxes that are empty:', ...some(empty, 15)] : ['No box is empty.']),
+    ...(strays.length > 0 ? [`${strayed} ${short(JSON.stringify(strays))}`] : []),
+    ...(waiting.length > 0 ? ['What waits for the person:', ...some(waiting, 10)] : []),
+    `What is written now: ${now.length > 600 ? `${now.slice(0, 600)}…` : now}.`,
     ...(told.length > 0 ? [`They answered since: ${sayOf(told)}`] : []),
     ...(left > 0 ? [`Answers that come in their next message: ${left}.`] : []),
     ...(toCheck.length > 0
@@ -235,7 +257,14 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
     `How the work goes here. ${wayOf(await workOf(project))} ` +
-    'Start with the tool "state" of the plugin dummy-proof. ' +
+    // At the kickoff there was no session before this one.
+    (state.stage > 0
+      ? `Read ${handoff} before anything else: what the session before learned is there, and the person does not say it again. `
+      : '') +
+    (isShortened && state.stage > 0
+      ? `This conversation was made shorter: write in ${handoff} what it had learned and that is not there, when it can be written. `
+      : '') +
+    'Then start with the tool "state" of the plugin dummy-proof. ' +
     (leads[state.stage] ? `The skill "dummy-proof:${leads[state.stage]}" leads this stage. ` : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
   return { words, told };
@@ -246,7 +275,7 @@ const unreadable = ({ message }: EngineError): string =>
   `The state of this project cannot be read, and only the person can repair it. ${message}`;
 
 /** Answers an event of the session. Nothing means that the agent goes on as it would. */
-export async function answer(input: HookInput, folder: string): Promise<object | undefined> {
+export async function answer(input: HookInput, folder: string): Promise<object | string | undefined> {
   const event = input.hook_event_name;
   let project: Project | undefined;
   try {
@@ -292,7 +321,7 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return undefined;
     }
     case 'SessionStart': {
-      const { words, told } = await welcome(project);
+      const { words, told } = await welcome(project, input.source === 'compact');
       // What is there before the agent does anything is not its doing.
       await noteStrays(project);
       // The last ones: what fails before them is told again, and the app types nothing as long as they are not there.
@@ -300,6 +329,13 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       await note(project, event, { source: input.source });
       return { hookSpecificOutput: { hookEventName: event, additionalContext: words } };
     }
+    // The conversation is about to be made shorter, and the agent does nothing before that: these words are for who sums it up.
+    case 'PreCompact':
+      return (
+        'Dummy-Proof leads this project. Its stage, its boxes, the questions and the answers of the person are read again from ' +
+        'its files: leave them out. Keep what no file says: the traps that were met, the choices that were made and why, ' +
+        `what was being done, and what comes next. ${handoff} is written from that.`
+      );
     // Where the agent is in its turn: the app types nothing in the middle of one. Not a word of what is said.
     case 'UserPromptSubmit':
       await note(project, event, isWhere(input.prompt) ? { asks: true } : {});

@@ -41,10 +41,10 @@ boxes:
     expects: { type: workarounds }
   - id: handoff
     label:
-      en: The handoff is up to date
-      fr: La passation est à jour
-    # Signed as it is: the one of the batch before would do otherwise.
-    expects: { type: signature, of: [docs/handoff.md] }
+      en: The handoff was written again for this batch, and names it
+      fr: La passation a été réécrite pour ce lot, et le nomme
+    # The one of the batch before says nothing of this one. The review reads it with what the batch changed.
+    expects: { type: file, path: docs/handoff.md, during: batch }
   - id: commit
     label:
       en: The batch is committed

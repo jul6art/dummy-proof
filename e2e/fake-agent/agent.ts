@@ -5,6 +5,7 @@
 //   { "expect": "text" }  waits for a line, and fails if it is another one
 //   and what an agent does with the plugin of its command line, see act()
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { type Outcome, Plugin } from './plugin.ts';
@@ -91,6 +92,7 @@ async function play(file: string): Promise<void> {
  *   work          works until it is interrupted
  *   deaf          stays when its terminal closes, until it is stopped
  *   bye           leaves
+ * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by the message that has it do so, and at its "start".
  */
 function talk(): void {
   const { stdin, stdout } = process;
@@ -98,6 +100,11 @@ function talk(): void {
   let keys = '';
   let message = '';
   let working = false;
+  const file = process.env.DUMMY_PROOF_FAKE_AGENT_OWN;
+  const own = Object(file ? JSON.parse(readFileSync(file, 'utf8')) : {}) as Record<string, object[]>;
+  const goOn = async (steps: object[]) => {
+    for (const step of steps) print(await act(step as Record<string, unknown>));
+  };
 
   const answer = (): void => {
     const [word, rest] = [message.split(' ', 1)[0], message.slice(message.indexOf(' ') + 1)];
@@ -129,10 +136,12 @@ function talk(): void {
       stdin.setRawMode(false).pause();
     } else {
       print(`received ${JSON.stringify(message.split('\r'))}`);
+      goOn(own[message] ?? []).catch((error: Error) => print(`error: ${error.message}`));
     }
     message = '';
   };
 
+  goOn(own.start ?? []).catch((error: Error) => print(`error: ${error.message}`));
   stdin.setRawMode(true).setEncoding('utf8');
   stdin.on('data', (typed: string) => {
     keys += typed;

@@ -222,6 +222,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'turnOf',
       'whereOf',
       'workOf',
+      'lineOf',
       'lookOf',
       'setScreens',
       'wantScreens',
@@ -236,6 +237,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'note',
       'noteStrays',
       'openProject',
+      // It only says whether a file of the folder names the sheet.
+      'isCopy',
       'connectionsOf',
       'conversationOf',
       'pendingOf',

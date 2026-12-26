@@ -87,7 +87,7 @@ function serveProjects(
     // One folder, one path: a link to it is not another project.
     const path = await realpath(picked);
     list.chosen(path);
-    return path;
+    return { path, holds: await workspaces.holds(path) };
   });
   const briefs = new Set<string>();
   answer('brief:choose', async () => {

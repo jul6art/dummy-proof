@@ -372,6 +372,71 @@ test('two projects have two sessions, and going from one to the other loses noth
   await quit(app);
 });
 
+test('a batch that was cut goes on to its end, and the person only says to continue', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const root = test.info().outputPath('clinic');
+  await cutting(root);
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  await mkdir(join(root, 'docs/adr'), { recursive: true });
+  await writeFile(join(root, 'docs/adr/0001-booking.md'), '# ADR-0001 — Booking an appointment\n');
+  await writeFile(join(root, 'docs/handoff.md'), '# Handoff\n\nThe breakdown is accepted.\n');
+  await appendFile(join(root, '.dummy-proof/project.yaml'), 'writes: { code: [src] }\n');
+  const made = await openProject(root);
+  await fillIdentity(made, { acceptance: 'tests/acceptance/{batch}/' });
+  await setBreakdown(made, [
+    { id: 'booking', record: 'docs/adr/0001-booking.md', needs: [], isFoundation: true },
+  ]);
+  const state = join(root, '.dummy-proof/state.json');
+  await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
+  const { batch } = await readPack(join(appFolder, '../pack-core'));
+  const code = { en: 'The booking is written', fr: 'Le rendez-vous est écrit' };
+  await startBatch(made, 'booking', [
+    { id: 'code', label: code, expects: { type: 'file', path: 'src/booking.js' } },
+    ...batch.filter(({ id }) => id === 'handoff'),
+  ]);
+  await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+  await mkdir(join(root, 'src'));
+  const write = (path: string, content: string) => ({
+    use: 'Write',
+    input: { file_path: join(root, path), content },
+  });
+  // What the agent does by itself: when it starts, and when it is told to go on.
+  const own = test.info().outputPath('own.json');
+  await writeFile(
+    own,
+    JSON.stringify({
+      start: [{ event: 'SessionStart', with: { source: 'resume' } }],
+      Continue: [
+        { event: 'UserPromptSubmit' },
+        write('docs/handoff.md', '# Handoff\n\nThe batch booking is written.\n'),
+        { call: 'prove', input: { box: 'code' } },
+        { call: 'prove', input: { box: 'handoff' } },
+        { stop: true },
+      ],
+    }),
+  );
+  const app = await launch(data(), { env: { DUMMY_PROOF_FAKE_AGENT_OWN: own } });
+  const window = await app.firstWindow();
+  await project(window, 'clinic').click();
+  await expect(screen(window)).toContainText('ready');
+  const { pid } = await whereabouts(window, 1);
+  await tell(window, JSON.stringify(write('src/booking.js', 'export {};\n')));
+  await expect.poll(() => existsSync(join(root, 'src/booking.js'))).toBe(true);
+  process.kill(pid, 'SIGKILL');
+  await expect(window.getByText('The agent has left.')).toBeVisible();
+  await window.getByRole('button', { name: 'Resume' }).click();
+
+  // It has nothing of what was said before, and all of where the project is.
+  const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
+  await expect.poll(printed).toContain('Readdocs/handoff.mdbeforeanythingelse');
+  expect(await printed()).toContain('-handoff:Thehandoffwaswrittenagain');
+  await window.getByRole('button', { name: 'Continue', exact: true }).click();
+  const gate = async () => gateOf(made, { batch: 'booking' });
+  await expect.poll(async () => (await gate()).missing, { timeout: 15_000 }).toEqual([]);
+  expect((await gate()).open).toBe(true);
+  await quit(app);
+});
+
 test('when the agent dies, its conversation can be resumed, or another one started', async () => {
   const { app, window } = await open(['clinic']);
   const first = await whereabouts(window, 1);
@@ -1743,6 +1808,15 @@ for (const [theme, language] of [
       said('Look whether the check of', 'Regarde si le contrôle du'),
     );
 
+    // The one of the batch before says nothing of this one.
+    await act({ call: 'review_start' });
+    await expect(screen(window)).toContainText('The review reads docs/handoff.md');
+    await write('docs/handoff.md', '# Handoff\n\nThe batch `booking`: the calendar loses the time zone.\n');
+    await act({ call: 'prove', input: { box: 'handoff' } });
+    await seen();
+    await expect(line(said('The handoff was written again', 'La passation a été réécrite'))).toContainText(
+      'docs/handoff.md',
+    );
     await act({ call: 'review_start' });
     const rule = { from: 'quality', words: 'each file of code the batch changed has a test' };
     const expected = said('A test that opens a booking', 'Un essai qui ouvre un rendez-vous');

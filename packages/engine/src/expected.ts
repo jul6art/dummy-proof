@@ -29,9 +29,9 @@ export type Expected =
   | { type: 'score'; file: string; value: string[]; atLeast: number }
   /**
    * A file that is there, that is not empty, and that holds this regular expression. `sections`: its titles, each in the
-   * languages it can have, with something written under it.
+   * languages it can have, with something written under it. `during`: written again since the batch started, and naming it.
    */
-  | { type: 'file'; path: string; contains?: string; sections?: Record<string, string>[] }
+  | { type: 'file'; path: string; contains?: string; sections?: Record<string, string>[]; during?: 'batch' }
   /** Images, as wide as they should be. */
   | { type: 'capture'; images: { path: string; width: number; height?: number }[] }
   /** The signature of the person, for these files as they are. */
@@ -128,7 +128,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { covers: texts, minutes: time },
   ],
   score: [{ file: text, value: texts, atLeast: (value) => typeof value === 'number' }, {}],
-  file: [{ path: text }, { contains: pattern, sections: titles }],
+  file: [{ path: text }, { contains: pattern, sections: titles, during: (value) => value === 'batch' }],
   capture: [{ images }, {}],
   signature: [{}, { of: texts }],
   rulings: [{}, { in: texts, about: isTopic }],

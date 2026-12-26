@@ -83,6 +83,8 @@ export class Plugin {
     if (code === 2) return { refused: errors };
     try {
       if (code !== 0) throw new Error(errors);
+      // Read as it is: words for who sums the conversation up.
+      if (event === 'PreCompact') return printed ? { context: printed } : {};
       const said = Object(JSON.parse(printed || '{}')) as Json;
       const own = Object(said.hookSpecificOutput) as Json;
       if (own.permissionDecision === 'deny') return { refused: String(own.permissionDecisionReason) };
