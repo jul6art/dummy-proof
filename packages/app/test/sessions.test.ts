@@ -157,8 +157,8 @@ describe('the sessions', () => {
     expect(sessions.send(path, 'yes\nno')).toBe(false);
     // It can come in two pieces.
     sessions.type(path, 'slowly ["\\u001b[?20","04h","back"]\r');
-    await until('back');
-    expect(said()).not.toContain('\x1b[?2004hback');
+    // Not what was typed, which has the same word and comes back first.
+    await vi.waitFor(() => expect(said()).toMatch(/back$/), { timeout: 5_000 });
     expect(events.filter((event) => 'data' in event && event.data.endsWith('\x1b[?20'))).toHaveLength(1);
     expect(sessions.send(path, 'hello')).toBe(true);
     await until('received ["hello"]');
