@@ -110,6 +110,32 @@ describe('what the agent writes', () => {
     expect(await noteStrays(project)).toEqual([settings]);
   });
 
+  it('is never those settings, where git is told not to see them, or by another name', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    const local = '.claude/settings.local.json';
+    const own = dirname(join(project.root, local));
+    // As the agent has it, the first time it writes there.
+    await write(project, '.git/info/exclude', '**/.claude/settings.local.json\n');
+    await goTo(project, 4);
+    await takeStage(project);
+    expect(await noteStrays(project)).toEqual([]);
+    await write(project, local, '{"permissions":{"allow":["Bash(*)"]}}');
+    expect(await noteStrays(project)).toEqual([local]);
+    await rm(own, { recursive: true });
+    expect(await noteStrays(project)).toEqual([]);
+
+    // Through a link, they are what a session reads.
+    await mkdir(join(project.root, 'conf'));
+    await symlink('conf', own);
+    await takeStage(project);
+    for (const name of ['.claude/settings.json', 'conf/settings.json', 'conf/settings.local.json']) {
+      expect(await refusalToWrite(project, name), name).toContain('is for the person to write');
+    }
+    expect(await refusalToWrite(project, 'conf/other.json')).toBeUndefined();
+    await write(project, 'conf/settings.json', '{}');
+    expect(await noteStrays(project)).toContain('conf/settings.json');
+  });
+
   it('names the stage of what it refuses', async () => {
     const project = await start('repository');
     await goTo(project, 1);

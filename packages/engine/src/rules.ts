@@ -58,7 +58,14 @@ function isOne(name: string, pattern: string): boolean {
 }
 
 /** They name programs that every session runs, and what it is allowed: they are for the person to write. */
-const isSettings = (name: string) => /^\.claude\/settings(\.local)?\.json$/i.test(name);
+const settings = ['.claude/settings.json', '.claude/settings.local.json'];
+const isSettings = (name: string) => settings.includes(name.toLowerCase());
+
+/** The settings of the agent in a project, under each name they have: a session reads what a link leads to. */
+export async function settingsOf(root: string): Promise<string[]> {
+  const real = await Promise.all(settings.map((name) => nameOf(root, name).catch(() => name)));
+  return [...new Set([...settings, ...real])];
+}
 
 export function isAllowed(name: string, { paths, code }: Allowed): boolean {
   if (isSettings(name)) return false;
@@ -117,7 +124,9 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     return refusal(`"${path}" leads elsewhere by a link: nothing is written there.`, stage, allowed, askFor);
   }
   if (isKept(name)) return refusal(kept, stage, allowed, instead);
-  if (isSettings(name)) return refusal(`"${name}" is for the person to write.`, stage, allowed, askFor);
+  if (isSettings(name) || (await settingsOf(root)).includes(name)) {
+    return refusal(`"${name}" is for the person to write.`, stage, allowed, askFor);
+  }
   if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
   if (!isAllowed(name, allowed)) {
     const when = stages.findIndex((_, i) => i !== stage && isAllowed(name, allowedAt(i, sheet)));

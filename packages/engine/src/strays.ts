@@ -1,7 +1,7 @@
 import { longestLines, read, readLines, write } from './files.ts';
 import { personFile } from './gate.ts';
 import { documents, type Project, readSheet } from './project.ts';
-import { allowedAt, isAllowed } from './rules.ts';
+import { allowedAt, isAllowed, settingsOf } from './rules.ts';
 import { readState } from './state.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
 
@@ -23,7 +23,8 @@ const path = '.dummy-proof/proofs/raw/reference.json';
 async function namesOf({ root, documents: kept }: Project): Promise<string[] | undefined> {
   const names = await listed(root);
   if (!names) return undefined;
-  // Git is told not to see these ones. They have their rules all the same.
+  // Git is told not to see these ones, and the agent has it leave its own settings out. They have their rules all the
+  // same.
   const hidden =
     kept === 'local'
       ? await filesAt(
@@ -31,7 +32,10 @@ async function namesOf({ root, documents: kept }: Project): Promise<string[] | u
           documents.map((name) => `docs/${name}`),
         )
       : [];
-  return [...names, ...hidden].filter((name) => !isUnder(name, '.dummy-proof') && !isLitter(name));
+  const own = await settingsOf(root);
+  return [...new Set([...names, ...hidden, ...own])].filter(
+    (name) => !isUnder(name, '.dummy-proof') && !isLitter(name),
+  );
 }
 
 const save = (root: string, reference: Reference): Promise<void> =>
@@ -88,5 +92,7 @@ export async function straysOf(project: Project, keep = false): Promise<Map<stri
   const isKnown = (name: string, print: string) =>
     print === (Object.hasOwn(files, name) ? files[name]?.[0] : 'gone') ||
     waived.some((one) => one.file === name && one.print === print);
-  return new Map([...tree].filter(([name, print]) => !isKnown(name, print) && !isAllowed(name, allowed)));
+  const settings = await settingsOf(root);
+  const isFine = (name: string) => !settings.includes(name) && isAllowed(name, allowed);
+  return new Map([...tree].filter(([name, print]) => !isKnown(name, print) && !isFine(name)));
 }
