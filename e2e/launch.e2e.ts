@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gateOf, openProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import { appFolder, fakeAgent, fakeShell, launch, quit, stateOf } from './app.ts';
 
@@ -166,8 +167,11 @@ test('starting asks for the folder first, then opens the kickoff with the text',
   await expect(
     window.getByRole('main').or(window.getByRole('banner')).getByText('Stage 0 · Kickoff'),
   ).toBeVisible();
-  // Nothing is written in the folder of the person yet.
-  expect(await readdir(folder)).toEqual([]);
+  // The brief is there as it was typed, and its box waits for its proof.
+  const kept = await readFile(join(folder, 'docs/history.md'), 'utf8');
+  expect(kept).toContain('## Typed on the launch screen\n');
+  expect(kept).toContain('\n\nA booking tool\nfor clinics\n');
+  expect((await gateOf(await openProject(folder), { stage: 0 })).missing).toContain('brief');
   await quit(app);
 });
 
@@ -188,6 +192,9 @@ test('with a folder chosen, starting does not ask again', async () => {
   await expect(window.getByRole('main')).toContainText('Use my house rules');
   await expect(window.getByRole('main')).toContainText('brief.md');
   expect(await opened()).toBe(2);
+  const kept = await readFile(join(folder, 'docs/history.md'), 'utf8');
+  expect(kept).toContain('## brief.md\n');
+  expect(kept).toContain('\n\nsecret words\n');
   await quit(app);
 });
 
@@ -211,6 +218,33 @@ test('the interface can neither open nor forget a folder nobody chose', async ()
   for (const answer of answers) expect(answer).toContain('Not a chosen folder');
   const kept = JSON.parse(await readFile(join(data(), 'projects.json'), 'utf8')) as { path: string }[];
   expect(kept.map(({ path }) => path)).toEqual(paths);
+  await quit(app);
+});
+
+test('a brief that is not a text starts nothing', async () => {
+  const folder = test.info().outputPath('work', 'New thing');
+  const brief = test.info().outputPath('brief.pdf');
+  await mkdir(folder, { recursive: true });
+  await writeFile(brief, Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0xff, 0xfe));
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await answerPickers(app, [brief, folder]);
+  await window.getByRole('button', { name: 'Attach a brief' }).click();
+  await idea(window).fill('A booking tool');
+  await idea(window).press('Enter');
+  await expect(window.getByRole('alert')).toContainText('This brief is not a text file');
+  await expect(idea(window)).toHaveValue('A booking tool');
+  expect(await readdir(folder)).toEqual([]);
+  // The interface cannot have a file read that the person did not choose.
+  const refused = await window.evaluate(
+    ([folder, file]) => {
+      type Begin = { dummyProof: { beginProject(...given: unknown[]): Promise<unknown> } };
+      const { dummyProof } = globalThis as unknown as Begin;
+      return dummyProof.beginProject(folder, 'An idea', file).catch((error: Error) => error.message);
+    },
+    [folder, join(data(), 'settings.json')],
+  );
+  expect(refused).toContain('Not a chosen file');
   await quit(app);
 });
 

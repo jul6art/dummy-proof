@@ -72,6 +72,7 @@ test('the interface has no access to the system', async () => {
       'agree',
       'answerWaiver',
       'asked',
+      'beginProject',
       'buttons',
       'checklist',
       'chooseBrief',

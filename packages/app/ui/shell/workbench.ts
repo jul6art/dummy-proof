@@ -59,6 +59,10 @@ export class Workbench {
 
   async open(path: string, start?: Start): Promise<void> {
     await this.attempt('projects.failed', async () => {
+      if (start && (await this.bridge.beginProject(path, start.idea, start.brief)) === 'not-text') {
+        this.failure.set('launch.attach.text');
+        return;
+      }
       await this.bridge.openProject(path);
       this.projects.set(await this.bridge.listProjects());
       if (start) this.starts.update((starts) => ({ ...starts, [path]: start }));

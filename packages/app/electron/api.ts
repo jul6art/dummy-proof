@@ -93,6 +93,9 @@ export interface Connections {
   server: boolean;
 }
 
+/** `there`: the folder has a project already, and it stays as it is. */
+export type Begun = 'kept' | 'there' | 'not-text';
+
 /** How a session begins: the one that is running or a first one, the same conversation again, another one. */
 export type Start = 'open' | 'resume' | 'new';
 
@@ -113,6 +116,11 @@ export interface Bridge {
   /** Opens the picker of the system. Nothing comes back when the person closes it. */
   chooseFolder(): Promise<string | undefined>;
   chooseBrief(): Promise<string | undefined>;
+  /**
+   * Starts a project in a folder that has none, and keeps there what the person came with: the words they typed, as they
+   * are, and the file they chose. Nothing is written when that file is not a text.
+   */
+  beginProject(path: string, idea: string, brief?: string): Promise<Begun>;
   /** Opens a folder the person chose, now or before. */
   openProject(path: string): Promise<Project>;
   forgetProject(path: string): Promise<void>;

@@ -151,6 +151,25 @@ describe('the projects', () => {
     expect(alert()).toBeUndefined();
   });
 
+  it('say when the brief is not a text, and start nothing', async () => {
+    const openProject = vi.fn(async () => clinic);
+    const beginProject = vi.fn(async () => 'not-text' as const);
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      beginProject,
+      openProject,
+      chooseFolder: async () => '/work/new',
+      chooseBrief: async () => '/work/brief.pdf',
+    });
+    await press('Attach a brief');
+    await press('Use my house rules');
+    await vi.waitFor(() =>
+      expect(page.querySelector('[role=alert]')?.textContent).toContain('This brief is not a text file'),
+    );
+    expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf');
+    expect(openProject).not.toHaveBeenCalled();
+  });
+
   it('do not say there is none before they are read', async () => {
     let answer = (_: Project[]) => {};
     const { page } = await open(settings, undefined, {

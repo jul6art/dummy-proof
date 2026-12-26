@@ -157,9 +157,9 @@ export class LaunchPage {
   }
 
   protected async begin(shortcut?: PlainKey): Promise<void> {
-    const idea = this.idea().trim();
+    const idea = this.idea();
     const brief = this.brief();
-    if (!idea && !brief && !shortcut) {
+    if (!idea.trim() && !brief && !shortcut) {
       this.field().nativeElement.focus();
       return;
     }

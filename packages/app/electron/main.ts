@@ -5,7 +5,8 @@ import { readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
 import { messageOf } from './answers.ts';
-import type { Language, Project, Settings } from './api.ts';
+import type { Begun, Language, Project, Settings } from './api.ts';
+import { piecesOf } from './brief.ts';
 import { writeJson } from './files.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
@@ -50,7 +51,10 @@ function serveSettings(): () => Language {
   return () => settings.language;
 }
 
-function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: Workspaces } {
+function serveProjects(
+  window: BrowserWindow,
+  language: () => Language,
+): { list: ProjectList; workspaces: Workspaces } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
@@ -70,7 +74,12 @@ function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: 
     list.chosen(path);
     return path;
   });
-  answer('brief:choose', () => pick('openFile'));
+  const briefs = new Set<string>();
+  answer('brief:choose', async () => {
+    const picked = await pick('openFile');
+    if (picked) briefs.add(picked);
+    return picked;
+  });
   const tell = (path: string) => {
     if (!window.isDestroyed()) window.webContents.send('project:changed', path);
   };
@@ -82,6 +91,13 @@ function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: 
     },
     tell,
   );
+  answer('projects:begin', async (message, idea, brief): Promise<Begun> => {
+    const path = list.check(message);
+    if (typeof idea !== 'string') throw new Error('Not a text');
+    if (brief !== undefined && !briefs.has(brief as string)) throw new Error('Not a chosen file');
+    const pieces = await piecesOf(idea, brief as string | undefined, language());
+    return pieces ? workspaces.begin(path, pieces) : 'not-text';
+  });
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
   answer('projects:forget', (message) => {
     const path = list.check(message);
@@ -224,7 +240,7 @@ async function open(): Promise<void> {
       webSecurity: true,
     },
   });
-  askBeforeLeaving(window, serveSessions(window, serveProjects(window), language), language);
+  askBeforeLeaving(window, serveSessions(window, serveProjects(window, language), language), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {

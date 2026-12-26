@@ -4,8 +4,10 @@ import {
   type Answer,
   advance,
   type Conversation,
+  compose,
   connectionsOf,
   conversationOf,
+  createProject,
   doingOf,
   gateOf,
   isAtRest,
@@ -20,6 +22,7 @@ import {
   packsOf,
   pendingOf,
   placeAtWork,
+  readPack,
   readState,
   type State,
   turnOf,
@@ -28,7 +31,7 @@ import {
   waitingIn,
   whereOf,
 } from '@dummy-proof/engine';
-import { agree, answerWaiver, rule, sign } from '@dummy-proof/engine/person';
+import { agree, answerWaiver, keepBrief, type Piece, rule, sign } from '@dummy-proof/engine/person';
 import type { Asked, Buttons, Checklist, Connections, Given, Quick, Request, Waiting } from './api.ts';
 import { checkText } from './sessions.ts';
 
@@ -235,6 +238,19 @@ export class Workspaces {
       });
     this.telling.set(path, next);
     return next;
+  }
+
+  /** Starts a project at its kickoff, with the brief of the person. One that is there is left as it is. */
+  async begin(path: string, pieces: Piece[]): Promise<'kept' | 'there'> {
+    // One that cannot be read is there too: nothing is written over it.
+    const isThere = await this.open(path).then(Boolean, () => true);
+    if (isThere) return 'there';
+    const { stages } = compose([await readPack(this.packs.core)], []);
+    // The documents go with the code, as is usual, until the person says otherwise.
+    const project = await createProject(path, { documents: 'repository', checklist: stages[0] ?? [] });
+    if (pieces.length > 0) await keepBrief(project, pieces);
+    this.follow(path);
+    return 'kept';
   }
 
   async buttons(path: string): Promise<Buttons> {

@@ -8,6 +8,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   listProjects: () => ipcRenderer.invoke('projects:list'),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),
   chooseBrief: () => ipcRenderer.invoke('brief:choose'),
+  beginProject: (path, idea, brief) => ipcRenderer.invoke('projects:begin', path, idea, brief),
   openProject: (path) => ipcRenderer.invoke('projects:open', path),
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
   waiting: (path) => ipcRenderer.invoke('project:waiting', path),

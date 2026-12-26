@@ -247,6 +247,22 @@ it('types the message of a button only when the agent reads one', async () => {
   expect(await workspaces.press(root, 'commit')).toBe(true);
 });
 
+it('starts a project with its brief, once', async () => {
+  const folder = join(work, 'new');
+  mkdirSync(folder);
+  const history = () => readFileSync(join(folder, 'docs/history.md'), 'utf8');
+  expect(await workspaces.begin(folder, [{ from: 'Typed', text: 'A booking tool' }])).toBe('kept');
+  const kept = history();
+  expect(kept).toContain('A booking tool');
+  const shown = await workspaces.checklist(folder);
+  expect(shown?.boxes.map(({ id }) => id)).toEqual(['brief', 'identity-sheet', 'license', 'starter-kit']);
+  expect(await workspaces.begin(folder, [{ from: 'Typed', text: 'Another' }])).toBe('there');
+  expect(history()).toBe(kept);
+  writeFileSync(join(folder, '.dummy-proof/project.yaml'), '');
+  expect(await workspaces.begin(folder, [{ from: 'Typed', text: 'Another' }])).toBe('there');
+  workspaces.leave(folder);
+});
+
 it('says that a proof has started, to a panel that is open', async () => {
   await workspaces.checklist(root);
   const pause = () => new Promise((done) => setTimeout(done, 300));
