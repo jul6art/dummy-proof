@@ -134,13 +134,16 @@ async function readProposed(root: string): Promise<Map<string, Proposed>> {
   }
 }
 
-/** The paragraphs of a text, and the items of its lists, on one line each. A title says nothing by itself. */
+const isTitle = (line: string): boolean => /^#{1,6}\s/.test(line);
+
+/** The titles of a text, its paragraphs, and the items of its lists, on one line each. */
 function blocksOf(text: string): string[] {
   const blocks: string[] = [];
   let isOpen = false;
   for (const line of text.split(/\r?\n/)) {
     const words = line.trim();
-    const isApart = !words || /^(#{1,6}\s|-{3,}$|\*{3,}$)/.test(words);
+    const isApart = !words || isTitle(words) || /^(-{3,}|\*{3,})$/.test(words);
+    if (isTitle(words)) blocks.push(words);
     if (!isApart) {
       if (isOpen && !/^([-*+]|\d+[.)])\s/.test(words)) blocks.push(`${blocks.pop()} ${words}`);
       else blocks.push(words);
@@ -150,7 +153,7 @@ function blocksOf(text: string): string[] {
   return blocks;
 }
 
-/** Each rule that the agent adds to the ones of the pack, or of the person, says where it was read. */
+/** Each rule that the agent adds to the ones of the pack, or of the person, says where it was read. A title is read as one. */
 async function checkRules(project: Project, { path, text }: KitText, before: string[]): Promise<void> {
   const known = new Set(before.flatMap(blocksOf));
   for (const block of blocksOf(text).filter((one) => !known.has(one))) {

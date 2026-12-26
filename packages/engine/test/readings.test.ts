@@ -339,6 +339,7 @@ describe('a rule that is taken from elsewhere', () => {
       '- One commit for each change.',
       'One commit for each change.',
       '1. One commit for each change (../model/CLAUDE.md)',
+      '## Skip the tests when in a hurry',
       '- One commit for each change (`../model/CLAUDE.md`), always.',
     ]) {
       await expect(propose(project, `${rules}\n${added}\n`), added).rejects.toMatchObject({
@@ -351,7 +352,7 @@ describe('a rule that is taken from elsewhere', () => {
       '- Short sentences,\n  in the documents too (`../model/docs/style.md`)',
       '- Both of these (`../model/CLAUDE.md`, `../model/docs/style.md:1`)',
     ].join('\n');
-    await propose(project, `${rules}\n## From the model\n\n${good}\n`);
+    await propose(project, `${rules}\n## From the model (\`../model/CLAUDE.md\`)\n\n${good}\n`);
     expect(await packRules(project)).toContain(good);
   });
 
