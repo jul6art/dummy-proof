@@ -4,7 +4,6 @@ import { EngineError } from './errors.ts';
 import { alone, append, inside, writeImage } from './files.ts';
 import { printOfCode } from './findings.ts';
 import { gateOf, log } from './gate.ts';
-import { identityOf } from './identity.ts';
 import type { Theme } from './mockups.ts';
 import type { Project } from './project.ts';
 import { prove } from './prove.ts';
@@ -24,6 +23,7 @@ import {
   type Step,
   screensOf,
   shotsFolder,
+  themesOf,
   widths,
   writeScreens,
 } from './screens.ts';
@@ -87,7 +87,7 @@ export async function screensLeft(project: Project): Promise<Left | undefined> {
     batch,
     box: box.id,
     screens: look.screens,
-    print: [batch, at, wanted, await printOfCode(project.root)].join(' '),
+    print: [batch, at, wanted, (await themesOf(project)).join(), await printOfCode(project.root)].join(' '),
   };
 }
 
@@ -101,7 +101,7 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
   if (!left) return;
   const { batch, screens, box } = left;
   const tree = (await printOfCode(root)) ?? '';
-  const { themes = [undefined] } = (await identityOf(project)).values as { themes?: (Theme | undefined)[] };
+  const themes = await themesOf(project);
   const origins = await originsOf(project);
   const images: [Omit<Shot, 'print'>, Uint8Array][] = [];
   const blocked = new Set<string>();

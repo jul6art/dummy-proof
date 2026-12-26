@@ -187,6 +187,12 @@ export async function originsOf(project: Pick<Project, 'root'>): Promise<string[
   return Array.isArray(localAddress) ? localAddress.map((one) => new URL(String(one)).origin) : [];
 }
 
+/** Each one is taken in all of them. A product that says nothing of its themes has the one it has. */
+export async function themesOf(project: Pick<Project, 'root'>): Promise<(Theme | undefined)[]> {
+  const { themes } = (await identityOf(project)).values;
+  return Array.isArray(themes) && themes.length > 0 ? (themes as Theme[]) : [undefined];
+}
+
 /** Says which screens the batch at work changes. None is an answer too, and the review checks it. */
 export async function setScreens(project: Project, given: unknown): Promise<string[]> {
   if (!Array.isArray(given) || given.length > mostScreens)
@@ -235,7 +241,8 @@ export type Look =
     };
 
 /** Reads all of it again: the images are the ones that were taken, and of the code as it is. */
-export async function lookOf({ root }: Pick<Project, 'root'>, batch: string): Promise<Look> {
+export async function lookOf(project: Pick<Project, 'root'>, batch: string): Promise<Look> {
+  const { root } = project;
   const said = await screensOf({ root }, batch);
   if (!said) return { state: 'unsaid' };
   const { screens, taken, failed, wanted = '' } = said;
@@ -243,9 +250,19 @@ export async function lookOf({ root }: Pick<Project, 'root'>, batch: string): Pr
   const tree = await printOfCode(root);
   const isAsIs = async ({ path, print }: Shot) =>
     (await digestOf(await inside(root, path)).catch(() => undefined)) === print;
+  const themes = await themesOf(project);
+  const isWhole = (images: Shot[]) =>
+    screens.every(({ id }) =>
+      themes.every((theme) =>
+        Object.keys(widths).every((device) =>
+          images.some((one) => one.screen === id && one.theme === theme && one.device === device),
+        ),
+      ),
+    );
   const isThere =
     taken &&
     taken.tree === tree &&
+    isWhole(taken.images) &&
     taken.at > wanted &&
     (await Promise.all(taken.images.map(isAsIs))).every(Boolean);
   if (!isThere) {

@@ -232,6 +232,23 @@ describe('the screens of a batch', () => {
     expect((await lookOf(project, 'slots')).state).toBe('to-see');
   });
 
+  it('are taken in a theme that the product did not have', async () => {
+    const project = await developed();
+    await fillIdentity(project, { themes: ['light'] });
+    await setScreens(project, [home]);
+    await review(project);
+    const take = camera();
+    await takeScreens(project, take);
+    expect(take).toHaveBeenCalledTimes(2);
+    await lookAt(project, await seenOf(project), []);
+    expect((await boxOf(project))?.status).toBe('ticked');
+    await fillIdentity(project, { themes: ['light', 'dark'] });
+    expect((await boxOf(project))?.status).toBe('empty');
+    await takeScreens(project, take);
+    expect((await lookOf(project, 'slots')).state).toBe('to-see');
+    expect(take).toHaveBeenCalledTimes(6);
+  });
+
   it('name their file when it cannot be read, and never the parser', async () => {
     const project = await reviewed();
     const file = '.dummy-proof/batches/slots/screens.yaml';
