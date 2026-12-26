@@ -1,0 +1,58 @@
+import { Component, computed, inject, input } from '@angular/core';
+import type { Project } from '../../electron/api';
+import { StageRail, stages } from '../kit/stage-rail';
+import { Card, Chip } from '../kit/surfaces';
+import { T } from '../text/translator';
+import { Signature } from './signature';
+import { Workbench } from './workbench';
+
+/** A project on screen: where it is, and what its kickoff starts from. */
+@Component({
+  selector: 'dp-project-page',
+  imports: [Card, Chip, Signature, StageRail, T],
+  host: { class: 'content' },
+  template: `
+    <header class="header">
+      <h1>{{ project().name }}</h1>
+      @if (project().progress; as progress) {
+        <dp-chip tone="text">{{ 'project.stage' | t: { n: progress.stage, stage: (stage() | t) } }}</dp-chip>
+        @if (progress.batch; as batch) {
+          <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
+        }
+      }
+    </header>
+    <main class="main">
+      @if (workbench.failure(); as failure) {
+        <p class="failed" role="alert">{{ failure | t }}</p>
+      }
+      @if (project().progress; as progress) {
+        <dp-stage-rail [current]="progress.stage" />
+      } @else {
+        <p>{{ 'projects.missing' | t }}</p>
+      }
+      @if (workbench.start(); as start) {
+        <dp-card>
+          <h2>{{ 'project.brief' | t }}</h2>
+          @if (start.idea) {
+            <p class="said">{{ start.idea }}</p>
+          }
+          @if (start.brief) {
+            <p class="said">{{ start.brief }}</p>
+          }
+          @if (start.shortcut; as shortcut) {
+            <p>{{ shortcut | t }}</p>
+          }
+        </dp-card>
+      }
+    </main>
+    <footer class="footer">
+      <span>{{ 'shell.promise' | t }}</span>
+      <dp-signature />
+    </footer>
+  `,
+})
+export class ProjectPage {
+  readonly project = input.required<Project>();
+  protected readonly workbench = inject(Workbench);
+  protected readonly stage = computed(() => stages[this.project().progress?.stage ?? 0] ?? 'stage.kickoff');
+}

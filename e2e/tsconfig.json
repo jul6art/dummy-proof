@@ -10,6 +10,6 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": false
   },
-  "include": [".", "connections.cjs"],
+  "include": [".", "connections.cjs", "reads.cjs"],
   "references": [{ "path": "../packages/app/electron" }]
 }

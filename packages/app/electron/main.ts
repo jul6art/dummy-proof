@@ -1,10 +1,14 @@
+import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
-import type { Settings } from './api.ts';
+import { readProgress } from '@dummy-proof/engine';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
+import { detectAgent } from './agent.ts';
+import type { Project, Settings } from './api.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { origin, scheme, serve } from './page.ts';
+import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -37,6 +41,31 @@ function serveSettings(): void {
   });
 }
 
+function serveProjects(window: BrowserWindow): void {
+  const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
+  const progresses = new ProgressReader(readProgress);
+  const describe = async ({ path, name }: KnownProject): Promise<Project> => {
+    const progress = await progresses.of(path);
+    return progress ? { path, name, progress } : { path, name };
+  };
+  const pick = async (property: 'openDirectory' | 'openFile') => {
+    const { filePaths } = await dialog.showOpenDialog(window, { properties: [property, 'createDirectory'] });
+    return filePaths[0];
+  };
+  answer('projects:list', () => Promise.all(list.all().map(describe)));
+  answer('folder:choose', async () => {
+    const picked = await pick('openDirectory');
+    if (!picked) return undefined;
+    // One folder, one path: a link to it is not another project.
+    const path = await realpath(picked);
+    list.chosen(path);
+    return path;
+  });
+  answer('brief:choose', () => pick('openFile'));
+  answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
+  answer('projects:forget', (message) => list.forget(list.check(message)));
+}
+
 async function open(): Promise<void> {
   const { defaultSession } = session;
   defaultSession.protocol.handle(scheme, serve(beside('../ui')));
@@ -63,6 +92,8 @@ async function open(): Promise<void> {
       webSecurity: true,
     },
   });
+  serveProjects(window);
+  answer('agent:detect', detectAgent);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {

@@ -1,0 +1,102 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import type { Project } from '../../electron/api';
+import { Button } from '../kit/button';
+import { Icon } from '../kit/icon';
+import { Mark } from '../kit/mark';
+import { StageRail, stages } from '../kit/stage-rail';
+import { T, Translator } from '../text/translator';
+import { Preferences } from './preferences';
+import { Workbench } from './workbench';
+
+@Component({
+  selector: 'dp-column',
+  imports: [Button, Icon, Mark, StageRail, T],
+  template: `
+    <nav class="column" [attr.aria-label]="'projects.title' | t">
+      <div class="brand"><dp-mark [size]="26" />Dummy-Proof</div>
+      <button dpButton="primary" icon="plus" (click)="workbench.leave()">{{ 'projects.new' | t }}</button>
+      <label class="search ring">
+        <dp-icon name="search" />
+        <span class="unseen">{{ 'projects.search' | t }}</span>
+        <input type="search" [placeholder]="'projects.search' | t" (input)="search.set(box.value)" #box />
+      </label>
+      <div class="projects">
+        <h2 class="overline" id="current-projects">{{ 'projects.current' | t }}</h2>
+        <ul aria-labelledby="current-projects">
+          @for (project of shown(); track project.path) {
+            <li>
+              @if (project.progress; as progress) {
+                <button
+                  type="button"
+                  class="project"
+                  [class.project-current]="project === workbench.current()"
+                  [attr.aria-current]="project === workbench.current() ? 'page' : null"
+                  [title]="project.path"
+                  (click)="workbench.open(project.path)"
+                >
+                  <strong>{{ project.name }}</strong>
+                  <span class="project-where">{{ where(project) }}</span>
+                  <dp-stage-rail short [current]="progress.stage" />
+                </button>
+              } @else {
+                <div class="project project-missing" [title]="project.path">
+                  <strong>{{ project.name }}</strong>
+                  <span class="project-where">{{ 'projects.missing' | t }}</span>
+                  <button
+                    dpButton
+                    [attr.aria-label]="'projects.forget.one' | t: { name: project.name }"
+                    (click)="workbench.forget(project.path)"
+                  >
+                    {{ 'projects.forget' | t }}
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+        @if (shown()?.length === 0) {
+          <p class="projects-none">{{ (search() ? 'projects.unmatched' : 'projects.none') | t }}</p>
+        }
+      </div>
+      <div class="column-foot">
+        <button
+          dpButton
+          icon="sun"
+          class="button-icon"
+          [attr.aria-label]="'shell.theme' | t"
+          (click)="preferences.changeTheme()"
+        ></button>
+        <button
+          dpButton
+          class="button-icon"
+          [attr.aria-label]="'shell.language' | t"
+          (click)="preferences.changeLanguage()"
+        >
+          {{ 'shell.language.short' | t }}
+        </button>
+      </div>
+    </nav>
+  `,
+})
+export class Column {
+  protected readonly preferences = inject(Preferences);
+  protected readonly workbench = inject(Workbench);
+  protected readonly search = signal('');
+  protected readonly shown = computed(() => {
+    const words = this.search().trim().toLocaleLowerCase();
+    return this.workbench.projects()?.filter(({ name }) => name.toLocaleLowerCase().includes(words));
+  });
+  private readonly translator = inject(Translator);
+
+  protected where({ progress }: Project): string {
+    const name = progress && stages[progress.stage];
+    if (!name) return '';
+    const { stage, batch } = progress;
+    return batch
+      ? this.translator.text('project.where.batch', { n: stage, ...batch })
+      : this.translator.text('project.where', {
+          n: stage,
+          stage: this.translator.text(name).toLocaleLowerCase(),
+        });
+  }
+}

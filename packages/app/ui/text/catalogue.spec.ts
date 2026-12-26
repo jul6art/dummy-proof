@@ -17,8 +17,9 @@ import {
   TmplAstText,
   type TmplAstTextAttribute,
 } from '@angular/compiler';
-import { en } from './en';
+import { en, type TextKey } from './en';
 import { fr } from './fr';
+import type { Translator } from './translator';
 
 const ui = join(process.cwd(), 'ui');
 const sources = readdirSync(ui, { recursive: true, encoding: 'utf8' })
@@ -26,7 +27,7 @@ const sources = readdirSync(ui, { recursive: true, encoding: 'utf8' })
   .map((file) => ({ file, text: readFileSync(join(ui, file), 'utf8') }));
 
 /** Names, which no language changes. */
-const names = ['Dummy-Proof', 'Powered by', 'devinthehood'];
+const names = ['Dummy-Proof', 'Powered by', 'devinthehood', 'Claude Code', 'Codex'];
 /** The attributes and the inputs a person reads or hears. */
 const spoken = ['alt', 'aria-label', 'aria-description', 'hint', 'label', 'placeholder', 'proof', 'title'];
 
@@ -81,6 +82,23 @@ describe('the catalogue', () => {
   it('has the same keys in every language, and no empty text', () => {
     expect(Object.keys(fr).sort()).toEqual(Object.keys(en).sort());
     for (const text of [...Object.values(en), ...Object.values(fr)]) expect(text.trim()).not.toBe('');
+  });
+
+  it('names the same values in every language', () => {
+    const named = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
+    for (const key of Object.keys(en) as TextKey[]) expect(named(fr[key]), key).toEqual(named(en[key]));
+  });
+
+  it('is not asked for a text without its values, or the build fails', () => {
+    const wrong = (translator: Translator) => [
+      // @ts-expect-error: the name is missing.
+      translator.text('projects.forget.one'),
+      // @ts-expect-error: the text takes another name.
+      translator.text('projects.forget.one', { project: 'Clinic' }),
+      // @ts-expect-error: the text takes no value.
+      translator.text('projects.none', { name: 'Clinic' }),
+    ];
+    expect(wrong).toBeTypeOf('function');
   });
 
   it('has no key that nothing uses', () => {

@@ -1,0 +1,343 @@
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
+import { appFolder, fakeAgent, fakeShell, launch } from './app.ts';
+
+const data = () => test.info().outputPath('data');
+
+/** Three projects at the stages of the mockup, and the list the app would have kept of them. */
+async function projects(): Promise<string[]> {
+  const states = {
+    'Clinic bookings': { schema: 1, stage: 4, batch: { position: 3, count: 7 } },
+    'Stock tool': { schema: 1, stage: 2 },
+    'Marketing site': { schema: 1, stage: 6 },
+  };
+  const paths: string[] = [];
+  for (const [name, state] of Object.entries(states)) {
+    const path = test.info().outputPath('work', name);
+    await mkdir(join(path, '.dummy-proof'), { recursive: true });
+    await writeFile(join(path, '.dummy-proof/state.json'), JSON.stringify(state));
+    paths.push(path);
+  }
+  await mkdir(data(), { recursive: true });
+  const list = paths.map((path, i) => ({
+    path,
+    name: basename(path),
+    lastOpened: new Date(Date.UTC(2026, 0, 9 - i)).toISOString(),
+  }));
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(list));
+  return paths;
+}
+
+/** Answers the pickers of the system, and counts how often each one opened. */
+async function answerPickers(
+  app: ElectronApplication,
+  answers: (string | null)[],
+): Promise<() => Promise<number>> {
+  await app.evaluate(({ dialog }, answers) => {
+    const picker = { opened: 0 };
+    Object.assign(globalThis, { picker });
+    Object.assign(dialog, {
+      showOpenDialog: async () => {
+        const path = answers[picker.opened++];
+        return path ? { canceled: false, filePaths: [path] } : { canceled: true, filePaths: [] };
+      },
+    });
+  }, answers);
+  return () => app.evaluate(() => (globalThis as unknown as { picker: { opened: number } }).picker.opened);
+}
+
+const idea = (window: Page) => window.getByRole('textbox', { name: 'Your idea' });
+
+const regions = {
+  question: { x: 440, y: 140, width: 810, height: 175 },
+  field: { x: 440, y: 428, width: 810, height: 186 },
+  shortcuts: { x: 560, y: 632, width: 570, height: 56 },
+  column: { x: 0, y: 0, width: 250, height: 430 },
+  footer: { x: 250, y: 838, width: 1190, height: 62 },
+};
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the launch screen is the one of the mockup: ${theme}`, async () => {
+    await projects();
+    const app = await launch(data(), { settings: { theme, language: 'en' } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await expect(window.getByText('0.0.0')).toBeVisible();
+    await window.evaluate(async () => {
+      await document.fonts.ready;
+      (document.activeElement as HTMLElement).blur();
+    });
+    await window.screenshot({ path: test.info().outputPath(`launch-${theme}.png`), scale: 'css' });
+    // Drawn on macOS. The other systems shape letters their own way, which these few pixels cannot tell from a
+    // mistake: there, the other tests of this file look at the screen.
+    const compared = process.platform === 'darwin' ? Object.entries(regions) : [];
+    for (const [name, clip] of compared) {
+      // Cut from the mockup. What is left to the 2% is the drawing of the letters, and a shorter label.
+      expect(await window.screenshot({ clip, scale: 'css' })).toMatchSnapshot(`launch-${name}-${theme}.png`, {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+    await window.getByRole('button', { name: 'Passer en français' }).click();
+    await expect(window.getByRole('heading', { name: "Que construisons-nous aujourd'hui ?" })).toBeVisible();
+    await window.screenshot({ path: test.info().outputPath(`launch-${theme}-fr.png`), scale: 'css' });
+    await app.close();
+  });
+}
+
+test('the projects show their stage and their batch, read from their files each time', async () => {
+  const [clinic = ''] = await projects();
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  const list = window.getByRole('list', { name: 'Current projects' }).getByRole('listitem');
+  await expect(list).toHaveText([
+    /Clinic bookings.*Stage 4 · batch 3 of 7/s,
+    /Stock tool.*Stage 2 · mockups/s,
+    /Marketing site.*Stage 6 · go-live/s,
+  ]);
+  const rail = list.nth(0).getByRole('img');
+  await expect(rail).toHaveAttribute('aria-label', 'Stage 4 · Development');
+  await expect(rail.locator('.segment-done')).toHaveCount(4);
+
+  await writeFile(join(clinic, '.dummy-proof/state.json'), JSON.stringify({ schema: 1, stage: 5 }));
+  await list.nth(1).getByRole('button').click();
+  await window.getByRole('button', { name: 'New project' }).click();
+  await expect(window.getByText('Stage 5 · delivery')).toBeVisible();
+
+  await window.getByRole('searchbox', { name: 'Search projects' }).fill('SITE');
+  await expect(list).toHaveText([/Marketing site/]);
+  await window.getByRole('searchbox', { name: 'Search projects' }).fill('zzz');
+  await expect(window.getByText('No project with this name.')).toBeVisible();
+  await app.close();
+});
+
+test('a project whose folder is gone says so, and can be forgotten', async () => {
+  const [clinic = '', stock = ''] = await projects();
+  await rm(clinic, { recursive: true });
+  await writeFile(join(stock, '.dummy-proof/state.json'), '{ "schema": 1, "sta');
+  let app = await launch(data());
+  let window = await app.firstWindow();
+  await expect(window.getByText('Not found')).toHaveCount(2);
+  await window.getByRole('button', { name: 'Forget Clinic bookings' }).click();
+  await expect(window.getByText('Clinic bookings')).toHaveCount(0);
+  await app.close();
+  app = await launch(data());
+  window = await app.firstWindow();
+  await expect(window.getByRole('listitem').filter({ hasText: 'Not found' })).toHaveCount(1);
+  await app.close();
+  // Forgotten by the app, not deleted from the disk.
+  expect(await readdir(join(stock, '.dummy-proof'))).toEqual(['state.json']);
+});
+
+test('without the agent, its card says how to install it and the field still works', async () => {
+  const app = await launch(data(), { agent: false });
+  const window = await app.firstWindow();
+  await expect(window.getByText('Not found on this computer')).toBeVisible();
+  await expect(window.getByRole('link', { name: 'How to install it' })).toHaveAttribute(
+    'href',
+    'https://code.claude.com/docs/en/setup',
+  );
+  await idea(window).fill('A booking tool');
+  await expect(idea(window)).toHaveValue('A booking tool');
+  await expect(window.getByRole('button', { name: /Codex/ })).toBeDisabled();
+  await expect(window.getByText('Coming next')).toBeVisible();
+  await app.close();
+});
+
+test('starting asks for the folder first, then opens the kickoff with the text', async () => {
+  const folder = test.info().outputPath('work', 'New thing');
+  await mkdir(folder, { recursive: true });
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  const opened = await answerPickers(app, [null, folder]);
+  await idea(window).fill('A booking tool');
+  await idea(window).press('Shift+Enter');
+  await idea(window).pressSequentially('for clinics');
+
+  // Closing the picker changes nothing: the text is still there.
+  await idea(window).press('Enter');
+  await expect.poll(opened).toBe(1);
+  await expect(idea(window)).toHaveValue('A booking tool\nfor clinics');
+
+  await window.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(window.getByRole('heading', { name: 'New thing' })).toBeVisible();
+  await expect(window.getByText('A booking tool\nfor clinics')).toBeVisible();
+  await expect(
+    window.getByRole('main').or(window.getByRole('banner')).getByText('Stage 0 · Kickoff'),
+  ).toBeVisible();
+  // Nothing is written in the folder of the person yet.
+  expect(await readdir(folder)).toEqual([]);
+  await app.close();
+});
+
+test('with a folder chosen, starting does not ask again', async () => {
+  const folder = test.info().outputPath('work', 'New thing');
+  const brief = test.info().outputPath('brief.md');
+  await mkdir(folder, { recursive: true });
+  await writeFile(brief, 'secret words');
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  const opened = await answerPickers(app, [folder, brief]);
+  await window.getByRole('button', { name: 'Choose the repository' }).click();
+  await expect(window.getByRole('button', { name: 'New thing' })).toBeVisible();
+  await window.getByRole('button', { name: 'Attach a brief' }).click();
+  await expect(window.getByRole('button', { name: 'Remove brief.md' })).toBeVisible();
+  await window.getByRole('button', { name: 'Use my house rules' }).click();
+  await expect(window.getByRole('heading', { name: 'New thing' })).toBeVisible();
+  await expect(window.getByRole('main')).toContainText('Use my house rules');
+  await expect(window.getByRole('main')).toContainText('brief.md');
+  expect(await opened()).toBe(2);
+  await app.close();
+});
+
+test('the interface can neither open nor forget a folder nobody chose', async () => {
+  const paths = await projects();
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  const answers = await window.evaluate(async (folder) => {
+    type Act = (path: unknown) => Promise<unknown>;
+    const bridge = (globalThis as unknown as { dummyProof: { openProject: Act; forgetProject: Act } })
+      .dummyProof;
+    const wrong = [folder, '/', '', undefined, null, 7, { path: folder }, [folder]];
+    const say = (act: Act) => (path: unknown) =>
+      act(path).then(
+        () => 'accepted',
+        (error: Error) => error.message,
+      );
+    return Promise.all([...wrong.map(say(bridge.openProject)), ...wrong.map(say(bridge.forgetProject))]);
+  }, appFolder);
+  expect(answers).toHaveLength(16);
+  for (const answer of answers) expect(answer).toContain('Not a chosen folder');
+  const kept = JSON.parse(await readFile(join(data(), 'projects.json'), 'utf8')) as { path: string }[];
+  expect(kept.map(({ path }) => path)).toEqual(paths);
+  await app.close();
+});
+
+test('two paths to one folder are one project', async () => {
+  // Windows asks for a privilege to make a link, except for this kind.
+  const folder = test.info().outputPath('work', 'New thing');
+  const link = test.info().outputPath('work', 'Shortcut');
+  await mkdir(folder, { recursive: true });
+  await symlink(folder, link, 'junction');
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await answerPickers(app, [folder, link]);
+  for (const text of ['First', 'Second']) {
+    await idea(window).fill(text);
+    await idea(window).press('Enter');
+    await expect(window.getByRole('main').getByText(text)).toBeVisible();
+    await window.getByRole('button', { name: 'New project' }).click();
+  }
+  await expect(window.getByRole('listitem').filter({ hasText: 'New thing' })).toHaveCount(1);
+  await expect(window.getByText('Shortcut')).toHaveCount(0);
+  await app.close();
+});
+
+test('nothing is read outside the data of the app before a folder is chosen', async () => {
+  const folder = test.info().outputPath('work', 'New thing');
+  await mkdir(join(folder, '.dummy-proof'), { recursive: true });
+  await writeFile(join(folder, '.dummy-proof/state.json'), JSON.stringify({ schema: 1, stage: 1 }));
+  const app = await launch(data(), {
+    before: ['-r', fileURLToPath(new URL('./reads.cjs', import.meta.url))],
+  });
+  const window = await app.firstWindow();
+  await answerPickers(app, [folder]);
+  await expect(window.getByText('0.0.0')).toBeVisible();
+  await idea(window).fill('A booking tool');
+  const packages = dirname(appFolder);
+  const mine = [packages, join(packages, '../node_modules'), data()];
+  const seen = async () => {
+    const { touched, started } = await app.evaluate(
+      () => globalThis as unknown as { touched: string[]; started: string[][] },
+    );
+    const paths = touched.map((path) => (path.startsWith('file:') ? fileURLToPath(path) : path));
+    // The witness is there: it saw the app read its own files.
+    expect(paths.some((path) => path.startsWith(packages + sep))).toBe(true);
+    const own = (path: string) => mine.some((folder) => path === folder || path.startsWith(folder + sep));
+    return { outside: [...new Set(paths)].filter((path) => !own(path)), started };
+  };
+  // Looking for the agent: its file on the path, the shell of the person for that path, and its version.
+  const agents = (process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']).map((name) =>
+    join(fakeAgent, name),
+  );
+  const shell = process.platform === 'win32' ? [] : [[fakeShell, '-ilc', '/usr/bin/env']];
+  const before = await seen();
+  expect(before.outside).toEqual(agents);
+  expect(before.started).toEqual([...shell, [agents.at(-1), '--version']]);
+
+  await idea(window).press('Enter');
+  await expect(window.getByRole('heading', { name: 'New thing' })).toBeVisible();
+  const after = await seen();
+  const read = after.outside.slice(before.outside.length);
+  expect(read).toContain(join(folder, '.dummy-proof', 'state.json'));
+  expect(read.filter((path) => path !== folder && !path.startsWith(folder + sep))).toEqual([]);
+  expect(after.started).toEqual(before.started);
+  await app.close();
+});
+
+test('the whole screen is reached with the keyboard, in the order it is read', async () => {
+  await projects();
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await expect(window.getByText('0.0.0')).toBeVisible();
+  // The field is where everything starts.
+  await expect(idea(window)).toBeFocused();
+  await window.getByRole('button', { name: 'New project' }).focus();
+  const expected = [
+    /New project/,
+    /Search projects/,
+    /Clinic bookings/,
+    /Stock tool/,
+    /Marketing site/,
+    /Change the theme/,
+    /Passer en français/,
+    /Claude Code/,
+    /Your idea/,
+    /Attach a brief/,
+    /Choose the repository/,
+    /Start/,
+    /Start from a model project/,
+    /I already have specs/,
+    /Use my house rules/,
+    /devinthehood/,
+  ];
+  for (const name of expected) {
+    const seen = await window.evaluate(() => {
+      const element = document.activeElement as HTMLInputElement;
+      const ring = (element.matches('input, textarea') && element.closest<HTMLElement>('.ring')) || element;
+      const { outlineStyle, outlineWidth } = getComputedStyle(ring);
+      const text =
+        element.getAttribute('aria-label') ?? element.labels?.[0]?.textContent ?? element.textContent;
+      return { text, ring: outlineStyle !== 'none' && Number.parseFloat(outlineWidth) >= 2 };
+    });
+    expect(seen.text).toMatch(name);
+    expect(seen.ring, String(name)).toBe(true);
+    await window.keyboard.press('Tab');
+  }
+  await app.close();
+});
+
+test('two hundred projects and a very long name do not break the screen', async () => {
+  await mkdir(data(), { recursive: true });
+  const list = Array.from({ length: 200 }, (_, i) => {
+    const name = i === 0 ? 'A name that never ends '.repeat(12).trim() : `Project ${i}`;
+    return {
+      path: test.info().outputPath('gone', name.slice(0, 40)),
+      name,
+      lastOpened: new Date(i).toISOString(),
+    };
+  });
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(list));
+  for (const language of ['en', 'fr'] as const) {
+    const app = await launch(data(), { settings: { theme: 'light', language } });
+    const window = await app.firstWindow();
+    await expect(window.getByRole('listitem').filter({ hasText: /Project 199|A name/ })).toHaveCount(2);
+    await window.setViewportSize({ width: 800, height: 560 });
+    await window.screenshot({ path: test.info().outputPath(`launch-full-${language}.png`) });
+    const wide = await window.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+    await expect(window.getByRole('button', { name: /theme|thème/ })).toBeInViewport();
+    await app.close();
+  }
+});

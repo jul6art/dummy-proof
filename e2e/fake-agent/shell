@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for the login shell of the person: it gives back the path of the test, not the one of the machine.
+exec /usr/bin/env

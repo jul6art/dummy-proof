@@ -1,12 +1,43 @@
 export const en = {
   'projects.title': 'Projects',
+  'projects.new': 'New project',
+  'projects.search': 'Search projects',
+  'projects.current': 'Current projects',
   'projects.none': 'No project yet.',
+  'projects.unmatched': 'No project with this name.',
+  'projects.missing': 'Not found',
+  'projects.forget': 'Forget',
+  'projects.forget.one': 'Forget {name}',
+  'projects.failed': 'This folder could not be opened.',
+  'projects.forget.failed': 'This project could not be forgotten.',
+  'launch.question': 'What are we building today?',
+  'launch.promise': 'From idea to go-live, stage by stage, with proof.',
+  'launch.idea': 'Your idea',
+  'launch.idea.hint': 'Describe a project, or paste a brief…',
+  'launch.attach': 'Attach a brief',
+  'launch.attach.failed': 'This brief could not be attached.',
+  'launch.detach': 'Remove {name}',
+  'launch.folder': 'Choose the repository',
+  'launch.enter': 'Enter to start',
+  'launch.start': 'Start',
+  'launch.model': 'Start from a model project',
+  'launch.specs': 'I already have specs',
+  'launch.rules': 'Use my house rules',
+  'agent.sign-in': 'Your own sign-in',
+  'agent.searching': 'Looking for it…',
+  'agent.missing': 'Not found on this computer',
+  'agent.install': 'How to install it',
+  'agent.later': 'Coming next',
+  'project.brief': 'The start of your brief',
+  'project.stage': 'Stage {n} · {stage}',
+  'project.batch': 'Batch {position} of {count}',
+  'project.where': 'Stage {n} · {stage}',
+  'project.where.batch': 'Stage {n} · batch {position} of {count}',
   'shell.failed': 'Dummy-Proof could not start.',
   'shell.theme': 'Change the theme',
   'shell.language': 'Passer en français',
   'shell.language.short': 'FR',
   'shell.promise': "A box is ticked by proof, never on someone's word.",
-  'stage.word': 'Stage',
   'stage.done': 'Done',
   'stage.kickoff': 'Kickoff',
   'stage.planning': 'Planning',
@@ -49,8 +80,19 @@ export const en = {
   'demo.costs': 'Costs',
   'demo.gates': 'Optional gates',
   'demo.plan': 'Plan',
-};
+} as const;
 
 export type TextKey = keyof typeof en;
+
+type Names<Text> = Text extends `${string}{${infer Name}}${infer Rest}` ? Name | Names<Rest> : never;
+
+/** What has to be given with a key: a value for each `{name}` of its text, or nothing. */
+export type Values<Key extends TextKey> = [Names<(typeof en)[Key]>] extends [never]
+  ? []
+  : [values: Record<Names<(typeof en)[Key]>, string | number>];
+
+/** The keys whose text takes no value. */
+export type PlainKey = { [Key in TextKey]: Values<Key> extends [] ? Key : never }[TextKey];
+
 /** A language is complete, or the build fails. */
 export type Catalogue = Record<TextKey, string>;

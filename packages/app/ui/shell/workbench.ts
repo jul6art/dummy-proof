@@ -1,0 +1,81 @@
+import { computed, Injectable, inject, signal } from '@angular/core';
+import type { Agent, Project } from '../../electron/api';
+import type { PlainKey } from '../text/en';
+import { BRIDGE } from './preferences';
+
+/** What the person gave on the launch screen. The kickoff starts from it. */
+export interface Start {
+  idea: string;
+  brief?: string;
+  shortcut?: PlainKey;
+}
+
+/** The projects, the agent, and which project is on screen. */
+@Injectable({ providedIn: 'root' })
+export class Workbench {
+  private readonly bridge = inject(BRIDGE);
+  private readonly path = signal<string | undefined>(undefined);
+  private readonly starts = signal<Readonly<Record<string, Start>>>({});
+
+  /** Not read yet when undefined. */
+  readonly projects = signal<readonly Project[] | undefined>(undefined);
+  /** Not known yet when undefined. */
+  readonly agent = signal<Agent | undefined>(undefined);
+  /** What just failed, said on the page the person is on. */
+  readonly failure = signal<PlainKey | undefined>(undefined);
+  readonly current = computed(() => this.projects()?.find(({ path }) => path === this.path()));
+  readonly start = computed(() => this.starts()[this.path() ?? '']);
+
+  constructor() {
+    // The person may come back from a terminal: the projects moved, the agent was installed.
+    addEventListener('focus', () => this.refresh());
+  }
+
+  async refresh(): Promise<void> {
+    const projects = this.bridge.listProjects().then((list) => this.projects.set(list));
+    const agent = this.agent()?.found
+      ? undefined
+      : this.bridge.detectAgent().then((found) => this.agent.set(found));
+    await Promise.all([projects, agent]).catch(console.error);
+  }
+
+  chooseFolder(): Promise<string | undefined> {
+    return this.attempt('projects.failed', () => this.bridge.chooseFolder());
+  }
+
+  chooseBrief(): Promise<string | undefined> {
+    return this.attempt('launch.attach.failed', () => this.bridge.chooseBrief());
+  }
+
+  async open(path: string, start?: Start): Promise<void> {
+    await this.attempt('projects.failed', async () => {
+      await this.bridge.openProject(path);
+      this.projects.set(await this.bridge.listProjects());
+      if (start) this.starts.update((starts) => ({ ...starts, [path]: start }));
+      this.path.set(path);
+    });
+  }
+
+  async forget(path: string): Promise<void> {
+    await this.attempt('projects.forget.failed', () => this.bridge.forgetProject(path));
+    await this.refresh();
+  }
+
+  /** Back to the launch screen. */
+  leave(): void {
+    this.failure.set(undefined);
+    this.path.set(undefined);
+    this.refresh();
+  }
+
+  private async attempt<T>(failure: PlainKey, act: () => Promise<T>): Promise<T | undefined> {
+    this.failure.set(undefined);
+    try {
+      return await act();
+    } catch (error) {
+      console.error(error);
+      this.failure.set(failure);
+      return undefined;
+    }
+  }
+}

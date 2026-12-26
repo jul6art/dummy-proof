@@ -1,9 +1,9 @@
 import { booleanAttribute, Component, computed, inject, input } from '@angular/core';
-import type { TextKey } from '../text/en';
+import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
 import { Icon } from './icon';
 
-const stages: TextKey[] = [
+export const stages: readonly PlainKey[] = [
   'stage.kickoff',
   'stage.planning',
   'stage.mockups',
@@ -61,6 +61,7 @@ export class StageRail {
   private readonly translator = inject(Translator);
   protected readonly sentence = computed(() => {
     const name = stages[this.current()];
-    return `${this.translator.text('stage.word')} ${this.current()} · ${name ? this.translator.text(name) : ''}`;
+    if (!name) return '';
+    return this.translator.text('project.stage', { n: this.current(), stage: this.translator.text(name) });
   });
 }

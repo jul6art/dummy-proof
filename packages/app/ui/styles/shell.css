@@ -33,7 +33,8 @@ code {
 
 .shell {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: 251px minmax(0, 1fr);
+  grid-template-rows: 100vh;
   height: 100vh;
 }
 
@@ -43,6 +44,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
   padding: 16px 12px;
   border-inline-end: 1px solid var(--line-soft);
   background: var(--column);
@@ -59,7 +61,6 @@ code {
 .column-foot {
   display: flex;
   gap: 6px;
-  margin-top: auto;
   padding: 0 4px;
 }
 
@@ -70,10 +71,22 @@ code {
   min-height: 0;
 }
 
+.header h1,
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cut {
+  max-width: 200px;
+}
+
 .header {
   display: flex;
   align-items: center;
   min-height: 69px;
+  gap: 10px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--line-soft);
 }
@@ -82,19 +95,10 @@ code {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 16px;
   min-height: 0;
   padding: 16px 20px;
   overflow-y: auto;
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  margin: auto;
-  color: var(--text-quiet);
-  font-size: 16px;
 }
 
 .failure {
@@ -152,4 +156,323 @@ code {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.said {
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ring:has(input:focus-visible, textarea:focus-visible) {
+  outline: 2px solid var(--selected);
+  outline-offset: 2px;
+}
+
+.ring :is(input, textarea) {
+  outline: 0;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--text-quiet);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.search input::placeholder,
+.idea textarea::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.overline {
+  color: var(--text-quiet);
+  font-size: 12px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.projects {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+
+.projects ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.projects-none {
+  padding: 10px 0;
+  color: var(--text-quiet);
+}
+
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  text-align: start;
+}
+
+.project:focus-visible {
+  outline-offset: -2px;
+}
+
+button.project {
+  cursor: pointer;
+}
+
+.project strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-current {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.project-where {
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.project-missing .project-where {
+  color: var(--bad);
+}
+
+.launch {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  min-height: 0;
+  padding: 28px 24px;
+  overflow-y: auto;
+}
+
+/* Centred when there is room, and never cut at the top when there is not. */
+.launch > :first-child {
+  margin-top: auto;
+}
+
+.launch > :last-child {
+  margin-bottom: auto;
+}
+
+.launch-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 920px;
+  text-align: center;
+}
+
+.launch-head h1 {
+  font-size: 46px;
+}
+
+.launch-head p {
+  color: var(--text-quiet);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.agent {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-quiet);
+  font: inherit;
+  text-align: start;
+}
+
+.agent-chosen {
+  border-color: var(--selected);
+  background: var(--surface);
+  color: var(--selected);
+}
+
+.agent-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-quiet);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.agent-text strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agent-text a {
+  color: var(--accent-text);
+}
+
+.agent-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.idea {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 800px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.idea textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.idea-foot,
+.idea-send {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.idea-foot {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.idea-send {
+  gap: 12px;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.failed {
+  color: var(--bad);
+}
+
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.footer-launch {
+  padding: 6px 24px 10px;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-faint);
+  list-style: none;
+}
+
+.step-current {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* Yellow carries no text on a light ground: there, it goes behind. */
+@media (prefers-color-scheme: light) {
+  .step-current {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    font-size: 12px;
+    line-height: normal;
+  }
 }

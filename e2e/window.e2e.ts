@@ -9,7 +9,7 @@ import { agentsOn, appFolder, electronPath, environment, fakeAgent, launch } fro
 test('the app opens its window and closes it', async () => {
   const app = await launch(test.info().outputPath('data'));
   const window = await app.firstWindow();
-  await expect(window.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: 'What are we building today?' })).toBeVisible();
 
   const closed = app.waitForEvent('close');
   await window.close();
@@ -61,6 +61,11 @@ async function copyApp(folder: string, parts: string[]): Promise<string> {
   for (const part of ['package.json', ...parts]) {
     await cp(join(appFolder, part), join(copy, part), { recursive: true });
   }
+  // Beside the app when it is packaged, at the root of the repository here.
+  const engine = join(appFolder, '../engine');
+  for (const part of ['package.json', 'dist']) {
+    await cp(join(engine, part), join(copy, 'node_modules/@dummy-proof/engine', part), { recursive: true });
+  }
   return copy;
 }
 
@@ -80,14 +85,16 @@ test('the app opens from a folder with any name', async () => {
   const app = await launch(test.info().outputPath('data'), {
     folder: await copyApp("100% a[b #1 d'été", ['dist']),
   });
-  await expect((await app.firstWindow()).getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(
+    (await app.firstWindow()).getByRole('heading', { name: 'What are we building today?' }),
+  ).toBeVisible();
   await app.close();
 });
 
 test('an interface that cannot start says so, in both languages', async () => {
   const app = await launch(test.info().outputPath('data'));
   const window = await app.firstWindow();
-  await expect(window.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: 'What are we building today?' })).toBeVisible();
   await app.evaluate(({ BrowserWindow, ipcMain }) => {
     ipcMain.removeHandler('settings:read');
     BrowserWindow.getAllWindows()[0]?.reload();

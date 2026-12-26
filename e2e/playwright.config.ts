@@ -4,6 +4,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.e2e.ts',
+  // The references are cut from the mockups: a run never writes them.
+  snapshotPathTemplate: '{testDir}/references/{arg}{ext}',
+  updateSnapshots: 'none',
   outputDir: '../test-results',
   timeout: 15_000,
   // Each test starts its own app, on its own data.

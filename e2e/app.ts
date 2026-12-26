@@ -8,6 +8,7 @@ import type { Settings } from '../packages/app/electron/api.ts';
 
 export const appFolder: string = fileURLToPath(new URL('../packages/app', import.meta.url));
 export const fakeAgent: string = fileURLToPath(new URL('./fake-agent/bin', import.meta.url));
+export const fakeShell: string = fileURLToPath(new URL('./fake-agent/shell', import.meta.url));
 export const electronPath = createRequire(join(appFolder, 'package.json'))('electron') as string;
 
 /** The folders of a PATH that hold an agent, whatever the system calls its file. */
@@ -17,7 +18,10 @@ export function agentsOn(path: string): string[] {
 }
 
 /** The environment of a machine where the only agent is the fake one. */
-export function environment(machine: NodeJS.ProcessEnv = process.env): Record<string, string> {
+export function environment(
+  machine: NodeJS.ProcessEnv = process.env,
+  installed = true,
+): Record<string, string> {
   const entries = Object.entries(machine).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
   );
@@ -28,7 +32,8 @@ export function environment(machine: NodeJS.ProcessEnv = process.env): Record<st
   const kept = path.split(delimiter).filter((folder) => !real.has(folder));
   return {
     ...Object.fromEntries(others),
-    PATH: [fakeAgent, ...kept].join(delimiter),
+    PATH: [...(installed ? [fakeAgent] : []), ...kept].join(delimiter),
+    SHELL: fakeShell,
     // Node can share its folder with the real agent, and leave the path with it.
     DUMMY_PROOF_NODE: process.execPath,
   };
@@ -40,6 +45,10 @@ interface Options {
   settings?: Settings;
   /** The page of the base components, which only a development build can open. */
   screen?: 'components';
+  /** Whether the fake agent is installed on the machine. */
+  agent?: boolean;
+  /** Arguments of Electron itself. */
+  before?: string[];
   /** Arguments that replace the rule cutting the app off the network. */
   network?: string[];
 }
@@ -57,7 +66,10 @@ export async function launch(userData: string, options: Options = {}): Promise<E
     executablePath: electronPath,
     // Playwright would impose its light theme over the one the app chose.
     colorScheme: null,
-    args: [...network, options.folder ?? appFolder, `--user-data-dir=${userData}`],
-    env: { ...environment(), ...(options.screen ? { DUMMY_PROOF_SCREEN: options.screen } : {}) },
+    args: [...(options.before ?? []), ...network, options.folder ?? appFolder, `--user-data-dir=${userData}`],
+    env: {
+      ...environment(process.env, options.agent),
+      ...(options.screen ? { DUMMY_PROOF_SCREEN: options.screen } : {}),
+    },
   });
 }

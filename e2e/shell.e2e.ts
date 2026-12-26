@@ -66,7 +66,19 @@ test('the interface has no access to the system', async () => {
     globals: ['require', 'process', 'module', 'Buffer', 'electron'].filter((name) => name in globalThis),
     bridge: Object.keys((globalThis as unknown as { dummyProof: object }).dummyProof).sort(),
   }));
-  expect(seen).toEqual({ globals: [], bridge: ['readSettings', 'saveSettings'] });
+  expect(seen).toEqual({
+    globals: [],
+    bridge: [
+      'chooseBrief',
+      'chooseFolder',
+      'detectAgent',
+      'forgetProject',
+      'listProjects',
+      'openProject',
+      'readSettings',
+      'saveSettings',
+    ],
+  });
   const preferences = await app.evaluate(({ BrowserWindow }) => {
     const [window] = BrowserWindow.getAllWindows();
     // Missing from the types of Electron, and the only way to read what is really applied.
@@ -189,7 +201,7 @@ const follow = (window: Page, href: string, target: string) =>
 test('the window never leaves its page, and only https links open outside', async () => {
   const app = await launch(data());
   const window = await app.firstWindow();
-  await expect(window.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: 'What are we building today?' })).toBeVisible();
   const opened = await watchLinks(app);
   const page = window.url();
 
@@ -209,7 +221,9 @@ test('the window never leaves its page, and only https links open outside', asyn
   await window.waitForTimeout(100);
   expect(await opened()).toEqual(['https://devinthehood.com/']);
   expect(app.windows()).toHaveLength(1);
-  expect(await window.evaluate(() => document.querySelector('h1')?.textContent)).toBe('Projects');
+  expect(await window.evaluate(() => document.querySelector('h1')?.textContent)).toBe(
+    'What are we building today?',
+  );
   await app.close();
 });
 
@@ -239,7 +253,7 @@ test('a message with the wrong shape is refused, and the app goes on', async () 
   for (const answer of answers) expect(answer).toContain('Not settings');
   expect(await app.evaluate(() => (globalThis as unknown as { failures: string[] }).failures)).toEqual([]);
   await window.getByRole('button', { name: 'Passer en français' }).click();
-  await expect(window.getByRole('heading', { name: 'Projets' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: "Que construisons-nous aujourd'hui ?" })).toBeVisible();
   await app.close();
 });
 
@@ -247,20 +261,20 @@ test('the theme and the language change in place, and are still there after a re
   const background = (window: Page) => window.evaluate(() => getComputedStyle(document.body).backgroundColor);
   let app = await launch(data());
   let window = await app.firstWindow();
-  await expect(window.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: 'What are we building today?' })).toBeVisible();
   expect(await background(window)).toBe('rgb(15, 19, 23)');
   await window.evaluate(() => Object.assign(globalThis, { sameDocument: true }));
 
   await window.getByRole('button', { name: 'Change the theme' }).click();
   await expect.poll(() => background(window)).toBe('rgb(245, 246, 247)');
   await window.getByRole('button', { name: 'Passer en français' }).click();
-  await expect(window.getByRole('heading', { name: 'Projets' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: "Que construisons-nous aujourd'hui ?" })).toBeVisible();
   expect(await window.evaluate(() => 'sameDocument' in globalThis)).toBe(true);
   await app.close();
 
   app = await launch(data());
   window = await app.firstWindow();
-  await expect(window.getByRole('heading', { name: 'Projets' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: "Que construisons-nous aujourd'hui ?" })).toBeVisible();
   expect(await background(window)).toBe('rgb(245, 246, 247)');
   await app.close();
 });

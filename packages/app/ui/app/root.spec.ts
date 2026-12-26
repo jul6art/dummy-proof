@@ -1,21 +1,44 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { Settings } from '../../electron/api';
+import type { Agent, Bridge, Project, Settings } from '../../electron/api';
 import { BRIDGE, Preferences } from '../shell/preferences';
 import { Root } from './root';
 
-async function open(settings: Settings, saveSettings = vi.fn().mockResolvedValue(undefined)) {
+const clinic: Project = { path: '/work/clinic', name: 'Clinic', progress: { stage: 4 } };
+const gone: Project = { path: '/work/gone', name: 'Gone' };
+
+async function open(
+  settings: Settings,
+  saveSettings = vi.fn().mockResolvedValue(undefined),
+  bridge: Partial<Bridge> = {},
+) {
   // jsdom has no media queries: a system in its light theme.
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   TestBed.configureTestingModule({
-    providers: [{ provide: BRIDGE, useValue: { readSettings: async () => settings, saveSettings } }],
+    providers: [
+      {
+        provide: BRIDGE,
+        useValue: {
+          readSettings: async () => settings,
+          saveSettings,
+          listProjects: async () => [],
+          detectAgent: async () => ({ found: false }),
+          ...bridge,
+        },
+      },
+    ],
   });
   await TestBed.inject(Preferences).load();
   const fixture = TestBed.createComponent(Root);
   await fixture.whenStable();
   const page = fixture.nativeElement as HTMLElement;
   const press = async (name: string) => {
-    const button = [...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name);
+    const button = [...page.querySelectorAll('button')].find((b) =>
+      (b.getAttribute('aria-label') ?? b.textContent.trim()).startsWith(name),
+    );
     if (!button) throw new Error(`no button: ${name}`);
+    // As a real click does.
+    button.focus();
     button.click();
     await fixture.whenStable();
   };
@@ -25,13 +48,13 @@ async function open(settings: Settings, saveSettings = vi.fn().mockResolvedValue
 describe('the shell', () => {
   it('speaks the language of the settings and changes it in place', async () => {
     const { page, press, saveSettings } = await open({ theme: 'dark', language: 'en' });
-    expect(page.querySelector('h1')?.textContent).toBe('Projects');
+    expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
     await press('Passer en français');
-    expect(page.querySelector('h1')?.textContent).toBe('Projets');
+    expect(page.querySelector('h1')?.textContent).toBe("Que construisons-nous aujourd'hui ?");
     expect(document.documentElement.lang).toBe('fr');
     expect(saveSettings).toHaveBeenCalledWith({ theme: 'dark', language: 'fr' });
     await press('Switch to English');
-    expect(page.querySelector('h1')?.textContent).toBe('Projects');
+    expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
   });
 
   it('leaves the theme of the system for the opposite one', async () => {
@@ -48,7 +71,7 @@ describe('the shell', () => {
       vi.fn().mockRejectedValue(new Error('disk full')),
     );
     await press('Passer en français');
-    expect(page.querySelector('h1')?.textContent).toBe('Projects');
+    expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
   });
 
   it('signs the same way in both languages', async () => {
@@ -58,5 +81,73 @@ describe('the shell', () => {
     expect(english).toContain('https://devinthehood.com');
     await press('Passer en français');
     expect(signature()).toBe(english);
+  });
+});
+
+describe('the projects', () => {
+  const settings: Settings = { theme: 'dark', language: 'en' };
+  const listProjects = async () => [clinic, gone];
+
+  it('leave the focus where the person put it when the launch screen comes back', async () => {
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      openProject: async () => clinic,
+    });
+    document.body.append(page);
+    await press('Clinic');
+    const search = page.querySelector<HTMLInputElement>('input[type=search]');
+    [...page.querySelectorAll('button')].find((b) => b.textContent.includes('New project'))?.click();
+    search?.focus();
+    await vi.waitFor(() => expect(page.querySelector('textarea')).not.toBeNull());
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(document.activeElement).toBe(search);
+    await press('Clinic');
+    await press('New project');
+    expect(document.activeElement).toBe(page.querySelector('textarea'));
+    page.remove();
+  });
+
+  it('say when one cannot be forgotten or opened, on the page the person is on', async () => {
+    const refuse = async () => {
+      throw new Error('disk full');
+    };
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      openProject: refuse,
+      forgetProject: refuse,
+    });
+    const alert = () => page.querySelector('[role=alert]')?.textContent.trim();
+    expect(alert()).toBeUndefined();
+    await press('Forget Gone');
+    expect(alert()).toBe('This project could not be forgotten.');
+    expect(page.textContent).toContain('Gone');
+    await press('Clinic');
+    expect(alert()).toBe('This folder could not be opened.');
+    await press('New project');
+    expect(alert()).toBeUndefined();
+  });
+
+  it('do not say there is none before they are read', async () => {
+    let answer = (_: Project[]) => {};
+    const { page } = await open(settings, undefined, {
+      listProjects: () => new Promise((done) => (answer = done)),
+    });
+    expect(page.textContent).not.toContain('No project yet.');
+    answer([]);
+    await vi.waitFor(() => expect(page.textContent).toContain('No project yet.'));
+  });
+});
+
+describe('the card of the agent', () => {
+  it('is chosen once the agent is found, not while it is looked for', async () => {
+    let answer = (_: Agent) => {};
+    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+      detectAgent: () => new Promise((done) => (answer = done)),
+    });
+    expect(page.querySelector('.agents')?.textContent).toContain('Looking for it…');
+    expect(page.querySelector('.agent-chosen, .agent-check')).toBeNull();
+    answer({ found: true, version: '2.1.7' });
+    await vi.waitFor(() => expect(page.querySelector('.agent-chosen')?.textContent).toContain('2.1.7'));
+    expect(page.querySelector('.agent-check')).not.toBeNull();
   });
 });

@@ -1,5 +1,5 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { Language, Settings, Theme } from './api.ts';
+import { readJson, writeJson } from './files.ts';
 
 const isTheme = (value: unknown): value is Theme =>
   value === 'system' || value === 'dark' || value === 'light';
@@ -26,12 +26,7 @@ export function checkSettings(value: unknown): Settings {
 
 /** Reads what it can of the file: a damaged one must not keep the app from starting. */
 export function readSettings(file: string, start: Settings): Settings {
-  let saved: Record<string, unknown> = {};
-  try {
-    saved = fields(JSON.parse(readFileSync(file, 'utf8')));
-  } catch {
-    // No file yet, or one that was cut: the defaults stand in.
-  }
+  const saved = fields(readJson(file));
   return {
     theme: isTheme(saved.theme) ? saved.theme : start.theme,
     language: isLanguage(saved.language) ? saved.language : start.language,
@@ -39,8 +34,5 @@ export function readSettings(file: string, start: Settings): Settings {
 }
 
 export function writeSettings(file: string, settings: Settings): void {
-  // Written beside, then moved: a crash leaves the old file or the new one, never half of one.
-  const draft = `${file}.new`;
-  writeFileSync(draft, `${JSON.stringify(settings, null, 2)}\n`);
-  renameSync(draft, file);
+  writeJson(file, settings);
 }

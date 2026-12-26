@@ -1,11 +1,11 @@
 import { Component, computed, input } from '@angular/core';
-import type { TextKey } from '../text/en';
+import type { PlainKey } from '../text/en';
 import { T } from '../text/translator';
 import { Icon } from './icon';
 
 export type BoxState = 'ok' | 'current' | 'failed' | 'todo';
 
-const words: Record<BoxState, TextKey> = {
+const words: Record<BoxState, PlainKey> = {
   ok: 'box.ok',
   current: 'box.current',
   failed: 'box.failed',
