@@ -92,9 +92,11 @@ describe('the code of a batch', () => {
     const why = await refusalToWrite(project, 'src/slots.js');
     expect(why).toContain('the acceptance tests of the batch "slots" were not seen red yet');
     expect(why).toContain('prove the box "acceptance-red"');
-    // What is around the code is code too: a batch that is not the foundation has all it needs to run the tests.
-    expect(await refusalToWrite(project, 'package.json')).toContain('not seen red');
-    for (const path of ['tests/slots.js', 'src/slots.test.js', 'docs/handoff.md'])
+    // One that has the name of a setting is code all the same, where the code is.
+    for (const path of ['src/bootstrap.js', 'src/app.config.js', 'src/setupEverything.js'])
+      expect(await refusalToWrite(project, path), path).toContain('not seen red');
+    // Its tests can need one more program to run: what is around the code does not wait.
+    for (const path of ['tests/slots.js', 'src/slots.test.js', 'docs/handoff.md', 'package.json'])
       expect(await refusalToWrite(project, path), path).toBeUndefined();
 
     expect(await prove(project, place, 'acceptance-red')).toMatchObject({
@@ -166,7 +168,7 @@ describe('the acceptance tests of a batch', () => {
     const project = await started();
     await noteStrays(project);
     await prove(project, place, 'acceptance-red');
-    for (const path of ['tests/acceptance/slots/opens.js', 'tests/acceptance/slots/more.js']) {
+    for (const path of ['tests/acceptance/slots/opens.js', './tests/acceptance/slots/opens.js']) {
       const why = await refusalToWrite(project, path);
       expect(why).toContain('was accepted with its decision record');
       expect(why).toContain('"waiver_request"');
@@ -180,6 +182,25 @@ describe('the acceptance tests of a batch', () => {
     expect(await prove(project, place, 'acceptance-red')).toMatchObject({ reason: 'green-tests' });
     expect(await refusalToStop(project)).toContain('- acceptance-red: ');
     expect((await readState(project)).batches[1]).toEqual({ id: 'slots', status: 'in-progress' });
+  });
+});
+
+describe('what is added beside the acceptance tests', () => {
+  it('is always welcome: more tests, a helper, and what the runner writes there', async () => {
+    const project = await started();
+    await noteStrays(project);
+    await prove(project, place, 'acceptance-red');
+    for (const path of ['slots/more.js', 'helpers.js', 'booking/later.js'])
+      expect(await refusalToWrite(project, `tests/acceptance/${path}`), path).toBeUndefined();
+    await write(project, 'tests/acceptance/slots/__snapshots__/opens.snap', 'as it was');
+    await write(project, 'tests/acceptance/slots/more.js', 'code');
+    expect((await gateOf(project, place)).strays).toEqual([]);
+    expect(await box(project, 'acceptance-red')).toMatchObject({ status: 'ticked' });
+    await write(project, 'src/slots.js', '');
+    expect(await prove(project, place, 'acceptance-tests')).toMatchObject({
+      passed: true,
+      count: { tests: 2 },
+    });
   });
 });
 

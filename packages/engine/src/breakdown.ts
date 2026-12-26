@@ -31,6 +31,8 @@ export interface BatchToPlan {
 export interface BatchSeen extends BatchToPlan {
   status: BatchStatus;
   tests: string[];
+  /** The ones that were there when the person signed the breakdown: these do not change any more. */
+  accepted?: string[];
 }
 
 export type RecordStatus = 'proposed' | 'accepted' | 'done' | 'superseded';
@@ -146,7 +148,10 @@ export async function setBreakdown(project: Project, value: unknown): Promise<st
   });
 }
 
-async function plannedIn(root: string, batches: { id: string }[]): Promise<BatchToPlan[]> {
+async function plannedIn(
+  root: string,
+  batches: { id: string }[],
+): Promise<(BatchToPlan & Pick<BatchSeen, 'accepted'>)[]> {
   return Promise.all(
     batches.map(async ({ id }) => {
       let plan: Record<string, unknown> = {};
@@ -156,7 +161,14 @@ async function plannedIn(root: string, batches: { id: string }[]): Promise<Batch
         // A batch whose file cannot be read has no record, and its boxes say so.
       }
       const needs = Array.isArray(plan.needs) ? plan.needs.filter((one) => typeof one === 'string') : [];
-      return { id, record: String(plan.adr ?? ''), needs, isFoundation: plan.foundation === true };
+      const accepted = Array.isArray(plan.accepted) ? { accepted: plan.accepted.map(String) } : {};
+      return {
+        id,
+        record: String(plan.adr ?? ''),
+        needs,
+        isFoundation: plan.foundation === true,
+        ...accepted,
+      };
     }),
   );
 }

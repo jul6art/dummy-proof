@@ -1,7 +1,6 @@
 import { longestLines, read, readLines, write } from './files.ts';
-import { documents, type Project, readSheet } from './project.ts';
-import { allowedAt, isAllowed, settingsOf } from './rules.ts';
-import { readState } from './state.ts';
+import { documents, type Project } from './project.ts';
+import { allowedNow, isAllowed, settingsOf } from './rules.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
 import { personFile } from './words.ts';
 
@@ -94,7 +93,7 @@ export async function straysOf(project: Project, keep = false): Promise<Map<stri
       await save(root, { at, files: Object.fromEntries(again) });
     }
   }
-  const allowed = allowedAt((await readState(project)).stage, await readSheet(root));
+  const allowed = await allowedNow(project);
   const waived = (await readLines(root, personFile)).filter(
     (one) => one.act === 'waive' && typeof one.file === 'string' && String(one.at) >= at,
   );

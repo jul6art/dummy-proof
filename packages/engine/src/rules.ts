@@ -36,21 +36,33 @@ export interface Allowed {
   paths: string[];
   /** Without a list of the code in the identity sheet: all that is neither a document nor the state. */
   code: boolean;
-  /** The acceptance tests, once the person has accepted them with their records: nobody writes there any more. */
-  frozen?: string;
+  /** The acceptance tests that the person accepted with their records: nobody changes them any more. */
+  frozen: string[];
 }
 
-export function allowedAt(stage: number, sheet: Record<string, unknown>): Allowed {
+function allowedAt(stage: number, sheet: Record<string, unknown>, frozen: string[] = []): Allowed {
   const given: unknown = Reflect.get(Object(sheet.writes), own[stage] ?? '');
   const more = Array.isArray(given) ? given.filter((one) => typeof one === 'string' && one !== '') : [];
   const folder = acceptanceFolder(sheet);
-  const acceptance = stage === 3 ? folder : undefined;
+  // More tests are always welcome.
+  const acceptance = stage === 3 || stage === 4 ? folder : undefined;
   return {
     paths: [...(table[stage] ?? []), ...(acceptance ? [acceptance] : []), ...more],
     code: stage === 4 && more.length === 0,
-    ...(stage === 4 && folder ? { frozen: folder } : {}),
+    frozen,
   };
 }
+
+/** What is written in the project as it is now. */
+export async function allowedNow(project: Pick<Project, 'root'>): Promise<Allowed> {
+  const { root } = project;
+  const [{ stage }, sheet] = [await readState(project as Project), await readSheet(root)];
+  const batches = stage === 4 ? await breakdownOf(project) : [];
+  const frozen = batches.flatMap(({ accepted = [] }) => accepted);
+  return allowedAt(stage, sheet, frozen);
+}
+
+const isFrozen = (name: string, { frozen }: Allowed) => frozen.some((one) => folded(one) === folded(name));
 
 /** They name programs that every session runs, and what it is allowed: they are for the person to write. */
 const settings = ['.claude/settings.json', '.claude/settings.local.json'];
@@ -62,8 +74,9 @@ export async function settingsOf(root: string): Promise<string[]> {
   return [...new Set([...settings, ...real])];
 }
 
-export function isAllowed(name: string, { paths, code, frozen }: Allowed): boolean {
-  if (isSettings(name) || (frozen && isOne(name, frozen))) return false;
+export function isAllowed(name: string, allowed: Allowed): boolean {
+  if (isSettings(name) || isFrozen(name, allowed)) return false;
+  const { paths, code } = allowed;
   return (
     paths.some((path) => isOne(name, path)) || (code && !isOne(name, 'docs') && !isOne(name, '.dummy-proof'))
   );
@@ -76,7 +89,7 @@ const wordsFor = ({ paths, code }: Allowed): string[] => [
 ];
 
 export async function writableNow(project: Project): Promise<string[]> {
-  return wordsFor(allowedAt((await readState(project)).stage, await readSheet(project.root)));
+  return wordsFor(await allowedNow(project));
 }
 
 const askFor = 'If it cannot wait, ask the person with the tool "ask".';
@@ -120,7 +133,7 @@ async function statusOf(root: string, name: string): Promise<string | undefined>
 export async function refusalToWrite(project: Project, path: string): Promise<string | undefined> {
   const { root } = project;
   const [{ stage }, sheet] = [await readState(project), await readSheet(root)];
-  const allowed = allowedAt(stage, sheet);
+  const allowed = await allowedNow(project);
   if (await isAgreements(project, path)) return refusal(theirs, stage, allowed, askFor);
   let name: string;
   try {
@@ -138,10 +151,10 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     return refusal(`"${name}" is for the person to write.`, stage, allowed, askFor);
   }
   if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
-  if (allowed.frozen && isOne(name, allowed.frozen)) {
+  if (isFrozen(name, allowed)) {
     const way =
       'If it is wrong, do not change it for it to pass: ask the person to waive the box with the tool "waiver_request", or ' +
-      'to decide otherwise with the tool "ask". The tests you add go elsewhere.';
+      'to decide otherwise with the tool "ask". You can add other tests, beside it.';
     return refusal(`"${name}" was accepted with its decision record.`, stage, allowed, way);
   }
   if (!isAllowed(name, allowed)) {
@@ -170,7 +183,7 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
 
 /**
  * Why this file of the code cannot be written yet: no test of the batch was seen red. A test can be written at any time.
- * The foundation brings what runs the tests, so what its box names is let through.
+ * What is around the code is let through: its box names it.
  */
 async function refusalOfCode(
   project: Project,
@@ -185,10 +198,7 @@ async function refusalOfCode(
   const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
   if (box?.status !== 'empty' || box.expects.type !== 'acceptance') return undefined;
   const { installs = [] } = box.expects;
-  if (installs.some((pattern) => isOne(name, pattern))) {
-    const batch = (await breakdownOf(project)).find(({ id }) => id === place.batch);
-    if (batch?.isFoundation) return undefined;
-  }
+  if (installs.some((pattern) => isOne(name, pattern))) return undefined;
   const why = `"${name}" is code, and the acceptance tests of the batch "${place.batch}" were not seen red yet.`;
   const way =
     box.last?.reason === 'green-tests'

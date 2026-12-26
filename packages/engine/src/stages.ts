@@ -1,4 +1,5 @@
 import { type Document, isMap, parseDocument, stringify } from 'yaml';
+import { breakdownOf } from './breakdown.ts';
 import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
@@ -27,6 +28,7 @@ export async function advance(project: Project, checklist: BoxTemplate[]): Promi
     state.stage += 1;
     state.status = 'open';
     await writeChecklist(project.root, { stage: state.stage }, boxes);
+    if (state.stage === 4) for (const { id } of state.batches) await acceptTests(project, id);
     await writeState(project.root, moved(state));
     await takeReference(project);
     await log(project, 'stage', { stage: state.stage, status: state.status });
@@ -47,6 +49,15 @@ async function readPlan(root: string, id: string): Promise<Document> {
   if (plan.errors.length > 0 || !isMap(plan.contents))
     throw new EngineError('damaged', `Not a batch: ${path}`);
   return plan;
+}
+
+/** Keeps the names of the acceptance tests of a batch, as they are the first time. They came with what the person signed. */
+async function acceptTests(project: Project, id: string): Promise<void> {
+  const batch = (await breakdownOf(project)).find((one) => one.id === id);
+  if (!batch || batch.accepted || batch.tests.length === 0) return;
+  const plan = await readPlan(project.root, id);
+  plan.set('accepted', plan.createNode(batch.tests));
+  await write(project.root, fileOf({ batch: id }), plan.toString(format));
 }
 
 const batchOf = (state: State, id: string) => {
@@ -99,6 +110,7 @@ export async function startBatch(project: Project, id: string, checklist: BoxTem
     if (state.stage < 4) throw new EngineError('too-soon', 'The breakdown is not signed yet');
     if (batch.status === 'done')
       throw new EngineError('too-soon', `The batch ${id} is done: reopen it first`);
+    await acceptTests(project, id);
     const plan = await readPlan(project.root, id);
     plan.set('since', new Date().toISOString());
     plan.delete('finished');

@@ -465,7 +465,8 @@ const printOfTests = async (root: string, all: BatchSeen[]): Promise<string> =>
       ...all.map(({ id, isFoundation }): [string, string] => [`batch ${id}`, String(isFoundation)]),
       ...(await treeOf(
         root,
-        all.flatMap(({ tests }) => tests),
+        // One that is added since is one more to pass, and takes nothing from what was seen red.
+        all.flatMap(({ tests, accepted }) => accepted ?? tests),
       )),
     ]),
   );

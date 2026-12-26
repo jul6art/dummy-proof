@@ -61,8 +61,8 @@ export type Expected =
       minutes?: number;
     }
   /**
-   * The acceptance tests of the batch, and no other: all red before its code, or all green after it. `installs`: what the
-   * foundation can write before, to have something that runs the tests.
+   * The acceptance tests of the batch, and no other: all red before its code, or all green after it. `installs`: what
+   * is around the code, and can be written before: without it, nothing runs the tests.
    */
   | { type: 'acceptance'; holds: 'red' | 'green'; installs?: string[]; minutes?: number }
   /** No question waits for the person. */

@@ -6,13 +6,14 @@ boxes:
     expects:
       type: acceptance
       holds: red
-      # The foundation brings what runs the tests: it can write these ones before.
+      # What is around the code, and that the tests need to run: it can be written before.
       installs:
-        - "{,**/}*.{json,jsonc,json5,yaml,yml,toml,ini,cfg,conf,lock,xml,properties,gradle,kts,sln,csproj,mod,sum}"
+        - "{,**/}*.{json,jsonc,json5,yaml,yml,toml,ini,cfg,conf,lock,xml,dist,properties,gradle,kts,sln,csproj,mod,sum}"
         - "{,**/}.*"
-        - "{,**/}*.{config,conf,setup}.*"
+        - "{,packages/*/,apps/*/}*.{config,conf,setup}.*"
+        - "{,packages/*/,apps/*/}{setup,conftest,manage}.py"
+        - "{,packages/*/,apps/*/}{mix.exs,build.sbt,Package.swift,gradlew,gradlew.bat,mvnw,mvnw.cmd,Pipfile}"
         - "{,**/}{Makefile,Dockerfile,Gemfile,Rakefile,Procfile,Justfile,Taskfile,CMakeLists.txt,requirements*.txt}"
-        - "{,**/}{setup,conftest,phpunit,bootstrap}*.{py,php,js,ts,mjs,cjs,mts,cts}"
   - id: acceptance-tests
     label:
       en: The acceptance tests of the batch are green
