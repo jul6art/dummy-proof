@@ -37,6 +37,8 @@ export async function repository(expected: Record<string, Expected>): Promise<Pr
   git(project, 'init', '-q');
   // Not what the person of this machine leaves out of all their repositories.
   git(project, 'config', 'core.excludesFile', devNull);
+  // Git tidies a repository after a commit, on its own time: its files would move while a test compares them.
+  git(project, 'config', 'maintenance.auto', 'false');
   await copyFile(fileURLToPath(new URL('./runner.mjs', import.meta.url)), join(project.root, 'runner.mjs'));
   await mkdir(join(project.root, 'code'));
   await writeFile(join(project.root, 'code/a.ts'), 'export {};\n');
