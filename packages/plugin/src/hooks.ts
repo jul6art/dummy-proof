@@ -114,9 +114,11 @@ async function isAskedAlready(project: Project, event: HookInput): Promise<boole
 
 /** Who plays which role now: read when a tool depends on it. */
 async function rolesOf(project: Project): Promise<Roles> {
-  const place = placeAtWork(await readState(project));
-  const reading = 'batch' in place && (await findingsOf(project, place.batch)).reading;
-  return { work: await workOf(project), isReviewing: Boolean(reading) };
+  const [place, work] = [placeAtWork(await readState(project)), await workOf(project)];
+  // Another agent reviews while the work goes on: nothing of it depends on that.
+  const reading =
+    work === 'in-series' && 'batch' in place && (await findingsOf(project, place.batch)).reading;
+  return { work, isReviewing: Boolean(reading) };
 }
 
 async function refusalOf(project: Project, event: HookInput): Promise<string | undefined> {
@@ -232,6 +234,10 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
   return { words, told };
 }
 
+/** What the agent reads of a file of the engine that is damaged: its name, and who repairs it. */
+const unreadable = ({ message }: EngineError): string =>
+  `The state of this project cannot be read, and only the person can repair it. ${message}`;
+
 /** Answers an event of the session. Nothing means that the agent goes on as it would. */
 export async function answer(input: HookInput, folder: string): Promise<object | undefined> {
   const event = input.hook_event_name;
@@ -241,7 +247,7 @@ export async function answer(input: HookInput, folder: string): Promise<object |
   } catch (error) {
     if (!(error instanceof EngineError)) throw error;
     // Its state cannot be read: nothing is written on top of it, and the agent is not held back.
-    const why = `The state of this project cannot be read, and only the person can repair it. ${error.message}`;
+    const why = unreadable(error);
     if (event === 'PreToolUse') return deny(why);
     if (event !== 'SessionStart') return undefined;
     return { hookSpecificOutput: { hookEventName: event, additionalContext: why } };
@@ -250,7 +256,10 @@ export async function answer(input: HookInput, folder: string): Promise<object |
 
   switch (event) {
     case 'PreToolUse': {
-      const reason = await refusalOf(project, input);
+      const reason = await refusalOf(project, input).catch((error: unknown) => {
+        if (error instanceof EngineError) return unreadable(error);
+        throw error;
+      });
       if (reason) return deny(reason);
       // The person opened it in the app: their agent does not ask them again.
       return (await isAskedAlready(project, input)) ? allow : undefined;

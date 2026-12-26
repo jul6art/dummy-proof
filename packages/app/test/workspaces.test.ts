@@ -208,6 +208,7 @@ it('shows the batch at work in its stage, and where it is among the others', asy
   expect(early).toMatchObject({ place: { stage: 4 }, open: true, batchesLeft: 2 });
   expect(await workspaces.sign(root, early?.print ?? '')).toBe(false);
   expect((await readState(project)).stage).toBe(4);
+  writeFileSync(file('project.yaml'), `${readFileSync(file('project.yaml'), 'utf8')}work: in-series\n`);
   await startBatch(project, '0001-dates', [
     { id: 'suite', label: 'Green', expects: { type: 'file', path: 'suite.md' } },
   ]);
@@ -215,7 +216,7 @@ it('shows the batch at work in its stage, and where it is among the others', asy
     place: { batch: '0001-dates' },
     stage: 4,
     isAtWork: true,
-    batch: { id: '0001-dates', position: 1, count: 2, work: 'sub-agents' },
+    batch: { id: '0001-dates', position: 1, count: 2, work: 'in-series' },
     missing: ['suite'],
     batchesLeft: 0,
   });

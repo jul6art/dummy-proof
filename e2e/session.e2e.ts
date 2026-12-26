@@ -1701,8 +1701,8 @@ for (const [theme, language] of [
     // The review: what it finds keeps the box empty, and the person reads it under the box.
     await expect(window.locator('.gate-way')).toContainText(
       isInSeries
-        ? said('Developed and reviewed in the same session', 'Développé et relu dans la même session')
-        : said('Reviewed by another agent', 'Relu par un autre agent'),
+        ? said('Review: in the same session', 'Relecture : dans la même session')
+        : said('Review: by another agent', 'Relecture : par un autre agent'),
     );
     if (isInSeries) {
       await act({ use: 'Agent', input: { subagent_type: 'dummy-proof:quality', prompt: 'Review' } });

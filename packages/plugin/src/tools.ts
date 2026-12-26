@@ -128,9 +128,15 @@ async function review(project: Project): Promise<Record<string, unknown>> {
   const card = isPlayedHere ? await readFile(new URL('../agents/quality.md', import.meta.url), 'utf8') : '';
   const given = await startReview(project);
   if (!isPlayedHere) return { ...given };
+  const text = card.replace(/^\s*---\n.*?\n---\n/s, '');
+  // It is written for an agent of its own. What only that one does is not for this session.
+  const played = text
+    .replace(/ You did not write it\./, '')
+    .replace(/^1\. Call `review_start`\. It gives/m, '1. This gives');
   const role =
     'You developed this batch, and from now on you are its review, up to "review_end": read it as somebody who did not ' +
-    `write it. What follows is your role. After it, you correct what you found.\n${card.replace(/^\s*---\n.*?\n---\n/s, '')}`;
+    'write it. What follows is your role. The review has started: do not start it again before you have corrected ' +
+    `something. After "review_end", you correct what you found.\n${played.replace(/^## Your answer\n.*/ms, '')}`;
   return { role, ...given };
 }
 

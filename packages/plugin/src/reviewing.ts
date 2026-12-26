@@ -7,8 +7,8 @@ const reads = new Set(['Read', 'Glob', 'Grep', 'ToolSearch']);
 const its = /__(state|review_start|finding_open|finding_confirm|review_end)$/;
 /** The ones that who develops does not have. */
 const onlyIts = /__(review_start|finding_open|finding_confirm|review_end)$/;
-/** What starts another agent, by the names it has had, or many of them at once. */
-const starts = new Set(['Agent', 'Task', 'Workflow']);
+/** What has another agent work: started, by the names it has had, many of them at once, called back, or far from here. */
+const starts = new Set(['Agent', 'Task', 'Workflow', 'SendMessage', 'RemoteTrigger']);
 /** What only who develops does. */
 const writes = new Set(['Write', 'Edit', 'NotebookEdit']);
 const corrects = /__(finding_resolve|finding_ask)$/;
@@ -39,8 +39,8 @@ export function refusalByRole(
   if (work === 'in-series') {
     if (starts.has(tool))
       return (
-        'This project works in series: each role is played in this session, one after the other, and no other agent is ' +
-        'started. Do it here. For the review of a batch, call the tool "review_start".'
+        'This project works in series: each role is played in this session, one after the other, and no other agent ' +
+        'works for it. Do it here. For the review of a batch, call the tool "review_start".'
       );
     if (isReviewing && (writes.has(tool) || (isOurs && corrects.test(tool))))
       return (

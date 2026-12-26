@@ -47,7 +47,7 @@ describe('in series', () => {
   const corrects = ['finding_resolve', 'finding_ask'].map((one) => `${ours}state__${one}`);
 
   it('starts no other agent, whatever the name of the tool, and with sub-agents it does', () => {
-    for (const tool of ['Agent', 'Task', 'Workflow']) {
+    for (const tool of ['Agent', 'Task', 'Workflow', 'SendMessage', 'RemoteTrigger']) {
       for (const roles of [developing, reviewing])
         expect(refusalByRole(tool, undefined, ours, roles), tool).toContain('works in series');
       expect(isRefused(tool), tool).toBe(false);
