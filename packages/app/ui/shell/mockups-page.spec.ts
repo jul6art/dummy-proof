@@ -149,6 +149,28 @@ describe('the proposals of the agent', () => {
     expect(chosen).toHaveBeenCalledOnce();
   });
 
+  it('go on from what is there once the choice is kept, though the project says meanwhile that it changed', async () => {
+    const { bridge, change, chosen, page, press, tick } = await show([element('home'), element('logo')]);
+    const after = (elements: Element[], wait: number, first = () => {}) =>
+      bridge.mockups.mockImplementationOnce(async () => {
+        first();
+        await new Promise((done) => setTimeout(done, wait));
+        return { themes: ['light', 'dark'], elements, isAtWork: true };
+      });
+    const kept = (id: string) => element(id, { kept: [`${id}/1`], isToChoose: false });
+    await tick(0);
+    after([kept('home'), element('logo')], 5, () => void change([kept('home'), element('logo')]));
+    after([kept('home'), element('logo')], 40);
+    await press(act);
+    await vi.waitFor(() => expect(page.querySelector('p[role=status]')).not.toBeNull());
+    expect(page.querySelector('h3')?.textContent).toBe('logo');
+    await tick(0);
+    after([kept('home'), kept('logo')], 5, () => void change([kept('home'), kept('logo')]));
+    after([kept('home'), kept('logo')], 40);
+    await press(act);
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledOnce());
+  });
+
   it('show again what was kept, and what the person had begun when they went elsewhere', async () => {
     const kept = element('home', { kept: ['home/2'], isToChoose: false });
     const { boxes, large, open, page, tick, write } = await show([kept]);

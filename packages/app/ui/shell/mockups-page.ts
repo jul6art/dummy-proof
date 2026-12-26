@@ -160,6 +160,7 @@ export class MockupsPage {
   private readonly requests = inject(Requests);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private reads = 0;
+  private lastRead: Promise<void> = Promise.resolve();
 
   /** The one they went to, or the first one that waits for them. */
   protected readonly element = computed(() => {
@@ -240,7 +241,8 @@ export class MockupsPage {
     this.sending.set(false);
     if (path !== this.path()) return;
     if (!why) this.requests.pick(path, element.id);
-    await this.read(path);
+    await this.settle(path);
+    if (path !== this.path()) return;
     this.refusal.set(why);
     if (why) return;
     const next = this.seen()?.elements.find(({ isToChoose }) => isToChoose);
@@ -249,7 +251,22 @@ export class MockupsPage {
     this.isDone.set(true);
   }
 
-  private async read(path: string): Promise<void> {
+  /** Reads again, until nothing newer is on its way: the project says too that it has changed. */
+  private async settle(path: string): Promise<void> {
+    void this.read(path);
+    let last: Promise<void>;
+    do {
+      last = this.lastRead;
+      await last;
+    } while (last !== this.lastRead);
+  }
+
+  private read(path: string): Promise<void> {
+    this.lastRead = this.readNow(path);
+    return this.lastRead;
+  }
+
+  private async readNow(path: string): Promise<void> {
     const read = ++this.reads;
     const found = await this.bridge.mockups(path).catch(() => undefined);
     if (read !== this.reads) return;
