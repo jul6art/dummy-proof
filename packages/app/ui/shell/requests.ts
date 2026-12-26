@@ -39,9 +39,14 @@ export class Requests {
     this.failure.set(undefined);
   }
 
+  /** What the person has begun for a request, or nothing when they have not touched it. */
+  begunFor(id: string): Draft | undefined {
+    return this.drafts()[id];
+  }
+
   /** Nothing is chosen before the person does, not even what the agent recommends. */
   draftOf(id: string): Draft {
-    return this.drafts()[id] ?? { pick: '', own: '' };
+    return this.begunFor(id) ?? { pick: '', own: '' };
   }
 
   write(id: string, change: Partial<Draft>): void {

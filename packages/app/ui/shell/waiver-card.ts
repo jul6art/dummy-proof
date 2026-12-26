@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import type { Request } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
@@ -34,7 +34,11 @@ type Asked = Extract<Request, { waiver: unknown }>;
         }
       }
       <p class="said"><strong>{{ 'waiver.why' | t }}</strong> {{ drawn(request().waiver.why) }}</p>
-      <dp-writing [label]="'waiver.reason' | t" [(value)]="reason" />
+      <dp-writing
+        [label]="'waiver.reason' | t"
+        [value]="reason()"
+        (valueChange)="requests.write(request().id, { own: $event })"
+      />
       <p class="hint">{{ 'waiver.hint' | t }}</p>
       <div class="ask-acts">
         <button dpButton="primary" [disabled]="!reason().trim()" (click)="decide(reason())">
@@ -48,14 +52,13 @@ type Asked = Extract<Request, { waiver: unknown }>;
 export class WaiverCard {
   readonly path = input.required<string>();
   readonly request = input.required<Asked>();
+  protected readonly requests = inject(Requests);
   /** The words of the agent to begin with: the person keeps them, or writes theirs. */
-  protected readonly reason = linkedSignal({
-    source: () => this.request().id,
-    computation: () => this.request().waiver.why,
-  });
+  protected readonly reason = computed(
+    () => this.requests.begunFor(this.request().id)?.own ?? this.request().waiver.why,
+  );
   protected readonly drawn = drawn;
   private readonly translator = inject(Translator);
-  private readonly requests = inject(Requests);
   protected readonly box = computed(() => {
     const { waiver } = this.request();
     if (!('box' in waiver)) return undefined;

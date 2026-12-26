@@ -187,6 +187,19 @@ describe('the page of the questions', () => {
     expect(bridge.answerWaiver).toHaveBeenLastCalledWith('/work/clinic', 'w1', seen, undefined);
   });
 
+  it('signs a waiver with the words of the person, whatever the agent does while they write', async () => {
+    const { bridge, page, press, set, write } = await show([waiver]);
+    await write('I checked by hand');
+    // Read again, it is another object and the same request.
+    await set([structuredClone(waiver), question('q1')]);
+    expect(page.querySelector('dp-waiver-card textarea')).toHaveProperty('value', 'I checked by hand');
+    await set([]);
+    await set([structuredClone(waiver)]);
+    await press('Waive');
+    const seen = waiver.waiver.box.last.at;
+    expect(bridge.answerWaiver).toHaveBeenLastCalledWith('/work/clinic', 'w1', seen, 'I checked by hand');
+  });
+
   it('names each file that a waiver is for, and not only their folder', async () => {
     const files = (file: string, files: string[]) => ({
       id: 'w2',
