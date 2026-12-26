@@ -134,6 +134,8 @@ describe('the review of a batch', () => {
     ['no rule', { rule: undefined }],
     ['words that are nowhere', { rule: { from: record, words: 'The code is easy to read.' } }],
     ['too few words to be a rule', { rule: { from: record, words: 'slot' } }],
+    ['the words of a file of the code', { rule: { from: 'src/old.js', words: 'one three' } }],
+    ['the words of a file that keeps keys', { rule: { from: '.env', words: 'KEY=of-before' } }],
     ['a document that is not there', { rule: { from: 'docs/none.md', words: past.rule.words } }],
     ['a document of somewhere else', { rule: { from: '../../etc/hosts', words: 'localhost' } }],
     ['no proof', { proof: undefined }],

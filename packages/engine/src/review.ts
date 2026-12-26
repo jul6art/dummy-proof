@@ -9,7 +9,7 @@ import { type Project, readSheet } from './project.ts';
 import { addQuestions, checkQuestion, type Question } from './questions.ts';
 import { isSecretFile, looksSecret } from './secrets.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
-import { filesCovered, git, nameOf, treeOf } from './tree.ts';
+import { filesCovered, git, isUnder, nameOf, treeOf } from './tree.ts';
 
 /** After so many reviews that leave something open, the person decides. */
 export const mostReviews = 3;
@@ -76,9 +76,16 @@ async function ruleOf(project: Project, batch: string, value: unknown): Promise<
   if (bare(rule.words).length < 8) throw new EngineError('damaged', 'Quote enough of the rule to find it');
   const { boxes } = await readChecklist(project, { batch });
   const box = boxes.find(({ id }) => id === rule.from);
+  const name = box ? '' : await nameOf(project.root, rule.from);
+  // The code is what is reviewed: what it says of itself is not a rule.
+  if (!box && (!(isUnder(name, 'docs') || /\.md$/i.test(name)) || isSecretFile(name)))
+    throw new EngineError(
+      'damaged',
+      `${rule.from} is not a document of the project: quote one, or a box of this batch`,
+    );
   const text = box
     ? Object.values(typeof box.label === 'string' ? [box.label] : box.label).join('\n')
-    : await read(project.root, await nameOf(project.root, rule.from));
+    : await read(project.root, name);
   if (text === undefined)
     throw new EngineError('unknown', `No document and no box of this batch is named ${rule.from}`);
   if (!bare(text).includes(bare(rule.words)))
