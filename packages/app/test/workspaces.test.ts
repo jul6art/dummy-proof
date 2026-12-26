@@ -15,15 +15,18 @@ import {
   ask,
   createProject,
   note,
+  noteTold,
   type Project,
   planBatches,
   prove,
   readState,
   requestWaiver,
   startBatch,
+  untold,
 } from '@dummy-proof/engine';
 import { sign, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Quick } from '../electron/api.ts';
 import { checkAnswers, checkPlace, checkStage, type Say, Workspaces } from '../electron/workspaces.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
@@ -234,9 +237,23 @@ it('types the message of a button only when the agent reads one', async () => {
   expect(await after('SessionEnd')).toEqual(['unknown', false]);
   expect(say).not.toHaveBeenCalled();
   expect(await after('Stop')).toEqual(['reading', true]);
-  expect(await workspaces.press(root, 'push')).toBe(true);
+  // Nothing more, until the plugin says that the agent took it: neither a button nor an answer.
+  expect(await workspaces.buttons(root)).toMatchObject({ doing: 'working' });
+  expect(await workspaces.press(root, 'push')).toBe(false);
+  const [id = ''] = await ask(project, [question]);
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe(true);
+  expect(say).toHaveBeenCalledOnce();
+  await note(project, 'UserPromptSubmit');
+  await noteTold(project, await untold(project));
+  await note(project, 'Stop');
+  expect(await Promise.all(['push', 'commit'].map((one) => workspaces.press(root, one as Quick)))).toEqual([
+    true,
+    false,
+  ]);
   expect(say.mock.calls.map(([, message]) => message)).toEqual(['ok', 'push']);
 
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
   git('remote', 'remove', 'origin');
   expect(await workspaces.buttons(root)).toEqual({ doing: 'reading', noPush: 'no-remote' });
   expect(await workspaces.press(root, 'push')).toBe(false);

@@ -1,5 +1,6 @@
 import { type FSWatcher, watch } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import {
   type Answer,
   advance,
@@ -8,9 +9,9 @@ import {
   connectionsOf,
   conversationOf,
   createProject,
+  type Doing,
   doingOf,
   gateOf,
-  isAtRest,
   noPushOf,
   note,
   noteTold,
@@ -25,6 +26,7 @@ import {
   readPack,
   readState,
   type State,
+  type Turn,
   turnOf,
   untold,
   type Where,
@@ -83,7 +85,9 @@ export class Workspaces {
   private readonly packs: PackSources;
   private readonly changed: (path: string) => void;
   private readonly watchers = new Map<string, FSWatcher>();
-  private readonly telling = new Map<string, Promise<void>>();
+  private readonly typing = new Map<string, Promise<unknown>>();
+  /** What the plugin had last said when a message was typed. */
+  private readonly typed = new Map<string, Turn | undefined>();
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
@@ -227,17 +231,38 @@ export class Workspaces {
    * asking for a permission, and the message would answer it: it waits for the end of the turn.
    */
   private tell(path: string): Promise<void> {
-    // One after the other: the same answers would be told twice.
-    const next = (this.telling.get(path) ?? Promise.resolve())
-      .catch(() => {})
-      .then(async () => {
-        const project = await this.open(path);
-        const answers = project ? await untold(project) : [];
-        if (!project || answers.length === 0 || !(await isAtRest(project))) return;
-        if (this.say(path, answers, await conversationOf(project))) await noteTold(project, answers);
-      });
-    this.telling.set(path, next);
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      const answers = project ? await untold(project) : [];
+      if (!project || answers.length === 0) return;
+      if (await this.type(path, project, answers)) await noteTold(project, answers);
+    });
+  }
+
+  /** One message after the other: the same answers would be told twice, or a button pressed over them. */
+  private inOrder<T>(path: string, act: () => Promise<T>): Promise<T> {
+    const next = (this.typing.get(path) ?? Promise.resolve()).catch(() => {}).then(act);
+    this.typing.set(path, next);
     return next;
+  }
+
+  /** Types a message, when the agent reads one. */
+  private async type(path: string, project: Project, message: Answer[] | Quick): Promise<boolean> {
+    const turn = await turnOf(project);
+    if (this.doing(path, turn) !== 'reading') return false;
+    if (!this.say(path, message, await conversationOf(project))) return false;
+    this.typed.set(path, turn);
+    return true;
+  }
+
+  /**
+   * A message that was just typed is at work, before the plugin says so: a second one would wait in the agent, and
+   * answer what the person has not read yet.
+   */
+  private doing(path: string, turn: Turn | undefined): Doing {
+    if (this.typed.has(path) && isDeepStrictEqual(this.typed.get(path), turn)) return 'working';
+    this.typed.delete(path);
+    return doingOf(turn);
   }
 
   /** Starts a project at its kickoff, with the brief of the person. One that is there is left as it is. */
@@ -257,15 +282,16 @@ export class Workspaces {
     const project = await this.open(path);
     if (!project) return { doing: 'unknown' };
     const [turn, noPush] = await Promise.all([turnOf(project), noPushOf(project)]);
-    return { doing: doingOf(turn), ...(noPush ? { noPush } : {}) };
+    return { doing: this.doing(path, turn), ...(noPush ? { noPush } : {}) };
   }
 
   /** Read again before anything is typed: the button on screen can be late. */
   async press(path: string, button: Quick): Promise<boolean> {
-    const { doing, noPush } = await this.buttons(path);
-    if (doing !== 'reading' || (button === 'push' && noPush)) return false;
-    const project = await this.open(path);
-    return project !== undefined && this.say(path, button, await conversationOf(project));
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      if (!project || (button === 'push' && (await noPushOf(project)))) return false;
+      return this.type(path, project, button);
+    });
   }
 
   /** Written before the agent starts: what answers after that is its plugin. */

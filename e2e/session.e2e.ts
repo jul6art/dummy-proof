@@ -2,7 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { access, appendFile, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
-import { createProject, type Project as EngineProject, gateOf, rulingsOf, untold } from '@dummy-proof/engine';
+import {
+  createProject,
+  type Project as EngineProject,
+  gateOf,
+  rulingsOf,
+  turnOf,
+  untold,
+} from '@dummy-proof/engine';
 import { openFolder } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
@@ -600,11 +607,17 @@ test('the person answers what the agent asks, and it is told once, between two t
   await act({ stop: true });
   await expect(screen(window)).toContainText('received ["My answers:');
   await expect(screen(window)).toContainText('R-2 · How long before?');
+  // It has not said yet that it took them: the next answer waits, and would not fall in what it does with the first ones.
   await banner.getByRole('button', { name: 'French Recommended', exact: true }).click();
+  await expect(banner).toContainText('Your answers are recorded.');
+  expect(await received()).toBe(1);
+  await act({ event: 'UserPromptSubmit' });
+  await expect.poll(async () => (await turnOf(asked))?.event).toBe('UserPromptSubmit');
+  await act({ stop: true });
+  await expect.poll(received).toBe(2);
   await expect(banner).toBeHidden();
   // The button they pressed is gone, and the keyboard is not.
   await expect(keys(window)).toBeFocused();
-  await expect.poll(received).toBe(2);
   expect(await untold(asked)).toEqual([]);
   await quit(app);
 });
