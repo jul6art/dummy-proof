@@ -1294,13 +1294,21 @@ for (const [theme, language] of [
     });
     await remark.focus();
     await window.keyboard.type('A cross inside');
+    const confirm = choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') });
+    // Until then, the next one to have the focus is the one that goes back.
+    await expect(confirm).toBeEnabled();
     await window.keyboard.press('Tab');
     await window.keyboard.press('Enter');
     await expect(choosing.getByRole('heading', { name: 'home page' })).toBeVisible();
     const large = choosing.locator('.choosing-view img');
+    // The app draws it when it is asked for: until it is there, nothing is seen.
     const seen = () =>
       large.evaluate(async (image: HTMLImageElement) => {
-        await image.decode();
+        const isDrawn = await image.decode().then(
+          () => true,
+          () => false,
+        );
+        if (!isDrawn) return undefined;
         const canvas = document.createElement('canvas');
         [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
         const context = canvas.getContext('2d');
@@ -1309,17 +1317,21 @@ for (const [theme, language] of [
         return { size: [image.naturalWidth, image.naturalHeight], ground: at(1400, 880), first: at(20, 20) };
       });
     // Drawn as it is, twice as dense, and its script did not turn it red.
-    expect(await seen()).toEqual({ size: [1440, 900], ground: [250, 250, 250], first: [10, 125, 90] });
+    const patient = { timeout: 15_000 };
+    await expect
+      .poll(seen, patient)
+      .toEqual({ size: [1440, 900], ground: [250, 250, 250], first: [10, 125, 90] });
     await choosing.getByRole('button', { name: said('Dark', 'Sombre') }).click();
-    await expect.poll(async () => (await seen()).ground).toEqual([16, 16, 16]);
+    await expect.poll(async () => (await seen())?.ground, patient).toEqual([16, 16, 16]);
     const box = (title: string) => choosing.getByRole('checkbox', { name: new RegExp(title) });
     await box(titles[0] ?? '').focus();
     await window.keyboard.press('Space');
     await box(titles[1] ?? '').focus();
     await window.keyboard.press('Space');
     await window.screenshot({ path: test.info().outputPath(`mockups-${theme}.png`), scale: 'css' });
-    await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
-    await expect(choosing).toBeHidden();
+    await confirm.click();
+    // The images of what is kept are made before it says that it is done.
+    await expect(choosing).toBeHidden({ timeout: 15_000 });
 
     // The agent reads all of it in one message, and draws again.
     const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
