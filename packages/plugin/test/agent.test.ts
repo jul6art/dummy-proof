@@ -17,8 +17,8 @@ import { join } from 'node:path';
 import {
   ask,
   connectionsOf,
+  fieldsToAsk,
   gateOf,
-  identityOf,
   isAtRest,
   note,
   pendingOf,
@@ -906,14 +906,12 @@ it('has a skill for the kickoff, that speaks of fields and tools that exist', as
   const text = await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'kickoff' });
   const project = await start();
-  const { missing, values } = await identityOf(project);
-  const known = [...missing, ...Object.keys(values), 'url', 'domain', 'remote'];
   const lines = text.split('\n').filter((line) => line.startsWith('- '));
   const named = lines.flatMap((line) =>
     [...(line.split(':')[0]?.matchAll(/`(\w+)`/g) ?? [])].map(([, name]) => String(name)),
   );
-  expect(named).toHaveLength(11);
-  expect(named.filter((name) => !known.includes(name))).toEqual([]);
+  // The app has the agent begin for these ones: it asks for no other.
+  expect(named.sort()).toEqual([...fieldsToAsk, 'documents', 'url', 'domain', 'remote'].sort());
   const [tools = ''] = await play(project.root, [{ tools: true }]);
   for (const tool of ['state', 'ask', 'prove']) {
     expect(text).toContain(`\`${tool}\``);

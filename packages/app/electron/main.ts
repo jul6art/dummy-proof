@@ -175,8 +175,8 @@ function serveSessions(
     const installed = (await agent) ?? (await locate());
     if (installed) {
       if (!sessions.open.includes(path)) await workspaces.starting(path);
-      // The same conversation knows what it was doing.
-      const prompt = how === 'resume' ? undefined : await workspaces.firstWords(path);
+      // The same conversation knows what it was doing, and another one is for what the person has in mind.
+      const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
       sessions.start(path, how, size, installed, { folders: await foldersOf(path), prompt });
     }
     return installed !== undefined;

@@ -194,6 +194,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'answerWaiver',
       'ask',
       'identityOf',
+      'fieldsToAsk',
       'isAtRest',
       'doingOf',
       'noPushOf',

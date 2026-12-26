@@ -81,6 +81,17 @@ const fields: Record<IdentityField, Field> = {
   work: { holds: oneOf('sub-agents', 'in-series'), usual: 'sub-agents' },
 };
 
+/** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
+export const fieldsToAsk: readonly IdentityField[] = [
+  'license',
+  'visibility',
+  'conversation',
+  'documentsLanguage',
+  'codeLanguage',
+  'interfaceLanguages',
+  'push',
+];
+
 export const all: [IdentityField, Field][] = Object.entries(fields) as [IdentityField, Field][];
 
 export interface Sheet {

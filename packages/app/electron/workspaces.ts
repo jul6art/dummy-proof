@@ -11,6 +11,7 @@ import {
   createProject,
   type Doing,
   doingOf,
+  fieldsToAsk,
   gateOf,
   identityOf,
   noPushOf,
@@ -363,14 +364,15 @@ export class Workspaces {
     if (project) await note(project, 'start');
   }
 
-  /** What a new conversation starts with, when the project waits for the agent to begin: the skill of its kickoff. */
+  /** What a first conversation starts with, when the agent has something to ask: the skill of the kickoff. */
   async firstWords(path: string): Promise<string | undefined> {
     const project = await this.open(path).catch(() => undefined);
     if (!project || (await readState(project)).stage !== 0) return undefined;
     const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
     // Asked already, it is for the person to answer.
     const isAsked = waiting.some((one) => 'question' in one);
-    return missing.length > 0 && !isAsked ? '/dummy-proof:kickoff' : undefined;
+    const isToAsk = missing.some((field) => fieldsToAsk.includes(field));
+    return isToAsk && !isAsked ? '/dummy-proof:kickoff' : undefined;
   }
 
   async connections(path: string): Promise<Connections> {

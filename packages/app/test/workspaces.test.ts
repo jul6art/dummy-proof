@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -305,6 +306,32 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.rule(root, [{ id, answer: 'Mine' }])).toBe('kept');
   expect(await workspaces.firstWords(root)).toBeUndefined();
   expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'Mine' } });
+});
+
+it('has the agent begin by itself only for what it has to ask, and at the kickoff', async () => {
+  for (const field of ['conversation', 'documentsLanguage', 'codeLanguage', 'interfaceLanguages']) {
+    expect(await workspaces.fill(root, field, 'en')).toBe('kept');
+  }
+  expect(await workspaces.fill(root, 'visibility', 'private')).toBe('kept');
+  expect(await workspaces.fill(root, 'push', 'never')).toBe('kept');
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
+  const state = join(root, '.dummy-proof/state.json');
+  const before = readFileSync(state, 'utf8');
+  writeFileSync(state, before.replace('"stage": 0', '"stage": 1'));
+  copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/1.yaml'));
+  expect(await workspaces.firstWords(root)).toBeUndefined();
+  writeFileSync(state, before);
+  expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');
+  // The rest is beside the session, for the person: the agent has nothing to say of it.
+  expect((await workspaces.identity(root))?.missing).toEqual([
+    'name',
+    'commit',
+    'tag',
+    'brand',
+    'packs',
+    'work',
+  ]);
+  expect(await workspaces.firstWords(root)).toBeUndefined();
 });
 
 it('says that a proof has started, to a panel that is open', async () => {
