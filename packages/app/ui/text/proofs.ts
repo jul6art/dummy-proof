@@ -1,6 +1,7 @@
 import type { BoxSeen, Expected, Reason } from '../../electron/api';
 import type { BoxState } from '../kit/box';
 import type { PlainKey, TextKey } from './en';
+import { fields, labelOf } from './identity';
 import type { Translator } from './translator';
 import { commandLine, drawn } from './written';
 
@@ -47,6 +48,8 @@ function expectedText(expects: Expected, t: Translator): string {
         : t.text('expects.signature');
     case 'rulings':
       return t.text('expects.rulings', { files: expects.in.join(', ') });
+    case 'identity':
+      return t.text('expects.identity');
   }
 }
 
@@ -67,6 +70,8 @@ function provenText({ expected, count, score, files, rulings = [] }: Proof, t: T
     }
     case 'signature':
       return t.text('proof.signed');
+    case 'identity':
+      return t.text('proof.identity');
     case 'rulings': {
       const { length } = rulings;
       if (length === 0) return t.text('proof.rulings.none');
@@ -126,6 +131,11 @@ function refusedText(proof: Proof, t: Translator): string {
       return t.text('reason.exit-code', { code: exitCode ?? '?' });
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
+    case 'field-missing': {
+      const names = proof.fields?.map((name) => fields.find((one) => one === name)) ?? [];
+      const missing = names.flatMap((name) => (name ? [labelOf(name, t)] : []));
+      return t.text('reason.field-missing', { fields: missing.join(', ') });
+    }
     case 'no-file':
     case 'empty-file':
     case 'not-in-file':

@@ -1,18 +1,24 @@
-import { writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   ask,
   conversationOf,
+  createProject,
   EngineError,
+  gateOf,
   type IdentityField,
   identityOf,
   openProject,
+  type Project,
   pendingOf,
+  prove,
+  repositoryOf,
   rulingsOf,
 } from '@dummy-proof/engine';
-import { fillIdentity, rule } from '@dummy-proof/engine/person';
+import { fillIdentity, initRepository, keepBrief, keepUsual, rule } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
-import { folder, put, start, text } from './helpers/project.ts';
+import { box, folder, put, start, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
 /** Written in two parts: what looks for keys in this repository would find one. */
@@ -41,9 +47,10 @@ describe('a question about the sheet', () => {
     ]);
     const { values, missing } = await identityOf(project);
     expect(values).toMatchObject({ license: 'My own license', interfaceLanguages: ['en', 'fr'] });
-    expect(missing).toEqual([]);
+    expect(missing).not.toContain('license');
+    expect(missing).toContain('push');
     expect((await rulingsOf(project)).map(({ answer }) => answer)).toEqual(['My own license', 'en, fr']);
-    // The one they left is still asked, and the usual waits in its place.
+    // The one they left is still asked.
     expect((await pendingOf(project)).map((one) => 'id' in one && one.id)).toEqual([push]);
   });
 
@@ -54,6 +61,8 @@ describe('a question about the sheet', () => {
       ['conversation', ['fr', 'the language of the moon']],
       ['license', ['MIT', key]],
       ['documents', ['repository', 'outside']],
+      ['remote', ['https://example.com/a.git', 'ext::sh -c id']],
+      ['remote', ['https://example.com/a.git', '--upload-pack=id']],
       ['constructor', ['a', 'b']],
     ] as [IdentityField, string[]][]) {
       await expect(ask(project, [about(field, options)]), field).rejects.toThrow(EngineError);
@@ -87,16 +96,23 @@ describe('the identity sheet', () => {
   it('has every field once the person has chosen a license, and says that it waits for it', async () => {
     const project = await start();
     expect((await identityOf(project)).missing).toContain('license');
-    await fillIdentity(project, {});
+    // Nothing is taken in the place of the person: what is usual is only said.
+    await fillIdentity(project, { conversation: 'fr' });
+    const { values: said, usual } = await identityOf(project);
+    expect(said).toEqual({ conversation: 'fr', documents: 'repository' });
+    expect(usual).toMatchObject({ name: basename(project.root), push: 'on-request' });
+    expect(Object.keys(usual)).not.toContain('license');
+    await keepUsual(project);
     const { values, missing } = await identityOf(project);
     expect(missing).toEqual(['license']);
     expect(values).toEqual({
       name: basename(project.root),
       codeLanguage: 'en',
       documentsLanguage: 'en',
-      conversation: 'en',
+      conversation: 'fr',
       interfaceLanguages: ['en'],
       visibility: 'private',
+      documents: 'repository',
       commit: 'One commit for each batch, named after it',
       push: 'on-request',
       tag: 'on-request',
@@ -162,7 +178,7 @@ describe('the identity sheet', () => {
       { brand: '/etc' },
       { packs: 'core' },
       { name: 'two\nlines' },
-      { documents: 'local' },
+      { documents: 'outside' },
       { toString: 'x' },
     ]) {
       await expect(fillIdentity(project, wrong), JSON.stringify(wrong)).rejects.toMatchObject({
@@ -174,6 +190,7 @@ describe('the identity sheet', () => {
 
   it('does not count a value that somebody broke by hand', async () => {
     const project = await start();
+    await keepUsual(project);
     await fillIdentity(project, { license: 'MIT' });
     await put(
       project,
@@ -185,4 +202,90 @@ describe('the identity sheet', () => {
     await writeFile(join(other, 'none'), '');
     expect((await identityOf({ root: other })).missing).toContain('name');
   });
+});
+
+describe('the repository', () => {
+  it('is made when the person agrees, with the address they gave, and never twice', async () => {
+    const project = await start();
+    expect(await repositoryOf(project)).toBe('none');
+    await fillIdentity(project, { remote: 'git@example.com:me/clinic.git' });
+    expect(await repositoryOf(project)).toBe('none');
+    await initRepository(project);
+    expect(await repositoryOf(project)).toBe('own');
+    expect(git(project, 'remote', 'get-url', 'origin')).toBe('git@example.com:me/clinic.git\n');
+    expect((await identityOf(project)).values.branch).toBe(git(project, 'branch', '--show-current').trim());
+    await expect(initRepository(project)).rejects.toMatchObject({ code: 'exists' });
+    // What the agent changes is seen from there on.
+    await writeFile(join(project.root, 'code.ts'), 'export {};\n');
+    expect((await gateOf(project, { stage: 0 })).strays).toEqual(['code.ts']);
+    // An address git has is not changed from here.
+    await expect(fillIdentity(project, { remote: 'git@example.com:me/other.git' })).rejects.toMatchObject({
+      code: 'exists',
+    });
+    expect((await identityOf(project)).values.remote).toBe('git@example.com:me/clinic.git');
+  });
+
+  it('of a folder above is left alone', async () => {
+    const above = await folder();
+    execFileSync('git', ['init', '-q'], { cwd: above });
+    await mkdir(join(above, 'clinic'));
+    const project = await createProject(join(above, 'clinic'), {
+      documents: 'repository',
+      checklist: [box('one')],
+    });
+    expect(await repositoryOf(project)).toBe('above');
+    await fillIdentity(project, { remote: 'git@example.com:me/clinic.git' });
+    await expect(initRepository(project)).rejects.toMatchObject({ code: 'exists' });
+    expect(execFileSync('git', ['remote'], { cwd: above, encoding: 'utf8' })).toBe('');
+  });
+});
+
+describe('where the documents are kept', () => {
+  const seen = (project: Project) => git(project, 'ls-files', '--others', '--exclude-standard').split('\n');
+
+  it('can change at the kickoff, one way and back', async () => {
+    const project = await start();
+    git(project, 'init', '-q');
+    await keepBrief(project, [{ from: 'Typed', text: 'A clinic' }]);
+    expect(seen(project)).toContain('docs/history.md');
+    await fillIdentity(project, { documents: 'local' });
+    expect(seen(project)).toEqual(['ready.md', '']);
+    expect((await openProject(project.root)).documents).toBe('local');
+    await fillIdentity(await openProject(project.root), { documents: 'repository' });
+    expect(seen(project)).toEqual(expect.arrayContaining(['docs/history.md', '.dummy-proof/project.yaml']));
+    expect(seen(project)).not.toContain('docs/.gitignore');
+  });
+
+  it('does not change once git has them, or where it would hide a file of the person', async () => {
+    const project = await start();
+    git(project, 'init', '-q');
+    const sheet = await text(project, 'project.yaml');
+    await writeFile(join(project.root, 'docs/specs.md'), 'Mine\n');
+    await expect(fillIdentity(project, { documents: 'local' })).rejects.toMatchObject({ code: 'exists' });
+    await rm(join(project.root, 'docs/specs.md'));
+    git(project, 'add', '.dummy-proof');
+    await expect(fillIdentity(project, { documents: 'local' })).rejects.toMatchObject({ code: 'exists' });
+    expect(await text(project, 'project.yaml')).toBe(sheet);
+    git(project, 'rm', '-q', '--cached', '-r', '.dummy-proof');
+    await put(project, 'stages/1.yaml', await text(project, 'stages/0.yaml'));
+    await put(project, 'state.json', (await text(project, 'state.json')).replace('"stage": 0', '"stage": 1'));
+    await expect(fillIdentity(project, { documents: 'local' })).rejects.toMatchObject({
+      code: 'not-at-work',
+    });
+  });
+});
+
+it('keeps its box empty as long as a field is missing, and says which one', async () => {
+  const project = await start('repository', [box('sheet', { type: 'identity' })]);
+  const proven = () => prove(project, { stage: 0 }, 'sheet');
+  expect(await proven()).toMatchObject({ passed: false, reason: 'field-missing' });
+  await keepUsual(project);
+  expect(await proven()).toMatchObject({ passed: false, reason: 'field-missing', fields: ['license'] });
+  await fillIdentity(project, { license: 'MIT' });
+  expect(await proven()).toMatchObject({ passed: true });
+  const [ticked] = (await gateOf(project, { stage: 0 })).boxes;
+  expect(ticked?.status).toBe('ticked');
+  // Taken away since, it is empty again.
+  await put(project, 'project.yaml', (await text(project, 'project.yaml')).replace(/^license.*\n/m, ''));
+  expect((await gateOf(project, { stage: 0 })).boxes[0]).toMatchObject({ status: 'empty', stale: true });
 });

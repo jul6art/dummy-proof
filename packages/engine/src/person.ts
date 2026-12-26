@@ -6,7 +6,8 @@ import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines, write as writeFile } from './files.ts';
 import { changeBox, follow, lastRunOf, log, openGate, type Proof, personFile, proofIn } from './gate.ts';
-import { fillIn, type Identity, valueFrom } from './identity.ts';
+import { type Identity, valueFrom } from './identity.ts';
+import { fillIn } from './kickoff.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import { changeFolders, type Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
@@ -17,7 +18,8 @@ import { straysOf } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 
 export { keepBrief, type Piece } from './brief.ts';
-export { fillIdentity } from './identity.ts';
+export { valueFrom } from './identity.ts';
+export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
 
 /** No name and no address: the files of a project can be public. */
 async function write({ root }: Project, act: 'sign' | 'waive' | 'refuse', about: object): Promise<void> {

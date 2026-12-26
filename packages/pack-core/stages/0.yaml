@@ -6,9 +6,9 @@ boxes:
     expects: { type: file, path: docs/history.md }
   - id: identity-sheet
     label:
-      en: The identity sheet is complete, and you read it
-      fr: La fiche d'identité est complète, et vous l'avez relue
-    expects: { type: signature, of: [.dummy-proof/project.yaml] }
+      en: Each field of the identity sheet is filled
+      fr: Chaque champ de la fiche d'identité est rempli
+    expects: { type: identity }
   - id: license
     label:
       en: The license is chosen, and its file is there

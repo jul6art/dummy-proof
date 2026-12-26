@@ -1,4 +1,4 @@
-import { lstat, mkdir, realpath, stat } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { parse, parseDocument } from 'yaml';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
@@ -6,6 +6,7 @@ import { EngineError } from './errors.ts';
 import { alone, append, inside, read, write } from './files.ts';
 import { findState, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
+import { filesAt, git } from './tree.ts';
 
 /** `repository`: the state and the documents are committed with the code. `local`: git does not see them. */
 export type Documents = 'repository' | 'local';
@@ -63,6 +64,28 @@ async function checkRoom(root: string): Promise<void> {
     'exists',
     `The documents cannot stay out of git: docs/ has its own ${taken.join(', ')}`,
   );
+}
+
+/**
+ * Moves the state and the documents in or out of git. What git has already would stay in its history, and what the
+ * person has under one of these names would be hidden: neither is done.
+ */
+export async function keepDocuments({ root }: Project, kept: Documents): Promise<void> {
+  const isHidden = (await read(root, hidden.path)) === hidden.text;
+  if (kept === 'repository') {
+    if (isHidden) await rm(await inside(root, hidden.path));
+  } else {
+    const ours = documents.map((name) => `docs/${name}`);
+    if (await git(root, 'ls-files', '-z', '--', '.dummy-proof', ...ours)) {
+      throw new EngineError('exists', 'Git has the state or the documents of the project already');
+    }
+    const later = ours.filter((path) => path !== 'docs/history.md' && path !== 'docs/brief/');
+    const theirs = isHidden ? [] : await filesAt(root, [hidden.path, ...later], { withLinks: true });
+    if (theirs.length > 0) {
+      throw new EngineError('exists', `The documents cannot stay out of git: ${theirs.join(', ')}`);
+    }
+  }
+  await hide(root, kept);
 }
 
 /** Starts a project in a folder, at the kickoff, with the checklist of that stage. */

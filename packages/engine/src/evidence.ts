@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { unlessOutside } from './errors.ts';
 import { type Expected, isCommand, isReport, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
+import { identityOf } from './identity.ts';
 import { type Count, countTests } from './junit.ts';
 import { names, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
@@ -43,6 +44,8 @@ const reasons = [
   'not-signed',
   /** These rulings are in none of the documents. */
   'not-written-down',
+  /** These fields of the identity sheet wait for the person. */
+  'field-missing',
 ] as const;
 export type Reason = (typeof reasons)[number];
 
@@ -61,6 +64,8 @@ export interface Evidence {
   files?: string[];
   /** The rulings that are written down, or the ones that are not. */
   rulings?: string[];
+  /** The fields of the identity sheet that are filled, or the ones that are not. */
+  fields?: string[];
   /** Where the run wrote its report: the only file it may change. */
   reports?: string[];
   /** The marks of what was read: the report, all that was printed, and the files it depends on. */
@@ -86,6 +91,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   files: isTexts,
   reports: isTexts,
   rulings: isTexts,
+  fields: isTexts,
   report: isText,
   output: isText,
   tree: isText,
@@ -316,7 +322,12 @@ const rulings: Read<'rulings'> = async (root, { in: paths }) => {
   return missing.length > 0 ? { reason: 'not-written-down', rulings: missing } : { rulings: all };
 };
 
-const readers = { tests, command, score, file, capture, signature, rulings };
+const identity: Read<'identity'> = async (root) => {
+  const { values, missing } = await identityOf({ root });
+  return missing.length > 0 ? { reason: 'field-missing', fields: missing } : { fields: Object.keys(values) };
+};
+
+const readers = { tests, command, score, file, capture, signature, rulings, identity };
 
 /** Reads what a box expects, and nothing else: the one who asks does not choose the command. */
 export function evidenceOf(root: string, expected: Expected, context: Context): Promise<Evidence> {
@@ -332,6 +343,7 @@ async function hasChanged(root: string, expected: Expected, { tree, reports }: E
   if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
   // Another one since, or a document that lost one.
   if (expected.type === 'rulings') return (await rulingsIn(root, expected.in)).missing.length > 0;
+  if (expected.type === 'identity') return (await identityOf({ root })).missing.length > 0;
   if (expected.type !== 'tests' && expected.type !== 'command') return false;
   const files = await filesCovered(root, expected.covers, reports);
   return !files || tree !== printOf(await treeOf(root, files));

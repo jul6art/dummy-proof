@@ -125,6 +125,7 @@ describe('the line under a box', () => {
       'wrong-size': true,
       'not-signed': true,
       'not-written-down': true,
+      'field-missing': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

@@ -220,6 +220,10 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'closeFolder',
       // Their fields and their one file are fixed: see identity.test.ts and brief.test.ts.
       'fillIdentity',
+      'initRepository',
+      'keepUsual',
+      'valueFrom',
+      'repositoryOf',
       'keepBrief',
       'openFolder',
       'refusalToRead',

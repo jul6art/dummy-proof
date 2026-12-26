@@ -4,6 +4,7 @@ import type {
   Doing,
   Expected,
   Gate,
+  IdentityField,
   NoPush,
   Place,
   Progress,
@@ -13,7 +14,7 @@ import type {
   Where,
 } from '@dummy-proof/engine';
 
-export type { BoxSeen, Expected, Place, Progress, Question, Reason, Where };
+export type { BoxSeen, Expected, IdentityField, Place, Progress, Question, Reason, Where };
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 
