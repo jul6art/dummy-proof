@@ -5,6 +5,7 @@ import {
   gateOf,
   identityOf,
   kitOf,
+  type PackSources,
   type Project,
   pendingOf,
   placeAtWork,
@@ -12,6 +13,7 @@ import {
   proposeKit,
   prove,
   type Question,
+  readingsOf,
   readState,
   requestWaiver,
   rulingsOf,
@@ -52,6 +54,10 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
+    // What the person opened to it, out of the project.
+    readings: (await readingsOf(project)).flatMap(({ path, as, state }) =>
+      state === 'open' ? [{ path, as }] : [],
+    ),
     // The fields that nobody has filled: ask for these, and for no other.
     ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer }) => ({ id, text, answer })),
@@ -76,11 +82,14 @@ async function whereWeAre(project: Project): Promise<Record<string, unknown>> {
   };
 }
 
+function packsHere(): PackSources {
+  if (packSources) return packSources;
+  throw new EngineError('unknown', 'The starter kit comes with the app, and there is none here');
+}
+
 /** The files as the person would read them. The license is theirs, and long: its name is enough. */
 async function kitShown(project: Project): Promise<Record<string, unknown>> {
-  if (!packSources)
-    throw new EngineError('unknown', 'The starter kit comes with the app, and there is none here');
-  const kit = await kitOf(project, packSources, { isDraft: true });
+  const kit = await kitOf(project, packsHere(), { isDraft: true });
   if (!kit) return { files: [], waitsFor: (await identityOf(project)).missing };
   return {
     files: kit.files.map(({ path, text, from, state, before }) => ({
@@ -105,7 +114,8 @@ export const tools: Record<string, Tool> = {
     title: 'Where the project is',
     description:
       'Reads the stage, the batch at work, each box of the gate with what it expects, what waits for the person, the ' +
-      'last rulings they gave, and what can be written now. Read it before you start, and after each proof.',
+      'last rulings they gave, what they opened to you out of the project, and what can be written now. Read it before ' +
+      'you start, and after each proof.',
     takes: {},
     isReadOnly: true,
     run: stateOf,
@@ -191,7 +201,8 @@ export const tools: Record<string, Tool> = {
     description:
       'Proposes files the project would start with: other words for the ones of the tool "kit", or new ones. Nothing is ' +
       'written: the person reads each file in the app, against the one that is there, and approves it or not. Propose a ' +
-      'file again to change your words. The license is not yours to propose. Only at the kickoff.',
+      'file again to change your words. The license is not yours to propose. In the file of the ground rules, each rule ' +
+      'you add ends with where you read it, like "(`../model/CLAUDE.md:12`)". Only at the kickoff.',
     takes: {
       files: {
         type: 'array',
@@ -202,6 +213,13 @@ export const tools: Record<string, Tool> = {
           properties: {
             path: text('Its path from the root of the project, like "docs/claude/core.md"', 200),
             text: text('The whole file, as it would be written', 100_000),
+            takenFrom: {
+              type: 'array',
+              maxItems: 20,
+              items: text('A file you read, by its path from the project, like "../model/README.md"', 1_000),
+              description:
+                'What you took after, in what the person opened to you. They read it beside the file',
+            },
           },
           required: ['path', 'text'],
           additionalProperties: false,
@@ -210,7 +228,7 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { files }) => ({
-      proposed: await proposeKit(project, files as { path: string; text: string }[]),
+      proposed: await proposeKit(project, files as Parameters<typeof proposeKit>[1], packsHere()),
       written: false,
     }),
   },

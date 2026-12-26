@@ -22,7 +22,7 @@ import {
   turnOf,
   untold,
 } from '@dummy-proof/engine';
-import { openFolder } from '@dummy-proof/engine/person';
+import { openReading } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
@@ -163,7 +163,7 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   // The person opened a folder to the agent, out of the project.
   const model = test.info().outputPath('model');
   await mkdir(model);
-  await openFolder(held, model);
+  await openReading({ ...held, agreements: join(data(), 'agreements.json') }, model, 'model');
   // The node of the person is there, and does not work.
   const broken = test.info().outputPath('bin');
   await mkdir(broken, { recursive: true });

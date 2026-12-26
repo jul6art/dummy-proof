@@ -13,3 +13,18 @@ const forms = [
 
 /** Whether a text holds something that looks like a key. It can be wrong, and says nothing of what it does not know. */
 export const looksSecret = (text: string): boolean => forms.some((form) => form.test(text));
+
+const keepsKeys = [
+  /^\.env(\..+)?$|\.env$|^\.envrc$/,
+  /\.(pem|key|p12|pfx|jks|keystore|kdbx?|ppk|tfstate|tfstate\.backup)$|^id_(rsa|dsa|ecdsa|ed25519)/,
+  /^[._](npmrc|netrc|pypirc|pgpass|git-credentials|htpasswd|my\.cnf|terraformrc|vault-token)$/,
+  /^\.?credentials(\.[a-z]+)?$|^(auth|service-account.*)\.json$|^secrets?\.[a-z]+$/,
+];
+
+/** Whether a file is one that keeps keys, by its name. One that shows the form of another keeps none. */
+export function isSecretFile(path: string): boolean {
+  const parts = path.toLowerCase().split(/[\\/]/);
+  if (parts.some((one) => /^\.(ssh|gnupg|aws|azure|kube|docker)$/.test(one))) return true;
+  const name = parts.at(-1) ?? '';
+  return !/\.(example|sample|template|dist)$/.test(name) && keepsKeys.some((form) => form.test(name));
+}

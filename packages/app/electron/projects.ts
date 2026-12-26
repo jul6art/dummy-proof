@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
-import { openFolders, openProject, type Progress } from '@dummy-proof/engine';
+import { openedIn, type Progress, type Project } from '@dummy-proof/engine';
 import { readJson, writeJson } from './files.ts';
 
 export interface KnownProject {
@@ -93,12 +93,11 @@ export class ProgressReader {
   }
 }
 
-/** The folders the person opened to the agent of a project. The agent does not start with one that is gone. */
-export async function foldersOf(path: string): Promise<string[]> {
-  try {
-    return (await openFolders(await openProject(path))).filter((folder) => existsSync(folder));
-  } catch {
-    // No project here yet, or one that cannot be read: nothing was opened.
-    return [];
-  }
+/**
+ * The folders the person opened to the agent of a project, for it to start with. A file alone is not one of them: the
+ * plugin lets the agent read it.
+ */
+export async function foldersOf(project: Project): Promise<string[]> {
+  const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  return (await openedIn(project)).filter(isFolder);
 }

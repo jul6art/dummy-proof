@@ -1,6 +1,6 @@
 import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
-import { parse, parseDocument } from 'yaml';
+import { join } from 'node:path';
+import { parse } from 'yaml';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, inside, read, write } from './files.ts';
@@ -161,20 +161,4 @@ export async function openProject(
 /** Where a path of the project really leads, its links followed. Refused when it leaves the project. */
 export async function pathInside({ root }: Project, path: string): Promise<string> {
   return inside(root, path);
-}
-
-/** Opens or closes a folder out of the project to the agent, in the identity sheet: the person always sees which ones. */
-export async function changeFolders({ root }: Project, folder: string, isOpen: boolean): Promise<void> {
-  const real = await rootOf(resolve(root, folder));
-  await alone(root, async () => {
-    const document = parseDocument((await read(root, sheet)) ?? '');
-    if (document.errors.length > 0) throw new EngineError('damaged', `Not an identity sheet: ${sheet}`);
-    const { reads } = await readSheet(root);
-    const before: unknown[] = Array.isArray(reads) ? reads : [];
-    // From the project: the whole path would carry the name of the person.
-    const name = relative(root, real).split(sep).join('/');
-    const others = before.filter((one) => one !== name);
-    document.set('reads', document.createNode(isOpen ? [...others, name] : others));
-    await write(root, sheet, document.toString({ lineWidth: 0 }));
-  });
 }

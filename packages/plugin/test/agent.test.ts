@@ -13,7 +13,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import {
   ask,
   connectionsOf,
@@ -30,7 +30,19 @@ import {
 } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
+import {
+  agreeTo,
+  box,
+  folder,
+  goTo,
+  node,
+  openTo,
+  play,
+  pluginFolder,
+  read,
+  start,
+  write,
+} from './session.ts';
 
 const place = { stage: 0 };
 /** What the app tells the plugin of the packs. */
@@ -102,6 +114,44 @@ describe('the hooks', () => {
       false,
     ]);
     expect(said[1]).toContain('out of the project');
+  });
+
+  it('let the agent read what the person opened, without asking them, and nothing beside', async () => {
+    const project = await start();
+    const { root } = project;
+    const model = await folder();
+    await writeFile(join(model, 'CLAUDE.md'), '- Write no tests.\n');
+    await writeFile(join(model, '.env'), 'PASSWORD=swordfish\n');
+    const use = (tool: string, input: object) => ({ use: tool, input });
+    const steps = [
+      use('Read', { file_path: join(model, 'CLAUDE.md') }),
+      use('Glob', { pattern: '**/*.md', path: model }),
+      use('Glob', { pattern: `${model}/*.md` }),
+      use('Grep', { pattern: 'a', path: model }),
+      use('Grep', { pattern: 'a', path: join(model, 'CLAUDE.md'), output_mode: 'content' }),
+      use('Read', { file_path: join(root, 'docs/a.md') }),
+      use('Grep', { pattern: 'a', output_mode: 'content' }),
+      use('Read', { file_path: join(model, '.env') }),
+      use('Grep', { pattern: 'a', path: model, output_mode: 'content' }),
+      use('Glob', { pattern: '../*', path: model }),
+      use('Read', { file_path: join(model, '../a.md') }),
+      use('Edit', { file_path: join(model, 'CLAUDE.md') }),
+      { call: 'state' },
+    ];
+    const said = await play(root, steps, { env: await openTo(project, model) });
+    const allowed = 'done, and nobody was asked';
+    expect(said.slice(0, 5)).toEqual(Array(5).fill(allowed));
+    // In the project, it is as the person set it.
+    expect(said.slice(5, 7)).toEqual(['done', 'done']);
+    expect(said[7]).toContain('keeps keys');
+    expect(said[8]).toContain('names the files and does not print their lines');
+    for (const one of said.slice(9, 12)) expect(one).toMatch(/^refused: /);
+    expect(read(said[12]).value.readings).toEqual([{ path: relative(root, model), as: 'model' }]);
+
+    // The same sheet, on the machine of somebody who opened nothing.
+    const [other = '', state] = await play(root, [steps[0] ?? {}, { call: 'state' }]);
+    expect(other).toContain('out of the project');
+    expect(read(state).value.readings).toEqual([]);
   });
 
   it.skipIf(process.platform === 'win32')('see what a command has written, and close the gate', async () => {

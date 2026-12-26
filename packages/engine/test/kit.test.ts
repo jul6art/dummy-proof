@@ -60,6 +60,8 @@ async function kickedOff(more: object = {}, root?: string): Promise<Project> {
   return project;
 }
 
+const propose = (project: Project, files: Parameters<typeof proposeKit>[1]) =>
+  proposeKit(project, files, sources);
 const shown = async (project: Project, holder?: string): Promise<Kit> => {
   const kit = await kitOf(project, sources, holder === undefined ? {} : { holder });
   if (!kit) throw new Error('No kit');
@@ -136,7 +138,7 @@ describe('the starter kit', () => {
   it('writes nothing in the project when the agent proposes, and shows what it proposed', async () => {
     const project = await kickedOff();
     const before = listed(project);
-    const names = await proposeKit(project, [
+    const names = await propose(project, [
       { path: 'README.md', text: '# Clinic\n\nBookings, without a phone.\n' },
       { path: 'docs/claude/review.md', text: '# Review\n' },
     ]);
@@ -146,7 +148,7 @@ describe('the starter kit', () => {
     expect(fileIn(kit, 'README.md')).toMatchObject({ from: 'agent', state: 'new' });
     expect(kit.files.map(({ path }) => path)).toEqual([...whole, 'docs/claude/review.md'].sort());
     // Again, in other words: the last ones are shown, and the other file stays.
-    await proposeKit(project, [{ path: 'README.md', text: '# Clinic, again\n' }]);
+    await propose(project, [{ path: 'README.md', text: '# Clinic, again\n' }]);
     expect(fileIn(await shown(project), 'README.md')?.text).toBe('# Clinic, again\n');
     expect(fileIn(await shown(project), 'docs/claude/review.md')).toBeDefined();
   });
@@ -169,7 +171,7 @@ describe('the starter kit', () => {
       ['damaged', 'GIT~1/hooks/pre-commit', 'CLAUDE~1/settings.json', 'docs/HISTOR~1.MD'],
     ] as const) {
       for (const path of paths) {
-        await expect(proposeKit(project, [{ path, text: 'Text\n' }]), path).rejects.toMatchObject({ code });
+        await expect(propose(project, [{ path, text: 'Text\n' }]), path).rejects.toMatchObject({ code });
       }
     }
     for (const [code, text] of [
@@ -178,16 +180,16 @@ describe('the starter kit', () => {
       ['damaged', 'a'.repeat(100_001)],
       ['secret', `token: ${key}`],
     ]) {
-      await expect(proposeKit(project, [{ path: 'a.md', text: String(text) }])).rejects.toMatchObject({
+      await expect(propose(project, [{ path: 'a.md', text: String(text) }])).rejects.toMatchObject({
         code,
       });
     }
     const two = ['a', 'a/b'].map((path) => ({ path, text: 'Text\n' }));
-    await expect(proposeKit(project, two)).rejects.toMatchObject({ code: 'damaged' });
-    await expect(proposeKit(project, [])).rejects.toMatchObject({ code: 'damaged' });
+    await expect(propose(project, two)).rejects.toMatchObject({ code: 'damaged' });
+    await expect(propose(project, [])).rejects.toMatchObject({ code: 'damaged' });
     // Nothing of a proposal that is refused is kept.
     await expect(
-      proposeKit(project, [
+      propose(project, [
         { path: 'good.md', text: 'Text\n' },
         { path: '../bad.md', text: 'Text\n' },
       ]),
@@ -212,7 +214,9 @@ describe('the starter kit', () => {
       'secret.md': key,
       'good.md': 'Text\n',
     };
-    await put(project, 'proofs/raw/kit.json', JSON.stringify(kept));
+    const asKept = Object.entries(kept).map(([path, text]) => [path, { text }]);
+    const all = { ...Object.fromEntries(asKept), 'a.md': 'Text\n', 'b.md': { text: 1 }, 'c.md': null };
+    await put(project, 'proofs/raw/kit.json', JSON.stringify(all));
     const kit = await shown(project);
     expect(kit.files.map(({ path }) => path)).toEqual([...whole, 'good.md'].sort());
     expect(fileIn(kit, 'LICENSE')?.text).toContain('Apache License');
@@ -222,7 +226,7 @@ describe('the starter kit', () => {
 
   it('is written as it was approved: the files that were ticked, and no other', async () => {
     const project = await kickedOff();
-    await proposeKit(project, [{ path: 'notes.md', text: 'Notes\n' }]);
+    await propose(project, [{ path: 'notes.md', text: 'Notes\n' }]);
     const before = listed(project);
     const chosen = ['LICENSE', 'README.md', 'docs/handoff.md'];
     const kit = await shown(project);
@@ -278,7 +282,7 @@ describe('the starter kit', () => {
     const project = await kickedOff();
     const { print } = await shown(project);
     const files = ['LICENSE', 'README.md'];
-    await proposeKit(project, [{ path: 'README.md', text: 'Other words\n' }]);
+    await propose(project, [{ path: 'README.md', text: 'Other words\n' }]);
     await expect(approveKit(project, sources, { print, files })).rejects.toMatchObject({ code: 'changed' });
     const { print: now } = await shown(project);
     await writeFile(join(project.root, 'README.md'), 'Since\n');
@@ -336,7 +340,7 @@ describe('the starter kit', () => {
     await expect(approveKit(project, sources, about)).rejects.toMatchObject({ code: 'not-at-work' });
     await expect(commitKit(project, sources, 'Start')).rejects.toMatchObject({ code: 'not-at-work' });
     const files = [{ path: 'README.md', text: 'Text\n' }];
-    await expect(proposeKit(project, files)).rejects.toMatchObject({ code: 'not-at-work' });
+    await expect(propose(project, files)).rejects.toMatchObject({ code: 'not-at-work' });
   });
 });
 

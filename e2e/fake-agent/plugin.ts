@@ -18,6 +18,8 @@ type Hooks = Record<string, { matcher?: string; hooks: Hook[] }[]>;
 export interface Outcome {
   /** Why it cannot go on: a tool is not used, a turn does not end. */
   refused?: string;
+  /** A hook gave the permission: the real one does not ask the person. */
+  isAllowed?: true;
   /** What the hooks tell the agent. */
   context?: string;
 }
@@ -85,6 +87,7 @@ export class Plugin {
       const own = Object(said.hookSpecificOutput) as Json;
       if (own.permissionDecision === 'deny') return { refused: String(own.permissionDecisionReason) };
       if (said.decision === 'block') return { refused: String(said.reason) };
+      if (own.permissionDecision === 'allow') return { isAllowed: true };
       return typeof own.additionalContext === 'string' ? { context: own.additionalContext } : {};
     } catch {
       // Most failures let the action go on. A hook that is a gate says so.

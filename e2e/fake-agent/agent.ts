@@ -44,7 +44,8 @@ async function act(step: Record<string, unknown>): Promise<string> {
     if (outcome.refused !== undefined) return told(outcome, '');
     if (step.use === 'Write') await writeFile(String(input.file_path), String(input.content));
     if (step.use === 'Bash') execSync(String(input.command), { stdio: 'ignore' });
-    return told(await plugin().tell('PostToolBatch', { tool_calls: [] }), 'done');
+    const done = outcome.isAllowed ? 'done, and nobody was asked' : 'done';
+    return told(await plugin().tell('PostToolBatch', { tool_calls: [] }), done);
   }
   if (step.stop) return told(await plugin().tell('Stop', { stop_hook_active: false }), 'stopped');
   if (typeof step.event === 'string') return told(await plugin().tell(step.event, Object(step.with)), 'told');

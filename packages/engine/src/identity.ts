@@ -23,7 +23,8 @@ export type IdentityField =
   | 'tag'
   | 'brand'
   | 'packs'
-  | 'work';
+  | 'work'
+  | 'reads';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -80,6 +81,8 @@ const fields: Record<IdentityField, Field> = {
   brand: { holds: isFolder, usual: 'assets/brand/' },
   packs: { holds: listOf(isLine), usual: ['core'] },
   work: { holds: oneOf('sub-agents', 'in-series'), usual: 'sub-agents' },
+  // What to take after, as it is asked. The sheet has what the person opened, one by one: see readings.ts.
+  reads: { holds: oneOf('none', 'rules', 'model'), optional: true },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */

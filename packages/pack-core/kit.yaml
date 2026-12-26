@@ -11,7 +11,9 @@ files:
     from: { en: kit/editorconfig.txt, fr: kit/editorconfig.txt }
   - path: CLAUDE.md
     from: { en: kit/project.en.md, fr: kit/project.fr.md }
+  # Each rule that is added there says where it comes from.
   - path: docs/claude/core.md
+    cites: true
     from: { en: kit/core.en.md, fr: kit/core.fr.md }
   - path: docs/handoff.md
     from: { en: kit/handoff.en.md, fr: kit/handoff.fr.md }

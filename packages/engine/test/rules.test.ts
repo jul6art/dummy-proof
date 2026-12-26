@@ -1,23 +1,9 @@
-import {
-  chmod,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  symlink,
-  utimes,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { chmod, copyFile, mkdir, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import {
   advance,
   gateOf,
   noteStrays,
-  openFolders,
   type Project,
   pendingOf,
   planBatches,
@@ -32,8 +18,8 @@ import {
   startBatch,
   writableNow,
 } from '@dummy-proof/engine';
-import { closeFolder, openFolder, sign, waiveStray } from '@dummy-proof/engine/person';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { sign, waiveStray } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
 import { box, file, put, start, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
@@ -224,35 +210,6 @@ describe('what the agent writes', () => {
 });
 
 describe.skipIf(process.platform === 'win32')('what the agent reads', () => {
-  it('is the project, and the folders the person opens', async () => {
-    const project = await start('repository');
-    const other = await realpath(await mkdtemp(join(tmpdir(), 'other-')));
-    onTestFinished(() => rm(other, { recursive: true, force: true }));
-    await writeFile(join(other, 'README.md'), '');
-    const path = `../${basename(other)}/README.md`;
-    expect(await refusalToRead(project, 'src/not-there.ts')).toBeUndefined();
-    expect(await refusalToRead(project, project.root)).toBeUndefined();
-    expect(await refusalToRead(project, path)).toMatch(
-      /out of the project.* the stage 0, the kickoff.* "ask"/,
-    );
-    expect(await refusalToRead(project, `${project.root}-beside/a`)).toBeDefined();
-    expect(await refusalToRead(project, path, [other])).toBeUndefined();
-
-    const before = await text(project, 'project.yaml');
-    await openFolder(project, other);
-    await openFolder(project, other);
-    expect(await openFolders(project)).toEqual([other]);
-    // Its place from here: the whole path would name the person. The words of the sheet stay.
-    const after = await text(project, 'project.yaml');
-    expect(after).toContain(before.trim());
-    expect(after).not.toContain(tmpdir());
-    expect(await refusalToRead(project, path)).toBeUndefined();
-    expect(await refusalToRead(project, `${other}-beside/a`)).toBeDefined();
-    await closeFolder(project, other);
-    expect(await refusalToRead(project, path)).toBeDefined();
-    await expect(openFolder(project, '../not-there')).rejects.toMatchObject({ code: 'no-project' });
-  });
-
   it('is not what a link of the project leads to', async () => {
     const project = await start('repository');
     await symlink('/etc', join(project.root, 'etc'));

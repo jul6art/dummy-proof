@@ -38,6 +38,8 @@ export interface Pack {
 
 export interface KitTemplate {
   path: string;
+  /** It holds the rules of the work: each one that is added says where it comes from. */
+  cites?: true;
   /** What it holds, in each language the pack has it in. */
   texts: Record<string, string>;
 }
@@ -94,7 +96,7 @@ export async function readPack(asked: string): Promise<Pack> {
     if (message !== undefined) checkTexts(message, 'the message of its kit');
     if (!Array.isArray(kept)) throw damaged(`The kit of the pack ${name} has files`);
     const templates = kept.map(async (one): Promise<KitTemplate> => {
-      const { path, from } = Object(one) as Record<string, unknown>;
+      const { path, from, cites } = Object(one) as Record<string, unknown>;
       if (typeof path !== 'string') throw damaged(`In the pack ${name}, a file of the kit has no path`);
       checkTexts(from, `the file ${path} of the kit`);
       const texts = Object.entries(Object(from)).map(async ([language, file]) => {
@@ -102,7 +104,11 @@ export async function readPack(asked: string): Promise<Pack> {
         if (text === undefined) throw damaged(`In the pack ${name}, there is no ${file}`);
         return [language, text];
       });
-      return { path, texts: Object.fromEntries(await Promise.all(texts)) };
+      return {
+        path,
+        texts: Object.fromEntries(await Promise.all(texts)),
+        ...(cites === true ? { cites } : {}),
+      };
     });
     return {
       files: await Promise.all(templates),

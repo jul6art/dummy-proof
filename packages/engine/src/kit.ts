@@ -5,11 +5,12 @@ import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
 import { alone, isByLink, longestLines, read, write } from './files.ts';
 import { log } from './gate.ts';
-import { identityOf } from './identity.ts';
+import { type Identity, identityOf } from './identity.ts';
 import { repositoryOf } from './kickoff.ts';
 import { isLicense, isSigned, type License, namesHolder, sign } from './licenses.ts';
-import { fill, type PackSources, packsOf } from './packs.ts';
+import { fill, type Pack, type PackSources, packsOf } from './packs.ts';
 import { documents, type Project } from './project.ts';
+import { checkSource } from './readings.ts';
 import { settingsOf } from './rules.ts';
 import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
@@ -20,6 +21,8 @@ export interface KitFile {
   path: string;
   text: string;
   from: 'pack' | 'agent' | 'license';
+  /** The files the agent says it took this from. Each one was there, and open to it. */
+  takenFrom?: string[];
   /** `taken`: what is there is not a text, or is behind a link. Nothing is written over it. */
   state: 'new' | 'changed' | 'same' | 'taken';
   /** What is there now, when it is another text. */
@@ -48,6 +51,9 @@ const proposed = '.dummy-proof/proofs/raw/kit.json';
 export const ownLicense = '.dummy-proof/proofs/raw/license.txt';
 const longest = 100_000;
 const mostFiles = 60;
+const mostSources = 20;
+
+type KitText = Pick<KitFile, 'path' | 'text' | 'takenFrom' | 'from'>;
 
 const damaged = (why: string) => new EngineError('damaged', why);
 
@@ -110,12 +116,52 @@ function inTheWay(names: string[], name: string): string | undefined {
   });
 }
 
-async function readProposed(root: string): Promise<Map<string, string>> {
+type Proposed = Pick<KitFile, 'text' | 'takenFrom'>;
+
+async function readProposed(root: string): Promise<Map<string, Proposed>> {
   try {
     const files = JSON.parse((await read(root, proposed, longestLines)) ?? '{}');
-    return new Map(Object.entries(Object(files)).map(([path, text]) => [path, String(text)]));
+    return new Map(
+      Object.entries(Object(files)).flatMap(([path, one]): [string, Proposed][] => {
+        const { text, takenFrom } = Object(one);
+        if (typeof text !== 'string') return [];
+        const from = Array.isArray(takenFrom) ? takenFrom.slice(0, mostSources).map(String) : [];
+        return [[path, { text, ...(from.length > 0 ? { takenFrom: from } : {}) }]];
+      }),
+    );
   } catch {
     return new Map();
+  }
+}
+
+/** The paragraphs of a text, and the items of its lists, on one line each. A title says nothing by itself. */
+function blocksOf(text: string): string[] {
+  const blocks: string[] = [];
+  let isOpen = false;
+  for (const line of text.split(/\r?\n/)) {
+    const words = line.trim();
+    const isApart = !words || /^(#{1,6}\s|-{3,}$|\*{3,}$)/.test(words);
+    if (!isApart) {
+      if (isOpen && !/^([-*+]|\d+[.)])\s/.test(words)) blocks.push(`${blocks.pop()} ${words}`);
+      else blocks.push(words);
+    }
+    isOpen = !isApart;
+  }
+  return blocks;
+}
+
+/** Each rule that the agent adds to the ones of the pack, or of the person, says where it was read. */
+async function checkRules(project: Project, { path, text }: KitText, before: string[]): Promise<void> {
+  const known = new Set(before.flatMap(blocksOf));
+  for (const block of blocksOf(text).filter((one) => !known.has(one))) {
+    const cited = /\(((?:`[^`]+`[,;\s]*)+)\)\.?$/.exec(block)?.[1];
+    if (!cited) {
+      throw damaged(
+        `Each rule that is added to ${path} says at its end where you read it, like "(\`../model/CLAUDE.md:12\`)" or ` +
+          `"(\`docs/history.md\`)". This one does not: "${block.slice(0, 120)}"`,
+      );
+    }
+    for (const [, source = ''] of cited.matchAll(/`([^`]+)`/g)) await checkSource(project, source);
   }
 }
 
@@ -131,17 +177,29 @@ async function checkKickoff(project: Project): Promise<void> {
  */
 export async function proposeKit(
   project: Project,
-  files: { path: string; text: string }[],
+  files: { path: string; text: string; takenFrom?: string[] }[],
+  sources: PackSources,
 ): Promise<string[]> {
   const { root } = project;
   if (!Array.isArray(files) || files.length === 0) throw damaged('A proposal has files');
   await checkKickoff(project);
-  const given = new Map<string, string>();
-  for (const { path, text } of files.map((one) => Object(one))) {
+  const [{ packs }, { values, usual }] = await Promise.all([packsOf(project, sources), identityOf(project)]);
+  const ofPacks = await filesOf(root, packs, { ...usual, ...values }, await licensePath(root));
+  const given = new Map<string, Proposed>();
+  for (const { path, text, takenFrom = [] } of files.map((one) => Object(one))) {
     const name = await nameFor(root, path);
     checkText(name, text);
     if (given.has(name)) throw damaged(`Proposed twice: ${name}`);
-    given.set(name, text);
+    if (!Array.isArray(takenFrom) || takenFrom.length > mostSources)
+      throw damaged(`${mostSources} files at most for each one that you took after: ${name}`);
+    for (const source of takenFrom) await checkSource(project, source);
+    const pack = ofPacks.get(name);
+    if (pack?.cites) {
+      const there = await placeOf(root, name);
+      const before = [pack.text, ...(typeof there === 'object' ? [there.text] : [])];
+      await checkRules(project, { path: name, text, from: 'agent' }, before);
+    }
+    given.set(name, { text, ...(takenFrom.length > 0 ? { takenFrom } : {}) });
   }
   await alone(root, async () => {
     const all = new Map([...(await readProposed(root)), ...given]);
@@ -171,7 +229,7 @@ async function placeOf(root: string, path: string): Promise<{ text: string } | '
   }
 }
 
-async function seen(root: string, file: Pick<KitFile, 'path' | 'text' | 'from'>): Promise<KitFile> {
+async function seen(root: string, file: KitText): Promise<KitFile> {
   const there = await placeOf(root, file.path);
   if (there === undefined) return { ...file, state: 'new' };
   if (there === 'taken') return { ...file, state: 'taken' };
@@ -233,6 +291,33 @@ const inWords = (tag: unknown, language: string): string => {
   return new Intl.DisplayNames([language], { type: 'language' }).of(String(tag)) ?? known.name;
 };
 
+const documentsIn = (values: Identity): string => languageNamed(values.documentsLanguage)?.language ?? 'en';
+const languageOf = (texts: Record<string, string>, wanted: string): string =>
+  Object.hasOwn(texts, wanted) ? wanted : 'en';
+
+/** The files of the packs by their names, in the words of the project. */
+async function filesOf(
+  root: string,
+  packs: Pack[],
+  values: Identity,
+  licenseFile: string,
+): Promise<Map<string, { text: string; cites?: true }>> {
+  const files = new Map<string, { text: string; cites?: true }>();
+  for (const { path, texts, cites } of packs.flatMap(({ kit }) => kit.files)) {
+    const language = languageOf(texts, documentsIn(values));
+    const about = {
+      name: String(values.name),
+      license: licenseWords(values.license as License, language),
+      licenseFile,
+      codeLanguage: inWords(values.codeLanguage, language),
+      documentsLanguage: inWords(values.documentsLanguage, language),
+    };
+    const text = fill(texts[language] ?? '', about);
+    files.set(await nameFor(root, path, true), { text, ...(cites ? { cites } : {}) });
+  }
+  return files;
+}
+
 /** What goes in the commit of the kickoff with the files of the kit, when the documents are kept in the repository. */
 async function besideOf({ root, documents: kept }: Project): Promise<string[]> {
   if (kept !== 'repository') return [];
@@ -271,8 +356,7 @@ export async function kitOf(
   const who = holder.trim();
   if (!isHolder(who) || looksSecret(who)) throw damaged('Not the name of who holds the rights');
   const { packs } = await packsOf(project, sources);
-  const wanted = languageNamed(values.documentsLanguage)?.language ?? 'en';
-  const languageOf = (texts: Record<string, string>) => (Object.hasOwn(texts, wanted) ? wanted : 'en');
+  const wanted = documentsIn(values);
 
   const license = values.license as License;
   const { needs, ...its } = await licenseFor(root, license, {
@@ -280,27 +364,18 @@ export async function kitOf(
     language: ['en', 'fr'].includes(wanted) ? wanted : 'en',
     holder: who,
   });
-  const files = new Map<string, Pick<KitFile, 'path' | 'text' | 'from'>>();
-  for (const { path, texts } of packs.flatMap(({ kit }) => kit.files)) {
-    const language = languageOf(texts);
-    const about = {
-      name: String(values.name),
-      license: licenseWords(license, language),
-      licenseFile: its.path,
-      codeLanguage: inWords(values.codeLanguage, language),
-      documentsLanguage: inWords(values.documentsLanguage, language),
-    };
-    const name = await nameFor(root, path, true);
-    files.set(name, { path: name, text: fill(texts[language] ?? '', about), from: 'pack' });
-  }
-  for (const [path, text] of await readProposed(root)) {
+  const files = new Map<string, KitText>();
+  for (const [name, { text }] of await filesOf(root, packs, values, its.path))
+    files.set(name, { path: name, text, from: 'pack' });
+  for (const [path, { text, takenFrom }] of await readProposed(root)) {
     const name = await fits(root, path, text);
     if (!name) continue;
     const other = inTheWay([its.path, ...files.keys()], name);
     // The same file, in other words. One that would be a folder of another has no place.
     if (!other || files.has(other)) {
       if (other && other.length !== name.length) continue;
-      files.set(other ?? name, { path: other ?? name, text, from: 'agent' });
+      const about = { text, from: 'agent' as const, ...(takenFrom ? { takenFrom } : {}) };
+      files.set(other ?? name, { path: other ?? name, ...about });
     }
   }
   const all = await Promise.all(
@@ -316,7 +391,7 @@ export async function kitOf(
     files: all.sort((one, other) => (one.path < other.path ? -1 : 1)),
     license,
     ...(needs ? { needs } : {}),
-    message: messages[languageOf(messages)] ?? '',
+    message: messages[languageOf(messages, wanted)] ?? '',
     repository,
     isFirst: head === undefined,
     beside,

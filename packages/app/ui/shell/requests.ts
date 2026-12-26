@@ -31,6 +31,7 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
   'not-at-work': 'refused.not-at-work',
   closed: 'refused.closed',
   git: 'refused.git',
+  outside: 'readings.refused.all',
 };
 
 /** What the person reads when nothing was written. */

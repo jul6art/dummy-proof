@@ -13,7 +13,8 @@ settings of the agent or of the person.
 ## What it holds, and what it does not
 
 - Each stage has its list of what is written there. The tool `state` gives the one of now.
-- The tools that read stay in the project, and in the folders the person opened to it.
+- The tools that read stay in the project, and in what the person opened to the agent: a folder or a file, on this machine.
+  There, the agent is not asked for a permission again, and the files that keep keys stay closed.
 - **It is not a sandbox.** It cannot see what a command of the shell reads or writes. What a command changed is
   compared, after the fact, with what the stage allows: a file out of the list closes the gate, until it is put back
   as it was or the person lets it stay. The permissions of the agent are the ones the person gave it.

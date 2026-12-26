@@ -22,9 +22,12 @@ const labels: Record<IdentityField, PlainKey> = {
   brand: 'field.brand',
   packs: 'field.packs',
   work: 'field.work',
+  reads: 'field.reads',
 };
-/** The fields of the identity sheet, in the order they are shown. */
-export const fields: readonly IdentityField[] = Object.keys(labels) as IdentityField[];
+/** The fields of the identity sheet, in the order they are shown. What the agent reads has its own place. */
+export const fields: readonly IdentityField[] = (Object.keys(labels) as IdentityField[]).filter(
+  (field) => field !== 'reads',
+);
 
 const often: Record<string, PlainKey> = {
   'on-request': 'value.on-request',
@@ -47,22 +50,26 @@ const known: Partial<Record<IdentityField, Record<string, PlainKey | undefined>>
   push: often,
   tag: often,
   work: { 'sub-agents': 'value.sub-agents', 'in-series': 'value.in-series' },
+  reads: { none: 'value.reads.none', rules: 'value.reads.rules', model: 'value.reads.model' },
 };
 
-/** What each license allows, in a sentence. None is better than the others: it is for the person to say. */
-const allowed: Record<string, PlainKey> = {
-  MIT: 'about.MIT',
-  'Apache-2.0': 'about.Apache-2.0',
-  'GPL-3.0': 'about.GPL-3.0',
-  'AGPL-3.0': 'about.AGPL-3.0',
-  'MPL-2.0': 'about.MPL-2.0',
-  'all-rights-reserved': 'about.all-rights-reserved',
-  own: 'about.own',
+/** What a value means, where its name does not say it. No license is better than the others: it is for the person to say. */
+const abouts: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
+  license: {
+    MIT: 'about.MIT',
+    'Apache-2.0': 'about.Apache-2.0',
+    'GPL-3.0': 'about.GPL-3.0',
+    'AGPL-3.0': 'about.AGPL-3.0',
+    'MPL-2.0': 'about.MPL-2.0',
+    'all-rights-reserved': 'about.all-rights-reserved',
+    own: 'about.own',
+  },
+  reads: { none: 'about.reads.none', rules: 'about.reads.rules', model: 'about.reads.model' },
 };
 
-/** What a value means, where its name does not say it. */
 export function aboutOf(field: IdentityField | undefined, value: string, t: Translator): string | undefined {
-  const key = field === 'license' && Object.hasOwn(allowed, value) ? allowed[value] : undefined;
+  const meanings = (field && abouts[field]) ?? {};
+  const key = Object.hasOwn(meanings, value) ? meanings[value] : undefined;
   return key && t.text(key);
 }
 

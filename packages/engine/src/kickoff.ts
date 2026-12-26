@@ -73,6 +73,8 @@ async function move(project: Project, documents: Documents): Promise<void> {
  * wrote there, stay as they are.
  */
 export async function fillIdentity(project: Project, given: Identity): Promise<void> {
+  // What they open is not a value: see readings.ts.
+  if ('reads' in given) throw new EngineError('damaged', 'The person opens a folder, and does not write it');
   for (const [name, value] of Object.entries(given)) check(name, value);
   await alone(project.root, () => fillIn(project, given));
 }

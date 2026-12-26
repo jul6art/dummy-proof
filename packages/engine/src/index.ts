@@ -42,8 +42,14 @@ export {
   untold,
 } from './questions.ts';
 export {
-  openFolders,
+  isOpened,
+  openedIn,
+  type Reading,
+  type ReadingFor,
+  readingsOf,
   refusalToRead,
+} from './readings.ts';
+export {
   refusalToRun,
   refusalToTouch,
   refusalToWrite,

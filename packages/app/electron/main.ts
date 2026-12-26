@@ -12,12 +12,20 @@ import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { origin, scheme, serve } from './page.ts';
-import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
+import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 import { speechOf } from './speech.ts';
-import { checkAnswers, checkApproval, checkPlace, checkStage, checkWords, Workspaces } from './workspaces.ts';
+import {
+  checkAnswers,
+  checkApproval,
+  checkAs,
+  checkPlace,
+  checkStage,
+  checkWords,
+  Workspaces,
+} from './workspaces.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -84,12 +92,13 @@ function serveProjects(
     if (!window.isDestroyed()) window.webContents.send('project:changed', path);
   };
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
-  answer('projects:begin', async (message, idea, brief): Promise<Begun> => {
+  answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
     if (brief !== undefined && !briefs.has(brief as string)) throw new Error('Not a chosen file');
     const pieces = await piecesOf(idea, brief as string | undefined, language());
-    return pieces ? workspaces.begin(path, pieces) : 'not-text';
+    if (!pieces) return 'not-text';
+    return workspaces.begin(path, pieces, after === undefined ? undefined : checkAs(after));
   });
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
   answer('projects:forget', (message) => {
@@ -129,6 +138,13 @@ function serveProjects(
     const picked = await pick('openFile');
     return picked && workspaces.bringLicense(path, await contentOf(picked));
   });
+  answer('project:readings', (path) => workspaces.readings(list.check(path)));
+  answer('project:choose-reading', async (message, as, what) => {
+    const [path, use] = [list.check(message), checkAs(as)];
+    const picked = await pick(what === 'file' ? 'openFile' : 'openDirectory');
+    return picked && workspaces.openReading(path, picked, use);
+  });
+  answer('project:close-reading', (path, name) => workspaces.closeReading(list.check(path), checkText(name)));
   answer('project:answer-waiver', (path, id, seen, reason) =>
     workspaces.answerWaiver(
       list.check(path),
@@ -193,7 +209,7 @@ function serveSessions(
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
       const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
-      sessions.start(path, how, size, installed, { folders: await foldersOf(path), prompt });
+      sessions.start(path, how, size, installed, { folders: await workspaces.folders(path), prompt });
     }
     return installed !== undefined;
   });

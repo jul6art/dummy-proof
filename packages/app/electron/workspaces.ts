@@ -27,6 +27,9 @@ import {
   packsOf,
   pendingOf,
   placeAtWork,
+  type Reading,
+  type ReadingFor,
+  readingsOf,
   readPack,
   readState,
   repositoryOf,
@@ -42,12 +45,14 @@ import {
   agree,
   answerWaiver,
   approveKit,
+  closeReading,
   commitKit,
   fillIdentity,
   initRepository,
   keepBrief,
   keepLicense,
   keepUsual,
+  openReading,
   type Piece,
   rule,
   sign,
@@ -66,6 +71,7 @@ import type {
   Request,
   Waiting,
 } from './api.ts';
+import { foldersOf } from './projects.ts';
 import { checkText } from './sessions.ts';
 
 export function checkPlace(message: unknown): Place {
@@ -98,6 +104,11 @@ export function checkApproval(message: unknown): Approval {
   };
 }
 
+export function checkAs(message: unknown): ReadingFor {
+  if (message !== 'rules' && message !== 'model') throw new Error('Not something to take after');
+  return message;
+}
+
 export function checkStage(message: unknown): number {
   if (!Number.isInteger(message) || (message as number) < 0 || (message as number) > 7) {
     throw new Error('Not a stage');
@@ -123,7 +134,16 @@ async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
   }
 }
 
-const refusals: Outcome[] = ['changed', 'damaged', 'secret', 'exists', 'not-at-work', 'closed', 'git'];
+const refusals: Outcome[] = [
+  'changed',
+  'damaged',
+  'secret',
+  'exists',
+  'not-at-work',
+  'closed',
+  'git',
+  'outside',
+];
 
 /** What became of what the person gave, for the interface to say it. */
 async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
@@ -156,6 +176,8 @@ export class Workspaces {
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
+  /** What the person said on the launch screen that they would have the agent take after. */
+  private readonly after = new Map<string, ReadingFor>();
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
@@ -333,6 +355,26 @@ export class Workspaces {
     return typeof text === 'string' ? this.act(path, (project) => keepLicense(project, text)) : 'damaged';
   }
 
+  async readings(path: string): Promise<Reading[]> {
+    const project = await this.open(path);
+    return project ? readingsOf(project) : [];
+  }
+
+  /** What the person has just chosen in the picker of the system, and nothing else. */
+  openReading(path: string, chosen: string, as: ReadingFor): Promise<Outcome> {
+    return this.act(path, (project) => openReading(project, chosen, as));
+  }
+
+  closeReading(path: string, name: string): Promise<Outcome> {
+    return this.act(path, (project) => closeReading(project, name));
+  }
+
+  /** The folders the agent of a project starts with. None when there is no project yet. */
+  async folders(path: string): Promise<string[]> {
+    const project = await this.open(path).catch(() => undefined);
+    return project ? foldersOf(project) : [];
+  }
+
   askAboutKit(path: string, words: string): Promise<boolean> {
     return this.inOrder(path, async () => {
       const project = await this.open(path);
@@ -393,7 +435,7 @@ export class Workspaces {
   }
 
   /** Starts a project at its kickoff, with the brief of the person. One that is there is left as it is. */
-  async begin(path: string, pieces: Piece[]): Promise<'kept' | 'there'> {
+  async begin(path: string, pieces: Piece[], after?: ReadingFor): Promise<'kept' | 'there'> {
     // One that cannot be read is there too: nothing is written over it.
     const isThere = await this.open(path).then(Boolean, () => true);
     if (isThere) return 'there';
@@ -401,6 +443,7 @@ export class Workspaces {
     // The documents go with the code, as is usual, until the person says otherwise.
     const project = await createProject(path, { documents: 'repository', checklist: stages[0] ?? [] });
     if (pieces.length > 0) await keepBrief(project, pieces);
+    if (after) this.after.set(path, after);
     this.follow(path);
     return 'kept';
   }
@@ -435,7 +478,9 @@ export class Workspaces {
     // Asked already, it is for the person to answer.
     const isAsked = waiting.some((one) => 'question' in one);
     const isToAsk = missing.some((field) => fieldsToAsk.includes(field));
-    return isToAsk && !isAsked ? '/dummy-proof:kickoff' : undefined;
+    // The person said it on the launch screen: they are choosing it, and are not asked.
+    const after = this.after.get(path);
+    return isToAsk && !isAsked ? `/dummy-proof:kickoff${after ? ` ${after}` : ''}` : undefined;
   }
 
   async connections(path: string): Promise<Connections> {

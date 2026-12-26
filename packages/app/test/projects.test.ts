@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProject } from '@dummy-proof/engine';
-import { openFolder } from '@dummy-proof/engine/person';
+import { openReading } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { foldersOf, ProgressReader, ProjectList } from '../electron/projects.ts';
 
@@ -109,22 +109,25 @@ describe('the folders opened to an agent', () => {
   it('are the ones of its project that are still there', async () => {
     const work = realpathSync(mkdtempSync(join(tmpdir(), 'folders-')));
     try {
-      const [root, model, gone] = ['clinic', 'model', 'gone'].map((name) => join(work, name)) as [
-        string,
-        string,
-        string,
-      ];
+      const [root = '', model = '', gone = ''] = ['clinic', 'model', 'gone'].map((name) => join(work, name));
       for (const path of [root, model, gone]) mkdirSync(path);
-      expect(await foldersOf(root)).toEqual([]);
+      writeFileSync(join(gone, 'rules.md'), '');
       const label = { en: 'The brief', fr: 'Le brief' };
-      const project = await createProject(root, {
+      const made = await createProject(root, {
         documents: 'repository',
         checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }],
       });
-      await openFolder(project, model);
-      await openFolder(project, gone);
+      const project = { ...made, agreements: join(work, 'agreements.json') };
+      expect(await foldersOf(project)).toEqual([]);
+      await openReading(project, model, 'model');
+      await openReading(project, gone, 'rules');
+      // The agent starts with folders. It is let in the file by its plugin.
+      await openReading(project, join(gone, 'rules.md'), 'rules');
+      expect(await foldersOf(project)).toEqual([model, gone]);
       rmSync(gone, { recursive: true });
-      expect(await foldersOf(root)).toEqual([model]);
+      expect(await foldersOf(project)).toEqual([model]);
+      // The list came with the project, and nobody opened anything here.
+      expect(await foldersOf(made)).toEqual([]);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

@@ -11,6 +11,8 @@ import type {
   Place,
   Progress,
   Question,
+  Reading,
+  ReadingFor,
   Reason,
   Sheet,
   State,
@@ -26,6 +28,8 @@ export type {
   Place,
   Progress,
   Question,
+  Reading,
+  ReadingFor,
   Reason,
   Sheet,
   Where,
@@ -87,6 +91,9 @@ export interface Asked {
   isHeld: boolean;
 }
 
+/** What the picker of the system takes: no system but macOS has one for both. */
+export type Picked = 'folder' | 'file';
+
 /** What the person gives a request: an option or their own words, a reason to let go, or nothing to refuse it. */
 export interface Given {
   id: string;
@@ -120,7 +127,9 @@ export type Outcome =
   /** The first commit would have no license. */
   | 'closed'
   /** Git did not do its part. */
-  | 'git';
+  | 'git'
+  /** The folder holds everything the person has. */
+  | 'outside';
 
 /** The files of the starter kit that the person approves, and the mark of what they had in front of them. */
 export interface Approval {
@@ -162,9 +171,10 @@ export interface Bridge {
   chooseBrief(): Promise<string | undefined>;
   /**
    * Starts a project in a folder that has none, and keeps there what the person came with: the words they typed, as they
-   * are, and the file they chose. Nothing is written when that file is neither a text nor a PDF.
+   * are, and the file they chose. Nothing is written when that file is neither a text nor a PDF. `after`: what they said
+   * they would have the agent take after, and are about to choose.
    */
-  beginProject(path: string, idea: string, brief?: string): Promise<Begun>;
+  beginProject(path: string, idea: string, brief?: string, after?: ReadingFor): Promise<Begun>;
   /** Opens a folder the person chose, now or before. */
   openProject(path: string): Promise<Project>;
   forgetProject(path: string): Promise<void>;
@@ -201,6 +211,11 @@ export interface Bridge {
   commitKit(path: string, message: string): Promise<Outcome>;
   /** Opens the picker of the system, for the license the person brings. Nothing comes back when they close it. */
   chooseLicense(path: string): Promise<Outcome | undefined>;
+  /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */
+  readings(path: string): Promise<Reading[]>;
+  /** Opens the picker of the system, for what the agent can read. Nothing comes back when they close it. */
+  chooseReading(path: string, as: ReadingFor, what: Picked): Promise<Outcome | undefined>;
+  closeReading(path: string, name: string): Promise<Outcome>;
   /** Asks the agent for another version of the files. Says no when it is not reading a message. */
   askAboutKit(path: string, words: string): Promise<boolean>;
   /**

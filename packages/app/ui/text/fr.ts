@@ -416,4 +416,14 @@ export const fr: Catalogue = {
   'demo.costs': 'Coûts',
   'demo.gates': 'Portes en option',
   'demo.plan': 'Abonnement',
+  'field.reads': "S'inspirer de",
+  'value.reads.none': 'Non, rien',
+  'value.reads.rules': 'Oui, mes consignes maison',
+  'value.reads.model': 'Oui, un projet modèle',
+  'about.reads.none': "L'agent part des règles livrées avec l'application.",
+  'about.reads.rules':
+    "Un fichier ou un dossier à vous. L'agent reprend les règles qui conviennent, et dit d'où vient chacune.",
+  'about.reads.model':
+    "Un de vos projets. L'agent reprend ses règles, l'organisation de ses documents et son ton.",
+  'readings.refused.all': "Ce dossier contient tous vos fichiers. Choisissez-en un à l'intérieur.",
 };

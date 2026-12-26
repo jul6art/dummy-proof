@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { access, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as engine from '@dummy-proof/engine';
 import {
   advance,
@@ -167,7 +168,11 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       outputOf: () => outputOf(project, stage, out),
       printedFor: () => printedFor(project, stage, out),
       waiveStray: () => waiveStray(project, out, 'because'),
-      proposeKit: () => proposeKit(project, [{ path: out, text: 'Text' }]),
+      proposeKit: () =>
+        proposeKit(project, [{ path: out, text: 'Text' }], {
+          core: fileURLToPath(new URL('../../pack-core', import.meta.url)),
+          packs: '/nowhere',
+        }),
     };
     for (const [name, call] of Object.entries(calls)) {
       await expect(call(), name).rejects.toMatchObject({ code: 'outside' });
@@ -211,7 +216,6 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'engineVersion',
       'note',
       'noteStrays',
-      'openFolders',
       'openProject',
       'connectionsOf',
       'conversationOf',
@@ -219,8 +223,12 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'placeAtWork',
       'readProgress',
       'readState',
-      // A path out of the project is their subject: see rules.test.ts.
-      'closeFolder',
+      // A path out of the project is their subject: see readings.test.ts.
+      'closeReading',
+      'isOpened',
+      'openReading',
+      'openedIn',
+      'readingsOf',
       // Their fields and their one file are fixed: see identity.test.ts and brief.test.ts.
       'fillIdentity',
       'initRepository',
@@ -234,7 +242,6 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'keepLicense',
       'kitOf',
       'licenses',
-      'openFolder',
       'refusalToRead',
       'refusalToRun',
       // The agreements are kept out of the project: see agreements.test.ts.

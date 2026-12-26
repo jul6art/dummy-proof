@@ -2,7 +2,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { type Expected, isCommand } from './expected.ts';
-import { follow, isIn, read } from './files.ts';
+import { alone, follow, isIn, read, write } from './files.ts';
 import { type Project, readSheet } from './project.ts';
 import { filesAt } from './tree.ts';
 
@@ -12,6 +12,8 @@ export interface Agreement {
   pack?: string;
   /** The commands its files can have run, to the last argument. */
   commands: string[][];
+  /** The folders and the files out of the project that its agent can read. */
+  reads: string[];
 }
 
 function readAll(text: string | undefined): Record<string, unknown> {
@@ -32,7 +34,7 @@ export async function agreementsFile({ root, agreements }: Project): Promise<str
 }
 
 /** All the agreements of the person, by the folder of each project. */
-export const agreementsIn = async (file: string): Promise<Record<string, unknown>> =>
+const agreementsIn = async (file: string): Promise<Record<string, unknown>> =>
   readAll(await read(dirname(file), basename(file)));
 
 /** Without a place to look, or when it cannot be read, there is no agreement. */
@@ -40,11 +42,32 @@ export async function agreementOf(project: Project): Promise<Agreement> {
   const { root } = project;
   const file = await agreementsFile(project).catch(() => undefined);
   const all = file ? await agreementsIn(file).catch((): Record<string, unknown> => ({})) : {};
-  const { pack, commands } = Object(Object.hasOwn(all, root) ? all[root] : {}) as Record<string, unknown>;
+  const found = Object(Object.hasOwn(all, root) ? all[root] : {}) as Record<string, unknown>;
+  const { pack, commands, reads } = found;
   return {
     ...(typeof pack === 'string' ? { pack } : {}),
     commands: Array.isArray(commands) ? commands.filter(isCommand) : [],
+    reads: Array.isArray(reads) ? reads.filter((one) => typeof one === 'string') : [],
   };
+}
+
+/** Changes what the person agreed to for a project. Says no when there is no place to keep it. */
+export async function changeAgreement(
+  project: Project,
+  change: (before: Agreement) => Agreement,
+): Promise<boolean> {
+  const file = await agreementsFile(project);
+  if (!file) return false;
+  // The other projects have theirs in the same file.
+  await alone(
+    dirname(file),
+    async () => {
+      const all = { ...(await agreementsIn(file)), [project.root]: change(await agreementOf(project)) };
+      await write(dirname(file), basename(file), `${JSON.stringify(all, null, 2)}\n`);
+    },
+    { path: `${basename(file)}.lock` },
+  );
+  return true;
 }
 
 const holds = (commands: string[][], command: string[]) =>

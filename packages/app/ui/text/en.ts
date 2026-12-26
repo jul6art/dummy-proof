@@ -409,6 +409,16 @@ export const en = {
   'demo.costs': 'Costs',
   'demo.gates': 'Optional gates',
   'demo.plan': 'Plan',
+  'field.reads': 'To take after',
+  'value.reads.none': 'No, nothing',
+  'value.reads.rules': 'Yes, my house rules',
+  'value.reads.model': 'Yes, a model project',
+  'about.reads.none': 'The agent starts from the rules that come with the app.',
+  'about.reads.rules':
+    'A file or a folder of yours. The agent takes the rules that fit, and says where each one comes from.',
+  'about.reads.model':
+    'One of your projects. The agent takes its rules, the way its documents are laid out, and its tone.',
+  'readings.refused.all': 'This folder holds all your files. Choose one inside.',
 } as const;
 
 export type TextKey = keyof typeof en;

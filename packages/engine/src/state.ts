@@ -3,6 +3,18 @@ import { EngineError } from './errors.ts';
 import { read, write } from './files.ts';
 import type { Project } from './project.ts';
 
+/** How the engine names the stages to the agent. */
+export const stages: readonly string[] = [
+  'the kickoff',
+  'the planning',
+  'the brand and the mockups',
+  'the breakdown',
+  'the development',
+  'the delivery',
+  'the go-live',
+  'the showcase',
+];
+
 export type BatchStatus = 'todo' | 'in-progress' | 'gate-ready' | 'done' | 'reopened';
 
 /** Where a project is. Written for a person to read it too, in `.dummy-proof/state.json`. */

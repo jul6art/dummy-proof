@@ -4,19 +4,9 @@ import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
-import { readState } from './state.ts';
+import { isOpened } from './readings.ts';
+import { readState, stages } from './state.ts';
 import { isUnder, nameOf } from './tree.ts';
-
-const stages = [
-  'the kickoff',
-  'the planning',
-  'the brand and the mockups',
-  'the breakdown',
-  'the development',
-  'the delivery',
-  'the go-live',
-  'the showcase',
-];
 
 const history = 'docs/history.md';
 const decisions = 'docs/adr';
@@ -122,7 +112,7 @@ async function statusOf(root: string, name: string): Promise<string | undefined>
 
 /**
  * Why the agent cannot write this file now, or nothing when it can. A path out of the project is not the business of
- * the engine: the agent has the permissions the person gave it.
+ * the engine, but for what the person opened to read: the agent has the permissions the person gave it.
  */
 export async function refusalToWrite(project: Project, path: string): Promise<string | undefined> {
   const { root } = project;
@@ -134,7 +124,10 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     name = await nameOf(root, path);
   } catch (error) {
     if (!(error instanceof EngineError)) throw error;
-    if (typeof path !== 'string' || !isIn(root, resolve(root, path))) return undefined;
+    if (typeof path !== 'string') return undefined;
+    if (await isOpened(project, path))
+      return refusal(`"${path}" is open to you to read, and not to change.`, stage, allowed, askFor);
+    if (!isIn(root, resolve(root, path))) return undefined;
     return refusal(`"${path}" leads elsewhere by a link: nothing is written there.`, stage, allowed, askFor);
   }
   if (isKept(name)) return refusal(kept, stage, allowed, instead);
@@ -158,36 +151,6 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     }
   }
   return undefined;
-}
-
-/** The folders out of the project that the person opened to the agent. */
-export async function openFolders({ root }: Project): Promise<string[]> {
-  const { reads } = await readSheet(root);
-  return Array.isArray(reads)
-    ? reads.filter((one) => typeof one === 'string').map((one) => resolve(root, one))
-    : [];
-}
-
-/**
- * Why the agent cannot read there, or nothing when it can: in the project, in the folders the person opened, and in the
- * ones it is given, which are its own.
- */
-export async function refusalToRead(
-  project: Project,
-  path: string,
-  given: string[] = [],
-): Promise<string | undefined> {
-  const { root } = project;
-  const real = await follow(resolve(root, path));
-  for (const folder of [root, ...given, ...(await openFolders(project))]) {
-    const open = await follow(folder);
-    if (real && open && isIn(open, real)) return undefined;
-  }
-  const { stage } = await readState(project);
-  return (
-    `"${path}" is out of the project. At every stage, and this is the stage ${stage}, ${stages[stage]}, you read the ` +
-    'project and the folders the person opened to you. They open one in the app: ask them with the tool "ask".'
-  );
 }
 
 /** Why a tool nobody knows cannot be given this path, or nothing when it can. */

@@ -8,7 +8,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   listProjects: () => ipcRenderer.invoke('projects:list'),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),
   chooseBrief: () => ipcRenderer.invoke('brief:choose'),
-  beginProject: (path, idea, brief) => ipcRenderer.invoke('projects:begin', path, idea, brief),
+  beginProject: (path, idea, brief, after) => ipcRenderer.invoke('projects:begin', path, idea, brief, after),
   openProject: (path) => ipcRenderer.invoke('projects:open', path),
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
   waiting: (path) => ipcRenderer.invoke('project:waiting', path),
@@ -27,6 +27,9 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   approveKit: (path, approval) => ipcRenderer.invoke('project:approve-kit', path, approval),
   commitKit: (path, message) => ipcRenderer.invoke('project:commit-kit', path, message),
   chooseLicense: (path) => ipcRenderer.invoke('project:choose-license', path),
+  readings: (path) => ipcRenderer.invoke('project:readings', path),
+  chooseReading: (path, as, what) => ipcRenderer.invoke('project:choose-reading', path, as, what),
+  closeReading: (path, name) => ipcRenderer.invoke('project:close-reading', path, name),
   askAboutKit: (path, words) => ipcRenderer.invoke('session:ask-about-kit', path, words),
   answerWaiver: (path, id, seen, reason) =>
     ipcRenderer.invoke('project:answer-waiver', path, id, seen, reason),

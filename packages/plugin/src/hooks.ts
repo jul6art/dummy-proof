@@ -1,9 +1,11 @@
+import { stat } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import {
   type Answer,
   conversationOf,
   EngineError,
   gateOf,
+  isOpened,
   note,
   noteStrays,
   noteTold,
@@ -37,6 +39,9 @@ const deny = (reason: string) => ({
     permissionDecisionReason: reason,
   },
 });
+
+/** Its permission is not asked again. The rules of the person that refuse it, or ask for it, still hold. */
+const allow = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
 
 /** Every text of what a tool is given, however deep. */
 function* textsOf(value: unknown): Generator<string> {
@@ -85,6 +90,19 @@ function placesOf(tool: unknown, input: Record<string, unknown>, cwd: string): s
   return tool === 'Glob' ? [from, resolve(from, rootOf(String(pattern)))] : [from];
 }
 
+const isOpenedFolder = async (project: Project, place: string): Promise<boolean> =>
+  (await isOpened(project, place)) && ((await stat(place).catch(() => undefined))?.isDirectory() ?? false);
+
+/** Whether a tool reads what the person opened out of the project: the rest of what it reads was not refused. */
+async function isAskedAlready(project: Project, event: HookInput): Promise<boolean> {
+  const { tool_name: tool, cwd } = event;
+  if (!['Read', 'Glob', 'Grep'].includes(String(tool))) return false;
+  const input = Object(event.tool_input) as Record<string, unknown>;
+  const places = placesOf(tool, input, typeof cwd === 'string' ? cwd : project.root);
+  const opened = await Promise.all(places.map((place) => isOpened(project, place)));
+  return opened.some(Boolean);
+}
+
 async function refusalOf(project: Project, event: HookInput): Promise<string | undefined> {
   const tool = event.tool_name;
   const input = Object(event.tool_input) as Record<string, unknown>;
@@ -111,6 +129,9 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
       for (const place of placesOf(tool, input, cwd)) {
         const refused = await refusalToRead(project, place, given(event));
         if (refused) return refused;
+        // It would print the lines of all the files there, the ones that keep keys too.
+        if (tool === 'Grep' && input.output_mode === 'content' && (await isOpenedFolder(project, place)))
+          return 'Out of the project, a search names the files and does not print their lines: read the ones you need.';
       }
       return undefined;
     case 'Bash':
@@ -199,7 +220,9 @@ export async function answer(input: HookInput, folder: string): Promise<object |
   switch (event) {
     case 'PreToolUse': {
       const reason = await refusalOf(project, input);
-      return reason ? deny(reason) : undefined;
+      if (reason) return deny(reason);
+      // The person opened it in the app: their agent does not ask them again.
+      return (await isAskedAlready(project, input)) ? allow : undefined;
     }
     case 'PostToolBatch': {
       // The person answered what it asked in its terminal: it is at work again.

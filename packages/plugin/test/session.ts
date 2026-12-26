@@ -1,7 +1,7 @@
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BoxTemplate, createProject, type Expected, type Project } from '@dummy-proof/engine';
 import { onTestFinished } from 'vitest';
@@ -45,6 +45,16 @@ export async function goTo(project: Project, stage: number): Promise<void> {
 export async function agreeTo({ root }: Project, ...commands: string[][]): Promise<Record<string, string>> {
   const file = join(await folder(), 'agreements.json');
   await writeFile(file, JSON.stringify({ [root]: { commands } }));
+  return { DUMMY_PROOF_AGREEMENTS: file };
+}
+
+/** Has the person open folders to the agent, the way the app does. */
+export async function openTo(project: Project, ...paths: string[]): Promise<Record<string, string>> {
+  const file = join(await folder(), 'agreements.json');
+  await writeFile(file, JSON.stringify({ [project.root]: { reads: paths } }));
+  const sheet = join(project.root, '.dummy-proof/project.yaml');
+  const lines = paths.map((path) => `  - path: ${relative(project.root, path)}\n    as: model\n`);
+  await appendFile(sheet, `reads:\n${lines.join('')}`);
   return { DUMMY_PROOF_AGREEMENTS: file };
 }
 
