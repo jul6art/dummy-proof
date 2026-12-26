@@ -36,7 +36,13 @@ const written = (one: string): string =>
           <h2>{{ 'commands.title' | t }}</h2>
         }
         @if (commands().length > 0) {
-          <p>{{ 'commands.list' | t }}</p>
+          <p>
+            @if (commands().length === 1) {
+              {{ 'commands.list.one' | t }}
+            } @else {
+              {{ 'commands.list' | t: { count: commands().length } }}
+            }
+          </p>
           <ul class="commands">
             @for (command of commands(); track $index) {
               <li><code>{{ command }}</code></li>
@@ -46,6 +52,9 @@ const written = (one: string): string =>
           <p>{{ 'pack.commands.none' | t }}</p>
         }
         <p>{{ (waiting.pack ? 'pack.waits' : 'commands.waits') | t }}</p>
+        @if (refused()) {
+          <p class="failed" role="alert">{{ 'commands.failed' | t }}</p>
+        }
         <button dpButton="primary" (click)="agree(waiting)">
           {{ (waiting.pack ? 'pack.take' : 'commands.agree') | t }}
         </button>
@@ -57,6 +66,8 @@ export class WaitingCard {
   readonly path = input.required<string>();
   protected readonly waiting = signal<Waiting | undefined>(undefined);
   protected readonly failed = signal(false);
+  /** They agreed to what is still on screen, and it could not be written down. */
+  protected readonly refused = signal(false);
   protected readonly commands = computed(() => [
     ...new Set(this.waiting()?.commands.map((command) => command.map(written).join(' '))),
   ]);
@@ -72,6 +83,7 @@ export class WaitingCard {
     effect(() => {
       const path = this.path();
       workbench.changesOf(path);
+      this.refused.set(false);
       void this.look(path);
     });
   }
@@ -79,8 +91,9 @@ export class WaitingCard {
   protected async agree({ print }: Waiting): Promise<void> {
     const path = this.path();
     // Changed since it was shown, nothing is agreed to: what it is now is shown in its place.
-    await this.bridge.agree(path, print).catch(() => false);
+    const isKept = await this.bridge.agree(path, print).catch(() => false);
     await this.look(path);
+    this.refused.set(!isKept && this.waiting()?.print === print);
   }
 
   private async look(path: string): Promise<void> {

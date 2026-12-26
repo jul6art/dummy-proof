@@ -514,11 +514,10 @@ button.project {
   gap: 16px;
 }
 
+/* Whole, whatever their number: the button that agrees to them comes after the last one. */
 .commands {
-  max-height: 30vh;
   margin: 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
 

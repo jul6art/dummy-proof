@@ -61,10 +61,24 @@ describe('what a project brings', () => {
     expect(bridge.agree).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
   });
 
+  it('says when the agreement could not be kept, and not when what it is about has changed', async () => {
+    let waiting = house;
+    const { bridge, page } = await card(async () => waiting);
+    bridge.agree.mockResolvedValue(false);
+    page.querySelector('button')?.click();
+    await vi.waitFor(() =>
+      expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be kept'),
+    );
+    waiting = { ...house, print: 'p2' };
+    page.querySelector('button')?.click();
+    await vi.waitFor(() => expect(page.querySelector('[role=alert]')).toBeNull());
+  });
+
   it('asks about commands alone, when there is no pack', async () => {
     const { page } = await card(async () => ({ commands: [['npm', 'test']], print: 'p2' }));
     expect(page.querySelector('h2')?.textContent).toBe('This project runs commands on your computer');
     expect(page.querySelector('code')?.textContent).toBe('npm test');
+    expect(page.textContent).toContain('it would run one command:');
     expect(page.querySelector('button')?.textContent).toContain('Agree to these commands');
   });
 
@@ -81,6 +95,6 @@ describe('what a project brings', () => {
     expect(quiet.page.textContent).toContain('It runs nothing on your computer.');
     TestBed.resetTestingModule();
     const broken = await card(() => Promise.reject(new Error('damaged')));
-    expect(broken.page.querySelector('[role=alert]')?.textContent).toContain('It is not used.');
+    expect(broken.page.querySelector('[role=alert]')?.textContent).toContain('None of it is used.');
   });
 });

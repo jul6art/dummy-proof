@@ -80,6 +80,14 @@ test('the commands of a cloned project run once the person has agreed to them in
   const screen = window.locator('.xterm-rows');
   await expect(screen).toContainText('ready');
   await expect(card(window)).toContainText('This project runs commands on your computer');
+  const picture = (name: string) =>
+    window.screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' });
+  await picture('commands-dark');
+  await window.getByRole('button', { name: 'Change the theme' }).click();
+  await window.getByRole('button', { name: 'Passer en français' }).click();
+  await expect(card(window)).toContainText('Ce projet lance des commandes sur votre ordinateur');
+  await picture('commands-light-fr');
+  await window.getByRole('button', { name: 'Switch to English' }).click();
   const prove = async () => {
     await window.getByRole('textbox', { name: /^Terminal of the agent/ }).focus();
     await window.keyboard.type(JSON.stringify({ call: 'prove', input: { box: 'audit' } }));
