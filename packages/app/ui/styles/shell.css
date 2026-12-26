@@ -838,7 +838,8 @@ button.project {
 }
 
 .signing-list [aria-current="true"] {
-  background: var(--selected);
+  background: var(--ground);
+  font-weight: 600;
 }
 
 .document {
