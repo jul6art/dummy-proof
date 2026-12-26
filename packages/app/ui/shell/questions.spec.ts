@@ -123,6 +123,18 @@ describe('the page of the questions', () => {
     expect(banner?.textContent).toContain('Waiting for you: 3 questions');
   });
 
+  it('writes out a letter that looks like another one in a command, which choosing it agrees to', async () => {
+    const options = ['npm run "test all"', 'n\u0440m test'];
+    const about = { options, recommended: options[0], field: 'testCommand' };
+    const { bridge, page, pick, press } = await show([question('q1', about), question('q2', about)]);
+    const shown = [...page.querySelectorAll('.ask .choice-text')].map((one) => one.textContent);
+    expect(shown.slice(0, 2)).toEqual(['npm run "test all"', 'n\\u{440}m test']);
+    await pick(1);
+    await press('Record the rulings');
+    // The engine is given the words as they are.
+    expect(bridge.rule).toHaveBeenCalledWith('/work/clinic', [{ id: 'q1', answer: options[1] }]);
+  });
+
   it('shows the values of the identity sheet in words, and what it means to keep the documents out', async () => {
     const { banner, bridge, page, pick, press } = await show([
       question('q1', { options: ['repository', 'local'], recommended: 'repository', field: 'documents' }),

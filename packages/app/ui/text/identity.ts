@@ -1,7 +1,7 @@
 import type { IdentityField, Question } from '../../electron/api';
 import type { PlainKey } from './en';
 import type { Translator } from './translator';
-import { commandLine, drawn } from './written';
+import { commandLine, drawn, spelled } from './written';
 
 const labels: Record<IdentityField, PlainKey> = {
   name: 'field.name',
@@ -110,6 +110,9 @@ export function valueText(field: IdentityField, value: unknown, t: Translator): 
   if (read) return t.text(read);
   // A letter that looks like another one leads elsewhere.
   if (words && ['remote', 'url', 'domain'].includes(field)) return commandLine([words]);
+  // Choosing it is agreeing that it runs.
+  if (field === 'testCommand' || field === 'localStack')
+    return Array.isArray(value) ? commandLine(value.map(String)) : spelled(words);
   if (!languages.includes(field)) return drawn(words);
   return words
     .split(',')
