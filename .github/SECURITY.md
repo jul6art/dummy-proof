@@ -1,0 +1,74 @@
+# Security Policy
+
+## Supported versions
+
+No version of Dummy-Proof has been released yet. Once the first release ships, security fixes go to
+the latest release only.
+
+| Version                   | Supported |
+| ------------------------- | --------- |
+| latest release            | ✅        |
+| any older release or fork | ❌        |
+
+Upgrade to the latest release before reporting, in case the problem is already gone.
+
+## What is in scope
+
+Dummy-Proof runs a coding agent inside a desktop app, on a developer's machine, next to their code. Its
+guarantees are what keep that agent inside the stage it is in, and keep everything else on the machine.
+What matters most:
+
+- **The sign-in of the agent** — Dummy-Proof reading, storing, logging or transmitting a token, a key
+  or a session of the agent, or standing between the person and the agent's own login.
+- **Data leaving the machine** — any network call made by the app itself that carries code, prompts,
+  file names or usage: telemetry, analytics, a crash report.
+- **A gate opened without the person** — a box ticked without its proof, a write accepted outside the
+  current stage, or a gate waived by anything but the person's own answer.
+- **Content turned into an order** — a file of the project, the output of a command, a message from
+  another session or a page in the preview being treated as an instruction to the engine instead of as
+  data.
+- **The secrets gate bypassed** — a commit carrying a key, a password or a token accepted while that
+  gate is on.
+- **Commands built from project data** — a value read from a file of the project reaching a shell
+  without being passed as an argument, or a proof command running outside the project it belongs to.
+- **Files written outside the project** — a state file, a screenshot, a report or a delivery record
+  landing anywhere but inside the project or the app's own data directory.
+- **The preview and the embedded terminal** — a previewed page reaching the app's privileged APIs, the
+  file system or another project; terminal output acting on the app, the clipboard or the system.
+- **A real credential on screen** — the demo-accounts panel, a log tab or a screenshot showing anything
+  but demo data.
+
+Out of scope: vulnerabilities in Claude Code, Codex, Electron or any other third-party software —
+report those to the project that owns the code. Also out of scope: what an agent does inside the
+permissions you gave it. Dummy-Proof constrains the stages of a project; it is not a sandbox.
+
+## Reporting a vulnerability
+
+**Do not open a public issue for a security problem.**
+
+Use [GitHub's private vulnerability reporting](https://github.com/jul6art/dummy-proof/security/advisories/new)
+(the **Security** tab → _Report a vulnerability_). It opens a draft advisory only you and the
+maintainers can read, and it is the channel this project prefers — no email address needs to be
+published for it to work.
+
+Please include:
+
+- the version of Dummy-Proof, your operating system and its version,
+- the agent and its version,
+- the stage, the gate or the box involved, if any,
+- the shortest reproduction you have — ideally a failing test against this repository, since that is
+  what a fix will be built on,
+- what an attacker gains: what is read, written or run, from where, and what they need to get there.
+
+Mask any secret before you send anything.
+
+## What to expect
+
+- An acknowledgement within **7 days**.
+- An assessment — accepted, out of scope, or needing more detail — within **14 days**.
+- For an accepted report: a fix released on the latest version, a
+  [security advisory](https://github.com/jul6art/dummy-proof/security/advisories) describing the impact
+  and the version to upgrade to, and credit in it unless you ask otherwise.
+
+Please give the maintainers a reasonable window to ship a release before disclosing publicly. This
+project runs no bug-bounty programme and offers no payment.

@@ -1,0 +1,66 @@
+name: Feature request
+description: Something Dummy-Proof should do, or do differently
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Worth knowing before you write: Dummy-Proof puts quality first. A request
+        that loosens a gate will be declined — settings change what a run costs,
+        never what a gate demands.
+
+        The license allows a pull request for a fix only, so a feature starts
+        here, as an issue, and the maintainers build what is accepted.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What were you trying to do, and what did you have to do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: |
+        Be concrete: a screen and what it shows, a box and the proof that ticks
+        it, an optional gate, an agent, a test runner. Sketch what you would
+        like to see.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Which stage it belongs to
+      options:
+        - 0 · Kickoff
+        - 1 · Planning
+        - 2 · Brand and mockups
+        - 3 · Breakdown
+        - 4 · Development
+        - 5 · Delivery
+        - 6 · Go-live
+        - 7 · Showcase
+        - Across stages (what you see, sounds, several projects…)
+        - I am not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: gates
+    attributes:
+      label: Does it change what a gate demands?
+      options:
+        - "No: gates and proof stay as they are"
+        - "It adds a check (an optional gate, a new proof)"
+        - "It removes or loosens a check"
+        - I am not sure
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent concerned
+      description: If the request is tied to one.
+      placeholder: Claude Code, Codex, another one
+    validations:
+      required: false

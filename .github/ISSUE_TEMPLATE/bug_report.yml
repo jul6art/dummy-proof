@@ -1,0 +1,102 @@
+name: Bug report
+description: Something Dummy-Proof does is wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The most useful bug report is a **failing test**
+        or the **shortest list of steps** that shows the problem: it says exactly
+        what you expected, it cannot be misread, and it is what the fix will be
+        built on.
+
+        **Do not report a security problem here** — use
+        [private vulnerability reporting](https://github.com/jul6art/dummy-proof/security/advisories/new)
+        instead, as described in [SECURITY.md](https://github.com/jul6art/dummy-proof/blob/master/.github/SECURITY.md).
+
+        Mask any secret before you paste a log or a screenshot.
+  - type: input
+    id: version
+    attributes:
+      label: Dummy-Proof version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: macOS 27.0, Windows 11 24H2, Ubuntu 26.04
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and its version
+      placeholder: Claude Code 2.1.355
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where it goes wrong
+      options:
+        - Launch screen or kickoff
+        - Stages, gates and checklists (a box, a proof, a waiver)
+        - The embedded terminal
+        - Questions and quick buttons
+        - Mockups and logos
+        - Preview of a URL
+        - Visual check and corrections
+        - Logs of sub-agents and background processes
+        - Gauges and costs
+        - Workaround register
+        - Delivery record
+        - Sounds, away mode and notifications
+        - Several projects, messages between sessions
+        - Installation or update
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: stage
+    attributes:
+      label: Stage, gate or box involved
+      description: If the problem is tied to one.
+      placeholder: Stage 4, batch 3, the box “Full suite re-run”
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: The error, what is on screen, or the proof that was read wrongly. Mask any secret first.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: |
+        A failing test against this repository, or the smallest set of steps
+        from a new project to the problem.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I am on the latest release, and the problem is still there
+          required: true
+        - label: The problem is in Dummy-Proof, not in the agent it wraps
+          required: false
+        - label: Nothing I pasted contains a key, a token or a password
+          required: true
