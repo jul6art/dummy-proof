@@ -133,6 +133,15 @@ it('a lock nobody will ever give back is taken after a while, a live one is wait
   await tick(project, stage, 'one', proofOf(stage, 'one'));
   expect(performance.now() - started).toBeLessThan(1_000);
 
+  // Killed while it was removing the lock of another one that was killed.
+  const gone = spawn(process.execPath, ['-e', '']);
+  await once(gone, 'exit');
+  await writeFile(lock, `${gone.pid} killed`);
+  await writeFile(`${lock}.break`, `${gone.pid} killed-too`);
+  const again = performance.now();
+  await tick(project, stage, 'one', proofOf(stage, 'one'));
+  expect(performance.now() - again).toBeLessThan(1_000);
+
   await writeFile(lock, `${process.pid} at-work`);
   let ticked = false;
   const waiting = tick(project, stage, 'two', proofOf(stage, 'two')).then(() => {

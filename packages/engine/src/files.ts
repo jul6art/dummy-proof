@@ -178,18 +178,22 @@ async function heldBy(lock: string): Promise<Held | undefined> {
   }
 }
 
+/** Whether a lock belongs to nobody: its program was killed, or has not touched it for too long. */
+function isLeft({ token, since }: Held): boolean {
+  const pid = Number.parseInt(token, 10);
+  return Date.now() - since > (pid > 0 ? abandoned : nameless) || (pid > 0 && !isRunning(pid));
+}
+
 /** Removes the lock of a program that was killed. */
 async function release(lock: string): Promise<void> {
   const found = await heldBy(lock);
-  if (!found) return;
-  const pid = Number.parseInt(found.token, 10);
-  const alive = Date.now() - found.since < (pid > 0 ? abandoned : nameless);
-  if (alive && !(pid > 0 && !isRunning(pid))) return;
+  if (!found || !isLeft(found)) return;
   // One at a time: a second one, late, would remove the lock taken since by somebody else.
   const breaking = `${lock}.break`;
-  if (!(await take(breaking, ''))) {
+  if (!(await take(breaking, `${process.pid} ${randomUUID()}`))) {
+    // Killed there too: it happens to the programs that are killed often.
     const other = await heldBy(breaking);
-    if (other && Date.now() - other.since > abandoned) await rm(breaking, { force: true });
+    if (other && isLeft(other)) await rm(breaking, { force: true });
     return;
   }
   try {
