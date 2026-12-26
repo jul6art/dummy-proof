@@ -78,7 +78,7 @@ You sign each move from one stage to the next.
 
 ## What you see
 
-Most of what a terminal scrolls past becomes a screen:
+Most of what a terminal scrolls past becomes a screen. In the first release:
 
 - the real agent, in a terminal panel, next to the eight stages and the checklist of the current batch,
   with the proof behind each box;
@@ -88,13 +88,37 @@ Most of what a terminal scrolls past becomes a screen:
 - questions as pages of radio buttons, with the recommended option marked, and quick buttons for what
   you would otherwise type all day: OK, Continue, Commit, Push, Stop;
 - mockups and logos side by side, to tick;
-- the preview of a URL, in desktop and mobile widths, and the screenshots of the visual check, which you
-  annotate to send corrections back;
-- one tab per sub-agent and per background process, with its log;
-- gauges: the use of your plan, the active account, the model and effort, the cost of the stage;
-- several projects in parallel, each with its agent, and a button to send a message from one session to
-  another;
+- the screenshots of every batch that touches a screen, in desktop and mobile widths, for you to
+  approve;
+- the register of workarounds, and the delivery record;
+- gauges: the use of your plan, the model and effort, the cost of the stage;
+- several projects side by side, each with its own agent;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
+
+## Roadmap
+
+The first release is the smallest product that proves the whole chain on a real project: one agent,
+the eight stages, gates and proof, the delivery record. What follows it is already designed:
+
+- a preview of any URL inside the app, desktop and mobile side by side;
+- one tab per sub-agent and per background process, with its log;
+- screenshots you annotate, each pin becoming a line of a batch of corrections;
+- a **Remember this** button that turns a remark into a written rule, and into a box of the checklist
+  when it can be proved;
+- a panel with the local URLs and the demo accounts of the project;
+- messages from one session to another, and one window per project;
+- an away mode, with a notification on your phone through a channel you choose;
+- a check of the workaround register that says which ones are ready to remove;
+- a page of gauges, with costs measured stage by stage;
+- Codex, then other agents, checked one by one;
+- logos from an image provider of yours, next to the ones the agent draws;
+- packs for a stack, starting with web TypeScript, and more optional gates;
+- a measured go-live, and a showcase card you can publish;
+- taking on a project that already has code;
+- signed updates.
+
+Nothing on this list is in the first release. It is here so that you know what the first release
+leaves out.
 
 ## How it works with your agent
 
