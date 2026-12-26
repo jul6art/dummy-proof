@@ -250,9 +250,17 @@ export class IdentityPanel {
     return why === undefined;
   }
 
-  /** What they used is not there any more: the keyboard goes to what took its place. */
+  /**
+   * What they used is not there any more: the keyboard goes to what took its place. A person who went on somewhere else
+   * meanwhile, to the agent say, keeps it: what they type is not for a field.
+   */
   private focus(selector: string): void {
-    const go = () => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+    const panel = this.host.nativeElement;
+    const go = () => {
+      const { activeElement, body } = document;
+      if (activeElement === body || panel.contains(activeElement))
+        panel.querySelector<HTMLElement>(selector)?.focus();
+    };
     afterNextRender(go, { injector: this.injector });
   }
 }

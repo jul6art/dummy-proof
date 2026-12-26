@@ -208,6 +208,27 @@ describe('the identity sheet on screen', () => {
     expect(page.textContent).not.toContain('Every field is filled.');
   });
 
+  it.each([
+    ['leaves the keyboard to a person who went on elsewhere meanwhile', true],
+    ['has the keyboard on its first row when the button they pressed is gone', false],
+  ])('%s', async (_, isElsewhere) => {
+    const { bridge, page, press, set, settle } = await show(started);
+    const elsewhere = document.body.appendChild(document.createElement('textarea'));
+    let made = () => {};
+    bridge.makeRepository.mockReturnValueOnce(
+      new Promise((resolve) => {
+        made = () => resolve('kept');
+      }),
+    );
+    await press('Make it a repository');
+    if (isElsewhere) elsewhere.focus();
+    set({ ...started, repository: 'own' });
+    made();
+    await settle();
+    expect(page.textContent).not.toContain('Make it a repository');
+    expect(document.activeElement).toBe(isElsewhere ? elsewhere : page.querySelector('.identity-row'));
+  });
+
   it('shows the address that the repository would have, whoever wrote it in the sheet', async () => {
     // The third letter is not the one it looks like.
     const remote = 'https://ex\u0430mple.com/clinic.git';
