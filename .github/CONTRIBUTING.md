@@ -9,12 +9,12 @@ project is and what it is not. This file covers what you can contribute, and how
 Dummy-Proof is source-available, not open source. Its [license](../LICENSE.md) allows a change to the
 code for **one purpose: proposing a fix to this project**. That decides what a pull request can be.
 
-| You want to…                                    | Do this                                                        |
-| ----------------------------------------------- | -------------------------------------------------------------- |
-| Report a bug                                    | Open an issue                                                  |
+| You want to…                                      | Do this                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------- |
+| Report a bug                                      | Open an issue                                                  |
 | Fix a bug, a typo, a wrong or missing translation | Open a pull request — an issue first if the fix is not obvious |
-| Propose a feature, a screen, a setting, an agent | Open an issue; the maintainers build what is accepted          |
-| Report a security problem                       | Follow [SECURITY.md](SECURITY.md), never an issue              |
+| Propose a feature, a screen, a setting, an agent  | Open an issue; the maintainers build what is accepted          |
+| Report a security problem                         | Follow [SECURITY.md](SECURITY.md), never an issue              |
 
 A pull request that adds a feature cannot be merged, however good it is: the license does not cover
 it. Describe the feature in an issue instead.
@@ -40,12 +40,25 @@ because the code is not yours, or belongs to your employer — do not send it.
 
 Dummy-Proof applies its own rule to itself: tests first, and a box is ticked by proof.
 
-The project is in design and its code has not started. The gate — one command that runs the
-formatter, the type checker and the tests — arrives with the foundation of the application, and this
-section will name it then. Until it does, there is no code to change and nothing to run.
+```sh
+npm ci
+npm run gate
+```
 
-When it exists, a green gate will be the minimum for a pull request, not the goal. Read the test count
-it prints: a green run with fewer tests than you expected is not a green run.
+`npm run gate` is the bar for every commit. You need Node 24 or later; nothing in it runs a real agent or
+uses anyone's plan. Its first run downloads Electron, once.
+
+| Command          | What it runs                                                                  |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `npm run check`  | Format and lint, types, templates, unit tests — while you work                |
+| `npm run e2e`    | The built app, driven from its window, with a fake agent, cut off the network |
+| `npm run gate`   | Both — before every commit                                                    |
+| `npm run format` | Fixes the format                                                              |
+| `npm start`      | Builds the app and opens it                                                   |
+
+The gate ends with one line per package and its count, such as `engine: 12 passed`. Read the count, not
+the exit code: a green run with fewer tests than you expected is not a green run. A green gate is the
+minimum for a pull request, not the goal.
 
 ## House rules
 

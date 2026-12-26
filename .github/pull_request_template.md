@@ -18,9 +18,9 @@ Closes #
 
 ## Quality gate
 
-<!-- The gate of the repository, as CONTRIBUTING.md names it. -->
+<!-- Paste the last lines of `npm run gate`: one line per package, with its count. -->
 
-- [ ] Green, with the test count I expected
+- [ ] `npm run gate` is green, with the test count I expected
 
 <details>
 <summary>Output</summary>
