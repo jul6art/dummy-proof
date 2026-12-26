@@ -100,46 +100,48 @@ import { Workbench } from './workbench';
             (back)="leaveKit()"
           />
         } @else {
-          <div class="work" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
+          <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" />
             }
-            <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
-            <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
-              @if (isWhere()) {
-                <dp-where-panel
-                  [path]="project().path"
-                  (openQuestions)="isAsking.set(true)"
-                  (openStages)="active.set('stages')"
-                  (openKit)="isKit.set(true)"
-                />
-              }
-              <dp-waiting-card [path]="project().path" />
-              @if (progress.stage === 0 && !isWhere()) {
-                <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />
-              }
-              @if (!isWhere()) {
-                <dp-card class="eight">
-                  <h2 class="overline">{{ 'project.stages' | t }}</h2>
-                  <dp-stage-rail class="rail-down" [current]="progress.stage" />
-                </dp-card>
-              }
-              @if (workbench.start(); as start) {
-                <dp-card>
-                  <h2>{{ 'project.brief' | t }}</h2>
-                  @if (start.idea) {
-                    <p class="said">{{ start.idea }}</p>
-                  }
-                  @if (start.brief) {
-                    <p class="said">{{ start.brief }}</p>
-                  }
-                  @if (start.shortcut; as shortcut) {
-                    <p>{{ shortcut | t }}</p>
-                  }
-                </dp-card>
-              }
-            </aside>
+            <div class="work">
+              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
+              <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
+                @if (isWhere()) {
+                  <dp-where-panel
+                    [path]="project().path"
+                    (openQuestions)="isAsking.set(true)"
+                    (openStages)="active.set('stages')"
+                    (openKit)="isKit.set(true)"
+                  />
+                }
+                <dp-waiting-card [path]="project().path" />
+                @if (progress.stage === 0 && !isWhere()) {
+                  <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />
+                }
+                @if (!isWhere()) {
+                  <dp-card class="eight">
+                    <h2 class="overline">{{ 'project.stages' | t }}</h2>
+                    <dp-stage-rail class="rail-down" [current]="progress.stage" />
+                  </dp-card>
+                }
+                @if (workbench.start(); as start) {
+                  <dp-card>
+                    <h2>{{ 'project.brief' | t }}</h2>
+                    @if (start.idea) {
+                      <p class="said">{{ start.idea }}</p>
+                    }
+                    @if (start.brief) {
+                      <p class="said">{{ start.brief }}</p>
+                    }
+                    @if (start.shortcut; as shortcut) {
+                      <p>{{ shortcut | t }}</p>
+                    }
+                  </dp-card>
+                }
+              </aside>
+            </div>
           </div>
         }
       } @else {

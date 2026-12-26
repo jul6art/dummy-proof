@@ -521,6 +521,15 @@ button.project {
   }
 }
 
+/* The line above keeps its own height, and the terminal has the rest. */
+.work-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
 .work {
   display: flex;
   flex: 1;
@@ -661,7 +670,7 @@ button.project {
 }
 
 .card.banner {
-  flex: 1 0 100%;
+  flex: none;
   flex-flow: row wrap;
   align-items: center;
   justify-content: space-between;
