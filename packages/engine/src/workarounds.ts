@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { parse, stringify } from 'yaml';
+import { stringify } from 'yaml';
 import { changedBy } from './changes.ts';
 import { format, readChecklist } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
-import { alone, read, write } from './files.ts';
+import { alone, read, readYaml, write } from './files.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import type { Project } from './project.ts';
@@ -154,14 +154,8 @@ const fileOfSaid = (batch: string) => `.dummy-proof/batches/${checkName(batch)}/
 
 /** What a batch says since it was started the last time, all of it or not. */
 async function draftOf({ root }: Pick<Project, 'root'>, batch: string): Promise<Said | undefined> {
-  const text = await read(root, fileOfSaid(batch));
-  if (text === undefined) return undefined;
-  let said: Said;
-  try {
-    said = Object(parse(text)) as Said;
-  } catch {
-    said = {} as Said;
-  }
+  const said = (await readYaml(root, fileOfSaid(batch))) as Said | undefined;
+  if (!said) return undefined;
   const isGood =
     typeof said.at === 'string' &&
     Array.isArray(said.left) &&

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { parse, stringify } from 'yaml';
+import { stringify } from 'yaml';
 import { format, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, readLines, write } from './files.ts';
+import { alone, inside, readLines, readYaml, write } from './files.ts';
 import { printOfCode } from './findings.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
@@ -122,9 +122,8 @@ export async function screensOf(
   { root }: Pick<Project, 'root'>,
   batch: string,
 ): Promise<Screens | undefined> {
-  const text = await read(root, fileOfScreens(batch));
-  if (text === undefined) return undefined;
-  const said = Object(parse(text)) as Screens;
+  const said = (await readYaml(root, fileOfScreens(batch))) as Screens | undefined;
+  if (!said) return undefined;
   const { taken } = said;
   const isGood =
     typeof said.at === 'string' &&

@@ -1,7 +1,6 @@
-import { parse } from 'yaml';
 import { readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { read } from './files.ts';
+import { readYaml } from './files.ts';
 import type { Project } from './project.ts';
 import { checkName } from './state.ts';
 import { filesCovered, isUnder, listed, printOf, treeOf } from './tree.ts';
@@ -56,20 +55,10 @@ const isFinding = (value: unknown): value is Finding => {
   );
 };
 
-/** What a file says. One that is not even YAML, like after a merge, is damaged as well: its name tells the person which. */
-function textIn(text: string, path: string): unknown {
-  try {
-    return parse(text);
-  } catch {
-    throw new EngineError('damaged', `Not a file of the engine any more: ${path}`);
-  }
-}
-
 /** The findings of a batch, and the reviews since it was started the last time. */
 export async function findingsOf({ root }: { root: string }, batch: string): Promise<Findings> {
-  const text = await read(root, findingsFile(batch));
-  if (text === undefined) return { findings: [], reviews: [] };
-  const said = Object(textIn(text, findingsFile(batch))) as Findings;
+  const said = (await readYaml(root, findingsFile(batch))) as Findings | undefined;
+  if (!said) return { findings: [], reviews: [] };
   if (!Array.isArray(said.findings) || !said.findings.every(isFinding) || !Array.isArray(said.reviews))
     throw new EngineError('damaged', `Not the findings of a batch: ${findingsFile(batch)}`);
   const { since } = await readChecklist({ root } as Project, { batch });

@@ -16,6 +16,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
+import { parse } from 'yaml';
 import { EngineError } from './errors.ts';
 
 /** Far more than a state needs: past it, the file is something else. */
@@ -94,6 +95,20 @@ export async function read(root: string, path: string, most: number = longest): 
   } catch (error) {
     if (codeOf(error) === 'ENOENT') return undefined;
     throw error;
+  }
+}
+
+/**
+ * What a file of the engine says, or nothing when it is not there. One that is not even YAML, like after a merge, is
+ * damaged as any other: its name tells the person which.
+ */
+export async function readYaml(root: string, path: string): Promise<unknown> {
+  const text = await read(root, path);
+  if (text === undefined) return undefined;
+  try {
+    return Object(parse(text));
+  } catch {
+    throw new EngineError('damaged', `Not a file of the engine any more: ${path}`);
   }
 }
 

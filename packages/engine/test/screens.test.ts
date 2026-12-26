@@ -232,6 +232,16 @@ describe('the screens of a batch', () => {
     expect((await lookOf(project, 'slots')).state).toBe('to-see');
   });
 
+  it('name their file when it cannot be read, and never the parser', async () => {
+    const project = await reviewed();
+    const file = '.dummy-proof/batches/slots/screens.yaml';
+    await write(project, file, '<<<<<<< HEAD\n: [\n');
+    const damaged = { code: 'damaged', message: expect.stringContaining(file) };
+    await expect(gateOf(project, place)).rejects.toMatchObject(damaged);
+    await expect(screensLeft(project)).rejects.toMatchObject(damaged);
+    await expect(pendingOf(project)).rejects.toMatchObject(damaged);
+  });
+
   it('say which one could not be taken, and why, and wait for the agent to try again', async () => {
     const project = await reviewed();
     const take = vi.fn(async ({ address }: Take): Promise<Took> => {
