@@ -21,6 +21,20 @@ export class Field {
   protected readonly id = nextId();
 }
 
+@Component({
+  selector: 'dp-writing',
+  host: { class: 'field' },
+  template: `
+    <label class="field-label" [for]="id">{{ label() }}</label>
+    <textarea class="field-input" rows="3" [id]="id" [value]="value()" (input)="value.set(box.value)" #box></textarea>
+  `,
+})
+export class Writing {
+  readonly label = input.required<string>();
+  readonly value = model('');
+  protected readonly id = nextId();
+}
+
 export interface Choice {
   value: string;
   label: string;

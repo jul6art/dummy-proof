@@ -1,0 +1,68 @@
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import type { Request } from '../../electron/api';
+import { Box } from '../kit/box';
+import { Button } from '../kit/button';
+import { Writing } from '../kit/inputs';
+import { Card } from '../kit/surfaces';
+import { summaryOf } from '../text/proofs';
+import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
+import { ProofSheet } from './proof-sheet';
+import { Requests } from './requests';
+
+type Asked = Extract<Request, { waiver: unknown }>;
+
+/** A box, or a file, that the agent asks to let go: what failed, why it asks, and the word of the person. */
+@Component({
+  selector: 'dp-waiver-card',
+  imports: [Box, Button, Card, ProofSheet, T, Writing],
+  template: `
+    <dp-card>
+      <h3>{{ (box() ? 'waiver.title.box' : 'waiver.title.file') | t }}</h3>
+      @if (box(); as box) {
+        <dp-box [state]="box.state" [title]="box.title" [proof]="box.text" />
+        <dp-proof-sheet [path]="path()" [place]="request().waiver.place" [box]="box.seen" />
+      } @else {
+        <p><code>{{ file() }}</code></p>
+      }
+      <p class="said"><strong>{{ 'waiver.why' | t }}</strong> {{ drawn(request().waiver.why) }}</p>
+      <dp-writing [label]="'waiver.reason' | t" [(value)]="reason" />
+      <p class="hint">{{ 'waiver.hint' | t }}</p>
+      <div class="ask-acts">
+        <button dpButton="primary" [disabled]="!reason().trim()" (click)="decide(reason())">
+          {{ 'waiver.give' | t }}
+        </button>
+        <button dpButton (click)="decide()">{{ 'waiver.keep' | t }}</button>
+      </div>
+    </dp-card>
+  `,
+})
+export class WaiverCard {
+  readonly path = input.required<string>();
+  readonly request = input.required<Asked>();
+  /** The words of the agent to begin with: the person keeps them, or writes theirs. */
+  protected readonly reason = linkedSignal({
+    source: () => this.request().id,
+    computation: () => this.request().waiver.why,
+  });
+  protected readonly drawn = drawn;
+  private readonly translator = inject(Translator);
+  private readonly requests = inject(Requests);
+  protected readonly box = computed(() => {
+    const { waiver } = this.request();
+    if (!('box' in waiver)) return undefined;
+    const seen = waiver.box;
+    const title = this.translator.own(seen.label);
+    return { seen, title, ...summaryOf(seen, Date.now(), this.translator) };
+  });
+  protected readonly file = computed(() => {
+    const { waiver } = this.request();
+    return 'file' in waiver ? drawn(waiver.file) : '';
+  });
+
+  protected decide(reason?: string): void {
+    // What they had in front of them: another proof since then is another decision.
+    const seen = this.box()?.seen.last?.at ?? '';
+    void this.requests.answerWaiver(this.path(), this.request().id, seen, reason);
+  }
+}

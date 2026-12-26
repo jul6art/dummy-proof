@@ -1,0 +1,73 @@
+import { Component, computed, inject, input, output } from '@angular/core';
+import type { Question } from '../../electron/api';
+import { Button } from '../kit/button';
+import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
+import { Requests } from './requests';
+
+/** Two options that fit on two buttons. */
+const isClosed = ({ options }: Question): boolean =>
+  options.length === 2 && options.every((one) => one.length <= 24 && !one.includes('\n'));
+
+/** What the agent waits for, in one line above its terminal. Alone, a question of two options is answered from there. */
+@Component({
+  selector: 'dp-waiting-banner',
+  imports: [Button, T],
+  host: { class: 'card banner', '[hidden]': '!text()' },
+  template: `
+    <span class="banner-text">
+      <span class="banner-mark" aria-hidden="true"></span>
+      <strong role="status">{{ text() }}</strong>
+    </span>
+    @if (requests.failure(); as failure) {
+      <span class="failed" role="alert">{{ failure | t }}</span>
+    }
+    @if (requests.asked().waiting.length > 0) {
+      <span class="banner-acts">
+        @if (closed(); as one) {
+          @for (option of one.question.options; track option) {
+            <button [dpButton]="option === one.question.recommended ? 'primary' : ''" (click)="answer(one.id, option)">
+              {{ drawn(option) }}
+            </button>
+          }
+          <button dpButton (click)="open.emit()">{{ 'ask.more' | t }}</button>
+        } @else {
+          <button dpButton="primary" (click)="open.emit()">{{ 'ask.answer' | t }}</button>
+        }
+      </span>
+    }
+  `,
+})
+export class WaitingBanner {
+  readonly path = input.required<string>();
+  /** The person wants the page of what is asked. */
+  readonly open = output<void>();
+  protected readonly requests = inject(Requests);
+  protected readonly drawn = drawn;
+  private readonly translator = inject(Translator);
+
+  protected readonly closed = computed(() => {
+    const [one, other] = this.requests.asked().waiting;
+    return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
+  });
+  protected readonly text = computed(() => {
+    const { waiting, isHeld } = this.requests.asked();
+    if (waiting.length === 0) return isHeld ? this.translator.text('ask.held') : '';
+    const alone = this.closed();
+    const questions = waiting.filter((one) => 'question' in one).length;
+    const waivers = waiting.length - questions;
+    const what = alone
+      ? [drawn(alone.question.text)]
+      : [
+          ...(questions === 1 ? [this.translator.text('ask.questions.one')] : []),
+          ...(questions > 1 ? [this.translator.text('ask.questions', { count: questions })] : []),
+          ...(waivers === 1 ? [this.translator.text('ask.waivers.one')] : []),
+          ...(waivers > 1 ? [this.translator.text('ask.waivers', { count: waivers })] : []),
+        ];
+    return this.translator.text('ask.waiting', { what: what.join(', ') });
+  });
+
+  protected answer(id: string, answer: string): void {
+    void this.requests.rule(this.path(), [{ id, answer }]);
+  }
+}

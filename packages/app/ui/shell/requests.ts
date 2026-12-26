@@ -1,0 +1,72 @@
+import { Injectable, inject, signal } from '@angular/core';
+import type { Asked, Given, Request } from '../../electron/api';
+import type { PlainKey } from '../text/en';
+import { BRIDGE } from './preferences';
+
+/** What the person picked and wrote, and has not recorded yet. */
+export interface Draft {
+  /** The rank of an option, or their own words. Empty as long as they chose nothing. */
+  pick: string;
+  own: string;
+}
+
+const none: Asked = { waiting: [], isHeld: false };
+
+/** What the agent of the project on screen asks. What the person has begun to answer is kept when they look elsewhere. */
+@Injectable({ providedIn: 'root' })
+export class Requests {
+  private readonly bridge = inject(BRIDGE);
+  private readonly drafts = signal<Readonly<Record<string, Draft>>>({});
+  private reads = 0;
+  readonly asked = signal<Asked>(none);
+  readonly failure = signal<PlainKey | undefined>(undefined);
+
+  async read(path: string): Promise<void> {
+    const read = ++this.reads;
+    const asked = await this.bridge.asked(path).catch(() => none);
+    // Asked again since, or for another project: the last answer is the one to show.
+    if (read === this.reads) this.asked.set(asked);
+  }
+
+  /** Another project: what is on screen is of the one before. */
+  clear(): void {
+    this.reads++;
+    this.asked.set(none);
+    this.failure.set(undefined);
+  }
+
+  /** Nothing is chosen before the person does, not even what the agent recommends. */
+  draftOf(id: string): Draft {
+    return this.drafts()[id] ?? { pick: '', own: '' };
+  }
+
+  write(id: string, change: Partial<Draft>): void {
+    this.drafts.update((drafts) => ({ ...drafts, [id]: { ...this.draftOf(id), ...change } }));
+  }
+
+  /** The answer of the person to a question, word for word, or nothing yet. */
+  answerTo(one: Request): string | undefined {
+    if (!('question' in one)) return undefined;
+    const { pick, own } = this.draftOf(one.id);
+    if (pick === 'own') return own.trim() ? own : undefined;
+    return pick === '' ? undefined : one.question.options[Number(pick)];
+  }
+
+  rule(path: string, answers: Given[]): Promise<void> {
+    return this.act(path, () => this.bridge.rule(path, answers));
+  }
+
+  answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<void> {
+    return this.act(path, () => this.bridge.answerWaiver(path, id, seen, reason));
+  }
+
+  private async act(path: string, act: () => Promise<boolean>): Promise<void> {
+    this.failure.set(undefined);
+    const why = await act().then(
+      (isDone): PlainKey | undefined => (isDone ? undefined : 'ask.changed'),
+      (): PlainKey => 'ask.broken',
+    );
+    this.failure.set(why);
+    await this.read(path);
+  }
+}

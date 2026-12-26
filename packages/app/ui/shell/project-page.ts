@@ -5,17 +5,32 @@ import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
 import { BRIDGE } from './preferences';
+import { QuestionsPage } from './questions-page';
+import { Requests } from './requests';
 import { SessionPanel } from './session-panel';
 import { Signature } from './signature';
 import { StagesPanel } from './stages-panel';
 import { Terminals } from './terminals';
+import { WaitingBanner } from './waiting-banner';
 import { WaitingCard } from './waiting-card';
 import { Workbench } from './workbench';
 
 /** A project on screen: its agent, where it is, and what its kickoff starts from. */
 @Component({
   selector: 'dp-project-page',
-  imports: [Card, Chip, SessionPanel, Signature, StageRail, StagesPanel, T, Tabs, WaitingCard],
+  imports: [
+    Card,
+    Chip,
+    QuestionsPage,
+    SessionPanel,
+    Signature,
+    StageRail,
+    StagesPanel,
+    T,
+    Tabs,
+    WaitingBanner,
+    WaitingCard,
+  ],
   host: { class: 'content' },
   template: `
     <header class="header project-head">
@@ -52,8 +67,16 @@ import { Workbench } from './workbench';
             [path]="project().path"
             [stage]="progress.stage"
           />
+        } @else if (isAsking()) {
+          <dp-questions-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.session' | t"
+            [path]="project().path"
+            (back)="isAsking.set(false)"
+          />
         } @else {
           <div class="work" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
+            <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" />
             <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
             <aside class="work-side">
               <dp-waiting-card [path]="project().path" />
@@ -93,6 +116,9 @@ export class ProjectPage {
   protected readonly workbench = inject(Workbench);
   protected readonly stage = computed(() => stages[this.project().progress?.stage ?? 0] ?? 'stage.kickoff');
   protected readonly active = signal('session');
+  /** The person answers the agent, in the place of its terminal. */
+  protected readonly isAsking = signal(false);
+  private readonly requests = inject(Requests);
   protected readonly bar = viewChild<Tabs>('bar');
   private readonly translator = inject(Translator);
   private readonly answered = signal<Connections | undefined>(undefined);
@@ -116,6 +142,17 @@ export class ProjectPage {
       // A project opens on its agent.
       path();
       this.active.set('session');
+      this.isAsking.set(false);
+      this.requests.clear();
+    });
+    effect(() => {
+      const asked = path();
+      this.workbench.changesOf(asked);
+      void this.requests.read(asked);
+    });
+    // All is answered: back to the agent, who goes on.
+    effect(() => {
+      if (this.requests.asked().waiting.length === 0) this.isAsking.set(false);
     });
     effect(() => {
       const asked = path();

@@ -15,6 +15,10 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   checklist: (path, stage) => ipcRenderer.invoke('project:checklist', path, stage),
   output: (path, place, box) => ipcRenderer.invoke('project:output', path, place, box),
   signStage: (path, print) => ipcRenderer.invoke('project:sign', path, print),
+  asked: (path) => ipcRenderer.invoke('project:asked', path),
+  rule: (path, answers) => ipcRenderer.invoke('project:rule', path, answers),
+  answerWaiver: (path, id, seen, reason) =>
+    ipcRenderer.invoke('project:answer-waiver', path, id, seen, reason),
   connections: (path) => ipcRenderer.invoke('project:connections', path),
   onProject: (listener) => {
     ipcRenderer.on('project:changed', (_event, path) => listener(path));

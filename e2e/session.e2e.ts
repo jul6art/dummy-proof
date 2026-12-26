@@ -1,6 +1,6 @@
 import { access, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join } from 'node:path';
-import { createProject, gateOf } from '@dummy-proof/engine';
+import { createProject, type Project as EngineProject, gateOf, rulingsOf, untold } from '@dummy-proof/engine';
 import { openFolder } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
@@ -22,6 +22,20 @@ async function projects(...names: string[]): Promise<string[]> {
   await mkdir(data(), { recursive: true });
   await writeFile(join(data(), 'projects.json'), JSON.stringify(list));
   return list.map(({ path }) => path);
+}
+
+/** One the app knows, at its first stage, with the checklist the plugin holds the agent to: a brief to write. */
+async function kickoff(name: string): Promise<EngineProject> {
+  const root = test.info().outputPath(name);
+  await mkdir(root, { recursive: true });
+  await mkdir(data(), { recursive: true });
+  const known = [{ path: root, name, lastOpened: '2026-01-09T00:00:00.000Z' }];
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  const label = { en: 'The brief', fr: 'Le brief' };
+  return createProject(root, {
+    documents: 'repository',
+    checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }],
+  });
 }
 
 const screen = (window: Page) => window.locator('.xterm-rows');
@@ -107,20 +121,12 @@ test('opening a project starts the agent in its folder, with three options and n
 
 test('the plugin holds the agent to the gate, with no other runtime than the app', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
-  const root = test.info().outputPath('held');
-  await mkdir(root, { recursive: true });
-  const label = { en: 'The brief', fr: 'Le brief' };
-  const held = await createProject(root, {
-    documents: 'repository',
-    checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }],
-  });
+  const held = await kickoff('held');
+  const { root } = held;
   // The person opened a folder to the agent, out of the project.
   const model = test.info().outputPath('model');
   await mkdir(model);
   await openFolder(held, model);
-  await mkdir(data(), { recursive: true });
-  const known = [{ path: root, name: 'held', lastOpened: '2026-01-09T00:00:00.000Z' }];
-  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
   // The node of the person is there, and does not work.
   const broken = test.info().outputPath('bin');
   await mkdir(broken, { recursive: true });
@@ -514,3 +520,112 @@ for (const theme of ['dark', 'light'] as const) {
     await quit(app);
   });
 }
+
+test('the person answers what the agent asks, and it is told once, between two turns', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const asked = await kickoff('asked');
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await project(window, 'asked').click();
+  await expect(screen(window)).toContainText('ready');
+  const act = (step: object) => tell(window, JSON.stringify(step));
+  const question = (text: string, options: string[]) => ({
+    text,
+    options,
+    recommended: options[0],
+    why: 'It is simpler',
+  });
+
+  // One after the other: its hooks are processes, and the last word is the one that counts.
+  await act({ event: 'SessionStart', with: { source: 'startup' } });
+  await expect(screen(window)).toContainText('Where the project is');
+  await act({ event: 'UserPromptSubmit' });
+  await expect(screen(window)).toContainText('}told');
+  // Its own way of asking is refused: the person would answer it in the terminal, and nothing would be recorded.
+  await act({ use: 'AskUserQuestion', input: { questions: [] } });
+  await expect(screen(window)).toContainText('refused: ');
+  const questions = [
+    question('<b>Without</b> an account?', ['Yes', 'No']),
+    question('How long before?', ['24 hours', '48 hours', 'Never']),
+    question('In which languages?', ['French', 'French and German']),
+  ];
+  await act({ call: 'ask', input: { questions } });
+  const banner = window.locator('.banner');
+  await expect(banner).toContainText('Waiting for you: 3 questions');
+
+  await banner.getByRole('button', { name: 'Answer' }).click();
+  const page = window.locator('dp-questions-page');
+  await expect(page.getByRole('group')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: '<b>Without</b> an account?' })).toBeVisible();
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(page.locator('.choice', { hasText: 'Recommended' })).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Record the rulings' })).toHaveCSS('cursor', 'not-allowed');
+
+  // From the keyboard, the page on its heading: the first group, its second option, then the next groups.
+  await window.keyboard.press('Tab');
+  await window.keyboard.press('Space');
+  await window.keyboard.press('ArrowDown');
+  await expect(page.getByRole('radio', { name: 'No', exact: true })).toBeChecked();
+  await window.keyboard.press('Tab');
+  await window.keyboard.press('ArrowUp');
+  await expect(page.getByRole('radio', { name: 'Another answer' }).nth(1)).toBeChecked();
+  await expect(page.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+  await window.keyboard.press('Tab');
+  await expect(page.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
+  await window.keyboard.type('12 hours,\nand "never" for the vets');
+  await expect(page.getByText('2 of 3 answered', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Record the rulings' }).press('Enter');
+
+  // One is left, and the agent is in its turn: nothing is typed over what it does.
+  await expect(page.getByRole('group')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Back to the session' }).click();
+  const received = async () => (await screen(window).textContent())?.match(/received \[/g)?.length ?? 0;
+  await expect(banner).toContainText('Waiting for you: In which languages?');
+  expect(await received()).toBe(0);
+  expect((await rulingsOf(asked)).map(({ id, answer }) => [id, answer])).toEqual([
+    ['R-1', 'No'],
+    ['R-2', '12 hours,\nand "never" for the vets'],
+  ]);
+
+  // It stops, since a question waits for the person, and then it is told.
+  await act({ stop: true });
+  await expect(screen(window)).toContainText('received ["My answers:');
+  await expect(screen(window)).toContainText('R-2 · How long before?');
+  await banner.getByRole('button', { name: 'French', exact: true }).click();
+  await expect(banner).toBeHidden();
+  await expect.poll(received).toBe(2);
+  expect(await untold(asked)).toEqual([]);
+  await quit(app);
+});
+
+test('only the person waives a box, for a reason that stays written', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const waived = await kickoff('waived');
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await project(window, 'waived').click();
+  await expect(screen(window)).toContainText('ready');
+  const act = (step: object) => tell(window, JSON.stringify(step));
+
+  await act({ call: 'prove', input: { box: 'brief' } });
+  await act({ call: 'waiver_request', input: { box: 'brief', why: 'It is a <i>small</i> tool' } });
+  const banner = window.locator('.banner');
+  await expect(banner).toContainText('Waiting for you: 1 waiver');
+  expect((await gateOf(waived, { stage: 0 })).missing).toEqual(['brief']);
+
+  await banner.getByRole('button', { name: 'Answer' }).click();
+  const card = window.locator('dp-waiver-card');
+  await expect(card).toContainText('The brief');
+  await expect(card).toContainText('It is a <i>small</i> tool');
+  await card.getByRole('textbox', { name: 'Your reason' }).fill('Written on paper');
+  await card.getByRole('button', { name: 'Waive', exact: true }).click();
+  await expect(window.locator('dp-questions-page')).toBeHidden();
+  const gate = await gateOf(waived, { stage: 0 });
+  expect(gate).toMatchObject({
+    open: true,
+    boxes: [{ status: 'waived', waiver: { reason: 'Written on paper' } }],
+  });
+  await quit(app);
+});

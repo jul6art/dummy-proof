@@ -1,0 +1,220 @@
+import { Component, inject } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import type { Asked } from '../../electron/api';
+import { BRIDGE } from './preferences';
+import { QuestionsPage } from './questions-page';
+import { Requests } from './requests';
+import { WaitingBanner } from './waiting-banner';
+
+const question = (id: string, more: object = {}) => ({
+  id,
+  question: {
+    text: `<b>${id}</b> without an account?`,
+    options: ['Yes', 'No'],
+    recommended: 'No',
+    why: 'It is safer',
+    ...more,
+  },
+});
+const waiver = {
+  id: 'w1',
+  waiver: {
+    place: { stage: 0 },
+    why: 'The tool is broken',
+    box: {
+      id: 'lint',
+      label: { en: 'Lint and types' },
+      status: 'empty',
+      expects: { type: 'command', command: ['lint'], prints: 'ok' },
+      last: {
+        at: '2026-01-09T10:00:00.000Z',
+        reason: 'exit-code',
+        exitCode: 2,
+        expected: { type: 'command' },
+      },
+    },
+  },
+};
+
+@Component({
+  imports: [QuestionsPage, WaitingBanner],
+  template: `
+    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" />
+    @if (requests.asked().waiting.length > 0) {
+      <dp-questions-page path="/work/clinic" />
+    }
+  `,
+})
+class Host {
+  opened = 0;
+  readonly requests = inject(Requests);
+}
+
+async function show(waiting: object[], isHeld = false, more: object = {}) {
+  let now = { waiting, isHeld } as unknown as Asked;
+  const bridge = {
+    asked: vi.fn(async () => now),
+    rule: vi.fn(async () => {
+      now = { waiting: [], isHeld: true };
+      return true;
+    }),
+    answerWaiver: vi.fn(async () => true),
+    output: async () => undefined,
+    readSettings: async () => ({ theme: 'dark', language: 'en' }),
+    ...more,
+  };
+  TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
+  const fixture = TestBed.createComponent(Host);
+  const page = fixture.nativeElement as HTMLElement;
+  const read = async () => {
+    await TestBed.inject(Requests).read('/work/clinic');
+    await fixture.whenStable();
+  };
+  await read();
+  const banner = page.querySelector<HTMLElement>('.banner');
+  const button = (name: string, from: ParentNode | null = page) => {
+    const found = [...(from?.querySelectorAll('button') ?? [])].find(
+      (one) => one.textContent?.trim() === name,
+    );
+    if (!found) throw new Error(`No button: ${name}`);
+    return found;
+  };
+  const press = async (name: string, from?: ParentNode | null) => {
+    button(name, from).click();
+    await fixture.whenStable();
+  };
+  const pick = async (rank: number, group = 0) => {
+    const radios = page.querySelectorAll('fieldset')[group]?.querySelectorAll<HTMLInputElement>('input');
+    radios?.[rank]?.click();
+    await fixture.whenStable();
+  };
+  const write = async (text: string) => {
+    const area = page.querySelector('textarea');
+    if (!area) throw new Error('No field');
+    area.value = text;
+    area.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  };
+  const set = (waiting: object[]) => {
+    now = { waiting, isHeld: false } as unknown as Asked;
+    return read();
+  };
+  return { banner, bridge, button, fixture, page, pick, press, set, write };
+}
+
+describe('the page of the questions', () => {
+  it('shows them all, the recommended option marked and none chosen', async () => {
+    const { banner, page, button } = await show([question('q1'), question('q2'), question('q3')]);
+    expect(page.querySelectorAll('fieldset')).toHaveLength(3);
+    const first = page.querySelector('fieldset');
+    expect(first?.querySelector('legend')?.textContent).toBe('<b>q1</b> without an account?');
+    expect(page.querySelector('.ask b')).toBeNull();
+    const options = [...(first?.querySelectorAll('.choice') ?? [])].map((one) =>
+      one.textContent?.trim().replace(/\s+/g, ' '),
+    );
+    expect(options).toEqual(['Yes', 'NoRecommended', 'Another answer']);
+    expect(page.querySelector('.ask')?.textContent).toContain('It is safer');
+    expect(page.querySelectorAll('input:checked')).toHaveLength(0);
+    expect(page.querySelector('.round')?.textContent).toContain('0 of 3 answered');
+    expect(button('Record the rulings').disabled).toBe(true);
+    expect(banner?.textContent).toContain('Waiting for you: 3 questions');
+  });
+
+  it('records what was answered in one time, in the words of the person', async () => {
+    const { bridge, button, page, pick, press, write } = await show([
+      question('q1'),
+      question('q2'),
+      question('q3'),
+    ]);
+    await pick(0);
+    await pick(2, 2);
+    // Their own answer is not there until they have written it.
+    expect(page.querySelector('.round')?.textContent).toContain('1 of 3 answered');
+    await write('  ');
+    expect(page.querySelector('.round')?.textContent).toContain('1 of 3 answered');
+    await write(' Only the vets\n');
+    expect(page.querySelector('.round')?.textContent).toContain('2 of 3 answered');
+    expect(button('Record the rulings').disabled).toBe(false);
+    await press('Record the rulings');
+    expect(bridge.rule).toHaveBeenCalledExactlyOnceWith('/work/clinic', [
+      { id: 'q1', answer: 'Yes' },
+      { id: 'q3', answer: ' Only the vets\n' },
+    ]);
+  });
+
+  it('keeps what was begun when another question comes, or when the page is left', async () => {
+    const { page, pick, set, write } = await show([question('q1'), question('q2')]);
+    await pick(2);
+    await write('Only the vets');
+    await set([question('q1'), question('q2'), question('q4')]);
+    expect(page.querySelector('.round')?.textContent).toContain('1 of 3 answered');
+    await set([]);
+    expect(page.querySelector('fieldset')).toBeNull();
+    await set([question('q1')]);
+    expect(page.querySelector('textarea')?.value).toBe('Only the vets');
+  });
+
+  it('gives a waiver with what failed, and leaves the decision to the person', async () => {
+    const { bridge, button, page, press, write } = await show([waiver]);
+    const card = page.querySelector('dp-waiver-card');
+    expect(card?.textContent).toContain('The agent asks you to waive a box');
+    expect(card?.textContent).toContain('Lint and types');
+    expect(card?.textContent).toContain('the command failed, with the code 2');
+    expect(card?.textContent).toContain('The tool is broken');
+    // There is no round to record.
+    expect(page.querySelector('.round')).toBeNull();
+    expect(bridge.answerWaiver).not.toHaveBeenCalled();
+    expect(page.querySelector('textarea')?.value).toBe('The tool is broken');
+    await write(' ');
+    expect(button('Waive').disabled).toBe(true);
+    await write('I checked by hand');
+    const seen = waiver.waiver.box.last.at;
+    await press('Waive');
+    expect(bridge.answerWaiver).toHaveBeenLastCalledWith('/work/clinic', 'w1', seen, 'I checked by hand');
+    await press('Do not waive');
+    expect(bridge.answerWaiver).toHaveBeenLastCalledWith('/work/clinic', 'w1', seen, undefined);
+  });
+
+  it('says when nothing was recorded, and why', async () => {
+    const { bridge, page, pick, press } = await show([question('q1')], false, {
+      rule: vi.fn(async () => false),
+    });
+    await pick(0);
+    await press('Record the rulings');
+    expect(page.querySelector('.asks-side [role=alert]')?.textContent).toContain(
+      'has changed since it was shown',
+    );
+    bridge.rule.mockRejectedValue(new Error('disk full'));
+    await press('Record the rulings');
+    expect(page.querySelector('.asks-side [role=alert]')?.textContent).toContain('could not be recorded');
+  });
+});
+
+describe('the line of what waits', () => {
+  it('has the two answers of a closed question, and says when the agent will know', async () => {
+    const { banner, bridge, button, page, press } = await show([question('q1')]);
+    expect(banner?.querySelector('strong')?.textContent).toBe(
+      'Waiting for you: <b>q1</b> without an account?',
+    );
+    // The recommended one stands out, wherever it is.
+    expect(button('No', banner).classList).toContain('button-primary');
+    expect(button('Yes', banner).classList).not.toContain('button-primary');
+    await press('Yes', banner);
+    expect(bridge.rule).toHaveBeenCalledExactlyOnceWith('/work/clinic', [{ id: 'q1', answer: 'Yes' }]);
+    expect(page.querySelector('.banner')?.textContent).toContain('The agent is told as soon as');
+    expect(banner?.querySelector('button')).toBeNull();
+  });
+
+  it('leads to the page for anything else', async () => {
+    const { banner, fixture, press, set } = await show([question('q1', { options: ['A', 'B', 'No'] })]);
+    expect(banner?.textContent).toContain('Waiting for you: 1 question');
+    await press('Answer', banner);
+    expect(fixture.componentInstance.opened).toBe(1);
+    await set([question('q1', { options: ['No', 'Yes, but only for the ones who came before'] })]);
+    expect(banner?.textContent).toContain('1 question');
+    await set([question('q1'), question('q2'), waiver]);
+    expect(banner?.textContent).toContain('Waiting for you: 2 questions, 1 waiver');
+    await set([]);
+    expect(banner?.hidden).toBe(true);
+  });
+});

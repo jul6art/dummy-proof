@@ -41,6 +41,7 @@ async function open(
           saveSettings,
           waiting: async () => undefined,
           onProject: () => {},
+          asked: async () => ({ waiting: [], isHeld: false }),
           connections: async () => ({ hooks: false, server: false }),
           listProjects: async () => [],
           detectAgent: async () => ({ found: false }),

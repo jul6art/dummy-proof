@@ -166,6 +166,11 @@
   font: inherit;
 }
 
+textarea.field-input {
+  padding: 10px 12px;
+  resize: vertical;
+}
+
 .field-input::placeholder {
   color: var(--text-faint);
   opacity: 1;

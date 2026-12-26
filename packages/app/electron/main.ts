@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
+import { messageOf } from './answers.ts';
 import type { Language, Project, Settings } from './api.ts';
 import { writeJson } from './files.ts';
 import { leaveOf } from './leave.ts';
@@ -13,7 +14,7 @@ import { origin, scheme, serve } from './page.ts';
 import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
-import { checkPlace, checkStage, Workspaces } from './workspaces.ts';
+import { checkAnswers, checkPlace, checkStage, Workspaces } from './workspaces.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -94,6 +95,16 @@ function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: 
     workspaces.output(list.check(path), checkPlace(place), checkText(box)),
   );
   answer('project:sign', (path, print) => workspaces.sign(list.check(path), checkText(print)));
+  answer('project:asked', (path) => workspaces.asked(list.check(path)));
+  answer('project:rule', (path, answers) => workspaces.rule(list.check(path), checkAnswers(answers)));
+  answer('project:answer-waiver', (path, id, seen, reason) =>
+    workspaces.answerWaiver(
+      list.check(path),
+      checkText(id),
+      seen === '' ? '' : checkText(seen),
+      reason === undefined ? undefined : checkText(reason),
+    ),
+  );
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
   return { list, workspaces };
 }
@@ -104,6 +115,7 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 function serveSessions(
   window: BrowserWindow,
   { list, workspaces }: { list: ProjectList; workspaces: Workspaces },
+  language: () => Language,
 ): Sessions {
   const settings = join(app.getPath('userData'), 'session.json');
   // Above the settings of the project, which came with it: it could turn off the hooks that hold the agent, have them
@@ -118,6 +130,8 @@ function serveSessions(
   const sessions = new Sessions({ plugin, settings, env }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
+  workspaces.say = (path, answers) =>
+    sessions.open.includes(path) && sessions.send(path, messageOf(language(), answers));
   let agent: Promise<Installed | undefined> | undefined;
   const locate = () => {
     agent = locateAgent();
@@ -200,7 +214,7 @@ async function open(): Promise<void> {
       webSecurity: true,
     },
   });
-  askBeforeLeaving(window, serveSessions(window, serveProjects(window)), language);
+  askBeforeLeaving(window, serveSessions(window, serveProjects(window), language), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {

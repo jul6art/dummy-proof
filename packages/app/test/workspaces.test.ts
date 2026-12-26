@@ -2,10 +2,20 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createProject, type Project, planBatches, prove, readState, startBatch } from '@dummy-proof/engine';
+import {
+  ask,
+  createProject,
+  note,
+  type Project,
+  planBatches,
+  prove,
+  readState,
+  requestWaiver,
+  startBatch,
+} from '@dummy-proof/engine';
 import { sign, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checkPlace, checkStage, Workspaces } from '../electron/workspaces.ts';
+import { checkAnswers, checkPlace, checkStage, type Say, Workspaces } from '../electron/workspaces.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 let work: string;
@@ -148,6 +158,78 @@ it('says that a project has changed, whoever changed it, and not when it is only
 it('knows which parts of the plugin have answered since it started the agent', async () => {
   await workspaces.starting(root);
   expect(await workspaces.connections(root)).toEqual({ hooks: false, server: false });
+});
+
+const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
+
+it('records the answers of the person, and tells the agent once, when it reads a message', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  const [id = ''] = await ask(project, [question, { ...question, text: 'Which colour?' }]);
+  expect(await workspaces.asked(root)).toMatchObject({ waiting: [{ id, question }, {}], isHeld: false });
+
+  expect(await workspaces.rule(root, [{ id, answer: 'Neither, "Gamma"' }])).toBe(true);
+  // In the middle of its turn, it could be asking for a permission.
+  expect(say).not.toHaveBeenCalled();
+  expect(await workspaces.asked(root)).toMatchObject({ waiting: [{}], isHeld: true });
+
+  // Its turn ends in its own process.
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(say).toHaveBeenCalled());
+  await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false));
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say).toHaveBeenCalledExactlyOnceWith(root, [
+    { id, ruling: expect.objectContaining({ id: 'R-1', answer: 'Neither, "Gamma"' }) },
+  ]);
+  // Answered already, nothing is recorded over it.
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe(false);
+});
+
+it('keeps what the agent did not take for the next time', async () => {
+  const say = vi.fn<Say>(() => false);
+  workspaces.say = say;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  const [id = ''] = await ask(project, [question]);
+  await workspaces.rule(root, [{ id, answer: 'Beta' }]);
+  expect(say).toHaveBeenCalled();
+  expect((await workspaces.asked(root)).isHeld).toBe(true);
+  say.mockReturnValue(true);
+  await note(project, 'Stop');
+  await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false));
+});
+
+it('shows a waiver with what failed, and takes the decision for that proof only', async () => {
+  const id = await requestWaiver(project, { stage: 0 }, 'brief', 'There is no brief');
+  const old = (await prove(project, { stage: 0 }, 'brief')).at;
+  await new Promise((done) => setTimeout(done, 5));
+  await prove(project, { stage: 0 }, 'brief');
+  const [one] = (await workspaces.asked(root)).waiting;
+  expect(one).toMatchObject({
+    id,
+    waiver: { why: 'There is no brief', box: { id: 'brief', last: { reason: 'no-file' } } },
+  });
+  expect(await workspaces.answerWaiver(root, id, old, 'Fine')).toBe(false);
+  const last = (await workspaces.checklist(root))?.boxes[0]?.last?.at ?? '';
+  expect(await workspaces.answerWaiver(root, id, last, 'Fine')).toBe(true);
+  expect((await workspaces.checklist(root))?.boxes[0]).toMatchObject({
+    status: 'waived',
+    waiver: { reason: 'Fine' },
+  });
+  expect((await workspaces.asked(root)).waiting).toEqual([]);
+});
+
+it('takes answers for what they are, and nothing else', () => {
+  expect(checkAnswers([{ id: 'q-1', answer: ' as is ', more: 1 }])).toEqual([
+    { id: 'q-1', answer: ' as is ' },
+  ]);
+  for (const wrong of [undefined, 'q-1', [undefined], [{ id: 'q-1' }], [{ id: 1, answer: 'Yes' }]]) {
+    expect(() => checkAnswers(wrong)).toThrow();
+  }
 });
 
 it('takes a stage and a place for what they are, and nothing else', () => {

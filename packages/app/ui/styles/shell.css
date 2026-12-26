@@ -608,6 +608,109 @@ button.project {
   margin-inline-start: auto;
 }
 
+.card.banner {
+  flex: 1 0 100%;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.card.banner[hidden] {
+  display: none;
+}
+
+.banner-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.banner-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--selected);
+  border-radius: 6px;
+}
+
+.banner-mark::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--selected);
+  content: "";
+}
+
+.banner-acts,
+.ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.asks {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.asks-list {
+  display: flex;
+  flex: 1.6 1 420px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.asks-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.card.ask {
+  gap: 8px;
+  padding: 14px;
+}
+
+.ask .choices legend {
+  color: var(--text);
+  font-size: 14px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.card.round {
+  gap: 10px;
+}
+
+.round-count {
+  font: 800 22px / 1.45 var(--title);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-quiet);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .gates {
   display: flex;
   flex: 1;

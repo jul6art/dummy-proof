@@ -70,6 +70,8 @@ test('the interface has no access to the system', async () => {
     globals: [],
     bridge: [
       'agree',
+      'answerWaiver',
+      'asked',
       'checklist',
       'chooseBrief',
       'chooseFolder',
@@ -83,6 +85,7 @@ test('the interface has no access to the system', async () => {
       'output',
       'readSettings',
       'resizeSession',
+      'rule',
       'saveSettings',
       'sendToSession',
       'signStage',

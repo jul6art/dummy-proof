@@ -1,7 +1,7 @@
 // What crosses between the main process and the interface. Types only: the interface imports nothing else.
-import type { BoxSeen, Expected, Gate, Place, Progress, Reason, State } from '@dummy-proof/engine';
+import type { BoxSeen, Expected, Gate, Place, Progress, Question, Reason, State } from '@dummy-proof/engine';
 
-export type { BoxSeen, Expected, Place, Progress, Reason };
+export type { BoxSeen, Expected, Place, Progress, Question, Reason };
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 
@@ -39,6 +39,24 @@ export interface Checklist extends Gate {
   batchesLeft: number;
   /** The batch at work: its name, and where it is among the others. */
   batch?: { id: string; position: number; count: number };
+}
+
+/** What the agent asked, and that waits for the person: a question, or a waiver with the box as it is. */
+export type Request = { id: string } & (
+  | { question: Question }
+  | { waiver: { place: Place; why: string } & ({ box: BoxSeen } | { file: string }) }
+);
+
+export interface Asked {
+  waiting: Request[];
+  /** The person answered, and the agent is in the middle of a turn: it is told when it ends. */
+  isHeld: boolean;
+}
+
+/** What the person gives a request: an option or their own words, a reason to let go, or nothing to refuse it. */
+export interface Given {
+  id: string;
+  answer: string;
 }
 
 /** The parts of the plugin that have answered since the agent was started. */
@@ -83,6 +101,14 @@ export interface Bridge {
    * without a signature when the next stage cannot be opened.
    */
   signStage(path: string, print: string): Promise<boolean>;
+  asked(path: string): Promise<Asked>;
+  /** Records the answers, each one a ruling, and tells the agent. Says no when a question does not wait any more. */
+  rule(path: string, answers: Given[]): Promise<boolean>;
+  /**
+   * Lets a box or a file go for a reason, or refuses to without one. `seen` is when the last proof on screen was
+   * taken. Says no when it is not the same any more.
+   */
+  answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<boolean>;
   connections(path: string): Promise<Connections>;
   /** The state of a project has changed, whoever wrote it. */
   onProject(listener: (path: string) => void): void;

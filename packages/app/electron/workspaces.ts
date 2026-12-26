@@ -1,28 +1,42 @@
 import { type FSWatcher, watch } from 'node:fs';
 import { join } from 'node:path';
 import {
+  type Answer,
   advance,
   connectionsOf,
   gateOf,
+  isAtRest,
   note,
+  noteTold,
   openProject,
   outputOf,
   type PackSources,
   type Place,
   type Project,
   packsOf,
+  pendingOf,
   placeAtWork,
   readState,
   type State,
+  untold,
   waitingIn,
 } from '@dummy-proof/engine';
-import { agree, sign } from '@dummy-proof/engine/person';
-import type { Checklist, Connections, Waiting } from './api.ts';
+import { agree, answerWaiver, rule, sign } from '@dummy-proof/engine/person';
+import type { Asked, Checklist, Connections, Given, Request, Waiting } from './api.ts';
+import { checkText } from './sessions.ts';
 
 export function checkPlace(message: unknown): Place {
   const { stage, batch } = Object(message) as Record<string, unknown>;
   if (typeof batch === 'string') return { batch };
   return { stage: checkStage(stage) };
+}
+
+export function checkAnswers(message: unknown): Given[] {
+  if (!Array.isArray(message)) throw new Error('Not answers');
+  return message.map((one) => {
+    const { id, answer } = Object(one) as Record<string, unknown>;
+    return { id: checkText(id), answer: checkText(answer) };
+  });
 }
 
 export function checkStage(message: unknown): number {
@@ -39,12 +53,29 @@ const leftIn = ({ stage, batches }: State): number =>
 /** What the engine writes while a program runs, and nobody reads on screen. */
 const passing = /^proofs[\\/]raw[\\/]|\.tmp$|(^|[\\/])lock(\.break)?$/;
 
+/** Says no instead, when it is not what the person had in front of them any more. */
+async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
+  try {
+    await act;
+    return true;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 'changed') return false;
+    throw error;
+  }
+}
+
+/** Types a message in the session of a project. Says whether the agent took it. */
+export type Say = (path: string, answers: Answer[]) => boolean;
+
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
   private readonly agreements: string;
   private readonly packs: PackSources;
   private readonly changed: (path: string) => void;
   private readonly watchers = new Map<string, FSWatcher>();
+  private readonly telling = new Map<string, Promise<void>>();
+  /** Known once there are sessions. */
+  say: Say = () => false;
 
   /** The agreements of the person are kept in a file of the app, never in a project. */
   constructor(agreements: string, packs: PackSources, changed: (path: string) => void) {
@@ -65,6 +96,8 @@ export class Workspaces {
         setTimeout(() => {
           isTold = false;
           this.changed(path);
+          // Its turn may be over: what the person answered meanwhile is for it.
+          this.tell(path).catch(console.error);
         }, 100);
       });
       watcher.on('error', () => this.leave(path));
@@ -137,6 +170,58 @@ export class Workspaces {
   async agree(path: string, print: string): Promise<boolean> {
     const project = await this.open(path);
     return project !== undefined && agree(project, this.packs, print);
+  }
+
+  /** What the agent asked, and that waits for the person, each waiver with what failed. */
+  async asked(path: string): Promise<Asked> {
+    const project = await this.open(path);
+    if (!project) return { waiting: [], isHeld: false };
+    const waiting: Request[] = [];
+    for (const one of await pendingOf(project)) {
+      if ('question' in one) waiting.push({ id: one.id, question: one.question });
+      if (!('waiver' in one)) continue;
+      const { place, why, ...what } = one.waiver;
+      if ('file' in what) {
+        waiting.push({ id: one.id, waiver: { place, why, file: what.file } });
+        continue;
+      }
+      const box = (await gateOf(project, place)).boxes.find(({ id }) => id === what.box);
+      if (box) waiting.push({ id: one.id, waiver: { place, why, box } });
+    }
+    return { waiting, isHeld: (await untold(project)).length > 0 };
+  }
+
+  async rule(path: string, answers: Given[]): Promise<boolean> {
+    const project = await this.open(path);
+    if (!project || !(await unlessChanged(rule(project, answers)))) return false;
+    await this.tell(path);
+    return true;
+  }
+
+  async answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<boolean> {
+    const project = await this.open(path);
+    const given = { seen, ...(reason === undefined ? {} : { reason }) };
+    if (!project || !(await unlessChanged(answerWaiver(project, id, given)))) return false;
+    await this.tell(path);
+    return true;
+  }
+
+  /**
+   * Tells the agent what the person answered, in one message, when it reads one. In the middle of a turn it could be
+   * asking for a permission, and the message would answer it: it waits for the end of the turn.
+   */
+  private tell(path: string): Promise<void> {
+    // One after the other: the same answers would be told twice.
+    const next = (this.telling.get(path) ?? Promise.resolve())
+      .catch(() => {})
+      .then(async () => {
+        const project = await this.open(path);
+        const answers = project ? await untold(project) : [];
+        if (!project || answers.length === 0 || !(await isAtRest(project))) return;
+        if (this.say(path, answers)) await noteTold(project, answers);
+      });
+    this.telling.set(path, next);
+    return next;
   }
 
   /** Written before the agent starts: what answers after that is its plugin. */

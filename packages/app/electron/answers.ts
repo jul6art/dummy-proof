@@ -1,0 +1,35 @@
+import type { Answer } from '@dummy-proof/engine';
+import type { Language } from './api.ts';
+
+const texts = {
+  en: {
+    answers: 'My answers:',
+    waived: (what: string, reason: string) => `I let "${what}" go: ${reason}`,
+    kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
+    write: (ids: string) => `Write each ruling down where it applies, with its id (${ids}).`,
+  },
+  fr: {
+    answers: 'Mes réponses :',
+    waived: (what: string, reason: string) => `Je lève « ${what} » : ${reason}`,
+    kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
+    write: (ids: string) => `Inscris chaque arbitrage là où il s'applique, avec sa référence (${ids}).`,
+  },
+};
+
+/** What the person answered, as the message they would have typed. The words of the answers are theirs. */
+export function messageOf(language: Language, answers: Answer[]): string {
+  const text = texts[language];
+  const rulings = answers.flatMap((one) => ('ruling' in one ? [one.ruling] : []));
+  const parts = [
+    ...(rulings.length > 0 ? [text.answers] : []),
+    ...rulings.map((one) => `${one.id} · ${one.text}\n→ ${one.answer}`),
+    ...answers.flatMap((one) => {
+      if (!('waiver' in one)) return [];
+      const { reason, ...waived } = one.waiver;
+      const what = 'box' in waived ? waived.box : waived.file;
+      return [reason === undefined ? text.kept(what) : text.waived(what, reason)];
+    }),
+    ...(rulings.length > 0 ? [text.write(rulings.map(({ id }) => id).join(', '))] : []),
+  ];
+  return parts.join('\n\n');
+}
