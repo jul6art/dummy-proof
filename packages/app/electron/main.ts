@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { type PackSources, readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
-import { changeOf, lookOf, messageOf } from './answers.ts';
+import { changeOf, failureOf, lookOf, messageOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -227,6 +227,7 @@ function serveSessions(
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
     if ('skill' in message) return sessions.send(path, `/dummy-proof:${message.skill}`);
+    if ('notTaken' in message) return sessions.send(path, failureOf(speech, message.notTaken));
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };

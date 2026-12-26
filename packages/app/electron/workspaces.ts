@@ -89,6 +89,7 @@ import {
   valueFrom,
   widths,
 } from '@dummy-proof/engine/person';
+import type { NotTakenYet } from './answers.ts';
 import type {
   Approval,
   Asked,
@@ -237,7 +238,13 @@ async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
  * the agent took it.
  */
 export type Say = (path: string, message: Message, conversation?: Conversation) => boolean;
-type Message = Answer[] | Quick | { kit: string } | { skill: string } | { workaround: Workaround };
+type Message =
+  | Answer[]
+  | Quick
+  | { kit: string }
+  | { skill: string }
+  | { workaround: Workaround }
+  | { notTaken: NotTakenYet };
 
 /** The skills that lead the stages, in their order. */
 const leads = ['kickoff', 'planning', 'mockups', 'breakdown'];
@@ -536,9 +543,26 @@ export class Workspaces {
     if (!project || !left) return;
     const last = this.taken.get(path);
     if (last?.print === left.print) return last.done;
-    const done = takeScreens(project, (one) => this.take(one)).catch(console.error);
+    const done = takeScreens(project, (one) => this.take(one))
+      .then(() => this.tellOfFailure(path, left.batch))
+      .catch(console.error);
     this.taken.set(path, { print: left.print, done });
     return done;
+  }
+
+  /**
+   * The agent had stopped for the app to take the screens, and one of them could not be: it starts the product, or corrects
+   * it. In the middle of a turn, it is told when it stops.
+   */
+  private tellOfFailure(path: string, batch: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      const look = project && (await lookOf(project, batch));
+      if (!project || look?.state !== 'to-take' || !look.failed) return;
+      const { screen, why, about } = look.failed;
+      const name = look.screens.find(({ id }) => id === screen)?.name ?? screen;
+      await this.type(path, project, { notTaken: { name, why, about: about ?? '' } });
+    });
   }
 
   /** What stands in the project until something else follows, or nothing when somebody wrote in the register by hand. */

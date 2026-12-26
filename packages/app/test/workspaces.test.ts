@@ -771,6 +771,9 @@ it('takes the screens of a batch by itself once it is reviewed, and tells the ag
   await noteTold(project, await untold(project));
   await note(project, 'Stop');
   const take = vi.fn(async ({ device }: Take): Promise<Took> => {
+    // The folder changes meanwhile, and that does not have them taken twice.
+    await note(project, 'Stop');
+    await new Promise((done) => setTimeout(done, 300));
     return { image: Buffer.from(device), height: 1200, blocked: ['fonts.example.com'] };
   });
   workspaces.take = take;
@@ -815,6 +818,12 @@ it('takes the screens of a batch by itself once it is reviewed, and tells the ag
 
 it('tries a screen again when the person asks, and not by itself', { timeout: 20_000 }, async () => {
   await developed();
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await note(project, 'SessionStart');
+  await noteTold(project, await untold(project));
+  await note(project, 'Stop');
   const take = vi.fn(async (_: Take): Promise<Took> => {
     throw new NotTaken('no-answer', 'http://localhost:3000');
   });
@@ -826,6 +835,9 @@ it('tries a screen again when the person asks, and not by itself', { timeout: 20
   const isFailed = async () => expect(await workspaces.screens(root)).toMatchObject({ failed });
   await vi.waitFor(isFailed, soon);
   expect(take).toHaveBeenCalledOnce();
+  // The agent had stopped for the app to take it: nothing else would wake it.
+  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);
+  expect(say).toHaveBeenCalledWith(root, { notTaken: failed }, undefined);
   await note(project, 'Stop');
   await new Promise((done) => setTimeout(done, 300));
   expect(take).toHaveBeenCalledOnce();

@@ -1,6 +1,6 @@
 import type { Answer } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
-import { changeOf, lookOf, messageOf } from '../electron/answers.ts';
+import { changeOf, failureOf, lookOf, messageOf } from '../electron/answers.ts';
 
 const en = { language: 'en', answer: '' } as const;
 const fr = { language: 'fr', answer: 'Réponds en français.' } as const;
@@ -83,6 +83,19 @@ it('says which files the change is for, with the words of the person as they are
     'A change in the starter kit, that you propose with the tool "kit_propose":\n\n Shorter,\nplease',
   );
   expect(changeOf(fr, 'Plus court')).toMatch(/« kit_propose » :\n\nPlus court\n\nRéponds en français\.$/);
+});
+
+it('says which screen the app could not take, and what to do about it', () => {
+  expect(failureOf(en, { name: 'Agenda', why: 'no-answer', about: 'http://localhost:3000' })).toBe(
+    'The app could not take the screen "Agenda": nothing answers at http://localhost:3000. ' +
+      'The product has to be started.\n\n' +
+      'Put it right, then prove its box again with the tool "prove": the app tries once more.',
+  );
+  for (const why of ['no-answer', 'elsewhere', 'error-page', 'no-step', 'too-slow', 'not-drawn'] as const) {
+    const [first = '', next] = failureOf(fr, { name: 'Agenda', why, about: '/x' }).split('\n\n');
+    expect(first).toMatch(/^L'application n'a pas pu prendre l'écran « Agenda » : .{10}/);
+    expect(next).toContain('« prove »');
+  }
 });
 
 it('asks whether the check of a workaround holds, in the words of the register', () => {

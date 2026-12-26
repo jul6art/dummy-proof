@@ -1,5 +1,13 @@
 import type { Answer, Workaround } from '@dummy-proof/engine';
+import type { Failure } from '@dummy-proof/engine/person';
 import type { Speech } from './speech.ts';
+
+/** A screen that the app could not take, and why. */
+export interface NotTakenYet {
+  name: string;
+  why: Failure;
+  about: string;
+}
 
 const texts = {
   en: {
@@ -16,6 +24,16 @@ const texts = {
       `Look whether the check of the workaround ${id} holds now. ${what}: ${check}`,
     checked:
       'Say what you saw. When it holds, say how you would remove it. When it does not, use the tool "workaround_mark".',
+    notTaken: (name: string, why: string) => `The app could not take the screen "${name}": ${why}`,
+    why: {
+      'no-answer': (about: string) => `nothing answers at ${about}. The product has to be started.`,
+      elsewhere: (about: string) => `${about} is not on this computer.`,
+      'error-page': (about: string) => `the page answers with an error, ${about}.`,
+      'no-step': (about: string) => `"${about}" is not on the page.`,
+      'too-slow': () => 'the page took more than a minute.',
+      'not-drawn': () => 'the page could not be drawn.',
+    },
+    retake: 'Put it right, then prove its box again with the tool "prove": the app tries once more.',
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
   },
   fr: {
@@ -32,6 +50,17 @@ const texts = {
       `Regarde si le contrôle du contournement ${id} tient maintenant. ${what} : ${check}`,
     checked:
       "Dis ce que tu as vu. S'il tient, dis comment tu le retirerais. Sinon, utilise l'outil « workaround_mark ».",
+    notTaken: (name: string, why: string) => `L'application n'a pas pu prendre l'écran « ${name} » : ${why}`,
+    why: {
+      'no-answer': (about: string) => `rien ne répond à ${about}. Il faut démarrer le produit.`,
+      elsewhere: (about: string) => `${about} n'est pas sur cet ordinateur.`,
+      'error-page': (about: string) => `la page répond par une erreur, ${about}.`,
+      'no-step': (about: string) => `« ${about} » n'est pas dans la page.`,
+      'too-slow': () => "la page a pris plus d'une minute.",
+      'not-drawn': () => "la page n'a pas pu être dessinée.",
+    },
+    retake:
+      "Remets-le d'aplomb, puis prouve à nouveau sa case avec l'outil « prove » : l'application réessaie.",
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
   },
 };
@@ -73,3 +102,9 @@ export const changeOf = ({ language, answer }: Speech, words: string): string =>
 /** What the person wants to know of a workaround, as the message they would have typed. */
 export const lookOf = ({ language, answer }: Speech, one: Workaround): string =>
   [texts[language].check(one), texts[language].checked, ...(answer ? [answer] : [])].join('\n\n');
+
+/** What stops the app from taking a screen, for the agent to put right. */
+export const failureOf = ({ language, answer }: Speech, { name, why, about }: NotTakenYet): string => {
+  const text = texts[language];
+  return [text.notTaken(name, text.why[why](about)), text.retake, ...(answer ? [answer] : [])].join('\n\n');
+};
