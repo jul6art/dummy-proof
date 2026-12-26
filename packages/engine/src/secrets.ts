@@ -16,15 +16,20 @@ export const looksSecret = (text: string): boolean => forms.some((form) => form.
 
 const keepsKeys = [
   /^\.env(\..+)?$|\.env$|^\.envrc$/,
-  /\.(pem|key|p12|pfx|jks|keystore|kdbx?|ppk|tfstate|tfstate\.backup)$|^id_(rsa|dsa|ecdsa|ed25519)/,
+  /\.(pem|key|p12|pfx|jks|keystore|kdbx?|ppk|tfstate|tfstate\.backup|tfvars)$|^id_(rsa|dsa|ecdsa|ed25519)/,
   /^[._](npmrc|netrc|pypirc|pgpass|git-credentials|htpasswd|my\.cnf|terraformrc|vault-token)$/,
   /^\.?credentials(\.[a-z]+)?$|^(auth|service-account.*)\.json$|^secrets?\.[a-z]+$/,
 ];
 
 /** Whether a file is one that keeps keys, by its name. One that shows the form of another keeps none. */
 export function isSecretFile(path: string): boolean {
-  const parts = path.toLowerCase().split(/[\\/]/);
+  // Windows reads the same file with a dot or a space more at its end.
+  const parts = path
+    .toLowerCase()
+    .split(/[\\/]/)
+    .map((one) => one.replace(/(?<=[^.])[. ]+$/, ''));
   if (parts.some((one) => /^\.(ssh|gnupg|aws|azure|kube|docker)$/.test(one))) return true;
   const name = parts.at(-1) ?? '';
+  if (parts.at(-2) === 'gh' && name === 'hosts.yml') return true;
   return !/\.(example|sample|template|dist)$/.test(name) && keepsKeys.some((form) => form.test(name));
 }

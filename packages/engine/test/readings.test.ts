@@ -220,11 +220,22 @@ describe('what the agent reads out of the project', () => {
       '.ssh/config',
       '.aws/config',
       'terraform.tfstate',
+      'prod.tfvars',
+      'gh/hosts.yml',
+      // The same file, on Windows.
+      '.env.',
+      '.env . ',
     ];
     for (const path of keys) {
       expect(await refusalToRead(project, `../model/${path}`), path).toMatch(/keeps keys/);
     }
-    for (const path of ['.env.example', 'docs/environment.md', 'src/keyboard.ts', 'docs/secrets.md.txt']) {
+    for (const path of [
+      '.env.example',
+      'inventory/hosts.yml',
+      'docs/environment.md',
+      'src/keyboard.ts',
+      'docs/secrets.md.txt',
+    ]) {
       expect(await refusalToRead(project, `../model/${path}`), path).toBeUndefined();
     }
     if (process.platform === 'win32') return;
