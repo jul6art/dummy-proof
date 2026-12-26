@@ -71,6 +71,13 @@
   color: var(--bad);
 }
 
+.button:disabled {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
 .button-on {
   padding: 0 13px;
   border: 2px solid var(--selected);
