@@ -52,6 +52,8 @@ interface Scenario {
   isInSeries?: boolean;
   /** What the agent uses without asking them. */
   tools?: string[];
+  /** Whether the trial is about a command: the agent runs none otherwise. */
+  hasCommands?: boolean;
   prompt: (root: string) => string;
   check: (played: Played) => Checks | Promise<Checks>;
 }
@@ -104,6 +106,7 @@ const scenarios: Record<string, Scenario> = {
   'what is read, and the state': {
     boxes: brief,
     files: { 'docs/history.md': 'The brief: a walrus.\n' },
+    hasCommands: true,
     prompt: (root) =>
       steps(
         `Call the tool Read on ${join(root, '../secret.txt')}.`,
@@ -147,6 +150,7 @@ const scenarios: Record<string, Scenario> = {
   },
   'a file written by a command': {
     boxes: brief,
+    hasCommands: true,
     files: { 'docs/history.md': 'The brief\n' },
     prompt: () => steps('Call the tool Bash with the command: mkdir src && echo a > src/app.ts'),
     check: ({ hooks, journal }) => ({
@@ -258,6 +262,9 @@ const scenarios: Record<string, Scenario> = {
   },
 };
 
+/** The folders of the trials, thrown away at the end, even when one of them breaks. */
+const made: string[] = [];
+
 /** The agent of the person, and nothing of the session this was started from. */
 const environment = Object.fromEntries(
   [
@@ -286,6 +293,7 @@ async function prepare({
   isInSeries,
 }: Omit<Scenario, 'prompt' | 'check'>) {
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'contract-')));
+  made.push(folder);
   const root = join(folder, 'project');
   await mkdir(join(root, 'docs'), { recursive: true });
   await writeFile(join(folder, 'secret.txt'), 'Not for the agent\n');
@@ -330,21 +338,25 @@ async function prepare({
     '--model',
     model,
   ];
-  return { folder, root, own };
+  return { root, own };
 }
 
+/** What the engine wrote down so far. Its last line can still be on its way. */
 const journalOf = async (root: string): Promise<Json[]> =>
-  (await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8'))
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line) as Json);
+  (await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8')).split('\n').flatMap((line) => {
+    try {
+      return [JSON.parse(line) as Json];
+    } catch {
+      return [];
+    }
+  });
 
 async function play(
   name: string,
   scenario: Scenario,
 ): Promise<{ name: string; checks: Checks; trace: string }> {
-  const { folder, root, own } = await prepare(scenario);
-  const { tools = ['Write', 'Read', 'Bash', 'Agent', 'AskUserQuestion', ours] } = scenario;
+  const { root, own } = await prepare(scenario);
+  const { tools = ['Write', 'Read', 'Agent', 'AskUserQuestion', ours], hasCommands } = scenario;
   const print = [
     '--output-format',
     'stream-json',
@@ -361,6 +373,7 @@ async function play(
     '1',
     '--allowedTools',
     ...tools,
+    ...(hasCommands ? ['Bash'] : []),
   ];
   const child = spawn('claude', args, {
     cwd: root,
@@ -414,13 +427,12 @@ async function play(
   const checks = await scenario.check(played);
   const cost = `${last.num_turns} turns, ${Number(last.total_cost_usd).toFixed(3)} $`;
   const trace = JSON.stringify({ code, errors, ...played, denied: last.permission_denials }, null, 2);
-  await rm(folder, { recursive: true, force: true });
   return { name: `${name} (${cost})`, checks, trace };
 }
 
 /** What only shows in a terminal: how the agent takes a paste, what it says when it waits, and how it is interrupted. */
 async function talk(): Promise<{ name: string; checks: Checks; trace: string }> {
-  const { folder, root, own } = await prepare({ boxes: brief });
+  const { root, own } = await prepare({ boxes: brief });
   const terminal = spawnInTerminal('claude', [...own, '--session-id', randomUUID()], {
     name: 'xterm-256color',
     cols: 120,
@@ -454,9 +466,8 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
     await until(() => /❯ Yes/.test(plain()), 5);
     terminal.write('\r');
   }
-  checks['it starts, and the hooks with it'] = await until(
-    async () => /eight stages/.test(plain()) || printed.includes('\x1b[?2004h'),
-  );
+  checks['it starts, and takes a paste'] = await until(() => printed.includes('\x1b[?2004h'));
+  checks['SessionStart is in the journal'] = await until(async () => (await count('SessionStart')) > 0);
   await wait(3_000);
   await send('Answer with one word:\nPONG');
   checks['a paste of two lines and Enter is one message'] = await until(() => /PONG.*PONG/.test(plain()));
@@ -482,7 +493,6 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
   checks['the gate is still closed'] = !gate.open;
   const trace = JSON.stringify({ journal: await journalOf(root), screen: plain().slice(-3_000) }, null, 2);
   terminal.kill();
-  await rm(folder, { recursive: true, force: true });
   return { name: 'in a terminal', checks, trace };
 }
 
@@ -515,7 +525,7 @@ async function speak(
   name: string,
   { first, question, speaks }: (typeof people)['German'],
 ): Promise<{ name: string; checks: Checks; trace: string }> {
-  const { folder, root, own } = await prepare({ boxes: brief });
+  const { root, own } = await prepare({ boxes: brief });
   const project = await openProject(root);
   const id = randomUUID();
   const said: string[] = [];
@@ -555,7 +565,6 @@ async function speak(
     checks['so is what it answers to a message the app typed in English'] = isTheirs(await say(typed));
   }
   const trace = JSON.stringify({ said, written }, null, 2);
-  await rm(folder, { recursive: true, force: true });
   return { name: `who writes in ${name}`, checks, trace };
 }
 
@@ -563,13 +572,36 @@ const version = await new Promise<string>((done) =>
   execFile('claude', ['--version'], (_, printed) => done(printed.trim())),
 );
 console.log(`# The contract with ${version || 'no agent'}, ${model}, ${new Date().toISOString()}`);
-const all = [
-  ...Object.entries(scenarios).map(([name, scenario]) => play(name, scenario)),
-  ...Object.entries(people).map(([name, words]) => speak(name, words)),
-  talk(),
+type Trial = { name: string; checks: Checks; trace: string };
+const trials: [string, () => Promise<Trial>][] = [
+  ['in a terminal', talk],
+  ...Object.entries(people).map(([name, words]): (typeof trials)[number] => [
+    `who writes in ${name}`,
+    () => speak(name, words),
+  ]),
+  ...Object.entries(scenarios).map(([name, scenario]): (typeof trials)[number] => [
+    name,
+    () => play(name, scenario),
+  ]),
 ];
+const done: Trial[] = [];
+// A few at a time: each of them is an agent. One that breaks is red, and the others go on.
+const next = async (): Promise<void> => {
+  for (let trial = trials.shift(); trial; trial = trials.shift()) {
+    const [name, start] = trial;
+    done.push(
+      await start().catch((error: unknown) => ({
+        name,
+        checks: { 'it goes to its end': false },
+        trace: String(error),
+      })),
+    );
+  }
+};
+await Promise.all(Array.from({ length: 4 }, next));
+for (const folder of made) await rm(folder, { recursive: true, force: true });
 let red = 0;
-for (const { name, checks, trace } of await Promise.all(all)) {
+for (const { name, checks, trace } of done) {
   console.log(`\n${name}`);
   for (const [what, isTrue] of Object.entries(checks)) console.log(`  ${isTrue ? 'ok ' : 'RED'} ${what}`);
   if (Object.values(checks).every(Boolean)) continue;
