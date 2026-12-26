@@ -144,7 +144,9 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
       shots.map(({ path }) => path),
     );
     const taken = { at: new Date().toISOString(), tree, images: shots, blocked: [...blocked].sort() };
-    await writeScreens(project, batch, { ...said, taken });
+    const names = screens.map(({ id, name }) => ({ id, name }));
+    const others = (said.shown ?? []).filter(({ id }) => !names.some((one) => one.id === id));
+    await writeScreens(project, batch, { ...said, shown: [...others, ...names], taken });
     await log(project, 'taken', { batch, images: shots.length });
   });
   await prove(project, { batch }, box);
@@ -163,9 +165,9 @@ export async function lookAt(
   const box = boxIn((await gateOf(project, place)).boxes);
   await alone(project.root, async () => {
     const look = await lookOf(project, await batchAtWork(project));
-    const isThere = 'taken' in look && printOfShots(look.taken.images) === seen;
+    const isThere = 'taken' in look && printOfShots(look.taken.images, look.dropped) === seen;
     if (!box || !isThere) throw new EngineError('changed', 'These screens have changed since they were read');
-    const names = new Set(look.screens.map(({ id }) => id));
+    const names = new Set([...look.screens, ...look.dropped].map(({ id }) => id));
     if (!Array.isArray(remarks) || !remarks.every(({ screen, text }) => names.has(screen) && isText(text)))
       throw new EngineError('damaged', 'A remark names a screen, and says something of it');
     const at = new Date().toISOString();
@@ -176,6 +178,7 @@ export async function lookAt(
       place,
       request: `s-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`,
       images: marksOf(look.taken.images),
+      ...(look.dropped.length > 0 ? { without: look.dropped.map(({ id }) => id) } : {}),
       remarks: Object.fromEntries(remarks.map(({ screen, text }) => [screen, text])),
     });
     const { blocked, ...state } = await readState(project);

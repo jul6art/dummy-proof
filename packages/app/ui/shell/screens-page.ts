@@ -25,6 +25,7 @@ import { Requests, refusalOf } from './requests';
 import { Workbench } from './workbench';
 
 type Screen = ToSee['screens'][number];
+type Named = Pick<Screen, 'id' | 'name'>;
 /** A screen in one of the themes: what is on the page at once. */
 interface View {
   screen: Screen;
@@ -94,6 +95,14 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
         }
         @switch (seen.state) {
           @case ('to-see') {
+            @for (one of seen.dropped; track one.id) {
+              <p>{{ 'screens.dropped' | t }}</p>
+              <dp-writing
+                [label]="'screens.dropped.remark' | t: { name: drawn(one.name) }"
+                [value]="remarkOf(one)"
+                (valueChange)="write(one, $event)"
+              />
+            }
             @if (view(); as view) {
               <dp-writing
                 [label]="'screens.remark' | t: { name: drawn(view.screen.name) }"
@@ -101,12 +110,14 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
                 (valueChange)="write(view.screen, $event)"
               />
             }
-            <p class="hint">{{ 'screens.hint' | t }}</p>
+            @if (views().length > 0) {
+              <p class="hint">{{ 'screens.hint' | t }}</p>
+            }
           }
           @case ('to-redo') {
             <p>{{ 'screens.redo' | t }}</p>
             <ul class="looking-said">
-              @for (one of seen.screens; track one.id) {
+              @for (one of [...seen.screens, ...seen.dropped]; track one.id) {
                 @if (one.remark; as remark) {
                   <li><strong>{{ drawn(one.name) }}</strong> {{ drawn(remark) }}</li>
                 }
@@ -137,7 +148,9 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
               <span class="failed" role="alert">{{ refusal | t }}</span>
             }
             @if (seen.state === 'to-see') {
-              <dp-chip role="status">{{ 'screens.count' | t: { done: looked().length, count: views().length } }}</dp-chip>
+              @if (views().length > 0) {
+                <dp-chip role="status">{{ 'screens.count' | t: { done: looked().length, count: views().length } }}</dp-chip>
+              }
               @if (left(); as next) {
                 <button [dpButton]="remarks().length > 0 ? '' : 'primary'" (click)="show(next.screen, next.theme)">
                   {{ 'screens.next' | t }}
@@ -146,7 +159,9 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
               @if (remarks().length > 0) {
                 <button dpButton="primary" [disabled]="sending()" (click)="send(seen, remarks())">{{ 'screens.send' | t }}</button>
               } @else if (!left()) {
-                <button dpButton="primary" [disabled]="sending()" (click)="send(seen, [])">{{ 'screens.right' | t }}</button>
+                <button dpButton="primary" [disabled]="sending()" (click)="send(seen, [])">
+                  {{ (views().length > 0 ? 'screens.right' : 'screens.without') | t }}
+                </button>
               }
             } @else if (seen.state === 'to-redo') {
               <button dpButton [disabled]="sending()" (click)="send(seen, [])">{{ 'screens.after-all' | t }}</button>
@@ -209,7 +224,7 @@ export class ScreensPage {
   /** The first one that was not in front of them yet. */
   protected readonly left = computed(() => this.views().find((one) => !this.looked().includes(one)));
   protected readonly remarks = computed(() =>
-    (this.seen()?.screens ?? []).flatMap((screen) => {
+    this.named(this.seen()).flatMap((screen) => {
       const text = this.remarkOf(screen).trim();
       return text ? [{ screen: screen.id, text }] : [];
     }),
@@ -240,27 +255,29 @@ export class ScreensPage {
     this.refusal.set(undefined);
   }
 
-  private keyOf({ id }: Screen): string {
+  /** What a remark can be about: a screen, or one that is not there any more. */
+  private named(seen: ToSee | undefined): Named[] {
+    return seen ? [...seen.screens, ...seen.dropped] : [];
+  }
+
+  private keyOf({ id }: Named): string {
     return JSON.stringify(['screen', this.seen()?.batch, id]);
   }
 
   /** What they have begun to write is kept when they look elsewhere. */
-  protected remarkOf(screen: Screen): string {
+  protected remarkOf(screen: Named): string {
     return this.requests.pickedFor(this.path(), this.keyOf(screen)).remark ?? '';
   }
 
-  protected write(screen: Screen, remark: string): void {
+  protected write(screen: Named, remark: string): void {
     this.requests.pick(this.path(), this.keyOf(screen), { remark });
   }
 
-  protected async send(
-    { print, screens }: ToSee,
-    remarks: { screen: string; text: string }[],
-  ): Promise<void> {
+  protected async send(seen: ToSee, remarks: { screen: string; text: string }[]): Promise<void> {
     const path = this.path();
-    const why = await this.act(path, () => this.bridge.lookAt(path, print, remarks));
+    const why = await this.act(path, () => this.bridge.lookAt(path, seen.print, remarks));
     if (path !== this.path() || why) return;
-    for (const one of screens) this.requests.pick(path, this.keyOf(one));
+    for (const one of this.named(seen)) this.requests.pick(path, this.keyOf(one));
     this.over.emit();
   }
 

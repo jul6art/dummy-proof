@@ -139,6 +139,8 @@ async function screensIn(project: Project, batch: string): Promise<Record<string
     ...('screens' in look ? { all: look.screens } : {}),
     ...('failed' in look && look.failed ? { failed: look.failed } : {}),
     ...('remarks' in look ? { remarks: look.remarks } : {}),
+    // The person was shown these ones, and they are not in the list any more: that waits for them too.
+    ...('dropped' in look && look.dropped.length > 0 ? { dropped: look.dropped } : {}),
     ...('taken' in look && look.taken.blocked.length > 0 ? { notReached: look.taken.blocked } : {}),
   };
 }

@@ -81,7 +81,7 @@ const camera = (more: Partial<Took> = {}) =>
 const seenOf = async (project: Project) => {
   const look = await lookOf(project, 'slots');
   if (!('taken' in look)) throw new Error(`Not taken: ${look.state}`);
-  return printOfShots(look.taken.images);
+  return printOfShots(look.taken.images, look.dropped);
 };
 const boxOf = async (project: Project, id = 'screens') =>
   (await gateOf(project, place)).boxes.find((one) => one.id === id);
@@ -230,6 +230,45 @@ describe('the screens of a batch', () => {
     await wantScreens(project);
     await takeScreens(project, camera());
     expect((await lookOf(project, 'slots')).state).toBe('to-see');
+  });
+
+  it('do not leave the list without a word, once the person was shown them', async () => {
+    const project = await reviewed();
+    await takeScreens(project, camera());
+    const remarks = [{ screen: 'the-agenda', text: 'The button is under the footer' }];
+    await lookAt(project, await seenOf(project), remarks);
+    // Not corrected: taken off the list.
+    await setScreens(project, [home]);
+    await review(project);
+    await takeScreens(project, camera());
+    const dropped = [{ id: 'the-agenda', name: 'The agenda' }];
+    expect(await lookOf(project, 'slots')).toMatchObject({ state: 'to-see', dropped });
+    expect(await pendingOf(project)).toMatchObject([{ screens: { images: 4 } }]);
+    // Nothing at all is not a way out either.
+    await setScreens(project, []);
+    expect(await lookOf(project, 'slots')).toMatchObject({ state: 'to-see', screens: [], dropped: [{}, {}] });
+    expect(await prove(project, place, 'screens')).toMatchObject({ passed: false, reason: 'not-seen-yet' });
+    expect(await pendingOf(project)).toMatchObject([{ screens: { images: 0 } }]);
+    expect(await screensLeft(project)).toBeUndefined();
+    // They want it there: the agent is told which one, by its name.
+    await lookAt(project, await seenOf(project), [{ screen: 'the-agenda', text: 'It has to stay' }]);
+    expect(await boxOf(project)).toMatchObject({ last: { reason: 'to-redo', screens: ['The agenda'] } });
+    const told = await untold(project);
+    expect(told.at(-1)).toMatchObject({
+      screens: { remarks: [{ name: 'The agenda', text: 'It has to stay' }] },
+    });
+    // Or they say yes to that, and to that only: one more is asked again.
+    await lookAt(project, await seenOf(project), []);
+    expect((await boxOf(project))?.status).toBe('ticked');
+    await setScreens(project, [home]);
+    await review(project);
+    await takeScreens(project, camera());
+    expect(await lookOf(project, 'slots')).toMatchObject({ state: 'to-see', dropped });
+    // Back in the list, it is one of them again.
+    await setScreens(project, [home, agenda]);
+    await review(project);
+    await takeScreens(project, camera());
+    expect(await lookOf(project, 'slots')).toMatchObject({ state: 'to-see', dropped: [] });
   });
 
   it('are taken in a theme that the product did not have', async () => {

@@ -93,7 +93,7 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
               </div>
             }
-            @if (theirs.images > 0) {
+            @if (theirs.images !== undefined) {
               <p>{{ imagesToSee(theirs.images, translator) }}</p>
               <div class="ask-acts">
                 <button dpButton="primary" (click)="openScreens.emit()">{{ 'screens.open' | t }}</button>
@@ -171,14 +171,15 @@ export class WherePanel {
     const [records = 0] = where.pending.flatMap((one) =>
       'records' in one && !one.records.early ? [one.records.count] : [],
     );
-    const [images = 0] = where.pending.flatMap((one) => ('screens' in one ? [one.screens.images] : []));
+    const [images] = where.pending.flatMap((one) => ('screens' in one ? [one.screens.images] : []));
     return { commands, boxes, choices, records, images, isToSign: where.isToSign, isKit };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
     const isAsked =
       theirs &&
-      (theirs.commands + theirs.boxes + theirs.choices + theirs.records + theirs.images > 0 ||
+      (theirs.commands + theirs.boxes + theirs.choices + theirs.records > 0 ||
+        theirs.images !== undefined ||
         theirs.isToSign ||
         theirs.isKit);
     return this.asked().length === 0 && !isAsked;

@@ -23,6 +23,7 @@ const taken = (themes: ('light' | 'dark')[] = ['light', 'dark'], more: Partial<T
     { id: 'home', name: '<b>Home</b>', shots: shots('home', themes) },
     { id: 'agenda', name: 'Agenda', shots: shots('agenda', themes) },
   ],
+  dropped: [],
   ...more,
 });
 
@@ -127,6 +128,39 @@ describe('the screens of a batch', () => {
     ]);
     expect(over).toHaveBeenCalledOnce();
     expect((await open()).page.querySelector('textarea')?.value).toBe('');
+  });
+
+  it('say which one the batch does not show any more, and take a remark on that too', async () => {
+    const without = { dropped: [{ id: 'agenda', name: '<i>Agenda</i>' }] };
+    const [home] = taken(['light']).screens;
+    if (!home) throw new Error('No screen');
+    const { bridge, change, named, page, press, settle } = await show(
+      taken(['light'], { ...without, screens: [home] }),
+    );
+    expect(page.textContent).toContain('the batch has taken it off its list');
+    const [gone, there] = page.querySelectorAll('textarea');
+    expect(page.textContent).toContain('“<i>Agenda</i>” is not there any more');
+    expect(there).toBeDefined();
+    expect(named('They are right')).toBeDefined();
+    if (gone) gone.value = 'It has to stay';
+    gone?.dispatchEvent(new Event('input'));
+    await settle();
+    expect(named('They are right')).toBeUndefined();
+    await press('Send what is wrong');
+    expect(bridge.lookAt).toHaveBeenLastCalledWith('/work/clinic', 'print-1', [
+      { screen: 'agenda', text: 'It has to stay' },
+    ]);
+    const remark = { ...without.dropped[0], id: 'agenda', name: 'Agenda', remark: 'It has to stay' };
+    change(taken([], { state: 'to-redo', screens: [], dropped: [remark] }));
+    await settle();
+    expect(page.querySelector('.looking-said')?.textContent).toContain('It has to stay');
+    // Nothing is left to look at: that is theirs to say yes to.
+    change(taken([], { ...without, screens: [] }));
+    await settle();
+    expect(page.textContent).not.toContain('seen');
+    expect(page.querySelector('.looking-pair')).toBeNull();
+    await press('Right without it');
+    expect(bridge.lookAt).toHaveBeenLastCalledWith('/work/clinic', 'print-1', []);
   });
 
   it('are to go through again when they are other images', async () => {

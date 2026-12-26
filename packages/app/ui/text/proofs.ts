@@ -42,9 +42,11 @@ const planned = {
   accepted: 'expects.breakdown.accepted',
 } as const;
 
-/** The images of the screens of a batch, that wait for the person. */
-export const imagesToSee = (count: number, t: Translator): string =>
-  count === 1 ? t.text('ask.screens.one') : t.text('ask.screens', { count });
+/** The images of the screens of a batch, that wait for the person. None: it does not show any more what they saw. */
+export function imagesToSee(count: number, t: Translator): string {
+  if (count === 0) return t.text('ask.screens.none');
+  return count === 1 ? t.text('ask.screens.one') : t.text('ask.screens', { count });
+}
 
 /** What a box waits for. */
 function expectedText(expects: Expected, t: Translator): string {

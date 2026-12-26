@@ -134,6 +134,8 @@ export interface ToSee {
   state: LookSeen['state'];
   /** Without images as long as they are not taken. The words are what the person said of one. */
   screens: { id: string; name: string; shots: ShotSeen[]; remark?: string }[];
+  /** What they were shown before, and that the batch has taken off its list since. The words are the last ones of theirs. */
+  dropped: { id: string; name: string; remark?: string }[];
   /** None when the product has no theme. */
   themes: Look[];
   /** The mark of all the images, to say something of these and of no other. */

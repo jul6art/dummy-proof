@@ -230,7 +230,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
 
 async function namesOfScreens(project: Project, batch: string): Promise<Map<string, string>> {
   const said = await screensOf(project, batch).catch(() => undefined);
-  return new Map(said?.screens.map(({ id, name }) => [id, name]));
+  return new Map([...(said?.shown ?? []), ...(said?.screens ?? [])].map(({ id, name }) => [id, name]));
 }
 
 /**

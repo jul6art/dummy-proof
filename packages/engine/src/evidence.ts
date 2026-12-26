@@ -641,7 +641,9 @@ const screens: Read<'screens'> = async (root, _, { batch }) => {
   const files = images.map(({ path }) => path);
   if (look.state === 'to-see') return { reason: 'not-seen-yet', screens: names, files, ...its };
   if (look.state === 'seen') return { screens: names, files, tree, ...its };
-  const wrong = look.screens.filter(({ id }) => id in look.remarks).map(({ name }) => name);
+  const wrong = [...look.screens, ...look.dropped]
+    .filter(({ id }) => id in look.remarks)
+    .map(({ name }) => name);
   return { reason: 'to-redo', screens: wrong, files, ...its };
 };
 

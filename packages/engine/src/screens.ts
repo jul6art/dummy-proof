@@ -42,6 +42,12 @@ export interface Shot {
   print: string;
 }
 
+/** A screen that the person was shown, and that the batch does not name any more. */
+export interface Dropped {
+  id: string;
+  name: string;
+}
+
 /** Why a screen could not be taken. */
 export const failures = [
   /** Nothing answers there: the product is not started. */
@@ -61,6 +67,8 @@ export interface Screens {
   at: string;
   /** None: the batch says that it changes no screen. */
   screens: Screen[];
+  /** Every one that the app has shown to the person: the batch does not take one off its list without a word. */
+  shown?: Dropped[];
   taken?: {
     at: string;
     /** The mark of the code as it was. */
@@ -124,11 +132,13 @@ export async function screensOf(
 ): Promise<Screens | undefined> {
   const said = (await readYaml(root, fileOfScreens(batch))) as Screens | undefined;
   if (!said) return undefined;
-  const { taken } = said;
+  const { taken, shown = [] } = said;
   const isGood =
     typeof said.at === 'string' &&
     Array.isArray(said.screens) &&
     said.screens.every(isScreen) &&
+    Array.isArray(shown) &&
+    shown.every(({ id, name }) => isLine(id) && isLine(name)) &&
     (!taken || (Array.isArray(taken.images) && taken.images.every((one) => isShot(batch, one))));
   if (!isGood) throw damaged(`Not the screens of a batch: ${fileOfScreens(batch)}`);
   const { since } = await readChecklist({ root } as Project, { batch });
@@ -204,8 +214,10 @@ export async function setScreens(project: Project, given: unknown): Promise<stri
   await alone(project.root, async () => {
     const batch = await batchAtWork(project);
     // The same ones: what was taken of them stays.
-    if (isDeepStrictEqual((await screensOf(project, batch))?.screens, screens)) return;
-    await writeScreens(project, batch, { at: new Date().toISOString(), screens });
+    const before = await screensOf(project, batch);
+    if (isDeepStrictEqual(before?.screens, screens)) return;
+    const shown = before?.shown ? { shown: before.shown } : {};
+    await writeScreens(project, batch, { at: new Date().toISOString(), screens, ...shown });
     await keepOnly(project.root, batch, []);
     await log(project, 'screens', { batch, screens: ids });
   });
@@ -224,18 +236,21 @@ export async function printToReview(root: string, batch: string): Promise<string
 /** The images of a batch, by their paths, and the mark of them all: what the person looks at. */
 export const marksOf = (images: Shot[]): Record<string, string> =>
   Object.fromEntries(images.map(({ path, print }) => [path, print]));
-export const printOfShots = (images: Shot[]): string => digest(marksOf(images));
+/** `dropped`: what they were shown before, and that is not there any more. They say yes to that too. */
+export const printOfShots = (images: Shot[], dropped: Dropped[] = []): string =>
+  digest(dropped.length > 0 ? [marksOf(images), dropped] : marksOf(images));
 
 /** Where the screens of a batch are, between what the agent says, what the app takes, and what the person sees. */
 export type Look =
   | { state: 'unsaid' | 'none' }
   /** `failed`: the app has tried, and tries again when the agent wants it. */
   | { state: 'to-take'; screens: Screen[]; failed?: NonNullable<Screens['failed']> }
-  | { state: 'to-see'; screens: Screen[]; taken: NonNullable<Screens['taken']> }
-  | { state: 'seen'; screens: Screen[]; taken: NonNullable<Screens['taken']> }
+  | { state: 'to-see'; screens: Screen[]; dropped: Dropped[]; taken: NonNullable<Screens['taken']> }
+  | { state: 'seen'; screens: Screen[]; dropped: Dropped[]; taken: NonNullable<Screens['taken']> }
   | {
       state: 'to-redo';
       screens: Screen[];
+      dropped: Dropped[];
       taken: NonNullable<Screens['taken']>;
       remarks: Record<string, string>;
     };
@@ -245,11 +260,14 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
   const { root } = project;
   const said = await screensOf({ root }, batch);
   if (!said) return { state: 'unsaid' };
-  const { screens, taken, failed, wanted = '' } = said;
-  if (screens.length === 0) return { state: 'none' };
+  const { screens, failed, shown = [], wanted = '' } = said;
+  const dropped = shown.filter(({ id }) => !screens.some((one) => one.id === id));
+  if (screens.length === 0 && dropped.length === 0) return { state: 'none' };
   const tree = await printOfCode(root);
   const isAsIs = async ({ path, print }: Shot) =>
     (await digestOf(await inside(root, path)).catch(() => undefined)) === print;
+  // They were shown some, and there is none any more: there is nothing to take, and that is for them to see.
+  const taken = screens.length > 0 ? said.taken : { at: said.at, tree: tree ?? '', images: [], blocked: [] };
   const themes = await themesOf(project);
   const isWhole = (images: Shot[]) =>
     screens.every(({ id }) =>
@@ -261,9 +279,9 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
     );
   const isThere =
     taken &&
-    taken.tree === tree &&
+    (taken.tree === tree || screens.length === 0) &&
     isWhole(taken.images) &&
-    taken.at > wanted &&
+    (taken.at > wanted || screens.length === 0) &&
     (await Promise.all(taken.images.map(isAsIs))).every(Boolean);
   if (!isThere) {
     const isLast = failed && failed.tree === tree && failed.at > wanted;
@@ -272,14 +290,20 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
   const marks = marksOf(taken.images);
   // The same images again, after a remark: what they said of them still holds.
   const word = (await readLines(root, personFile)).findLast(
-    ({ act, place, images }) =>
-      act === 'look' && Object(place).batch === batch && isDeepStrictEqual(images, marks),
+    ({ act, place, images, without = [] }) =>
+      act === 'look' &&
+      Object(place).batch === batch &&
+      isDeepStrictEqual(images, marks) &&
+      isDeepStrictEqual(
+        without,
+        dropped.map(({ id }) => id),
+      ),
   );
-  if (!word) return { state: 'to-see', screens, taken };
+  if (!word) return { state: 'to-see', screens, dropped, taken };
   const remarks = Object(word.remarks) as Record<string, string>;
   return Object.keys(remarks).length > 0
-    ? { state: 'to-redo', screens, taken, remarks }
-    : { state: 'seen', screens, taken };
+    ? { state: 'to-redo', screens, dropped, taken, remarks }
+    : { state: 'seen', screens, dropped, taken };
 }
 
 /** The agent has corrected something, or started the product: the app takes the screens again. */

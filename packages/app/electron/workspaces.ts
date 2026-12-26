@@ -491,12 +491,17 @@ export class Workspaces {
     const taken = 'taken' in look ? look.taken : { images: [], blocked: [] };
     const all = 'screens' in look ? look.screens : [];
     const remarks = 'remarks' in look ? look.remarks : {};
+    const dropped = 'dropped' in look ? look.dropped : [];
     const failed = 'failed' in look ? look.failed : undefined;
     return {
       batch: place.batch,
       state: look.state,
       themes: (['light', 'dark'] as const).filter((one) => taken.images.some(({ theme }) => theme === one)),
-      print: printOfShots(taken.images),
+      print: printOfShots(taken.images, dropped),
+      dropped: dropped.map(({ id, name }) => {
+        const said = remarks[id];
+        return { id, name, ...(said ? { remark: said } : {}) };
+      }),
       blocked: taken.blocked,
       screens: all.map(({ id, name }) => {
         const said = remarks[id];

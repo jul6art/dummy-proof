@@ -100,6 +100,7 @@ export class WaitingBanner {
   });
 
   private eyesOn({ batch, images }: NonNullable<Asked['toSee']>): string {
+    if (images === 0) return this.translator.text('ask.eyes.none', { batch });
     return images === 1
       ? this.translator.text('ask.eyes.one', { batch })
       : this.translator.text('ask.eyes', { batch, count: images });
