@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import type { Connections, Project } from '../../electron/api';
+import type { Connections, Project, ReadingFor } from '../../electron/api';
 import { Button } from '../kit/button';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
@@ -9,6 +9,7 @@ import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
 import { BRIDGE } from './preferences';
 import { QuestionsPage } from './questions-page';
+import { Readings } from './readings';
 import { Requests } from './requests';
 import { SessionPanel } from './session-panel';
 import { Signature } from './signature';
@@ -17,7 +18,7 @@ import { Terminals } from './terminals';
 import { WaitingBanner } from './waiting-banner';
 import { WaitingCard } from './waiting-card';
 import { WherePanel } from './where-panel';
-import { Workbench } from './workbench';
+import { afterOf, Workbench } from './workbench';
 
 /** A project on screen: its agent, where it is, and what its kickoff starts from. */
 @Component({
@@ -29,6 +30,7 @@ import { Workbench } from './workbench';
     IdentityPanel,
     KitPage,
     QuestionsPage,
+    Readings,
     SessionPanel,
     Signature,
     StageRail,
@@ -116,9 +118,31 @@ import { Workbench } from './workbench';
                     (openKit)="isKit.set(true)"
                   />
                 }
+                @if (asksFor(); as only) {
+                  <dp-card>
+                    @if (isOpened()) {
+                      <h2 class="overline">{{ 'readings.title' | t }}</h2>
+                    } @else {
+                      <h2>{{ (only === 'model' ? 'readings.ask.model' : 'readings.ask.rules') | t }}</h2>
+                    }
+                    <p class="hint">{{ 'readings.hint' | t }}</p>
+                    <dp-readings
+                      [path]="project().path"
+                      [only]="isOpened() ? undefined : only"
+                      (opened)="isOpened.set($event)"
+                    />
+                  </dp-card>
+                }
                 <dp-waiting-card [path]="project().path" />
                 @if (progress.stage === 0 && !isWhere()) {
                   <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />
+                }
+                @if (!isWhere() && !asksFor()) {
+                  <dp-card>
+                    <h2 class="overline">{{ 'readings.title' | t }}</h2>
+                    <p class="hint">{{ 'readings.hint' | t }}</p>
+                    <dp-readings [path]="project().path" />
+                  </dp-card>
                 }
                 @if (!isWhere()) {
                   <dp-card class="eight">
@@ -165,6 +189,11 @@ export class ProjectPage {
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
   protected readonly isWhere = signal(false);
+  /** What they said on the launch screen that the agent takes after: it comes first, and stays there once it is chosen. */
+  protected readonly asksFor = computed((): ReadingFor | undefined =>
+    this.project().progress?.stage === 0 ? afterOf(this.workbench.start()) : undefined,
+  );
+  protected readonly isOpened = signal(false);
   private readonly requests = inject(Requests);
   protected readonly bar = viewChild<Tabs>('bar');
   private readonly translator = inject(Translator);
@@ -206,6 +235,7 @@ export class ProjectPage {
       this.active.set('session');
       this.isAsking.set(false);
       this.isKit.set(false);
+      this.isOpened.set(false);
       this.requests.clear();
     });
     effect(() => {

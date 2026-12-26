@@ -167,6 +167,13 @@ describe('the page of the starter kit', () => {
     expect(box('.mcp.json').checked).toBe(true);
   });
 
+  it('says what the agent took a file from', async () => {
+    const files = [file('README.md', { from: 'agent', takenFrom: ['../model/README.md', '../a\u202eb.md'] })];
+    const { page } = await show({ ...ready, files });
+    expect(page.querySelector('.starter-name')?.textContent).toContain('taken from ../model/README.md, ../a');
+    expect(page.textContent).not.toContain('\u202e');
+  });
+
   it('says why nothing can be approved, or committed', async () => {
     const { box, button, change, page, tick, write } = await show(ready);
     await tick('LICENSE');

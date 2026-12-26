@@ -45,6 +45,7 @@ async function open(
           asked: async () => ({ waiting: [], isHeld: false }),
           buttons: async () => ({ doing: 'reading' }),
           connections: async () => ({ hooks: false, server: false }),
+          readings: async () => [],
           listProjects: async () => [],
           detectAgent: async () => ({ found: false }),
           ...bridge,
@@ -166,7 +167,7 @@ describe('the projects', () => {
     await vi.waitFor(() =>
       expect(page.querySelector('[role=alert]')?.textContent).toContain('This brief is neither a text'),
     );
-    expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf');
+    expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf', 'rules');
     expect(openProject).not.toHaveBeenCalled();
   });
 

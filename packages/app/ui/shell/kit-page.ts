@@ -85,6 +85,9 @@ const isHidden = ({ from, path }: KitFile): boolean => from === 'agent' && /(^|\
               @if (file.from === 'agent') {
                 · {{ 'kit.file.agent' | t }}
               }
+              @if (file.takenFrom; as from) {
+                · {{ 'kit.file.after' | t: { files: names(from) } }}
+              }
             </p>
             @for (line of lines(); track $index) {
               @if (line.kind === 'skipped') {
@@ -176,6 +179,7 @@ export class KitPage {
   protected readonly states = states;
   protected readonly signs = { same: ' ', added: '+', removed: '-' };
   protected readonly drawn = drawn;
+  protected readonly names = (files: string[]) => files.map(drawn).join(', ');
   protected readonly isHidden = isHidden;
   private readonly ticks = signal<Readonly<Record<string, boolean>>>({});
   /** The files they do not want, by their paths. */

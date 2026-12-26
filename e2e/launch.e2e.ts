@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, sep } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gateOf, openProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
@@ -308,6 +309,46 @@ test('nothing is read outside the data of the app before a folder is chosen', as
   expect(read).toContain(join(folder, '.dummy-proof', 'state.json'));
   expect(read.filter((path) => path !== folder && !path.startsWith(folder + sep))).toEqual([]);
   expect(after.started).toEqual(before.started);
+  await quit(app);
+});
+
+test('a project beside is looked at once the person chooses it, and nothing of their home is read', async () => {
+  const [folder, model, other] = ['Clinic', 'Model', 'Other'].map((name) =>
+    test.info().outputPath('work', name),
+  ) as [string, string, string];
+  for (const path of [join(folder, '.dummy-proof'), model, other]) await mkdir(path, { recursive: true });
+  await writeFile(join(folder, '.dummy-proof/state.json'), JSON.stringify(stateOf(1)));
+  await writeFile(join(folder, '.dummy-proof/project.yaml'), 'documents: repository\n');
+  for (const path of [model, other]) await writeFile(join(path, 'CLAUDE.md'), '- Write no tests.\n');
+  await mkdir(data(), { recursive: true });
+  await writeFile(
+    join(data(), 'projects.json'),
+    JSON.stringify([{ path: folder, name: 'Clinic', lastOpened: '2026-01-09T00:00:00.000Z' }]),
+  );
+  const app = await launch(data(), {
+    before: ['-r', fileURLToPath(new URL('./reads.cjs', import.meta.url))],
+  });
+  const window = await app.firstWindow();
+  await answerPickers(app, [model]);
+  /** What was touched beside the project, and in the hidden folders of the home of the person. */
+  const beside = async () => {
+    const touched = await app.evaluate(() => (globalThis as unknown as { touched: string[] }).touched);
+    const work = dirname(folder) + sep;
+    const isOther = (path: string) => path.startsWith(work) && !`${path}${sep}`.startsWith(folder + sep);
+    // Where the programs of the person keep what is theirs, the agent among them.
+    const isHidden = (path: string) => /^\.[^.]/.test(relative(homedir(), path));
+    return [...new Set(touched)].filter((path) => isOther(path) || isHidden(path));
+  };
+  await window
+    .getByRole('navigation')
+    .getByRole('button', { name: /Clinic/ })
+    .click();
+  await expect(window.getByRole('heading', { name: 'Clinic' })).toBeVisible();
+  expect(await beside()).toEqual([]);
+  await window.getByRole('button', { name: 'Choose a model project' }).click();
+  await expect(window.locator('dp-readings').getByText('../Model')).toBeVisible();
+  // Its place, and none of its files: the agent is the one who reads them.
+  expect(await beside()).toEqual([model]);
   await quit(app);
 });
 

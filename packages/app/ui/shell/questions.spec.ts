@@ -145,6 +145,46 @@ describe('the page of the questions', () => {
     expect(banner?.textContent).toContain('2 questions');
   });
 
+  it('waits for what the person says they have: they choose it before they answer', async () => {
+    let readings: object[] = [];
+    let tell = (_path: string) => {};
+    const chooseReading = vi.fn(async () => {
+      readings = [{ path: '../model', as: 'model', state: 'open' }];
+      return 'kept' as const;
+    });
+    const more = {
+      chooseReading,
+      readings: async () => readings,
+      onProject: (listener: (path: string) => void) => {
+        tell = listener;
+      },
+      listProjects: async () => [],
+    };
+    const about = { options: ['none', 'model'], recommended: 'none', field: 'reads' };
+    const { bridge, button, fixture, page, pick, press } = await show([question('q1', about)], false, more);
+    expect(page.textContent).toContain('Yes, my house rules');
+    expect(page.textContent).toContain('The agent starts from the rules that come with the app.');
+    expect(page.textContent).not.toContain('Another answer');
+    expect(page.querySelector('dp-readings')).toBeNull();
+    await pick(0);
+    expect(button('Record the rulings').disabled).toBe(false);
+    await pick(2);
+    expect(button('Record the rulings').disabled).toBe(true);
+    await press('Choose a model project');
+    await vi.waitFor(() => expect(button('Record the rulings').disabled).toBe(false));
+    expect(chooseReading).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'model', 'folder');
+    // Closed meanwhile, there is nothing to take after any more.
+    readings = [];
+    tell('/work/clinic');
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(button('Record the rulings').disabled).toBe(true);
+    });
+    await pick(0);
+    await press('Record the rulings');
+    expect(bridge.rule).toHaveBeenLastCalledWith('/work/clinic', [{ id: 'q1', answer: 'none' }]);
+  });
+
   it('has each license to choose from, whichever the agent named', async () => {
     const about = { options: ['MIT', 'own'], recommended: 'MIT', field: 'license' };
     const { banner, bridge, page, pick, press } = await show([question('q1', about)]);

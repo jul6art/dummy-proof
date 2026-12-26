@@ -425,5 +425,22 @@ export const fr: Catalogue = {
     "Un fichier ou un dossier à vous. L'agent reprend les règles qui conviennent, et dit d'où vient chacune.",
   'about.reads.model':
     "Un de vos projets. L'agent reprend ses règles, l'organisation de ses documents et son ton.",
+  'readings.title': 'Lu hors du projet',
+  'readings.hint':
+    "Les outils de lecture de l'agent ouvrent ce que vous choisissez ici, et rien d'autre hors du projet. Il n'y change rien.",
+  'readings.model': 'Projet modèle',
+  'readings.rules': 'Consignes maison',
+  'readings.waits':
+    'Il est arrivé avec le projet. Il reste fermé tant que vous ne le choisissez pas vous-même.',
+  'readings.gone': "Il n'y a plus rien à cet endroit.",
+  'readings.close': "Fermer {name} à l'agent",
+  'readings.choose.model': 'Choisir un projet modèle',
+  'readings.choose.folder': 'Choisir un dossier de consignes',
+  'readings.choose.file': 'Choisir un fichier de consignes',
+  'readings.ask.model': "De quel projet l'agent s'inspire-t-il ?",
+  'readings.ask.rules': 'Où sont vos consignes maison ?',
+  'readings.refused.inside': "C'est dans le projet : l'agent le lit déjà.",
+  'readings.refused.secret': "C'est un fichier qui garde des clés. Il reste fermé.",
   'readings.refused.all': "Ce dossier contient tous vos fichiers. Choisissez-en un à l'intérieur.",
+  'kit.file.after': 'repris de {files}',
 };

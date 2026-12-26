@@ -418,7 +418,23 @@ export const en = {
     'A file or a folder of yours. The agent takes the rules that fit, and says where each one comes from.',
   'about.reads.model':
     'One of your projects. The agent takes its rules, the way its documents are laid out, and its tone.',
+  'readings.title': 'Read out of the project',
+  'readings.hint':
+    'The reading tools of the agent open what you choose here, and nothing else out of the project. It changes nothing there.',
+  'readings.model': 'Model project',
+  'readings.rules': 'House rules',
+  'readings.waits': 'It came with the project. It stays closed until you choose it yourself.',
+  'readings.gone': 'There is nothing there any more.',
+  'readings.close': 'Close {name} to the agent',
+  'readings.choose.model': 'Choose a model project',
+  'readings.choose.folder': 'Choose a folder of rules',
+  'readings.choose.file': 'Choose a file of rules',
+  'readings.ask.model': 'Which project does the agent take after?',
+  'readings.ask.rules': 'Where are your house rules?',
+  'readings.refused.inside': 'This is in the project: the agent reads it already.',
+  'readings.refused.secret': 'This is a file that keeps keys. It stays closed.',
   'readings.refused.all': 'This folder holds all your files. Choose one inside.',
+  'kit.file.after': 'taken from {files}',
 } as const;
 
 export type TextKey = keyof typeof en;

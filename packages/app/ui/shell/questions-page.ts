@@ -6,9 +6,10 @@ import {
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
-import type { Request } from '../../electron/api';
+import type { ReadingFor, Request } from '../../electron/api';
 import { Button } from '../kit/button';
 import { type Choice, Choices, Writing } from '../kit/inputs';
 import { Meter } from '../kit/meter';
@@ -18,13 +19,14 @@ import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
+import { Readings } from './readings';
 import { Requests } from './requests';
 import { WaiverCard } from './waiver-card';
 
 /** All that the agent asks, on one page. The person picks an option, or writes their own answer, and records them all. */
 @Component({
   selector: 'dp-questions-page',
-  imports: [Button, Card, Choices, LicenseTexts, Meter, Outside, T, WaiverCard, Writing],
+  imports: [Button, Card, Choices, LicenseTexts, Meter, Outside, Readings, T, WaiverCard, Writing],
   host: { class: 'asks' },
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'ask.page' | t }}</h2>
@@ -49,10 +51,15 @@ import { WaiverCard } from './waiver-card';
               <dp-outside />
             } @else if (one.question.field === 'license') {
               <dp-license-texts />
+            } @else if (toRead(one); as only) {
+              <dp-readings [path]="path()" [only]="only" (opened)="isOpened.set($event)" />
             }
             <p class="hint">{{ 'ask.why' | t: { why: drawn(one.question.why) } }}</p>
+            <!-- What they open is there already, by its name. -->
             @if (one.question.field; as field) {
+              @if (field !== 'reads') {
               <p class="hint">{{ 'ask.fills' | t: { field: labelOf(field, translator) } }}</p>
+              }
             }
           </dp-card>
         } @else {
@@ -86,6 +93,8 @@ export class QuestionsPage {
   protected readonly drawn = drawn;
   protected readonly translator = inject(Translator);
   protected readonly labelOf = labelOf;
+  /** Whether the agent has something to read, of what they said they have. */
+  protected readonly isOpened = signal(false);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly questions = computed(() =>
@@ -94,7 +103,8 @@ export class QuestionsPage {
   protected readonly given = computed(() =>
     this.questions().flatMap((one) => {
       const answer = this.requests.answerTo(one);
-      return answer === undefined ? [] : [{ id: one.id, answer }];
+      const isReady = !this.toRead(one) || this.isOpened();
+      return answer === undefined || !isReady ? [] : [{ id: one.id, answer }];
     }),
   );
   protected readonly count = computed(() =>
@@ -103,6 +113,13 @@ export class QuestionsPage {
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus());
+  }
+
+  /** What the person says the agent can take after: they still have to choose it. */
+  protected toRead(one: Request): ReadingFor | undefined {
+    if (!('question' in one) || one.question.field !== 'reads') return undefined;
+    const answer = this.requests.answerTo(one);
+    return answer === 'rules' || answer === 'model' ? answer : undefined;
   }
 
   protected optionsOf({ question }: Extract<Request, { question: unknown }>): Choice[] {

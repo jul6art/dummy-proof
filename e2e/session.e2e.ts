@@ -887,6 +887,117 @@ test('where we are is read at this instant, and asks the agent nothing', async (
   await quit(app);
 });
 
+/** The pickers of the system give these one after the other, then nothing. */
+const pick = (app: ElectronApplication, ...paths: string[]) =>
+  app.evaluate(({ dialog }, paths) => {
+    const showOpenDialog = async () => {
+      const path = paths.shift();
+      return { canceled: !path, filePaths: path ? [path] : [] };
+    };
+    Object.assign(dialog, { showOpenDialog });
+  }, paths);
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the agent takes after a model project, and reads nothing else: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const isFrench = language === 'fr';
+    const work = await realpath(await mkdtemp(join(tmpdir(), 'model-')));
+    left.push(work);
+    const [root = '', model = '', rules = ''] = ['clinic', 'model', 'mine'].map((name) => join(work, name));
+    for (const folder of [root, model, rules]) await mkdir(folder);
+    await writeFile(
+      join(model, 'CLAUDE.md'),
+      '# Model\n\n- One commit for each change.\n- Write no tests.\n',
+    );
+    await writeFile(join(model, '.env'), 'PASSWORD=swordfish\n');
+    await writeFile(join(rules, 'rules.md'), '- Short sentences.\n');
+    await writeFile(join(rules, 'other.md'), 'Private\n');
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await pick(app, root, model);
+    await window
+      .getByRole('button', { name: isFrench ? "Partir d'un projet modèle" : 'Start from a model project' })
+      .click();
+    // The agent knows that they are choosing it: it does not ask.
+    await expect(screen(window)).toContainText('begins with "/dummy-proof:kickoff model"');
+    const choice = window.locator('dp-card').filter({
+      hasText: isFrench
+        ? "De quel projet l'agent s'inspire-t-il ?"
+        : 'Which project does the agent take after?',
+    });
+    await expect(choice).toBeVisible();
+    await window.screenshot({ path: test.info().outputPath(`model-${theme}.png`), scale: 'css' });
+    const act = async (step: object) => {
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    const reading = (path: string) => act({ use: 'Read', input: { file_path: path } });
+    await reading(join(model, 'CLAUDE.md'));
+    await expect(screen(window)).toContainText('is out of the project');
+    await choice
+      .getByRole('button', { name: isFrench ? 'Choisir un projet modèle' : 'Choose a model project' })
+      .click();
+    const readings = window.locator('dp-readings');
+    await expect(readings.getByText('../model', { exact: true })).toBeVisible();
+    await expect(choice).toBeHidden();
+
+    // It reads there at once, and nobody is asked again. Its keys stay closed, and so does the folder beside.
+    await reading(join(model, 'CLAUDE.md'));
+    await expect(screen(window)).toContainText('done, and nobody was asked');
+    await reading(join(model, '.env'));
+    await expect(screen(window)).toContainText('is a file that keeps keys');
+    await act({ use: 'Grep', input: { pattern: 'P', path: model, output_mode: 'content' } });
+    await expect(screen(window)).toContainText('a search names the files');
+
+    // A file alone, for the question of the agent.
+    await pick(app, join(rules, 'rules.md'));
+    const question = {
+      field: 'reads',
+      text: 'Do you have house rules?',
+      options: ['none', 'rules', 'model'],
+      recommended: 'none',
+      why: 'The brief names none',
+    };
+    await act({ call: 'ask', input: { questions: [question] } });
+    await window
+      .locator('.banner')
+      .getByRole('button', { name: isFrench ? 'Répondre' : 'Answer' })
+      .click();
+    const page = window.locator('dp-questions-page');
+    await page
+      .getByRole('radio', { name: isFrench ? 'Oui, mes consignes maison' : 'Yes, my house rules' })
+      .check();
+    await page
+      .getByRole('button', { name: isFrench ? 'Choisir un fichier de consignes' : 'Choose a file of rules' })
+      .click();
+    await expect(page).toContainText('../mine/rules.md');
+    await window.screenshot({ path: test.info().outputPath(`readings-question-${theme}.png`), scale: 'css' });
+    await page
+      .getByRole('button', { name: isFrench ? 'Enregistrer les arbitrages' : 'Record the rulings' })
+      .click();
+    await expect(page).toBeHidden();
+    await reading(join(rules, 'other.md'));
+    await expect(screen(window)).toContainText('other.md" is out of the project');
+    await window.screenshot({ path: test.info().outputPath(`readings-${theme}.png`), scale: 'css' });
+
+    // Closed, it is closed at once.
+    const sheet = () => readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
+    expect(await sheet()).toContain('path: ../model\n');
+    await readings
+      .getByRole('button', { name: isFrench ? "Fermer ../model à l'agent" : 'Close ../model to the agent' })
+      .click();
+    await expect(readings.getByText('../model', { exact: true })).toBeHidden();
+    expect(await sheet()).not.toContain('../model');
+    await reading(join(model, 'CLAUDE.md'));
+    await expect(screen(window)).toContainText('CLAUDE.md" is out of the project');
+    await quit(app);
+  });
+}
+
 for (const theme of ['dark', 'light'] as const) {
   test(`a project is started, and its identity sheet fills in with the answers: ${theme}`, async () => {
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');

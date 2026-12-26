@@ -1,5 +1,5 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
-import type { Agent, Project } from '../../electron/api';
+import type { Agent, Project, ReadingFor } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 
@@ -8,6 +8,12 @@ export interface Start {
   idea: string;
   brief?: string;
   shortcut?: PlainKey;
+}
+
+/** What the shortcut they used says the agent takes after. */
+export function afterOf(start: Start | undefined): ReadingFor | undefined {
+  if (start?.shortcut === 'launch.model') return 'model';
+  return start?.shortcut === 'launch.rules' ? 'rules' : undefined;
 }
 
 /** The projects, the agent, and which project is on screen. */
@@ -59,7 +65,8 @@ export class Workbench {
 
   async open(path: string, start?: Start): Promise<void> {
     await this.attempt('projects.failed', async () => {
-      if (start && (await this.bridge.beginProject(path, start.idea, start.brief)) === 'not-text') {
+      const begin = ({ idea, brief }: Start) => this.bridge.beginProject(path, idea, brief, afterOf(start));
+      if (start && (await begin(start)) === 'not-text') {
         this.failure.set('launch.attach.text');
         return;
       }
