@@ -124,6 +124,7 @@ describe('the line under a box', () => {
       'not-an-image': true,
       'wrong-size': true,
       'not-signed': true,
+      'not-written-down': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

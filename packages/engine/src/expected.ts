@@ -25,7 +25,9 @@ export type Expected =
   /** Images, as wide as they should be. */
   | { type: 'capture'; images: { path: string; width: number; height?: number }[] }
   /** The signature of the person, for these files as they are. */
-  | { type: 'signature'; of?: string[] };
+  | { type: 'signature'; of?: string[] }
+  /** Every ruling of the person, named by its id in one of these files or folders. */
+  | { type: 'rulings'; in: string[] };
 
 export type ProofType = Expected['type'];
 
@@ -81,6 +83,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   file: [{ path: text }, { contains: pattern }],
   capture: [{ images }, {}],
   signature: [{}, { of: texts }],
+  rulings: [{ in: texts }, {}],
 };
 
 /** Says what is wrong in what a box expects, or nothing. A mistake here would be a box nothing can tick. */

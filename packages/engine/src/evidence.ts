@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { type Expected, isCommand, isReport, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
 import { type Count, countTests } from './junit.ts';
+import { names, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 
@@ -39,6 +40,8 @@ const reasons = [
   'not-an-image',
   'wrong-size',
   'not-signed',
+  /** These rulings are in none of the documents. */
+  'not-written-down',
 ] as const;
 export type Reason = (typeof reasons)[number];
 
@@ -55,6 +58,8 @@ export interface Evidence {
   score?: number;
   /** The files or the images the reason speaks of. */
   files?: string[];
+  /** The rulings that are written down, or the ones that are not. */
+  rulings?: string[];
   /** Where the run wrote its report: the only file it may change. */
   reports?: string[];
   /** The marks of what was read: the report, all that was printed, and the files it depends on. */
@@ -79,6 +84,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   score: isNumber,
   files: isTexts,
   reports: isTexts,
+  rulings: isTexts,
   report: isText,
   output: isText,
   tree: isText,
@@ -293,7 +299,23 @@ const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => 
   return { tree, ...((await isSigned(tree)) ? {} : { reason: 'not-signed' as const }) };
 };
 
-const readers = { tests, command, score, file, capture, signature };
+/** Every ruling, and the ones that none of these files names. */
+async function rulingsIn(root: string, paths: string[]): Promise<{ all: string[]; missing: string[] }> {
+  const all = (await rulingsOf({ root })).map(({ id }) => id);
+  let missing = all;
+  for (const path of missing.length > 0 ? await filesAt(root, paths) : []) {
+    const text = (await content(root, path))?.toString('utf8') ?? '';
+    missing = missing.filter((id) => !names(text, id));
+  }
+  return { all, missing };
+}
+
+const rulings: Read<'rulings'> = async (root, { in: paths }) => {
+  const { all, missing } = await rulingsIn(root, paths);
+  return missing.length > 0 ? { reason: 'not-written-down', rulings: missing } : { rulings: all };
+};
+
+const readers = { tests, command, score, file, capture, signature, rulings };
 
 /** Reads what a box expects, and nothing else: the one who asks does not choose the command. */
 export function evidenceOf(root: string, expected: Expected, context: Context): Promise<Evidence> {
@@ -307,6 +329,8 @@ export async function isStale(
   { tree, reports }: Evidence,
 ): Promise<boolean> {
   if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
+  // Another one since, or a document that lost one.
+  if (expected.type === 'rulings') return (await rulingsIn(root, expected.in)).missing.length > 0;
   if (expected.type !== 'tests' && expected.type !== 'command') return false;
   const files = await filesCovered(root, expected.covers, reports);
   return !files || tree !== printOf(await treeOf(root, files));

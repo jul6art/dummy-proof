@@ -9,6 +9,11 @@ boxes:
       en: No question is left open
       fr: Il ne reste aucune question ouverte
     expects: { type: signature }
+  - id: rulings
+    label:
+      en: Each of your answers is written down where it applies
+      fr: Chacune de vos réponses est inscrite là où elle s'applique
+    expects: { type: rulings, in: [docs/specs.md, docs/adr] }
   - id: decisions
     label:
       en: You accepted the decision records

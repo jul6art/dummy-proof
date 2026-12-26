@@ -22,3 +22,6 @@ export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
       /^R-\d+$/.test(id) && [at, by, question, text, answer].every((one) => typeof one === 'string'),
   );
 }
+
+/** Whether a text names a ruling: `R-1` is not in `R-12`. */
+export const names = (text: string, id: string): boolean => new RegExp(`(?<![\\w-])${id}(?!\\d)`).test(text);

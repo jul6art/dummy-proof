@@ -45,11 +45,13 @@ function expectedText(expects: Expected, t: Translator): string {
       return expects.of?.length
         ? t.text('expects.signature.of', { files: expects.of.join(', ') })
         : t.text('expects.signature');
+    case 'rulings':
+      return t.text('expects.rulings', { files: expects.in.join(', ') });
   }
 }
 
 /** What ticked a box. */
-function provenText({ expected, count, score, files }: Proof, t: Translator): string {
+function provenText({ expected, count, score, files, rulings = [] }: Proof, t: Translator): string {
   switch (expected.type) {
     case 'tests':
       return count ? testsOf(count, t) : '';
@@ -65,6 +67,11 @@ function provenText({ expected, count, score, files }: Proof, t: Translator): st
     }
     case 'signature':
       return t.text('proof.signed');
+    case 'rulings': {
+      const { length } = rulings;
+      if (length === 0) return t.text('proof.rulings.none');
+      return length === 1 ? t.text('proof.rulings.one') : t.text('proof.rulings', { count: length });
+    }
   }
 }
 
@@ -117,6 +124,8 @@ function refusedText(proof: Proof, t: Translator): string {
       });
     case 'exit-code':
       return t.text('reason.exit-code', { code: exitCode ?? '?' });
+    case 'not-written-down':
+      return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'no-file':
     case 'empty-file':
     case 'not-in-file':

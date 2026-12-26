@@ -138,6 +138,8 @@ function isAsStrong(before: Expected, now: Expected): boolean {
     return before.path === now.path && (!before.contains || before.contains === now.contains);
   }
   if (before.type === 'capture' && now.type === 'capture') return holdsAll(now.images, before.images);
+  // One more place to look in is one more way to find them.
+  if (before.type === 'rulings' && now.type === 'rulings') return holdsAll(before.in, now.in);
   return before.type === 'signature' && now.type === 'signature' && holdsAll(now.of, before.of);
 }
 

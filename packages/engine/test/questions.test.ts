@@ -174,6 +174,37 @@ describe('a waiver the agent asked for', () => {
   });
 });
 
+describe('the box of the rulings', () => {
+  const written = box('rulings', { type: 'rulings', in: ['docs/specs.md', 'docs/adr'] });
+  const write = async (project: Project, path: string, content: string) => {
+    await mkdir(join(project.root, path, '..'), { recursive: true });
+    await writeFile(join(project.root, path), content);
+  };
+
+  it('is ticked when each one is named in a document, and empties when another one comes', async () => {
+    const project = await start('repository', [written]);
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ passed: true, rulings: [] });
+    const answer = async (words: string) => {
+      const [id = ''] = await ask(project, [question(words)]);
+      await rule(project, [{ id, answer: 'Yes' }]);
+    };
+    await answer('Without an account?');
+    await answer('In two languages?');
+    const seen = async () => (await gateOf(project, stage)).boxes[0];
+    expect(await seen()).toMatchObject({ status: 'empty', stale: true });
+    const missing = { passed: false, reason: 'not-written-down' };
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ ...missing, rulings: ['R-1', 'R-2'] });
+    // Another number, or a word that holds this one, is not its id.
+    await write(project, 'docs/specs.md', 'No account (R-10, XR-1, R-11). Two languages (R-2).\n');
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ ...missing, rulings: ['R-1'] });
+    await write(project, 'docs/adr/0001-accounts.md', 'No account: R-1.\n');
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ passed: true, rulings: ['R-1', 'R-2'] });
+    expect(await seen()).toMatchObject({ status: 'ticked' });
+    await write(project, 'docs/adr/0001-accounts.md', 'No account.\n');
+    expect(await seen()).toMatchObject({ status: 'empty', stale: true });
+  });
+});
+
 describe('the agent reads a message', () => {
   const after = async (...events: [string, object?][]) => {
     const project = await start();
