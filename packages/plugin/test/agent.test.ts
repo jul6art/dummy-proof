@@ -133,6 +133,7 @@ describe('the hooks', () => {
       use('Grep', { pattern: 'a', output_mode: 'content' }),
       use('Read', { file_path: join(model, '.env') }),
       use('Grep', { pattern: 'a', path: model, output_mode: 'content' }),
+      use('Grep', { pattern: '^PASSWORD=s', path: model, output_mode: 'count' }),
       use('Glob', { pattern: '../*', path: model }),
       use('Read', { file_path: join(model, '../a.md') }),
       use('Edit', { file_path: join(model, 'CLAUDE.md') }),
@@ -145,8 +146,9 @@ describe('the hooks', () => {
     expect(said.slice(5, 7)).toEqual(['done', 'done']);
     expect(said[7]).toContain('keeps keys');
     expect(said[8]).toContain('names the files and does not print their lines');
-    for (const one of said.slice(9, 12)) expect(one).toMatch(/^refused: /);
-    expect(read(said[12]).value.readings).toEqual([{ path: relative(root, model), as: 'model' }]);
+    expect(said[9]).toContain('names the files');
+    for (const one of said.slice(10, 13)) expect(one).toMatch(/^refused: /);
+    expect(read(said[13]).value.readings).toEqual([{ path: relative(root, model), as: 'model' }]);
 
     // The same sheet, on the machine of somebody who opened nothing.
     const [other = '', state] = await play(root, [steps[0] ?? {}, { call: 'state' }]);

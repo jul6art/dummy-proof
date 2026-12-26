@@ -129,8 +129,9 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
       for (const place of placesOf(tool, input, cwd)) {
         const refused = await refusalToRead(project, place, given(event));
         if (refused) return refused;
-        // It would print the lines of all the files there, the ones that keep keys too.
-        if (tool === 'Grep' && input.output_mode === 'content' && (await isOpenedFolder(project, place)))
+        // It would print the lines of all the files there, the ones that keep keys too, or count what matches in them.
+        const { output_mode: mode = 'files_with_matches' } = input;
+        if (tool === 'Grep' && mode !== 'files_with_matches' && (await isOpenedFolder(project, place)))
           return 'Out of the project, a search names the files and does not print their lines: read the ones you need.';
       }
       return undefined;
