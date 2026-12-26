@@ -16,6 +16,7 @@ import { straysOf } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 
 export { keepBrief, type Piece } from './brief.ts';
+export { fillIdentity } from './identity.ts';
 
 /** No name and no address: the files of a project can be public. */
 async function write({ root }: Project, act: 'sign' | 'waive' | 'refuse', about: object): Promise<void> {

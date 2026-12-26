@@ -12,6 +12,8 @@ export type Refusal =
   | 'damaged'
   /** The box, the batch or the stage does not exist. */
   | 'unknown'
+  /** It looks like a key or a password, and it would be committed. */
+  | 'secret'
   /** Another kind of proof is expected here. */
   | 'unproven'
   /** The stage or the batch is over, or has not started. */

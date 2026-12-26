@@ -21,7 +21,7 @@ export interface Project {
   readonly agreements?: string;
 }
 
-const sheet = '.dummy-proof/project.yaml';
+export const sheet = '.dummy-proof/project.yaml';
 export const documents: string[] = ['history.md', 'specs.md', 'adr/', 'handoff.md', 'workarounds.md'];
 /** Its last line hides this file too. */
 const hidden = {

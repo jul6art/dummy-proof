@@ -9,6 +9,7 @@ export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
 export type { Expected, ProofType } from './expected.ts';
 export { type BoxSeen, type Gate, gateOf, note, noteStrays, type Proof } from './gate.ts';
+export { type Identity, type IdentityField, identityOf } from './identity.ts';
 export { type Count, countTests } from './junit.ts';
 export {
   type Checklists,
