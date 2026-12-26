@@ -29,6 +29,8 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
   secret: 'refused.secret',
   exists: 'refused.exists',
   'not-at-work': 'refused.not-at-work',
+  closed: 'refused.closed',
+  git: 'refused.git',
 };
 
 /** What the person reads when nothing was written. */

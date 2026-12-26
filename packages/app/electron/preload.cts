@@ -23,6 +23,11 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   fillField: (path, field, words) => ipcRenderer.invoke('project:fill', path, field, words),
   keepUsual: (path) => ipcRenderer.invoke('project:usual', path),
   makeRepository: (path, remote) => ipcRenderer.invoke('project:repository', path, remote),
+  kit: (path, holder) => ipcRenderer.invoke('project:kit', path, holder),
+  approveKit: (path, approval) => ipcRenderer.invoke('project:approve-kit', path, approval),
+  commitKit: (path, message) => ipcRenderer.invoke('project:commit-kit', path, message),
+  chooseLicense: (path) => ipcRenderer.invoke('project:choose-license', path),
+  askAboutKit: (path, words) => ipcRenderer.invoke('session:ask-about-kit', path, words),
   answerWaiver: (path, id, seen, reason) =>
     ipcRenderer.invoke('project:answer-waiver', path, id, seen, reason),
   connections: (path) => ipcRenderer.invoke('project:connections', path),

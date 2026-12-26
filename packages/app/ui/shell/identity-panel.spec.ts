@@ -164,6 +164,26 @@ describe('the identity sheet on screen', () => {
     );
   });
 
+  it('leads to the starter kit once it is complete, and says where it is', async () => {
+    const complete: Identity = { ...started, missing: [], usual: {}, repository: 'own' };
+    const { fixture, page, press, set, settle } = await show({ ...complete, missing: ['license'] });
+    expect(page.textContent).not.toContain('Read the starter kit');
+    const asked = vi.fn();
+    fixture.componentInstance.openKit.subscribe(asked);
+    for (const [kit, said] of [
+      ['waits', 'Nothing is written before you approve it'],
+      ['approved', 'not committed yet'],
+      ['committed', 'is in the repository'],
+    ] as const) {
+      set({ ...complete, kit });
+      fixture.componentRef.setInput('path', `/work/${kit}`);
+      await settle();
+      expect(page.textContent).toContain(said);
+    }
+    await press('Read the starter kit');
+    expect(asked).toHaveBeenCalledOnce();
+  });
+
   it('says that a public repository makes the brief public', async () => {
     const values = { ...started.values, visibility: 'public' };
     const { page, set, fixture, settle } = await show({ ...started, values, repository: 'own' });

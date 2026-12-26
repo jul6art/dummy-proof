@@ -6,6 +6,7 @@ import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
 import { IdentityPanel } from './identity-panel';
+import { KitPage } from './kit-page';
 import { BRIDGE } from './preferences';
 import { QuestionsPage } from './questions-page';
 import { Requests } from './requests';
@@ -26,6 +27,7 @@ import { Workbench } from './workbench';
     Card,
     Chip,
     IdentityPanel,
+    KitPage,
     QuestionsPage,
     SessionPanel,
     Signature,
@@ -90,6 +92,13 @@ import { Workbench } from './workbench';
             [path]="project().path"
             (back)="isAsking.set(false)"
           />
+        } @else if (isKit()) {
+          <dp-kit-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.session' | t"
+            [path]="project().path"
+            (back)="leaveKit()"
+          />
         } @else {
           <div class="work" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
@@ -103,11 +112,12 @@ import { Workbench } from './workbench';
                   [path]="project().path"
                   (openQuestions)="isAsking.set(true)"
                   (openStages)="active.set('stages')"
+                  (openKit)="isKit.set(true)"
                 />
               }
               <dp-waiting-card [path]="project().path" />
               @if (progress.stage === 0 && !isWhere()) {
-                <dp-identity-panel [path]="project().path" />
+                <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />
               }
               @if (!isWhere()) {
                 <dp-card class="eight">
@@ -149,6 +159,8 @@ export class ProjectPage {
   protected readonly active = signal('session');
   /** The person answers the agent, in the place of its terminal. */
   protected readonly isAsking = signal(false);
+  /** They read the files the project starts with, in its place too. */
+  protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
   protected readonly isWhere = signal(false);
   private readonly requests = inject(Requests);
@@ -170,10 +182,17 @@ export class ProjectPage {
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {
-    const isHere = this.active() === 'session' && !this.isAsking();
+    const isHere = this.active() === 'session' && !this.isAsking() && !this.isKit();
     this.isWhere.update((is) => !(is && isHere));
     this.active.set('session');
     this.isAsking.set(false);
+    this.isKit.set(false);
+  }
+
+  /** Back to the agent, that goes on. */
+  protected leaveKit(): void {
+    this.isKit.set(false);
+    this.terminals.resume(this.project().path);
   }
 
   constructor() {
@@ -184,6 +203,7 @@ export class ProjectPage {
       path();
       this.active.set('session');
       this.isAsking.set(false);
+      this.isKit.set(false);
       this.requests.clear();
     });
     effect(() => {

@@ -14,6 +14,8 @@ import {
   fieldsToAsk,
   gateOf,
   identityOf,
+  type Kit,
+  kitOf,
   noPushOf,
   note,
   noteTold,
@@ -39,9 +41,12 @@ import {
 import {
   agree,
   answerWaiver,
+  approveKit,
+  commitKit,
   fillIdentity,
   initRepository,
   keepBrief,
+  keepLicense,
   keepUsual,
   type Piece,
   rule,
@@ -49,6 +54,7 @@ import {
   valueFrom,
 } from '@dummy-proof/engine/person';
 import type {
+  Approval,
   Asked,
   Buttons,
   Checklist,
@@ -76,6 +82,22 @@ export function checkAnswers(message: unknown): Given[] {
   });
 }
 
+/** What a person wrote, or left empty. */
+export function checkWords(message: unknown): string {
+  if (typeof message !== 'string' || message.length > 10_000) throw new Error('Not a text');
+  return message;
+}
+
+export function checkApproval(message: unknown): Approval {
+  const { print, files, holder } = Object(message) as Record<string, unknown>;
+  if (!Array.isArray(files)) throw new Error('Not an approval');
+  return {
+    print: checkText(print),
+    files: files.map(checkText),
+    ...(holder === undefined ? {} : { holder: checkWords(holder) }),
+  };
+}
+
 export function checkStage(message: unknown): number {
   if (!Number.isInteger(message) || (message as number) < 0 || (message as number) > 7) {
     throw new Error('Not a stage');
@@ -101,7 +123,7 @@ async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
   }
 }
 
-const refusals: Outcome[] = ['changed', 'damaged', 'secret', 'exists', 'not-at-work'];
+const refusals: Outcome[] = ['changed', 'damaged', 'secret', 'exists', 'not-at-work', 'closed', 'git'];
 
 /** What became of what the person gave, for the interface to say it. */
 async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
@@ -109,14 +131,21 @@ async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
     await act;
     return 'kept';
   } catch (error) {
-    const why = refusals.find((one) => one === (error as { code?: unknown }).code);
+    const { code } = error as { code?: unknown };
+    const why = refusals.find((one) => one === code);
     if (why) return why;
+    // What they had approved is not what is there any more.
+    if (code === 'unsigned') return 'changed';
     throw error;
   }
 }
 
-/** Types a message in the session of a project: answers, or the one of a button. Says whether the agent took it. */
-export type Say = (path: string, message: Answer[] | Quick, conversation?: Conversation) => boolean;
+/**
+ * Types a message in the session of a project: answers, the one of a button, or a change in the starter kit. Says whether
+ * the agent took it.
+ */
+export type Say = (path: string, message: Message, conversation?: Conversation) => boolean;
+type Message = Answer[] | Quick | { kit: string };
 
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
@@ -261,8 +290,17 @@ export class Workspaces {
   async identity(path: string): Promise<Identity | undefined> {
     const project = await this.open(path);
     if (!project) return undefined;
-    const [sheet, repository] = await Promise.all([identityOf(project), repositoryOf(project)]);
-    return { ...sheet, repository };
+    const [sheet, repository, { stage }] = await Promise.all([
+      identityOf(project),
+      repositoryOf(project),
+      readState(project),
+    ]);
+    if (stage !== 0 || sheet.missing.length > 0) return { ...sheet, repository };
+    const { boxes } = await gateOf(project, { stage });
+    const isTicked = (type: 'kit' | 'license') =>
+      boxes.every(({ expects, status }) => expects.type !== type || status !== 'empty');
+    const kit = !isTicked('kit') ? 'waits' : isTicked('license') ? 'committed' : 'approved';
+    return { ...sheet, repository, kit };
   }
 
   fill(path: string, field: string, words: string): Promise<Outcome> {
@@ -275,6 +313,31 @@ export class Workspaces {
 
   repository(path: string, remote?: string): Promise<Outcome> {
     return this.act(path, (project) => initRepository(project, remote === undefined ? {} : { remote }));
+  }
+
+  async kit(path: string, holder: string): Promise<Kit | undefined> {
+    const project = await this.open(path);
+    return project && kitOf(project, this.packs, { holder });
+  }
+
+  approveKit(path: string, approval: Approval): Promise<Outcome> {
+    return this.act(path, (project) => approveKit(project, this.packs, approval));
+  }
+
+  commitKit(path: string, message: string): Promise<Outcome> {
+    return this.act(path, (project) => commitKit(project, this.packs, message));
+  }
+
+  /** The license the person brings: a text, and nothing else. */
+  async bringLicense(path: string, text: unknown): Promise<Outcome> {
+    return typeof text === 'string' ? this.act(path, (project) => keepLicense(project, text)) : 'damaged';
+  }
+
+  askAboutKit(path: string, words: string): Promise<boolean> {
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      return project !== undefined && this.type(path, project, { kit: words });
+    });
   }
 
   private async act(path: string, act: (project: Project) => Promise<void>): Promise<Outcome> {
@@ -311,7 +374,7 @@ export class Workspaces {
   }
 
   /** Types a message, when the agent reads one. */
-  private async type(path: string, project: Project, message: Answer[] | Quick): Promise<boolean> {
+  private async type(path: string, project: Project, message: Message): Promise<boolean> {
     const turn = await turnOf(project);
     if (this.doing(path, turn) !== 'reading') return false;
     if (!this.say(path, message, await conversationOf(project))) return false;

@@ -1,6 +1,6 @@
 import type { Answer } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
-import { messageOf } from '../electron/answers.ts';
+import { changeOf, messageOf } from '../electron/answers.ts';
 
 const en = { language: 'en', answer: '' } as const;
 const fr = { language: 'fr', answer: 'Réponds en français.' } as const;
@@ -41,4 +41,11 @@ Write each ruling down where it applies, with its id (R-1, R-2).`,
 it('says nothing of rulings when there is none', () => {
   const kept: Answer[] = [{ id: 'q-4', waiver: { box: 'lint' } }];
   expect(messageOf(en, kept)).toBe('I do not let "lint" go. It is still expected.');
+});
+
+it('says which files the change is for, with the words of the person as they are', () => {
+  expect(changeOf(en, ' Shorter,\nplease')).toBe(
+    'A change in the starter kit, that you propose with the tool "kit_propose":\n\n Shorter,\nplease',
+  );
+  expect(changeOf(fr, 'Plus court')).toMatch(/« kit_propose » :\n\nPlus court\n\nRéponds en français\.$/);
 });

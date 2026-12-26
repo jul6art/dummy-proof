@@ -76,6 +76,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
             } @else if (theirs.boxes > 1) {
               <p>{{ 'where.yours.boxes' | t: { count: theirs.boxes } }}</p>
             }
+            @if (theirs.isKit) {
+              <p>{{ 'where.yours.kit' | t }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openKit.emit()">{{ 'identity.kit.open' | t }}</button>
+              </div>
+            }
             @if (theirs.isToSign) {
               <p>{{ 'where.yours.sign' | t }}</p>
             }
@@ -104,6 +110,7 @@ export class WherePanel {
   readonly path = input.required<string>();
   readonly openQuestions = output<void>();
   readonly openStages = output<void>();
+  readonly openKit = output<void>();
   protected readonly headings = headings;
   protected readonly badges: Record<Where['status'], PlainKey> = {
     working: 'where.working',
@@ -132,11 +139,11 @@ export class WherePanel {
       where.pending.flatMap((one) => ('agreement' in one ? [JSON.stringify(one.agreement.command)] : [])),
     ).size;
     const boxes = where.pending.filter((one) => 'signature' in one).length;
-    return { commands, boxes, isToSign: where.isToSign };
+    return { commands, boxes, isToSign: where.isToSign, isKit: where.pending.some((one) => 'kit' in one) };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
-    const isAsked = theirs && (theirs.commands > 0 || theirs.boxes > 0 || theirs.isToSign);
+    const isAsked = theirs && (theirs.commands > 0 || theirs.boxes > 0 || theirs.isToSign || theirs.isKit);
     return this.asked().length === 0 && !isAsked;
   });
 

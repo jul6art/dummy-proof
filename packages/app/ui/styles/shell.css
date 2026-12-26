@@ -1007,17 +1007,143 @@ button.project {
   white-space: pre-wrap;
 }
 
-.license-links {
+/* The starter kit: the files on one side, what they hold on the other, and the word of the person under them. */
+.starter {
   display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.starter-files {
+  display: flex;
+  flex: 1 0 auto;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 14px;
+}
+
+.starter-list {
+  flex: 1 1 270px;
+  gap: 4px;
+}
+
+.starter-list ul,
+.license-links {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.starter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 6px;
+  border-radius: 8px;
+}
+
+.starter-row-on {
+  background: var(--ground);
+}
+
+.starter-row button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.starter-row code {
+  font: 13px / 1.45 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.starter-text {
+  flex: 3 1 420px;
+  min-width: 0;
+  min-height: 330px;
+  max-height: 60vh;
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--terminal);
+  color: var(--terminal-text);
+  font: 13px / 1.6 var(--mono);
+}
+
+.starter-text p {
+  margin: 0;
+  min-height: 1.6em;
+  padding-inline-start: 2ch;
+  text-indent: -2ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.starter-text .starter-name {
+  color: var(--text-faint);
+  white-space: normal;
+}
+
+.line-added {
+  color: var(--ok);
+}
+
+.line-removed {
+  color: var(--bad);
+}
+
+.starter-end {
+  flex: none;
+}
+
+.starter-end p {
+  margin: 0;
+}
+
+.starter-commit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.starter-commit dp-field {
+  flex: 1 1 240px;
+}
+
+.starter-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.starter-ask dp-field {
+  width: 100%;
+}
+
 .license-links a {
   color: inherit;
+}
+
+.license-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .choice-text .hint {

@@ -7,6 +7,7 @@ import {
   Injector,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import type { Identity, IdentityField, Outcome, Sheet } from '../../electron/api';
@@ -51,6 +52,12 @@ import { Workbench } from './workbench';
         }
         @if (sheet.missing.length === 0) {
           <p role="status">{{ 'identity.complete' | t }}</p>
+          @if (sheet.kit; as kit) {
+            <p>{{ kits[kit] | t }}</p>
+            <button [dpButton]="kit === 'committed' ? '' : 'primary'" (click)="openKit.emit()">
+              {{ 'identity.kit.open' | t }}
+            </button>
+          }
         } @else if (hasUsual()) {
           <button dpButton (click)="keepUsual()">{{ 'identity.usual' | t }}</button>
           <p class="hint">{{ 'identity.usual.hint' | t }}</p>
@@ -100,6 +107,13 @@ import { Workbench } from './workbench';
 })
 export class IdentityPanel {
   readonly path = input.required<string>();
+  /** The person wants to read the files the project starts with. */
+  readonly openKit = output<void>();
+  protected readonly kits: Record<NonNullable<Identity['kit']>, PlainKey> = {
+    waits: 'identity.kit.waits',
+    approved: 'identity.kit.approved',
+    committed: 'identity.kit.committed',
+  };
   protected readonly sheet = signal<Identity | undefined>(undefined);
   protected readonly failed = signal(false);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);

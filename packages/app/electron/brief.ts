@@ -12,7 +12,7 @@ const typed: Record<Language, string> = {
 };
 
 /** The text of a file, to the last character, or a PDF as it is. Nothing when it is neither. */
-async function contentOf(path: string): Promise<string | Uint8Array | undefined> {
+export async function contentOf(path: string): Promise<string | Uint8Array | undefined> {
   const file = await open(path);
   try {
     const found = await file.stat();

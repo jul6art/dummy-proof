@@ -5,6 +5,8 @@ import type {
   Expected,
   Gate,
   IdentityField,
+  Kit,
+  KitFile,
   NoPush,
   Place,
   Progress,
@@ -15,7 +17,19 @@ import type {
   Where,
 } from '@dummy-proof/engine';
 
-export type { BoxSeen, Expected, IdentityField, Place, Progress, Question, Reason, Sheet, Where };
+export type {
+  BoxSeen,
+  Expected,
+  IdentityField,
+  Kit,
+  KitFile,
+  Place,
+  Progress,
+  Question,
+  Reason,
+  Sheet,
+  Where,
+};
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 
@@ -96,11 +110,31 @@ export interface Connections {
 }
 
 /** What became of an answer: written, or why nothing was. */
-export type Outcome = 'kept' | 'changed' | 'damaged' | 'secret' | 'exists' | 'not-at-work';
+export type Outcome =
+  | 'kept'
+  | 'changed'
+  | 'damaged'
+  | 'secret'
+  | 'exists'
+  | 'not-at-work'
+  /** The first commit would have no license. */
+  | 'closed'
+  /** Git did not do its part. */
+  | 'git';
+
+/** The files of the starter kit that the person approves, and the mark of what they had in front of them. */
+export interface Approval {
+  print: string;
+  files: string[];
+  /** Who holds the rights, for the license that names them. It goes in that file, and nowhere else. */
+  holder?: string;
+}
 
 /** The identity sheet, and whether the folder is a repository, or a part of one. */
 export interface Identity extends Sheet {
   repository: 'own' | 'above' | 'none';
+  /** Where the starter kit is, once the sheet is complete: to read, to commit, or in the repository. */
+  kit?: 'waits' | 'approved' | 'committed';
 }
 
 /** `there`: the folder has a project already, and it stays as it is. */
@@ -159,6 +193,16 @@ export interface Bridge {
   keepUsual(path: string): Promise<Outcome>;
   /** Makes the folder a repository, with the address they were shown. Nothing is committed. */
   makeRepository(path: string, remote?: string): Promise<Outcome>;
+  /** The files the project would start with, once its identity sheet is complete. Nothing after the kickoff. */
+  kit(path: string, holder: string): Promise<Kit | undefined>;
+  /** Writes the files that are approved, as they were shown, and no other. */
+  approveKit(path: string, approval: Approval): Promise<Outcome>;
+  /** Commits what was approved, with this message to the last sign. */
+  commitKit(path: string, message: string): Promise<Outcome>;
+  /** Opens the picker of the system, for the license the person brings. Nothing comes back when they close it. */
+  chooseLicense(path: string): Promise<Outcome | undefined>;
+  /** Asks the agent for another version of the files. Says no when it is not reading a message. */
+  askAboutKit(path: string, words: string): Promise<boolean>;
   /**
    * Lets a box or a file go for a reason, or refuses to without one. `seen` is when the last proof on screen was
    * taken. Says no when it is not the same any more.

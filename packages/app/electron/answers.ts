@@ -7,12 +7,14 @@ const texts = {
     waived: (what: string, reason: string) => `I let "${what}" go: ${reason}`,
     kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
     write: (ids: string) => `Write each ruling down where it applies, with its id (${ids}).`,
+    kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
   },
   fr: {
     answers: 'Mes réponses :',
     waived: (what: string, reason: string) => `Je lève « ${what} » : ${reason}`,
     kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
     write: (ids: string) => `Inscris chaque arbitrage là où il s'applique, avec sa référence (${ids}).`,
+    kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
   },
 };
 
@@ -34,3 +36,7 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
   ];
   return parts.join('\n\n');
 }
+
+/** What the person wants otherwise in the starter kit. The words are theirs. */
+export const changeOf = ({ language, answer }: Speech, words: string): string =>
+  [texts[language].kit, words, ...(answer ? [answer] : [])].join('\n\n');

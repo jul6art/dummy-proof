@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { type PackSources, readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
-import { messageOf } from './answers.ts';
+import { changeOf, messageOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
-import { piecesOf } from './brief.ts';
+import { contentOf, piecesOf } from './brief.ts';
 import { writeJson } from './files.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
@@ -17,7 +17,7 @@ import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 import { speechOf } from './speech.ts';
-import { checkAnswers, checkPlace, checkStage, Workspaces } from './workspaces.ts';
+import { checkAnswers, checkApproval, checkPlace, checkStage, checkWords, Workspaces } from './workspaces.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -117,6 +117,18 @@ function serveProjects(
   answer('project:repository', (path, remote) =>
     workspaces.repository(list.check(path), remote === undefined ? undefined : checkText(remote)),
   );
+  answer('project:kit', (path, holder) => workspaces.kit(list.check(path), checkWords(holder)));
+  answer('project:approve-kit', (path, approval) =>
+    workspaces.approveKit(list.check(path), checkApproval(approval)),
+  );
+  answer('project:commit-kit', (path, message) =>
+    workspaces.commitKit(list.check(path), checkWords(message)),
+  );
+  answer('project:choose-license', async (message) => {
+    const path = list.check(message);
+    const picked = await pick('openFile');
+    return picked && workspaces.bringLicense(path, await contentOf(picked));
+  });
   answer('project:answer-waiver', (path, id, seen, reason) =>
     workspaces.answerWaiver(
       list.check(path),
@@ -164,8 +176,8 @@ function serveSessions(
   workspaces.say = (path, message, conversation) => {
     if (!sessions.open.includes(path)) return false;
     const speech = speechOf(conversation, language());
-    const text = typeof message === 'string' ? wordsOf(speech, message) : messageOf(speech, message);
-    return sessions.send(path, text);
+    if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
+    return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };
   let agent: Promise<Installed | undefined> | undefined;
   const locate = () => {
@@ -189,6 +201,9 @@ function serveSessions(
   answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
   answer('session:send', (project, text) => sessions.send(list.check(project), checkText(text)));
   answer('session:press', (project, button) => workspaces.press(list.check(project), checkQuick(button)));
+  answer('session:ask-about-kit', (project, words) =>
+    workspaces.askAboutKit(list.check(project), checkText(words)),
+  );
   answer('session:stop', (project) => sessions.stop(list.check(project)));
   return sessions;
 }

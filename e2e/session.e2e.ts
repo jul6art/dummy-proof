@@ -964,6 +964,45 @@ for (const theme of ['dark', 'light'] as const) {
     const sheet = await readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
     expect(sheet).toContain('license: all-rights-reserved\n');
     expect(sheet).toContain('documents: local\n');
+
+    // The files it starts with: the agent proposes, and nothing is written.
+    const text = '# Clinic\n\nBookings, without a phone.\n';
+    await writeFile(join(root, 'README.md'), '# Mine\n\nBookings, without a phone.\n');
+    await keys(window).focus();
+    await act({ call: 'kit_propose', input: { files: [{ path: 'README.md', text }] } });
+    await expect(screen(window)).toContainText('proposed');
+    await panel.getByRole('button', { name: 'Read the starter kit' }).click();
+    const kit = window.locator('dp-kit-page');
+    const tick = (path: string) => kit.getByRole('checkbox', { name: `Approve ${path}` });
+    await expect(tick('.gitignore')).toBeChecked();
+    await expect(tick('README.md')).not.toBeChecked();
+    expect(existsSync(join(root, 'LICENSE'))).toBe(false);
+    await kit.getByRole('button', { name: 'README.md' }).click();
+    await expect(kit).toContainText('- # Mine');
+    await expect(kit).toContainText('+ # Clinic');
+    await expect(kit.getByRole('button', { name: 'Approve and commit' })).toBeDisabled();
+    await kit.getByRole('textbox', { name: 'Who holds the rights' }).fill('The Clinic');
+    await expect(kit.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
+    await kit.getByRole('button', { name: 'README.md' }).click();
+    await window.screenshot({ path: test.info().outputPath(`kit-${theme}.png`), scale: 'css' });
+    await tick('.editorconfig').uncheck();
+    await kit.getByRole('textbox', { name: 'Message of the first commit' }).fill('first blood');
+    git('config', 'user.name', 'Somebody');
+    git('config', 'user.email', 'somebody@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    git('config', 'maintenance.auto', 'false');
+    git('config', 'core.excludesFile', devNull);
+    await kit.getByRole('button', { name: 'Approve and commit' }).click();
+    await expect(panel).toContainText('The starter kit is in the repository.');
+    expect(git('log', '--format=%B')).toBe('first blood\n\n');
+    const committed = git('ls-tree', '-r', '--name-only', 'HEAD').trim().split('\n');
+    expect(committed).toEqual(['.gitignore', 'CLAUDE.md', 'LICENSE', 'docs/claude/core.md']);
+    expect(existsSync(join(root, '.editorconfig'))).toBe(false);
+    expect(await readFile(join(root, 'README.md'), 'utf8')).toBe('# Mine\n\nBookings, without a phone.\n');
+    expect(await readFile(join(root, 'LICENSE'), 'utf8')).toContain(`${new Date().getFullYear()} The Clinic`);
+    // The four boxes of the kickoff have their proof: the stage waits for the person alone.
+    await window.getByRole('tab', { name: 'Stages' }).click();
+    await expect(window.locator('dp-stages-panel')).toContainText('4 of 4 boxes proven');
     await quit(app);
 
     // It is over: nothing is asked again.
@@ -975,6 +1014,9 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(back.locator('dp-identity-panel')).toContainText('Chaque champ est rempli.');
     await expect(screen(back)).not.toContainText('begins with');
     await back.screenshot({ path: test.info().outputPath(`kickoff-${theme}-fr.png`), scale: 'css' });
+    await back.getByRole('button', { name: 'Lire le kit de départ' }).click();
+    await expect(back.locator('dp-kit-page')).toContainText('déjà là, tel quel');
+    await back.screenshot({ path: test.info().outputPath(`kit-${theme}-fr.png`), scale: 'css' });
     await quit(again);
   });
 

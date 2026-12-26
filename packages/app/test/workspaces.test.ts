@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -28,7 +29,15 @@ import {
 import { sign, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Quick } from '../electron/api.ts';
-import { checkAnswers, checkPlace, checkStage, type Say, Workspaces } from '../electron/workspaces.ts';
+import {
+  checkAnswers,
+  checkApproval,
+  checkPlace,
+  checkStage,
+  checkWords,
+  type Say,
+  Workspaces,
+} from '../electron/workspaces.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 let work: string;
@@ -309,6 +318,69 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.rule(root, [{ id, answer: 'own' }])).toBe('kept');
   expect(await workspaces.firstWords(root)).toBeUndefined();
   expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'own' } });
+});
+
+it('shows the starter kit, writes what is approved and commits it with the message of the person', async () => {
+  const folder = join(work, 'kit');
+  mkdirSync(folder);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' });
+  await workspaces.begin(folder, [{ from: 'Typed', text: 'A booking tool' }]);
+  expect(await workspaces.kit(folder, '')).toBeUndefined();
+  expect(await workspaces.kit(join(work, 'nowhere'), '')).toBeUndefined();
+  expect(await workspaces.repository(folder)).toBe('kept');
+  git('config', 'user.name', 'Somebody');
+  git('config', 'user.email', 'somebody@example.com');
+  git('config', 'commit.gpgsign', 'false');
+  expect(await workspaces.usual(folder)).toBe('kept');
+  expect((await workspaces.identity(folder))?.kit).toBeUndefined();
+  expect(await workspaces.fill(folder, 'license', 'own')).toBe('kept');
+  expect((await workspaces.identity(folder))?.kit).toBe('waits');
+  expect((await workspaces.kit(folder, ''))?.needs).toBe('text');
+  expect(await workspaces.bringLicense(folder, undefined)).toBe('damaged');
+  expect(await workspaces.bringLicense(folder, 'Be kind.\n')).toBe('kept');
+  const { print = '', files = [] } = (await workspaces.kit(folder, '')) ?? {};
+  const names = files.map(({ path }) => path);
+  expect(await workspaces.commitKit(folder, 'Start')).toBe('changed');
+  expect(await workspaces.approveKit(folder, { print: 'other', files: names })).toBe('changed');
+  expect(existsSync(join(folder, 'README.md'))).toBe(false);
+  expect(await workspaces.approveKit(folder, { print, files: ['README.md'] })).toBe('kept');
+  expect(await workspaces.commitKit(folder, 'Start')).toBe('closed');
+  const { print: now = '' } = (await workspaces.kit(folder, '')) ?? {};
+  expect(await workspaces.approveKit(folder, { print: now, files: names })).toBe('kept');
+  expect((await workspaces.identity(folder))?.kit).toBe('approved');
+  writeFileSync(join(folder, '.git/index.lock'), '');
+  expect(await workspaces.commitKit(folder, 'Start')).toBe('git');
+  rmSync(join(folder, '.git/index.lock'));
+  expect(await workspaces.commitKit(folder, ' first blood ')).toBe('kept');
+  expect(git('log', '--format=%B')).toBe(' first blood \n\n');
+  expect((await workspaces.identity(folder))?.kit).toBe('committed');
+  workspaces.leave(folder);
+});
+
+it('asks the agent for a change in the starter kit, only when it reads a message', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  expect(await workspaces.askAboutKit(root, 'Shorter')).toBe(false);
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  expect(await workspaces.askAboutKit(root, 'Shorter')).toBe(true);
+  expect(say).toHaveBeenCalledExactlyOnceWith(root, { kit: 'Shorter' }, undefined);
+  // It has just been typed: a second one would wait in the agent.
+  expect(await workspaces.askAboutKit(root, 'Again')).toBe(false);
+});
+
+it('checks what the page sends for the starter kit', () => {
+  const approval = { print: 'a', files: ['LICENSE'], holder: '' };
+  expect(checkApproval(approval)).toEqual(approval);
+  expect(checkApproval({ print: 'a', files: ['LICENSE'], more: 1 })).toEqual({
+    print: 'a',
+    files: ['LICENSE'],
+  });
+  for (const wrong of [undefined, { print: 'a' }, { print: 1, files: [] }, { print: 'a', files: [1] }]) {
+    expect(() => checkApproval(wrong)).toThrow();
+  }
+  expect(() => checkWords(1)).toThrow();
+  expect(() => checkWords('a'.repeat(10_001))).toThrow();
 });
 
 it('has the agent begin by itself only for what it has to ask, and at the kickoff', async () => {
