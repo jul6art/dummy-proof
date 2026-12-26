@@ -24,6 +24,7 @@ import {
   prove,
   readState,
   turnOf,
+  untold,
 } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -388,6 +389,9 @@ describe('the hooks', () => {
     const tool = { tool_name: 'Bash', tool_input: { command: 'a secret' } };
     expect(await turn({ event: 'PermissionRequest', with: tool })).toBe(false);
     expect(await turn({ event: 'Interrupt', with: { source: 'user', reason: 'stop' } })).toBe(true);
+    expect(await turn({ event: 'UserPromptSubmit' })).toBe(false);
+    const failure = { error: 'rate_limit', last_assistant_message: 'a secret' };
+    expect(await turn({ event: 'StopFailure', with: failure })).toBe(true);
     await turn({ event: 'UserPromptSubmit' });
     await ask(project, [question]);
     expect(await turn({ stop: true })).toBe(true);
@@ -450,6 +454,60 @@ describe('the hooks', () => {
     expect(await events(batch)).toBe('PostToolBatch');
   });
 
+  it('say nothing was told when the session could not be welcomed', async () => {
+    const project = await start();
+    const { root } = project;
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const [id = ''] = await ask(project, [question]);
+    const ruling = {
+      id: 'R-1',
+      at: new Date().toISOString(),
+      by: 'the person',
+      question: id,
+      text: 'Which?',
+    };
+    const line = `${JSON.stringify({ ...ruling, answer: 'Beta' })}\n`;
+    await appendFile(join(root, '.dummy-proof/rulings.jsonl'), line);
+    const reference = join(root, '.dummy-proof/proofs/raw/reference.json');
+    await mkdir(reference, { recursive: true });
+    const starts = () => play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    await starts().catch(() => {});
+    expect(await untold(project)).toMatchObject([{ id }]);
+    await rm(reference, { recursive: true });
+    expect((await starts())[0]).toContain('"answer":"Beta"');
+    expect(await untold(project)).toEqual([]);
+  });
+
+  it('tell as many answers as fit, and leave the others to be told in a message', async () => {
+    const project = await start();
+    const { root } = project;
+    const ids = await ask(project, [question, { ...question, text: 'Which colour?' }]);
+    const at = new Date().toISOString();
+    const rulings = ids.map((id, i) => ({
+      id: `R-${i + 1}`,
+      at,
+      by: 'the person',
+      question: id,
+      text: 'Which?',
+    }));
+    const lines = rulings.map((one) => `${JSON.stringify({ ...one, answer: `${one.id} `.repeat(500) })}\n`);
+    await appendFile(join(root, '.dummy-proof/rulings.jsonl'), lines.join(''));
+    const refused = {
+      at,
+      by: 'the person',
+      act: 'refuse',
+      place: { stage: 0 },
+      box: 'brief',
+      request: 'q-9',
+    };
+    await appendFile(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify(refused)}\n`);
+    const [said] = await play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    expect(said).toContain('"id":"R-1"');
+    expect(said).not.toContain('"id":"R-2"');
+    expect(said).toContain('Answers that come in their next message: 2.');
+    expect((await untold(project)).map((one) => one.id)).toEqual([ids[1], 'q-9']);
+  });
+
   it('tell the answers of the person to a session that starts, once', async () => {
     const project = await start();
     const starts = async () =>
@@ -477,7 +535,7 @@ describe('the hooks', () => {
     const [other = ''] = await ask(project, [question]);
     await rule({ id: 'R-2', question: other, answer: 'a'.repeat(4_000) });
     const long = await starts();
-    expect(long).toContain('read their rulings with the tool');
+    expect(long).toContain('Answers that come in their next message: 1.');
     expect(long?.length).toBeLessThan(3_000);
   });
 

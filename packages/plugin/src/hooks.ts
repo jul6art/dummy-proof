@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import {
+  type Answer,
   EngineError,
   gateOf,
   note,
@@ -120,10 +121,21 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
   }
 }
 
-/** Longer, what is told would push the rest aside: the tool "state" has it. */
+/** Longer, what is told would push the rest aside: the app types what is left in a message. */
 const longestAnswers = 4_000;
 
-async function welcome(project: Project): Promise<string> {
+const sayOf = (answers: Answer[]) =>
+  JSON.stringify(answers.map((one) => ('ruling' in one ? one.ruling : one.waiver)));
+
+/** The first answers, as many as fit. */
+function fitting(answers: Answer[]): Answer[] {
+  let count = answers.length;
+  while (sayOf(answers.slice(0, count)).length > longestAnswers) count--;
+  return answers.slice(0, count);
+}
+
+/** What a session has to know when it starts, and the answers that are told by it. */
+async function welcome(project: Project): Promise<{ words: string; told: Answer[] }> {
   const state = await readState(project);
   const place = placeAtWork(state);
   const { missing } = await gateOf(project, place);
@@ -137,17 +149,18 @@ async function welcome(project: Project): Promise<string> {
   };
   // Told by these words, and by no message typed after them.
   const answers = await untold(project);
-  await noteTold(project, answers);
-  const said = JSON.stringify(answers.map((one) => ('ruling' in one ? one.ruling : one.waiver)));
-  const news =
-    said.length > longestAnswers
-      ? `They answered ${answers.length} questions since: read their rulings with the tool "state".`
-      : `They answered since: ${said}`;
-  return (
+  const told = fitting(answers);
+  const left = answers.length - told.length;
+  const news = [
+    ...(told.length > 0 ? [`They answered since: ${sayOf(told)}`] : []),
+    ...(left > 0 ? [`Answers that come in their next message: ${left}.`] : []),
+  ];
+  const words =
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
-    'engine reads, never by what you say, and only the person signs. Start with the tool "state" of the plugin ' +
-    `dummy-proof. Where the project is: ${JSON.stringify(about)}${answers.length > 0 ? `\n${news}` : ''}`
-  );
+    'engine reads, never by what you say, and only the person signs. ' +
+    'Start with the tool "state" of the plugin dummy-proof. ' +
+    `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
+  return { words, told };
 }
 
 /** Answers an event of the session. Nothing means that the agent goes on as it would. */
@@ -192,17 +205,20 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return undefined;
     }
     case 'SessionStart': {
-      const additionalContext = await welcome(project);
-      await note(project, event, { source: input.source });
+      const { words, told } = await welcome(project);
       // What is there before the agent does anything is not its doing.
       await noteStrays(project);
-      return { hookSpecificOutput: { hookEventName: event, additionalContext } };
+      // The last ones: what fails before them is told again, and the app types nothing as long as they are not there.
+      await noteTold(project, told);
+      await note(project, event, { source: input.source });
+      return { hookSpecificOutput: { hookEventName: event, additionalContext: words } };
     }
     // Where the agent is in its turn: the app types nothing in the middle of one. Not a word of what is said.
     case 'UserPromptSubmit':
       await note(project, event, isWhere(input.prompt) ? { asks: true } : {});
       return undefined;
     case 'PermissionRequest':
+    case 'StopFailure':
     case 'Interrupt':
       await note(project, event);
       return undefined;

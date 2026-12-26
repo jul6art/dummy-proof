@@ -9,7 +9,7 @@ export interface Turn {
   isQuestion: boolean;
 }
 
-const over = ['Stop', 'Interrupt', 'SessionStart', 'SessionEnd'];
+const over = ['Stop', 'StopFailure', 'Interrupt', 'SessionStart', 'SessionEnd'];
 const inside = ['UserPromptSubmit', 'PermissionRequest', 'PostToolBatch'];
 
 /** The turn of the agent the app started last, or nothing when nothing was written of it. */

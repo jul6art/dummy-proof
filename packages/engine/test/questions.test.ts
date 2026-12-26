@@ -313,6 +313,8 @@ describe('the agent reads a message', () => {
     expect(await after(['start'], ['SessionStart', { source: 'startup' }])).toBe(true);
     expect(await after(['start'], ['UserPromptSubmit'], ['Stop'])).toBe(true);
     expect(await after(['start'], ['PermissionRequest'], ['Interrupt'])).toBe(true);
+    // The service was not there: it says so, and waits.
+    expect(await after(['start'], ['UserPromptSubmit'], ['StopFailure'])).toBe(true);
     expect(await after(['start'], ['UserPromptSubmit'], ['Notification', { type: 'idle_prompt' }])).toBe(
       true,
     );
