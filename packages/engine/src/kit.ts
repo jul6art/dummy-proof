@@ -56,9 +56,14 @@ const isPortable = (path: string): boolean =>
   path.length <= 200 &&
   !/[\p{C}\\:*?"<>|]/u.test(path) &&
   !path.startsWith('/') &&
-  path
-    .split('/')
-    .every((part) => part && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part));
+  path.split('/').every(
+    (part) =>
+      part &&
+      !/[. ]$/.test(part) &&
+      !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part) &&
+      // The short name of another one, on Windows: `GIT~1` is `.git`.
+      !/~\d+(\.|$)/.test(part),
+  );
 
 /** The name of a file that can be proposed, or a refusal: some are of git, of the engine, or of the person alone. */
 async function nameFor(root: string, path: unknown, isOfPack = false): Promise<string> {
@@ -187,13 +192,17 @@ async function fits(root: string, path: string, text: string): Promise<string | 
   }
 }
 
+const licensePath = async (root: string): Promise<string> =>
+  (await readdir(root, { withFileTypes: true })).find((one) => !one.isDirectory() && isLicense(one.name))
+    ?.name ?? 'LICENSE';
+
 /** The license the person chose, in the file that has it already, or in a new one. */
 async function licenseFor(
   root: string,
   license: License,
   { core, language, holder }: { core: string; language: string; holder: string },
 ): Promise<{ path: string; text: string; needs?: Kit['needs'] }> {
-  const path = (await readdir(root)).find(isLicense) ?? 'LICENSE';
+  const path = await licensePath(root);
   if (license === 'own') {
     const brought = await read(root, ownLicense);
     if (brought !== undefined) return { path, text: brought };

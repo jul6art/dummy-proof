@@ -165,6 +165,8 @@ describe('the starter kit', () => {
       ['outside', '.dummy-proof/state.json', '.claude/settings.json', '.Claude/Settings.local.json'],
       ['outside', 'docs/history.md', 'docs/brief/a.md', 'LICENSE', 'license.md', 'COPYING'],
       ['damaged', '', './README.md', 'a//b.md', 'docs/', 'a\nb', '.claude/commands/?.md', 'con.md', 'a./b'],
+      // Their short names, on Windows.
+      ['damaged', 'GIT~1/hooks/pre-commit', 'CLAUDE~1/settings.json', 'docs/HISTOR~1.MD'],
     ] as const) {
       for (const path of paths) {
         await expect(proposeKit(project, [{ path, text: 'Text\n' }]), path).rejects.toMatchObject({ code });
@@ -191,6 +193,13 @@ describe('the starter kit', () => {
       ]),
     ).rejects.toMatchObject({ code: 'outside' });
     expect((await shown(project)).files.map(({ path }) => path)).toEqual(whole);
+  });
+
+  it('finds the license in a file, and not in a folder with such a name', async () => {
+    const project = await kickedOff();
+    await mkdir(join(project.root, 'LICENSE-notes'));
+    await writeFile(join(project.root, 'LICENSE-notes/a.md'), 'Notes\n');
+    expect(fileIn(await shown(project), 'LICENSE')).toMatchObject({ from: 'license', state: 'new' });
   });
 
   it('looks again at what was kept: any program can write there', async () => {
