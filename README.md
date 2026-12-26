@@ -92,6 +92,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   approve;
 - the register of workarounds, and the delivery record;
 - gauges: the use of your plan, the model and effort, the cost of the stage;
+- the model and the effort, chosen per project and per role handed to a sub-agent, without touching
+  your own settings;
 - several projects side by side, each with its own agent;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
 
