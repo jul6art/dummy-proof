@@ -183,7 +183,7 @@ it('records the answers of the person, and tells the agent once, when it reads a
   const [id = ''] = await ask(project, [question, { ...question, text: 'Which colour?' }]);
   expect(await workspaces.asked(root)).toMatchObject({ waiting: [{ id, question }, {}], isHeld: false });
 
-  expect(await workspaces.rule(root, [{ id, answer: 'Neither, "Gamma"' }])).toBe(true);
+  expect(await workspaces.rule(root, [{ id, answer: 'Neither, "Gamma"' }])).toBe('kept');
   // In the middle of its turn, it could be asking for a permission.
   expect(say).not.toHaveBeenCalled();
   expect(await workspaces.asked(root)).toMatchObject({ waiting: [{}], isHeld: true });
@@ -200,7 +200,7 @@ it('records the answers of the person, and tells the agent once, when it reads a
     undefined,
   );
   // Answered already, nothing is recorded over it.
-  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe(false);
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('changed');
 });
 
 it('says which language the conversation of the project is in', async () => {
@@ -241,7 +241,7 @@ it('types the message of a button only when the agent reads one', async () => {
   expect(await workspaces.buttons(root)).toMatchObject({ doing: 'working' });
   expect(await workspaces.press(root, 'push')).toBe(false);
   const [id = ''] = await ask(project, [question]);
-  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe(true);
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('kept');
   expect(say).toHaveBeenCalledOnce();
   await note(project, 'UserPromptSubmit');
   await noteTold(project, await untold(project));
@@ -279,6 +279,28 @@ it('starts a project with its brief, once', async () => {
   writeFileSync(join(folder, '.dummy-proof/project.yaml'), '');
   expect(await workspaces.begin(folder, [{ from: 'Typed', text: 'Another' }])).toBe('there');
   workspaces.leave(folder);
+});
+
+it('fills the identity sheet with what the person says, and says why when it does not', async () => {
+  expect(await workspaces.identity(join(work, 'nowhere'))).toBeUndefined();
+  expect(await workspaces.identity(root)).toMatchObject({ repository: 'none', values: {} });
+  expect(await workspaces.fill(root, 'interfaceLanguages', 'en, fr')).toBe('kept');
+  expect(await workspaces.fill(root, 'visibility', 'for my friends')).toBe('damaged');
+  expect(await workspaces.fill(root, 'constructor', 'x')).toBe('damaged');
+  expect(await workspaces.fill(root, 'url', `sk-ant-${'a1B2'.repeat(12)}`)).toBe('secret');
+  expect(await workspaces.repository(root)).toBe('kept');
+  expect(await workspaces.repository(root)).toBe('exists');
+  expect(await workspaces.usual(root)).toBe('kept');
+  expect(await workspaces.identity(root)).toMatchObject({
+    repository: 'own',
+    missing: ['license'],
+    usual: {},
+    values: { interfaceLanguages: ['en', 'fr'], visibility: 'private' },
+  });
+  const asked = { ...question, options: ['MIT', 'Mine'], recommended: 'MIT', field: 'license' as const };
+  const [id = ''] = await ask(project, [asked]);
+  expect(await workspaces.rule(root, [{ id, answer: 'Mine' }])).toBe('kept');
+  expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'Mine' } });
 });
 
 it('says that a proof has started, to a panel that is open', async () => {

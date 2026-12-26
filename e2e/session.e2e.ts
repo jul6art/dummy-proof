@@ -1,6 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { access, appendFile, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { devNull } from 'node:os';
+import { existsSync } from 'node:fs';
+import {
+  access,
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { devNull, tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import {
   createProject,
@@ -22,6 +34,11 @@ const closed = {
   why: 'It is simpler',
 };
 const data = () => test.info().outputPath('data');
+
+const left: string[] = [];
+test.afterEach(async () => {
+  for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true });
+});
 
 /** Projects the app already knows. */
 async function projects(...names: string[]): Promise<string[]> {
@@ -866,6 +883,91 @@ test('where we are is read at this instant, and asks the agent nothing', async (
 });
 
 for (const theme of ['dark', 'light'] as const) {
+  test(`a project is started, and its identity sheet fills in with the answers: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    // Out of this repository, which it would be a part of.
+    const work = await realpath(await mkdtemp(join(tmpdir(), 'kickoff-')));
+    left.push(work);
+    const root = join(work, 'clinic');
+    await mkdir(root);
+    await mkdir(data(), { recursive: true });
+    const known = [{ path: root, name: 'clinic', lastOpened: '2026-01-09T00:00:00.000Z' }];
+    await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+    const app = await launch(data(), { settings: { theme, language: 'en' } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await app.evaluate(({ dialog }, folder) => {
+      Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }) });
+    }, root);
+    await window.getByRole('textbox', { name: 'Your idea' }).fill('A booking tool for clinics');
+    await window.getByRole('textbox', { name: 'Your idea' }).press('Enter');
+    await expect(screen(window)).toContainText('ready');
+    const act = (step: object) => tell(window, JSON.stringify(step));
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await expect(screen(window)).toContainText('Where the project is');
+    const panel = window.locator('dp-identity-panel');
+    const row = (field: string) => panel.locator(`[data-field="${field}"]`);
+    await expect(row('license')).toContainText('to answer');
+    expect(existsSync(join(root, '.git'))).toBe(false);
+    await panel.getByRole('button', { name: 'Make it a repository' }).click();
+    await expect.poll(() => existsSync(join(root, '.git'))).toBe(true);
+
+    const about = (field: string, text: string, options: string[]) => ({
+      field,
+      text,
+      options,
+      recommended: options[0],
+      why: 'It is the usual one',
+    });
+    const questions = [
+      about('license', 'Who can use, change and sell this work?', ['All rights reserved', 'MIT']),
+      about('documents', 'Do the documents of the project go in the repository?', ['repository', 'local']),
+      about('interfaceLanguages', 'Which languages does the interface speak?', ['en, fr', 'en']),
+    ];
+    await keys(window).focus();
+    await act({ call: 'ask', input: { questions } });
+    await window.locator('.banner').getByRole('button', { name: 'Answer' }).click();
+    const page = window.locator('dp-questions-page');
+    await expect(page.getByRole('radio', { name: 'English, French' })).toBeVisible();
+    await expect(page).toContainText('another computer that clones the repository does not have them.');
+    await window.screenshot({ path: test.info().outputPath(`kickoff-questions-${theme}.png`), scale: 'css' });
+    await page.getByRole('radio', { name: 'All rights reserved' }).check();
+    await page.getByRole('radio', { name: 'Out of the repository, on this computer' }).check();
+    await page.getByRole('radio', { name: 'English, French' }).check();
+    await page.getByRole('button', { name: 'Record the rulings' }).click();
+    await expect(row('license')).toContainText('All rights reserved');
+    await expect(row('documents')).toContainText('Out of the repository');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    expect(git('status', '--porcelain')).toBe('');
+
+    // One that is left, by the person themselves, then the usual for all the others.
+    await row('url').click();
+    await expect(panel.getByRole('textbox', { name: 'Local URL' })).toBeFocused();
+    await window.keyboard.type('http://clinic.localhost');
+    await window.keyboard.press('Enter');
+    await expect(row('url')).toContainText('http://clinic.localhost');
+    await expect(row('url')).toBeFocused();
+    // However long the sheet is, the buttons of the session stay in the window.
+    await expect(window.getByRole('button', { name: 'Stop' })).toBeInViewport({ ratio: 1 });
+    await window.screenshot({ path: test.info().outputPath(`kickoff-${theme}.png`), scale: 'css' });
+    await panel.getByRole('button', { name: 'Take what is usual for the rest' }).click();
+    await expect(panel).toContainText('Every field is filled.');
+    const sheet = await readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
+    expect(sheet).toContain('license: All rights reserved\n');
+    expect(sheet).toContain('documents: local\n');
+    await quit(app);
+
+    // It is over: nothing is asked again.
+    const again = await launch(data(), { settings: { theme, language: 'fr' } });
+    const back = await again.firstWindow();
+    await back.setViewportSize({ width: 1440, height: 900 });
+    await project(back, 'clinic').click();
+    await expect(screen(back)).toContainText('ready');
+    await expect(back.locator('dp-identity-panel')).toContainText('Chaque champ est rempli.');
+    await back.screenshot({ path: test.info().outputPath(`kickoff-${theme}-fr.png`), scale: 'css' });
+    await quit(again);
+  });
+
   test(`what the agent asks, where we are and the buttons are drawn in both languages: ${theme}`, async () => {
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const drawn = await kickoff('drawn');

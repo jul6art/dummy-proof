@@ -12,6 +12,7 @@ import {
   type Doing,
   doingOf,
   gateOf,
+  identityOf,
   noPushOf,
   note,
   noteTold,
@@ -25,6 +26,7 @@ import {
   placeAtWork,
   readPack,
   readState,
+  repositoryOf,
   type State,
   type Turn,
   turnOf,
@@ -33,8 +35,30 @@ import {
   waitingIn,
   whereOf,
 } from '@dummy-proof/engine';
-import { agree, answerWaiver, keepBrief, type Piece, rule, sign } from '@dummy-proof/engine/person';
-import type { Asked, Buttons, Checklist, Connections, Given, Quick, Request, Waiting } from './api.ts';
+import {
+  agree,
+  answerWaiver,
+  fillIdentity,
+  initRepository,
+  keepBrief,
+  keepUsual,
+  type Piece,
+  rule,
+  sign,
+  valueFrom,
+} from '@dummy-proof/engine/person';
+import type {
+  Asked,
+  Buttons,
+  Checklist,
+  Connections,
+  Given,
+  Identity,
+  Outcome,
+  Quick,
+  Request,
+  Waiting,
+} from './api.ts';
 import { checkText } from './sessions.ts';
 
 export function checkPlace(message: unknown): Place {
@@ -72,6 +96,20 @@ async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
     return true;
   } catch (error) {
     if ((error as { code?: unknown }).code === 'changed') return false;
+    throw error;
+  }
+}
+
+const refusals: Outcome[] = ['changed', 'damaged', 'secret', 'exists', 'not-at-work'];
+
+/** What became of what the person gave, for the interface to say it. */
+async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
+  try {
+    await act;
+    return 'kept';
+  } catch (error) {
+    const why = refusals.find((one) => one === (error as { code?: unknown }).code);
+    if (why) return why;
     throw error;
   }
 }
@@ -211,11 +249,36 @@ export class Workspaces {
     return { waiting, isHeld: (await untold(project)).length > 0 };
   }
 
-  async rule(path: string, answers: Given[]): Promise<boolean> {
+  async rule(path: string, answers: Given[]): Promise<Outcome> {
     const project = await this.open(path);
-    if (!project || !(await unlessChanged(rule(project, answers)))) return false;
-    await this.tell(path);
-    return true;
+    if (!project) return 'changed';
+    const outcome = await outcomeOf(rule(project, answers));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  async identity(path: string): Promise<Identity | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const [sheet, repository] = await Promise.all([identityOf(project), repositoryOf(project)]);
+    return { ...sheet, repository };
+  }
+
+  fill(path: string, field: string, words: string): Promise<Outcome> {
+    return this.act(path, async (project) => fillIdentity(project, { [field]: valueFrom(field, words) }));
+  }
+
+  usual(path: string): Promise<Outcome> {
+    return this.act(path, keepUsual);
+  }
+
+  repository(path: string): Promise<Outcome> {
+    return this.act(path, initRepository);
+  }
+
+  private async act(path: string, act: (project: Project) => Promise<void>): Promise<Outcome> {
+    const project = await this.open(path);
+    return project ? outcomeOf(act(project)) : 'changed';
   }
 
   async answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<boolean> {

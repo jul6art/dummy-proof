@@ -10,11 +10,12 @@ import type {
   Progress,
   Question,
   Reason,
+  Sheet,
   State,
   Where,
 } from '@dummy-proof/engine';
 
-export type { BoxSeen, Expected, IdentityField, Place, Progress, Question, Reason, Where };
+export type { BoxSeen, Expected, IdentityField, Place, Progress, Question, Reason, Sheet, Where };
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 
@@ -94,6 +95,14 @@ export interface Connections {
   server: boolean;
 }
 
+/** What became of an answer: written, or why nothing was. */
+export type Outcome = 'kept' | 'changed' | 'damaged' | 'secret' | 'exists' | 'not-at-work';
+
+/** The identity sheet, and whether the folder is a repository, or a part of one. */
+export interface Identity extends Sheet {
+  repository: 'own' | 'above' | 'none';
+}
+
 /** `there`: the folder has a project already, and it stays as it is. */
 export type Begun = 'kept' | 'there' | 'not-text';
 
@@ -141,8 +150,15 @@ export interface Bridge {
   asked(path: string): Promise<Asked>;
   /** Where the project is, read again at this instant. Nothing is written, and the agent is not asked. */
   where(path: string): Promise<Where | undefined>;
-  /** Records the answers, each one a ruling, and tells the agent. Says no when a question does not wait any more. */
-  rule(path: string, answers: Given[]): Promise<boolean>;
+  /** Records the answers, each one a ruling, and tells the agent. All of them, or none. */
+  rule(path: string, answers: Given[]): Promise<Outcome>;
+  identity(path: string): Promise<Identity | undefined>;
+  /** Writes one field of the identity sheet, from the words of the person. */
+  fillField(path: string, field: IdentityField, words: string): Promise<Outcome>;
+  /** Takes what is usual for all the fields that wait. */
+  keepUsual(path: string): Promise<Outcome>;
+  /** Makes the folder a repository. Nothing is committed. */
+  makeRepository(path: string): Promise<Outcome>;
   /**
    * Lets a box or a file go for a reason, or refuses to without one. `seen` is when the last proof on screen was
    * taken. Says no when it is not the same any more.

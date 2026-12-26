@@ -1,5 +1,7 @@
 import { Component, computed, inject, input, output } from '@angular/core';
+import type { Question } from '../../electron/api';
 import { Button } from '../kit/button';
+import { optionText } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { isClosed, Requests } from './requests';
@@ -22,7 +24,7 @@ import { isClosed, Requests } from './requests';
         @if (closed(); as one) {
           @for (option of one.question.options; track option) {
             <button [dpButton]="option === one.question.recommended ? 'primary' : ''" (click)="answer(one.id, option)">
-              {{ drawn(option) }}
+              {{ shown(one.question, option) }}
               @if (option === one.question.recommended) {
                 <span class="hint">{{ 'choices.recommended' | t }}</span>
               }
@@ -41,7 +43,6 @@ export class WaitingBanner {
   /** The person wants the page of what is asked. */
   readonly open = output<void>();
   protected readonly requests = inject(Requests);
-  protected readonly drawn = drawn;
   private readonly translator = inject(Translator);
 
   protected readonly closed = computed(() => {
@@ -64,6 +65,10 @@ export class WaitingBanner {
         ];
     return this.translator.text('ask.waiting', { what: what.join(', ') });
   });
+
+  protected shown(question: Question, option: string): string {
+    return optionText(question, option, this.translator);
+  }
 
   protected answer(id: string, answer: string): void {
     void this.requests.rule(this.path(), [{ id, answer }]);

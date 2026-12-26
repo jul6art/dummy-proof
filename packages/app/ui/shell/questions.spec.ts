@@ -57,7 +57,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
     asked: vi.fn(async () => now),
     rule: vi.fn(async () => {
       now = { waiting: [], isHeld: true };
-      return true;
+      return 'kept';
     }),
     answerWaiver: vi.fn(async () => true),
     output: async () => undefined,
@@ -120,6 +120,34 @@ describe('the page of the questions', () => {
     expect(page.querySelector('.round')?.textContent).toContain('0 of 3 answered');
     expect(button('Record the rulings').disabled).toBe(true);
     expect(banner?.textContent).toContain('Waiting for you: 3 questions');
+  });
+
+  it('shows the values of the identity sheet in words, and what it means to keep the documents out', async () => {
+    const { banner, bridge, page, pick, press } = await show([
+      question('q1', { options: ['repository', 'local'], recommended: 'repository', field: 'documents' }),
+      question('q2', { options: ['en', 'en, pt-BR'], recommended: 'en', field: 'interfaceLanguages' }),
+    ]);
+    const [documents, languages] = [...page.querySelectorAll('.ask')].map((one) => one.textContent);
+    expect(documents).toContain('Out of the repository, on this computer');
+    for (const said of ['holds the code alone', 'brings the code back', 'clones the repository']) {
+      expect(documents).toContain(said);
+      expect(languages).not.toContain(said);
+    }
+    expect(languages).toContain('English, Brazilian Portuguese');
+    // The engine is given the value, not its words.
+    await pick(1);
+    bridge.rule.mockResolvedValueOnce('exists');
+    await press('Record the rulings');
+    expect(bridge.rule).toHaveBeenLastCalledWith('/work/clinic', [{ id: 'q1', answer: 'local' }]);
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('Git says something else already');
+    expect(banner?.textContent).toContain('2 questions');
+  });
+
+  it('has the documents answered on the page, where their meaning is', async () => {
+    const about = { options: ['repository', 'local'], recommended: 'repository', field: 'documents' };
+    const { banner } = await show([question('q1', about)]);
+    expect(banner?.textContent).not.toContain('Out of the repository');
+    expect(banner?.querySelector('button')?.textContent).toContain('Answer');
   });
 
   it('draws what a terminal would obey, or what turns a text around', async () => {
@@ -220,7 +248,7 @@ describe('the page of the questions', () => {
 
   it('says when nothing was recorded, and why', async () => {
     const { bridge, page, pick, press } = await show([question('q1')], false, {
-      rule: vi.fn(async () => false),
+      rule: vi.fn(async () => 'changed'),
     });
     await pick(0);
     await press('Record the rulings');

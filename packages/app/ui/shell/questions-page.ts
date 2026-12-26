@@ -13,15 +13,17 @@ import { Button } from '../kit/button';
 import { type Choice, Choices, Writing } from '../kit/inputs';
 import { Meter } from '../kit/meter';
 import { Card } from '../kit/surfaces';
+import { optionText } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
+import { Outside } from './outside';
 import { Requests } from './requests';
 import { WaiverCard } from './waiver-card';
 
 /** All that the agent asks, on one page. The person picks an option, or writes their own answer, and records them all. */
 @Component({
   selector: 'dp-questions-page',
-  imports: [Button, Card, Choices, Meter, T, WaiverCard, Writing],
+  imports: [Button, Card, Choices, Meter, Outside, T, WaiverCard, Writing],
   host: { class: 'asks' },
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'ask.page' | t }}</h2>
@@ -41,6 +43,9 @@ import { WaiverCard } from './waiver-card';
                 [value]="requests.draftOf(one.id).own"
                 (valueChange)="requests.write(one.id, { own: $event })"
               />
+            }
+            @if (one.question.field === 'documents') {
+              <dp-outside />
             }
             <p class="hint">{{ 'ask.why' | t: { why: drawn(one.question.why) } }}</p>
           </dp-card>
@@ -97,7 +102,7 @@ export class QuestionsPage {
     return [
       ...question.options.map((option, i) => ({
         value: String(i),
-        label: drawn(option),
+        label: optionText(question, option, this.translator),
         recommended: option === question.recommended,
       })),
       { value: 'own', label: this.translator.text('ask.own') },

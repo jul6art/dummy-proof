@@ -1,0 +1,172 @@
+import { TestBed } from '@angular/core/testing';
+import type { Identity, Outcome } from '../../electron/api';
+import { IdentityPanel } from './identity-panel';
+import { BRIDGE, Preferences } from './preferences';
+
+const started: Identity = {
+  values: { documents: 'repository', name: '<b>Clinic</b>' },
+  missing: ['conversation', 'interfaceLanguages', 'license', 'visibility'],
+  usual: { conversation: 'en', interfaceLanguages: ['en'], visibility: 'private' },
+  repository: 'none',
+};
+
+async function show(sheet: Identity, more: object = {}, language: 'en' | 'fr' = 'en') {
+  let now = sheet;
+  const kept = async (): Promise<Outcome> => 'kept';
+  const bridge = {
+    identity: vi.fn(async () => now),
+    fillField: vi.fn(kept),
+    keepUsual: vi.fn(kept),
+    makeRepository: vi.fn(kept),
+    listProjects: async () => [],
+    onProject: () => {},
+    onSession: () => {},
+    readSettings: async () => ({ theme: 'dark', language }),
+    ...more,
+  };
+  TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
+  await TestBed.inject(Preferences).load();
+  const fixture = TestBed.createComponent(IdentityPanel);
+  fixture.componentRef.setInput('path', '/work/clinic');
+  const page = fixture.nativeElement as HTMLElement;
+  document.body.append(page);
+  const settle = async () => {
+    await fixture.whenStable();
+    // The bridge answers later.
+    await new Promise((done) => setTimeout(done));
+    await fixture.whenStable();
+  };
+  await settle();
+  const row = (field: string) => page.querySelector<HTMLElement>(`[data-field="${field}"]`);
+  const press = async (name: string) => {
+    const found = [...page.querySelectorAll('button')].find((one) => one.textContent?.trim() === name);
+    if (!found) throw new Error(`No button: ${name}`);
+    found.click();
+    await settle();
+  };
+  const open = async (field: string) => {
+    row(field)?.click();
+    await settle();
+  };
+  const set = (sheet: Identity) => {
+    now = sheet;
+  };
+  return { bridge, fixture, open, page, press, row, set, settle };
+}
+
+afterEach(() => document.body.replaceChildren());
+
+describe('the identity sheet on screen', () => {
+  it('says what is filled, what waits, and what would be usual', async () => {
+    const { page, row } = await show(started);
+    expect(row('name')?.textContent).toContain('<b>Clinic</b>');
+    expect(page.querySelector('b')).toBeNull();
+    expect(row('documents')?.textContent).toContain('In the repository, with the code');
+    expect(row('visibility')?.textContent).toContain('to answer · usually: Private');
+    expect(row('conversation')?.textContent).toContain('usually: English');
+    // The person chooses it: nothing is said to be usual.
+    expect(row('license')?.textContent?.trim()).toMatch(/to answer$/);
+    expect(row('url')?.textContent).toContain('nothing');
+    expect(page.querySelectorAll('.identity-row')).toHaveLength(18);
+  });
+
+  it('speaks French', async () => {
+    const { page, row } = await show(started, {}, 'fr');
+    expect(page.textContent).toContain("La fiche d'identité se remplit");
+    expect(row('conversation')?.textContent).toContain("d'habitude : Anglais");
+  });
+
+  it('writes a field with the words of the person, and the keyboard comes back to its line', async () => {
+    const { bridge, open, page, press, row, set } = await show(started);
+    await open('interfaceLanguages');
+    const input = page.querySelector<HTMLInputElement>('.identity-form input');
+    expect(document.activeElement).toBe(input);
+    expect(input?.value).toBe('en');
+    expect(page.textContent).toContain('with commas between them');
+    if (!input) throw new Error('No field');
+    input.value = 'en, fr';
+    input.dispatchEvent(new Event('input'));
+    set({
+      ...started,
+      values: { ...started.values, interfaceLanguages: ['en', 'fr'] },
+      missing: ['license'],
+    });
+    await press('Save');
+    expect(bridge.fillField).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'interfaceLanguages', 'en, fr');
+    expect(row('interfaceLanguages')?.textContent).toContain('English, French');
+    expect(document.activeElement).toBe(row('interfaceLanguages'));
+  });
+
+  it('says why nothing was written, and keeps what they wrote', async () => {
+    const fillField = vi.fn(async (): Promise<Outcome> => 'secret');
+    const { open, page, press, settle } = await show(started, { fillField });
+    await open('license');
+    const input = page.querySelector<HTMLInputElement>('.identity-form input');
+    if (!input) throw new Error('No field');
+    expect(input.value).toBe('');
+    input.value = 'a key';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    await press('Save');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('looks like a key or a password');
+    expect(page.querySelector<HTMLInputElement>('.identity-form input')?.value).toBe('a key');
+    fillField.mockRejectedValueOnce(new Error('disk full'));
+    await press('Save');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be recorded');
+    await press('Cancel');
+    expect(page.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('says what it means to keep the documents out, before it is chosen', async () => {
+    const { bridge, open, page, press } = await show(started);
+    expect(page.textContent).not.toContain('clones the repository');
+    await open('documents');
+    for (const said of ['holds the code alone', 'brings the code back', 'clones the repository']) {
+      expect(page.querySelector('.identity-form')?.textContent).toContain(said);
+    }
+    expect(bridge.fillField).not.toHaveBeenCalled();
+    page.querySelectorAll<HTMLInputElement>('.identity-form input')[1]?.click();
+    await press('Save');
+    expect(bridge.fillField).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'documents', 'local');
+  });
+
+  it('says that a public repository makes the brief public', async () => {
+    const values = { ...started.values, visibility: 'public' };
+    const { page, set, fixture, settle } = await show({ ...started, values, repository: 'own' });
+    expect(page.textContent).toContain('so will your brief be');
+    set({ ...started, values: { ...values, documents: 'local' }, repository: 'own' });
+    fixture.componentRef.setInput('path', '/work/other');
+    await settle();
+    expect(page.textContent).not.toContain('so will your brief be');
+  });
+
+  it('makes the folder a repository, and takes what is usual, only when the person asks for it', async () => {
+    const { bridge, page, press, set } = await show(started);
+    expect(bridge.makeRepository).not.toHaveBeenCalled();
+    set({ ...started, repository: 'own' });
+    await press('Make it a repository');
+    expect(bridge.makeRepository).toHaveBeenCalledExactlyOnceWith('/work/clinic');
+    expect(page.textContent).not.toContain('not a git repository yet');
+    set({ ...started, missing: ['license'], usual: {}, repository: 'own' });
+    await press('Take what is usual for the rest');
+    expect(bridge.keepUsual).toHaveBeenCalledExactlyOnceWith('/work/clinic');
+    expect(page.textContent).not.toContain('Take what is usual');
+    expect(page.textContent).not.toContain('Every field is filled.');
+  });
+
+  it('says when it is complete, and when it cannot be read', async () => {
+    const { page, fixture, bridge, settle } = await show({
+      ...started,
+      missing: [],
+      usual: {},
+      repository: 'above',
+    });
+    expect(page.querySelector('[role=status]')?.textContent).toContain('Every field is filled.');
+    expect(page.textContent).toContain('part of a larger repository');
+    bridge.identity.mockRejectedValue(new Error('damaged'));
+    fixture.componentRef.setInput('path', '/work/other');
+    await settle();
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be read');
+    expect(page.querySelector('.identity-row')).toBeNull();
+  });
+});

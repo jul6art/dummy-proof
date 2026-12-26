@@ -25,6 +25,17 @@ export class Translator {
     return new Intl.DateTimeFormat(this.preferences.language(), how).format(new Date(at));
   }
 
+  /** The name of a language, from its code. */
+  language(tag: string): string {
+    const locale = this.preferences.language();
+    try {
+      const name = new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' }).of(tag);
+      return name ? name.charAt(0).toLocaleUpperCase(locale) + name.slice(1) : tag;
+    } catch {
+      return tag;
+    }
+  }
+
   /** 60% in English, 60 % in French. */
   percent(value: number): string {
     return new Intl.NumberFormat(this.preferences.language(), { style: 'percent' }).format(value / 100);

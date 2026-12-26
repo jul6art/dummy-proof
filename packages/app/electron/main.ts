@@ -116,6 +116,12 @@ function serveProjects(
   answer('project:where', (path) => workspaces.where(list.check(path)));
   answer('project:asked', (path) => workspaces.asked(list.check(path)));
   answer('project:rule', (path, answers) => workspaces.rule(list.check(path), checkAnswers(answers)));
+  answer('project:identity', (path) => workspaces.identity(list.check(path)));
+  answer('project:fill', (path, field, words) =>
+    workspaces.fill(list.check(path), checkText(field), checkText(words)),
+  );
+  answer('project:usual', (path) => workspaces.usual(list.check(path)));
+  answer('project:repository', (path) => workspaces.repository(list.check(path)));
   answer('project:answer-waiver', (path, id, seen, reason) =>
     workspaces.answerWaiver(
       list.check(path),

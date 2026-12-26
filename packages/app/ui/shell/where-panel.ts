@@ -3,6 +3,7 @@ import type { Request, Where } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Badge, Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
+import { optionText } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { linesOf } from '../text/where';
 import { drawn } from '../text/written';
@@ -172,17 +173,18 @@ export class WherePanel {
       return { text: this.translator.text('where.yours.waiver', { what: drawn(what) }), options: [] };
     }
     const { text, options, recommended } = one.question;
+    const shown = (option: string) => optionText(one.question, option, this.translator);
     const said = this.translator.text('where.yours.recommended', {
       question: drawn(text),
-      option: drawn(recommended),
+      option: shown(recommended),
     });
     const buttons = isClosed(one.question) ? options : [];
     return {
       text: said,
       options: buttons.map((answer) => ({
         answer,
-        text: drawn(answer),
-        name: `${drawn(answer)} · ${drawn(text)}`,
+        text: shown(answer),
+        name: `${shown(answer)} · ${drawn(text)}`,
         isRecommended: answer === recommended,
       })),
     };

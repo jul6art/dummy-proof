@@ -5,6 +5,7 @@ import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
+import { IdentityPanel } from './identity-panel';
 import { BRIDGE } from './preferences';
 import { QuestionsPage } from './questions-page';
 import { Requests } from './requests';
@@ -24,6 +25,7 @@ import { Workbench } from './workbench';
     Button,
     Card,
     Chip,
+    IdentityPanel,
     QuestionsPage,
     SessionPanel,
     Signature,
@@ -95,7 +97,7 @@ import { Workbench } from './workbench';
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" />
             }
             <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
-            <aside class="work-side" [class.work-where]="isWhere()">
+            <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
               @if (isWhere()) {
                 <dp-where-panel
                   [path]="project().path"
@@ -104,6 +106,9 @@ import { Workbench } from './workbench';
                 />
               }
               <dp-waiting-card [path]="project().path" />
+              @if (progress.stage === 0 && !isWhere()) {
+                <dp-identity-panel [path]="project().path" />
+              }
               @if (!isWhere()) {
                 <dp-card class="eight">
                   <h2 class="overline">{{ 'project.stages' | t }}</h2>

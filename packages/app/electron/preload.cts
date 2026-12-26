@@ -19,6 +19,10 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   where: (path) => ipcRenderer.invoke('project:where', path),
   asked: (path) => ipcRenderer.invoke('project:asked', path),
   rule: (path, answers) => ipcRenderer.invoke('project:rule', path, answers),
+  identity: (path) => ipcRenderer.invoke('project:identity', path),
+  fillField: (path, field, words) => ipcRenderer.invoke('project:fill', path, field, words),
+  keepUsual: (path) => ipcRenderer.invoke('project:usual', path),
+  makeRepository: (path) => ipcRenderer.invoke('project:repository', path),
   answerWaiver: (path, id, seen, reason) =>
     ipcRenderer.invoke('project:answer-waiver', path, id, seen, reason),
   connections: (path) => ipcRenderer.invoke('project:connections', path),

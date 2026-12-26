@@ -24,7 +24,7 @@ async function show(where: object, waiting: object[] = [], language = 'en', isHe
   const bridge = {
     where: vi.fn(async (): Promise<Where | undefined> => now),
     asked: async () => ({ waiting, isHeld }) as unknown as Asked,
-    rule: vi.fn(async () => true),
+    rule: vi.fn(async () => 'kept'),
     onProject: () => {},
     listProjects: async () => [],
     detectAgent: async () => ({ found: false }),
@@ -196,7 +196,7 @@ describe('where we are', () => {
   it('says what became of their answer', async () => {
     const { bridge, fixture, page, sections } = await show({}, [], 'en', true);
     expect(sections['Waiting on you']?.[0]).toContain('The agent is told as soon as');
-    bridge.rule.mockResolvedValue(false);
+    bridge.rule.mockResolvedValue('changed');
     await TestBed.inject(Requests).rule('/work/clinic', [{ id: 'q1', answer: 'Yes' }]);
     await fixture.whenStable();
     expect(page.querySelector('[role=alert]')?.textContent).toContain('has changed since it was shown');

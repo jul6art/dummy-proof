@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import type { Asked, Given, Question, Request } from '../../electron/api';
+import type { Asked, Given, Outcome, Question, Request } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 import { Terminals } from './terminals';
@@ -11,9 +11,23 @@ export interface Draft {
   own: string;
 }
 
-/** Two options that fit on two buttons. */
-export const isClosed = ({ options }: Question): boolean =>
-  options.length === 2 && options.every((one) => one.length <= 24 && !one.includes('\n'));
+/** Two options that fit on two buttons. What it means to keep the documents out needs more room. */
+export const isClosed = ({ options, field }: Question): boolean =>
+  field !== 'documents' &&
+  options.length === 2 &&
+  options.every((one) => one.length <= 24 && !one.includes('\n'));
+
+const refusals: Record<Outcome, PlainKey | undefined> = {
+  kept: undefined,
+  changed: 'ask.changed',
+  damaged: 'refused.damaged',
+  secret: 'refused.secret',
+  exists: 'refused.exists',
+  'not-at-work': 'refused.not-at-work',
+};
+
+/** What the person reads when nothing was written. */
+export const refusalOf = (outcome: Outcome): PlainKey | undefined => refusals[outcome];
 
 const none: Asked = { waiting: [], isHeld: false };
 
@@ -74,15 +88,14 @@ export class Requests {
   }
 
   answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<void> {
-    return this.act(path, () => this.bridge.answerWaiver(path, id, seen, reason));
+    return this.act(path, async () =>
+      (await this.bridge.answerWaiver(path, id, seen, reason)) ? 'kept' : 'changed',
+    );
   }
 
-  private async act(path: string, act: () => Promise<boolean>): Promise<void> {
+  private async act(path: string, act: () => Promise<Outcome>): Promise<void> {
     this.failure.set(undefined);
-    const why = await act().then(
-      (isDone): PlainKey | undefined => (isDone ? undefined : 'ask.changed'),
-      (): PlainKey => 'ask.broken',
-    );
+    const why = await act().then(refusalOf, (): PlainKey => 'ask.broken');
     this.failure.set(why);
     void this.read(path);
     // Read again meanwhile, what they pressed stays on screen until the last one is there.

@@ -706,16 +706,54 @@ button.project {
   gap: 8px;
 }
 
-.work-side.work-where {
+.work-side.work-long {
   flex-basis: 300px;
 }
 
 /* Beside the terminal, a long panel scrolls: it does not push the buttons of the session out of the window. */
 @media (min-width: 1100px) {
-  .work-side.work-where {
+  .work-side.work-long {
     overflow-y: auto;
     contain: size;
   }
+}
+
+.identity-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The whole line opens its field. */
+.identity-row {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.identity-row:hover {
+  background: var(--raised);
+}
+
+.identity-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 6px 12px;
+}
+
+.outside ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
 }
 
 .card.where {
