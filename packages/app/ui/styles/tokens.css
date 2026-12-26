@@ -19,6 +19,13 @@
   --todo: light-dark(#c6ccd3, #2a3340);
   --ok: light-dark(#0b6b45, #6ee7a8);
   --bad: light-dark(#b42318, #ff8a80);
+  --terminal: light-dark(#ffffff, #0b0e11);
+  --terminal-text: light-dark(#101418, #d7dee7);
+  --terminal-selection: light-dark(#ffe28a, #4d4212);
+  --terminal-blue: light-dark(#1d4ed8, #8ab4ff);
+  --terminal-magenta: light-dark(#8b2a9b, #e3a1f0);
+  --terminal-cyan: light-dark(#0e6674, #7bdcea);
+  --terminal-yellow: light-dark(#7a5600, #ffc400);
   --title: "Archivo", sans-serif;
   --body: "Inter", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;

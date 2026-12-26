@@ -62,10 +62,13 @@ async function copyApp(folder: string, parts: string[]): Promise<string> {
     await cp(join(appFolder, part), join(copy, part), { recursive: true });
   }
   // Beside the app when it is packaged, at the root of the repository here.
-  const engine = join(appFolder, '../engine');
+  const modules = join(copy, 'node_modules');
   for (const part of ['package.json', 'dist']) {
-    await cp(join(engine, part), join(copy, 'node_modules/@dummy-proof/engine', part), { recursive: true });
+    await cp(join(appFolder, '../engine', part), join(modules, '@dummy-proof/engine', part), {
+      recursive: true,
+    });
   }
+  await cp(join(appFolder, '../../node_modules/node-pty'), join(modules, 'node-pty'), { recursive: true });
   return copy;
 }
 

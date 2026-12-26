@@ -1,11 +1,20 @@
-import { ApplicationRef } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Agent, Bridge, Project, Settings } from '../../electron/api';
 import { BRIDGE, Preferences } from '../shell/preferences';
+import { Terminals } from '../shell/terminals';
 import { Root } from './root';
 
 const clinic: Project = { path: '/work/clinic', name: 'Clinic', progress: { stage: 4 } };
 const gone: Project = { path: '/work/gone', name: 'Gone' };
+
+const session = {
+  state: signal('running'),
+  show: async () => {},
+  focus: () => {},
+  name: () => {},
+  fit: () => {},
+};
 
 async function open(
   settings: Settings,
@@ -14,8 +23,17 @@ async function open(
 ) {
   // jsdom has no media queries: a system in its light theme.
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   TestBed.configureTestingModule({
     providers: [
+      // The terminal has its own tests.
+      { provide: Terminals, useValue: { of: () => session } },
       {
         provide: BRIDGE,
         useValue: {

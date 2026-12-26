@@ -476,3 +476,66 @@ button.project {
     line-height: normal;
   }
 }
+
+.work {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 16px;
+  min-height: 0;
+}
+
+.work-side {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rail-down .rail {
+  flex-direction: column;
+}
+
+.session {
+  display: flex;
+  flex: 3 1 480px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.session-screen {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--terminal);
+}
+
+/* Out of the flow: the frame gives the terminal its size, never the other way round. */
+.terminal-host {
+  position: absolute;
+  inset: 14px 0 14px 16px;
+}
+
+.session-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.session-foot a {
+  color: var(--accent-text);
+}
+
+.session-hint {
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.session-search {
+  margin-inline-start: auto;
+}

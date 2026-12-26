@@ -3,13 +3,14 @@ import type { Project } from '../../electron/api';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { T } from '../text/translator';
+import { SessionPanel } from './session-panel';
 import { Signature } from './signature';
 import { Workbench } from './workbench';
 
-/** A project on screen: where it is, and what its kickoff starts from. */
+/** A project on screen: its agent, where it is, and what its kickoff starts from. */
 @Component({
   selector: 'dp-project-page',
-  imports: [Card, Chip, Signature, StageRail, T],
+  imports: [Card, Chip, SessionPanel, Signature, StageRail, T],
   host: { class: 'content' },
   template: `
     <header class="header">
@@ -26,10 +27,13 @@ import { Workbench } from './workbench';
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
       @if (project().progress; as progress) {
-        <dp-stage-rail [current]="progress.stage" />
-      } @else {
-        <p>{{ 'projects.missing' | t }}</p>
-      }
+        <div class="work">
+          <dp-session-panel [path]="project().path" />
+          <aside class="work-side">
+        <dp-card>
+          <h2 class="overline">{{ 'project.stages' | t }}</h2>
+          <dp-stage-rail class="rail-down" [current]="progress.stage" />
+        </dp-card>
       @if (workbench.start(); as start) {
         <dp-card>
           <h2>{{ 'project.brief' | t }}</h2>
@@ -43,6 +47,11 @@ import { Workbench } from './workbench';
             <p>{{ shortcut | t }}</p>
           }
         </dp-card>
+      }
+          </aside>
+        </div>
+      } @else {
+        <p>{{ 'projects.missing' | t }}</p>
       }
     </main>
     <footer class="footer">

@@ -1,0 +1,239 @@
+import { signal } from '@angular/core';
+import { type ITheme, Terminal } from '@xterm/xterm';
+import type { Bridge, SessionEvent, Size, Start } from '../../electron/api';
+import { find, type Place } from './find';
+import { withItsStyles } from './inline-styles';
+import { widths } from './widths';
+
+/** Which of the places found to show: the last one while the person types, then from there. */
+export type Step = 'here' | 'next' | 'previous';
+
+/** `missing`: there is no agent on this machine. `failed`: it is there, and could not be started. */
+export type SessionState = 'starting' | 'running' | 'ended' | 'missing' | 'failed';
+
+const font = '13px "JetBrains Mono"';
+/** Ends what an agent that was killed leaves on: the mouse, the marks around a paste, a hidden cursor. */
+const rest = '\x1b[?1000;1002;1003;1006;2004l\x1b[?25h\x1b[0m';
+const secondScreen = '\x1b[?1049l';
+
+/** The colours of the theme on screen, for a component that wants values and not variables. */
+function palette(): ITheme {
+  const probe = document.body.appendChild(document.createElement('i'));
+  const of = (name: string) => {
+    probe.style.color = `var(--${name})`;
+    return getComputedStyle(probe).color;
+  };
+  const colours = {
+    background: of('terminal'),
+    foreground: of('terminal-text'),
+    cursor: of('terminal-text'),
+    cursorAccent: of('terminal'),
+    selectionBackground: of('terminal-selection'),
+    scrollbarSliderBackground: of('line'),
+    scrollbarSliderHoverBackground: of('text-faint'),
+    scrollbarSliderActiveBackground: of('text-faint'),
+    black: of('ground'),
+    red: of('bad'),
+    green: of('ok'),
+    yellow: of('terminal-yellow'),
+    blue: of('terminal-blue'),
+    magenta: of('terminal-magenta'),
+    cyan: of('terminal-cyan'),
+    white: of('text-quiet'),
+    brightBlack: of('text-faint'),
+    brightRed: of('bad'),
+    brightGreen: of('ok'),
+    brightYellow: of('terminal-yellow'),
+    brightBlue: of('terminal-blue'),
+    brightMagenta: of('terminal-magenta'),
+    brightCyan: of('terminal-cyan'),
+    brightWhite: of('text'),
+  };
+  probe.remove();
+  return colours;
+}
+
+/** The terminal of a project. It lives as long as the app, on screen or not: nothing of it is lost. */
+export class SessionTerminal {
+  readonly host = document.createElement('div');
+  readonly state = signal<SessionState>('starting');
+  /** Called when the person asks to leave the terminal, where Tab belongs to the agent. */
+  leave = () => {};
+  /** Called when the person asks to search in it. */
+  search = () => {};
+
+  private readonly path: string;
+  private readonly bridge: Bridge;
+  private readonly terminal: Terminal;
+  private opened = false;
+  private found: Place | undefined;
+
+  constructor(path: string, bridge: Bridge) {
+    this.path = path;
+    this.bridge = bridge;
+    this.host.className = 'terminal-host';
+    this.terminal = new Terminal({
+      theme: palette(),
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: 13,
+      lineHeight: 1.3,
+      scrollback: 10_000,
+      // The agent chooses its colours without knowing the ground they land on.
+      minimumContrastRatio: 4.5,
+      disableStdin: true,
+      // The widths below, which the terminal still calls a proposal.
+      allowProposedApi: true,
+      linkHandler: {
+        // The main process opens the ones that are safe, and only these.
+        activate: (_event, address) => {
+          window.open(address, '_blank', 'noopener');
+        },
+        // A link can be written over any text: its address is shown first.
+        hover: (_event, address) => {
+          this.host.title = address;
+        },
+        leave: () => {
+          this.host.title = '';
+        },
+      },
+    });
+    this.terminal.unicode.register(widths);
+    this.terminal.unicode.activeVersion = widths.version;
+    this.terminal.onData((keys) => this.type(keys));
+    this.terminal.onResize(({ cols, rows }) => {
+      if (this.state() === 'running')
+        this.bridge.resizeSession(path, { columns: cols, rows }).catch(console.error);
+    });
+    this.terminal.attachCustomKeyEventHandler((event) => this.takes(event));
+  }
+
+  /** Puts it on screen, and starts the agent the first time. */
+  async show(frame: HTMLElement): Promise<void> {
+    frame.replaceChildren(this.host);
+    if (this.opened) {
+      this.fit();
+      return;
+    }
+    this.opened = true;
+    // Measured before its font is there, the terminal would keep the width of another one.
+    await Promise.all([document.fonts.load(font), document.fonts.load(`bold ${font}`)]);
+    withItsStyles(() => this.terminal.open(this.host));
+    await this.start('open');
+  }
+
+  async start(how: Start): Promise<void> {
+    if (how === 'new') this.terminal.reset();
+    this.fit();
+    this.state.set('starting');
+    try {
+      const started = await this.bridge.startSession(this.path, how, this.size());
+      this.state.set(started ? 'running' : 'missing');
+      this.terminal.options.disableStdin = !started;
+    } catch (error) {
+      console.error(error);
+      this.state.set('failed');
+    }
+  }
+
+  receive(event: SessionEvent): void {
+    if ('data' in event) {
+      this.terminal.write(event.data);
+      return;
+    }
+    this.terminal.write(this.terminal.buffer.active.type === 'alternate' ? secondScreen + rest : rest);
+    this.terminal.options.disableStdin = true;
+    this.state.set('ended');
+  }
+
+  stop(): void {
+    this.bridge.stopSession(this.path).catch(console.error);
+  }
+
+  focus(): void {
+    this.terminal.focus();
+  }
+
+  /** Names the terminal for a screen reader. */
+  name(text: string): void {
+    this.terminal.textarea?.setAttribute('aria-label', text);
+  }
+
+  /** Shows a place where the words are, and says which one it is among how many. */
+  find(words: string, step: Step): { position: number; count: number } {
+    const places = find(this.terminal.buffer.active, words);
+    const { found } = this;
+    const before = places.findIndex(({ row, column }) => row === found?.row && column === found.column);
+    // The last one first: what the person looks for is more often recent.
+    let index = before < 0 ? places.length - 1 : before;
+    if (before >= 0 && step === 'next') index = (before + 1) % places.length;
+    if (before >= 0 && step === 'previous') index = (before + places.length - 1) % places.length;
+    this.found = places[index];
+    if (!this.found) {
+      this.terminal.clearSelection();
+      return { position: 0, count: 0 };
+    }
+    const { row, column, length } = this.found;
+    this.terminal.select(column, row, length);
+    this.terminal.scrollToLine(Math.max(0, row - Math.floor(this.terminal.rows / 2)));
+    return { position: index + 1, count: places.length };
+  }
+
+  /** Ends a search: back to what the agent says now. */
+  clear(): void {
+    this.found = undefined;
+    this.terminal.clearSelection();
+    this.terminal.scrollToBottom();
+  }
+
+  recolour(): void {
+    this.terminal.options.theme = palette();
+  }
+
+  /** Fills the frame with as many whole characters as it can hold. */
+  fit(): void {
+    const screen = this.host.querySelector('.xterm-screen');
+    const { cols, rows } = this.terminal;
+    const width = (screen?.clientWidth ?? 0) / cols;
+    const height = (screen?.clientHeight ?? 0) / rows;
+    if (!width || !height || !this.host.clientWidth) return;
+    // The scroll bar lies over the last column otherwise.
+    const columns = Math.max(20, Math.floor((this.host.clientWidth - 14) / width));
+    this.terminal.resize(columns, Math.max(4, Math.floor(this.host.clientHeight / height)));
+  }
+
+  private size(): Size {
+    return { columns: this.terminal.cols, rows: this.terminal.rows };
+  }
+
+  private type(keys: string): void {
+    if (this.state() === 'running') this.bridge.typeInSession(this.path, keys).catch(console.error);
+  }
+
+  /** Whether the terminal takes a key. The few it leaves have a meaning for the person first. */
+  private takes(event: KeyboardEvent): boolean {
+    const pressed = event.type === 'keydown';
+    if (event.key === 'F6') {
+      if (pressed) this.leave();
+      return false;
+    }
+    // Ctrl and F alone is a key of the agent.
+    if (event.code === 'KeyF' && (event.metaKey || (event.ctrlKey && event.shiftKey))) {
+      event.preventDefault();
+      if (pressed) this.search();
+      return false;
+    }
+    if (event.key === 'Enter' && event.shiftKey) {
+      // A new line, as in the field of the launch screen: the agent reads it as Option and Enter.
+      event.preventDefault();
+      if (pressed) this.type('\x1b\r');
+      return false;
+    }
+    // On macOS the menu copies. Elsewhere Ctrl and C belongs to the agent.
+    if (event.ctrlKey && event.shiftKey && event.code === 'KeyC') {
+      event.preventDefault();
+      if (pressed) document.execCommand('copy');
+      return false;
+    }
+    return true;
+  }
+}

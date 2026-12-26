@@ -10,6 +10,15 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   chooseBrief: () => ipcRenderer.invoke('brief:choose'),
   openProject: (path) => ipcRenderer.invoke('projects:open', path),
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
+  startSession: (path, how, size) => ipcRenderer.invoke('session:start', path, how, size),
+  resizeSession: (path, size) => ipcRenderer.invoke('session:resize', path, size),
+  typeInSession: (path, keys) => ipcRenderer.invoke('session:type', path, keys),
+  sendToSession: (path, text) => ipcRenderer.invoke('session:send', path, text),
+  stopSession: (path) => ipcRenderer.invoke('session:stop', path),
+  // The event itself stays here: it would hand the channel over to the interface.
+  onSession: (listener) => {
+    ipcRenderer.on('session:event', (_event, said) => listener(said));
+  },
 };
 
 contextBridge.exposeInMainWorld('dummyProof', bridge);

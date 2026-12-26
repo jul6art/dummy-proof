@@ -20,7 +20,8 @@
     "check": "node tools/gate.ts check",
     "e2e": "node tools/gate.ts e2e",
     "gate": "node tools/gate.ts check e2e",
-    "brand": "node tools/brand/generate.ts"
+    "brand": "node tools/brand/generate.ts",
+    "postinstall": "node tools/pty.ts"
   },
   "engines": {
     "node": ">=24"
@@ -39,6 +40,7 @@
     "esbuild": false,
     "fsevents": false,
     "lmdb": false,
-    "msgpackr-extract": false
+    "msgpackr-extract": false,
+    "node-pty": true
   }
 }

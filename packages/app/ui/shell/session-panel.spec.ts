@@ -1,0 +1,109 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { BRIDGE } from './preferences';
+import { SessionPanel } from './session-panel';
+import type { SessionState } from './session-terminal';
+import { Terminals } from './terminals';
+
+async function panel(state: SessionState) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const session = {
+    state: signal(state),
+    show: vi.fn(async () => {}),
+    start: vi.fn(async () => {}),
+    stop: vi.fn(),
+    focus: vi.fn(),
+    name: vi.fn(),
+    fit: vi.fn(),
+    leave: () => {},
+    find: vi.fn(() => ({ position: 2, count: 5 })),
+    clear: vi.fn(),
+    search: () => {},
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: BRIDGE, useValue: {} },
+      { provide: Terminals, useValue: { of: () => session } },
+    ],
+  });
+  const fixture = TestBed.createComponent(SessionPanel);
+  fixture.componentRef.setInput('path', '/work/clinic');
+  await fixture.whenStable();
+  const page = fixture.nativeElement as HTMLElement;
+  document.body.append(page);
+  onTestFinished(() => page.remove());
+  const buttons = () => [...page.querySelectorAll('button')].map((button) => button.textContent.trim());
+  const press = async (name: string) => {
+    [...page.querySelectorAll('button')].find((button) => button.textContent.trim() === name)?.click();
+    await fixture.whenStable();
+  };
+  return { session, page, buttons, press, stable: () => fixture.whenStable() };
+}
+
+describe('the panel of a session', () => {
+  it('offers what each state allows, and nothing else', async () => {
+    const { session, page, buttons, stable } = await panel('starting');
+    const offers: Record<SessionState, [string, string[]]> = {
+      starting: ['Starting the agent…', []],
+      running: ['F6 leaves the terminal', ['Stop', 'Search']],
+      ended: ['The agent has left.', ['Resume', 'New session', 'Search']],
+      missing: ['Not found on this computer', ['Try again']],
+      failed: ['The agent could not be started.', ['Try again']],
+    };
+    for (const [state, [text, names]] of Object.entries(offers)) {
+      session.state.set(state as SessionState);
+      await stable();
+      expect(page.textContent, state).toContain(text);
+      expect(buttons(), state).toEqual(names);
+    }
+  });
+
+  it('starts the way each button says', async () => {
+    const { session, press, stable } = await panel('ended');
+    await press('Resume');
+    await press('New session');
+    session.state.set('failed');
+    await stable();
+    await press('Try again');
+    expect(session.start.mock.calls).toEqual([['resume'], ['new'], ['open']]);
+  });
+
+  it('leaves the terminal for the first button', async () => {
+    const { session, page } = await panel('running');
+    session.leave();
+    expect(document.activeElement?.textContent).toContain('Stop');
+    expect(page.contains(document.activeElement)).toBe(true);
+  });
+
+  it('searches with the keyboard, both ways, then goes back to the terminal', async () => {
+    const { session, page, press, stable } = await panel('running');
+    await press('Search');
+    const field = page.querySelector('input') as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    field.value = 'test';
+    field.dispatchEvent(new Event('input'));
+    await stable();
+    expect(page.textContent).toContain('2 of 5');
+    const key = (name: string, shiftKey = false) =>
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: name, shiftKey }));
+    key('Enter');
+    key('Enter', true);
+    expect(session.find.mock.calls).toEqual([
+      ['test', 'here'],
+      ['test', 'next'],
+      ['test', 'previous'],
+    ]);
+    session.focus.mockClear();
+    key('Escape');
+    await stable();
+    expect(page.querySelector('input')).toBeNull();
+    expect(session.clear).toHaveBeenCalled();
+    expect(session.focus).toHaveBeenCalled();
+  });
+});

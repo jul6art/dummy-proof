@@ -3,12 +3,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type ElectronApplication, _electron as electron } from '@playwright/test';
+import { type ElectronApplication, _electron as electron, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
 
 export const appFolder: string = fileURLToPath(new URL('../packages/app', import.meta.url));
 export const fakeAgent: string = fileURLToPath(new URL('./fake-agent/bin', import.meta.url));
 export const fakeShell: string = fileURLToPath(new URL('./fake-agent/shell', import.meta.url));
+const quiet = fileURLToPath(new URL('./quiet.cjs', import.meta.url));
 export const electronPath = createRequire(join(appFolder, 'package.json'))('electron') as string;
 
 /** The folders of a PATH that hold an agent, whatever the system calls its file. */
@@ -39,7 +40,7 @@ export function environment(
   };
 }
 
-interface Options {
+export interface Options {
   /** Where the built app is. */
   folder?: string;
   settings?: Settings;
@@ -47,10 +48,27 @@ interface Options {
   screen?: 'components';
   /** Whether the fake agent is installed on the machine. */
   agent?: boolean;
+  /** What the person has in their environment. */
+  env?: Record<string, string>;
   /** Arguments of Electron itself. */
   before?: string[];
   /** Arguments that replace the rule cutting the app off the network. */
   network?: string[];
+}
+
+const running = new Set<ElectronApplication>();
+// A test that failed leaves its app open, on the question it asks before it closes.
+test.afterEach(() => {
+  for (const app of running) app.process().kill('SIGKILL');
+  running.clear();
+});
+
+/** Closes the app, and says yes when it asks about the agents still running. */
+export async function quit(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ dialog }) => {
+    Object.assign(dialog, { showMessageBox: async () => ({ response: 0, checkboxChecked: false }) });
+  });
+  await app.close();
 }
 
 /** Starts the built app on its own data folder, with no network and the fake agent in place of the real one. */
@@ -62,14 +80,25 @@ export async function launch(userData: string, options: Options = {}): Promise<E
     await writeFile(file, JSON.stringify(options.settings ?? { theme: 'dark', language: 'en' }));
   }
   const network = options.network ?? ['--host-resolver-rules=MAP * ~NOTFOUND'];
-  return electron.launch({
+  const app = await electron.launch({
     executablePath: electronPath,
     // Playwright would impose its light theme over the one the app chose.
     colorScheme: null,
-    args: [...(options.before ?? []), ...network, options.folder ?? appFolder, `--user-data-dir=${userData}`],
+    args: [
+      '-r',
+      quiet,
+      ...(options.before ?? []),
+      ...network,
+      options.folder ?? appFolder,
+      `--user-data-dir=${userData}`,
+    ],
     env: {
       ...environment(process.env, options.agent),
+      ...options.env,
       ...(options.screen ? { DUMMY_PROOF_SCREEN: options.screen } : {}),
     },
   });
+  running.add(app);
+  app.once('close', () => running.delete(app));
+  return app;
 }

@@ -1,0 +1,193 @@
+import { randomUUID } from 'node:crypto';
+import { type IPty, spawn } from 'node-pty';
+import type { Installed } from './agent.ts';
+import type { SessionEvent, Size, Start } from './api.ts';
+
+interface Files {
+  /** The plugin the agent loads for the session, and only for it. */
+  plugin: string;
+  /** The settings of the session, in the data of the app. */
+  settings: string;
+}
+
+/** Three options, and no other: the model, the effort and the permissions are the ones of the person. */
+export function argumentsOf({ plugin, settings }: Files, id: string, resumed: boolean): string[] {
+  return ['--plugin-dir', plugin, '--settings', settings, resumed ? '--resume' : '--session-id', id];
+}
+
+/** What a terminal sends for a paste: the lines of a text are one message, until Enter. */
+export function asPaste(text: string): string {
+  // Not the other control characters: one of them could end the paste, and press keys with the rest.
+  const plain = text.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '');
+  return `\x1b[200~${plain.replaceAll('\n', '\r')}\x1b[201~`;
+}
+
+/** Far more than anybody types or pastes. */
+const longest = 8 * 1024 * 1024;
+
+export function checkKeys(message: unknown): string {
+  if (typeof message !== 'string' || message.length > longest) throw new Error('Not keys');
+  return message;
+}
+
+export function checkText(message: unknown): string {
+  if (typeof message !== 'string' || !message.trim() || message.length > longest) {
+    throw new Error('Not a text');
+  }
+  return message;
+}
+
+export function checkSize(message: unknown): Size {
+  const { columns, rows } = Object(message) as Record<string, unknown>;
+  const fits = (value: unknown): value is number =>
+    Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 1_000;
+  if (!fits(columns) || !fits(rows)) throw new Error('Not a size');
+  return { columns, rows };
+}
+
+export function checkStart(message: unknown): Start {
+  if (message !== 'open' && message !== 'resume' && message !== 'new') throw new Error('Not a start');
+  return message;
+}
+
+/** What other terminals leave to the programs they run: the agent would use what only they can do. */
+const ofOthers =
+  /^(TMUX|STY$|ITERM_|TERM_SESSION_ID$|LC_TERMINAL|__CFBundleIdentifier$|TERMINAL_EMULATOR$|WT_|KITTY_|WEZTERM_|ALACRITTY_|KONSOLE_|VTE_VERSION$|VSCODE_)/;
+
+function environmentOf(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const own = Object.entries(env).filter(([name]) => !ofOthers.test(name));
+  return {
+    ...Object.fromEntries(own),
+    COLORTERM: 'truecolor',
+    TERM_PROGRAM: 'Dummy-Proof',
+    TERM_PROGRAM_VERSION: '',
+  };
+}
+
+/** Whether the agent is asking for its pastes to be marked, after what it has just printed. */
+function marksPastes(printed: string, before: boolean): boolean {
+  return printed.split('\x1b[?').reduce((marked, sequence, i) => {
+    const [, modes, set] = (i > 0 && sequence.match(/^([\d;]*)([hl])/)) || [];
+    return modes?.split(';').includes('2004') ? set === 'h' : marked;
+  }, before);
+}
+
+const pause = (time: number) => new Promise((later) => setTimeout(later, time));
+
+interface Session {
+  /** The conversation, which outlives the process. */
+  id: string;
+  /** Gone once the agent has left. */
+  terminal?: IPty;
+  /** The agent asked for its pastes to be marked: it is reading a message. */
+  marked: boolean;
+  /** The end of what it printed last, where a sequence can be cut in two. */
+  end: string;
+  /** When it was last interrupted. */
+  stopped: number;
+}
+
+/** One agent for each open project, each in a terminal of its own. What they say goes through, and is not kept. */
+export class Sessions {
+  private readonly files: Files;
+  private readonly say: (event: SessionEvent) => void;
+  private readonly sessions = new Map<string, Session>();
+
+  constructor(files: Files, say: (event: SessionEvent) => void) {
+    this.files = files;
+    this.say = say;
+  }
+
+  /** The projects whose agent is running. */
+  get open(): string[] {
+    return [...this.sessions].filter(([, { terminal }]) => terminal).map(([path]) => path);
+  }
+
+  start(path: string, how: Start, size: Size, agent: Installed): void {
+    const before = this.sessions.get(path);
+    if (before?.terminal) {
+      this.resize(path, size);
+      return;
+    }
+    const resumed = how === 'resume' && before !== undefined;
+    const session: Session = {
+      id: resumed ? before.id : randomUUID(),
+      marked: false,
+      end: '',
+      stopped: Number.NEGATIVE_INFINITY,
+    };
+    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed), {
+      name: 'xterm-256color',
+      cwd: path,
+      cols: size.columns,
+      rows: size.rows,
+      env: environmentOf(agent.env),
+    });
+    session.terminal = terminal;
+    this.sessions.set(path, session);
+    terminal.onData((data) => {
+      const printed = session.end + data;
+      session.marked = marksPastes(printed, session.marked);
+      session.end = printed.slice(-32);
+      this.say({ path, data });
+    });
+    terminal.onExit(() => {
+      delete session.terminal;
+      this.say({ path, ended: true });
+    });
+  }
+
+  /** The keys of the person, as they press them. */
+  type(path: string, keys: string): void {
+    this.running(path).terminal.write(keys);
+  }
+
+  /**
+   * Types a text for the person, in front of them, and validates it. Only when the agent marks its pastes: elsewhere,
+   * the marks and the end of a line would be keys, and could answer a question in the place of the person.
+   */
+  send(path: string, text: string): boolean {
+    const { terminal, marked } = this.running(path);
+    if (!marked) return false;
+    terminal.write(asPaste(text));
+    terminal.write('\r');
+    return true;
+  }
+
+  /** Interrupts the turn of the agent with its own key. A signal would end the session. */
+  stop(path: string): void {
+    const session = this.running(path);
+    // Pressed twice in a row, this key means something else to it: go back in time, or erase a draft.
+    if (performance.now() - session.stopped < 1_000) return;
+    session.stopped = performance.now();
+    session.terminal.write('\x1b');
+  }
+
+  resize(path: string, { columns, rows }: Size): void {
+    this.running(path).terminal.resize(columns, rows);
+  }
+
+  /** Ends every agent. The ones that do not leave when their terminal closes are stopped. */
+  async end(grace = 2_000): Promise<void> {
+    const running = [...this.sessions.values()].flatMap(({ terminal }) => terminal ?? []);
+    for (const terminal of running) terminal.kill();
+    const limit = performance.now() + grace;
+    while (this.open.length > 0 && performance.now() < limit) await pause(20);
+    for (const { terminal } of this.sessions.values()) if (terminal) stopNow(terminal);
+  }
+
+  private running(path: string): Session & { terminal: IPty } {
+    const session = this.sessions.get(path);
+    if (!session?.terminal) throw new Error('No session');
+    return session as Session & { terminal: IPty };
+  }
+}
+
+function stopNow(terminal: IPty): void {
+  try {
+    // With what it runs: the agent leads the group of its terminal. On Windows, closing the terminal ended it all.
+    if (process.platform !== 'win32') process.kill(-terminal.pid, 'SIGKILL');
+  } catch {
+    // It has just left.
+  }
+}

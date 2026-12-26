@@ -1,23 +1,26 @@
 import { realpath } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
-import { detectAgent } from './agent.ts';
-import type { Project, Settings } from './api.ts';
+import { describeAgent, type Installed, locateAgent } from './agent.ts';
+import type { Language, Project, Settings } from './api.ts';
+import { writeJson } from './files.ts';
+import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { origin, scheme, serve } from './page.ts';
 import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
+import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 /** Answers the interface, and nobody else. */
-function answer(channel: string, act: (message: unknown) => unknown): void {
-  ipcMain.handle(channel, ({ senderFrame }, message: unknown) => {
+function answer(channel: string, act: (...message: unknown[]) => unknown): void {
+  ipcMain.handle(channel, ({ senderFrame }, ...message: unknown[]) => {
     if (senderFrame?.origin !== origin) throw new Error('Not the interface');
-    return act(message);
+    return act(...message);
   });
 }
 
@@ -28,7 +31,8 @@ function apply({ theme, language }: Settings): void {
   Menu.setApplicationMenu(menu && Menu.buildFromTemplate(menu));
 }
 
-function serveSettings(): void {
+/** Gives back the language, which is the person's to change. */
+function serveSettings(): () => Language {
   const file = join(app.getPath('userData'), 'settings.json');
   let settings = readSettings(file, defaultSettings(app.getPreferredSystemLanguages()));
   apply(settings);
@@ -39,9 +43,10 @@ function serveSettings(): void {
     settings = asked;
     apply(asked);
   });
+  return () => settings.language;
 }
 
-function serveProjects(window: BrowserWindow): void {
+function serveProjects(window: BrowserWindow): ProjectList {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
@@ -64,6 +69,65 @@ function serveProjects(window: BrowserWindow): void {
   answer('brief:choose', () => pick('openFile'));
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
   answer('projects:forget', (message) => list.forget(list.check(message)));
+  return list;
+}
+
+function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
+  const settings = join(app.getPath('userData'), 'session.json');
+  writeJson(settings, {});
+  const plugin = app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
+  const sessions = new Sessions({ plugin, settings }, (event) => {
+    if (!window.isDestroyed()) window.webContents.send('session:event', event);
+  });
+  let agent: Promise<Installed | undefined> | undefined;
+  const locate = () => {
+    agent = locateAgent();
+    return agent;
+  };
+  answer('agent:detect', async () => describeAgent(await locate()));
+  answer('session:start', async (project, start, box) => {
+    const [path, how, size] = [list.check(project), checkStart(start), checkSize(box)];
+    // Looked for once more when it was missing: the person may have installed it since.
+    const installed = (await agent) ?? (await locate());
+    if (installed) sessions.start(path, how, size, installed);
+    return installed !== undefined;
+  });
+  answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));
+  answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
+  answer('session:send', (project, text) => sessions.send(list.check(project), checkText(text)));
+  answer('session:stop', (project) => sessions.stop(list.check(project)));
+  return sessions;
+}
+
+/** Agents may be in the middle of something: the app does not close on them without a word. */
+function askBeforeLeaving(window: BrowserWindow, sessions: Sessions, language: () => Language): void {
+  let asking = false;
+  let leaving = false;
+  window.on('close', (event) => {
+    if (leaving || sessions.open.length === 0) return;
+    event.preventDefault();
+    if (asking) return;
+    asking = true;
+    dialog
+      .showMessageBox(
+        window,
+        leaveOf(
+          language(),
+          sessions.open.map((path) => basename(path)),
+        ),
+      )
+      .then(async ({ response }) => {
+        if (response !== 0) return;
+        window.hide();
+        await sessions.end();
+        leaving = true;
+        app.quit();
+      })
+      .catch(console.error)
+      .finally(() => {
+        asking = false;
+      });
+  });
 }
 
 async function open(): Promise<void> {
@@ -74,7 +138,7 @@ async function open(): Promise<void> {
   defaultSession.setPermissionCheckHandler(() => false);
   // Except on macOS, it would download its dictionaries.
   defaultSession.setSpellCheckerEnabled(false);
-  serveSettings();
+  const language = serveSettings();
 
   const window = new BrowserWindow({
     width: 1440,
@@ -92,8 +156,7 @@ async function open(): Promise<void> {
       webSecurity: true,
     },
   });
-  serveProjects(window);
-  answer('agent:detect', detectAgent);
+  askBeforeLeaving(window, serveSessions(window, serveProjects(window)), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {

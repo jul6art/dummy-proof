@@ -20,6 +20,17 @@ export interface Project {
   progress?: Progress;
 }
 
+/** How a session begins: the one that is running or a first one, the same conversation again, another one. */
+export type Start = 'open' | 'resume' | 'new';
+
+export interface Size {
+  columns: number;
+  rows: number;
+}
+
+/** What the agent of a project prints, then its end. */
+export type SessionEvent = { path: string; data: string } | { path: string; ended: true };
+
 /** What the preload script gives the interface, under `window.dummyProof`. */
 export interface Bridge {
   readSettings(): Promise<Settings>;
@@ -32,4 +43,14 @@ export interface Bridge {
   /** Opens a folder the person chose, now or before. */
   openProject(path: string): Promise<Project>;
   forgetProject(path: string): Promise<void>;
+  /** Says whether there is an agent to start. */
+  startSession(path: string, how: Start, size: Size): Promise<boolean>;
+  resizeSession(path: string, size: Size): Promise<void>;
+  /** The keys of the person, as they press them. */
+  typeInSession(path: string, keys: string): Promise<void>;
+  /** Types a text for the person and validates it, as one message. Says whether the agent was reading one. */
+  sendToSession(path: string, text: string): Promise<boolean>;
+  /** Interrupts the turn of the agent. Its session goes on. */
+  stopSession(path: string): Promise<void>;
+  onSession(listener: (event: SessionEvent) => void): void;
 }

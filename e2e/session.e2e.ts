@@ -1,0 +1,468 @@
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
+import type { Bridge } from '../packages/app/electron/api.ts';
+import { appFolder, launch, type Options, quit } from './app.ts';
+
+const data = () => test.info().outputPath('data');
+
+/** Projects the app already knows. */
+async function projects(...names: string[]): Promise<string[]> {
+  const list = names.map((name, i) => ({
+    path: test.info().outputPath('work', name),
+    name,
+    lastOpened: new Date(Date.UTC(2026, 0, 9 - i)).toISOString(),
+  }));
+  for (const { path } of list) {
+    await mkdir(join(path, '.dummy-proof'), { recursive: true });
+    const state = { schema: 1, stage: 4, batch: { position: 3, count: 7 } };
+    await writeFile(join(path, '.dummy-proof/state.json'), JSON.stringify(state));
+  }
+  await mkdir(data(), { recursive: true });
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(list));
+  return list.map(({ path }) => path);
+}
+
+const screen = (window: Page) => window.locator('.xterm-rows');
+const keys = (window: Page) => window.getByRole('textbox', { name: /^Terminal (of the agent|de l'agent)/ });
+const project = (window: Page, name: string) =>
+  window.getByRole('navigation').getByRole('button', { name: new RegExp(name) });
+
+async function open(names: string[], options: Pick<Options, 'settings' | 'agent' | 'env'> = {}) {
+  const paths = await projects(...names);
+  const app = await launch(data(), options);
+  const window = await app.firstWindow();
+  // What the policy of the page refuses is only written in its console.
+  const refused: string[] = [];
+  window.on('console', (line) => {
+    if (/security policy|refused/i.test(line.text())) refused.push(line.text());
+  });
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await project(window, names[0] ?? '').click();
+  if (options.agent !== false) await expect(screen(window)).toContainText('ready');
+  return { app, window, paths, refused };
+}
+
+async function tell(window: Page, message: string): Promise<void> {
+  await expect(keys(window)).toBeFocused();
+  await window.keyboard.type(message);
+  await window.keyboard.press('Enter');
+}
+
+/** Makes the agent print something as it is, control characters included. */
+const say = (window: Page, text: string) => tell(window, `say ${JSON.stringify(text)}`);
+
+/** A point in the first word of a row. The mouse goes there itself: layers of the terminal lie over its rows. */
+async function inside(window: Page, text: RegExp): Promise<[number, number]> {
+  const row = screen(window).locator('div').filter({ hasText: text });
+  const box = await row.boundingBox();
+  if (!box) throw new Error(`no row: ${text}`);
+  return [box.x + 22, box.y + box.height / 2];
+}
+
+interface Process {
+  args: string[];
+  cwd: string;
+  pid: number;
+}
+
+/** The command lines the agents printed, the last one last. A long line goes on over the next rows. */
+async function whereabouts(window: Page, count: number): Promise<Process> {
+  await tell(window, 'where');
+  const found = async () => (await screen(window).textContent())?.match(/\{"args".*?"pid":\d+\}/g) ?? [];
+  await expect.poll(async () => (await found()).length).toBe(count);
+  return JSON.parse((await found()).at(-1) as string);
+}
+
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test('opening a project starts the agent in its folder, with three options and no other', async () => {
+  const { app, window, paths } = await open(['clinic']);
+  const { args, cwd } = await whereabouts(window, 1);
+  expect(cwd).toBe(paths[0]);
+  expect(args).toEqual([
+    '--plugin-dir',
+    join(appFolder, '../plugin'),
+    '--settings',
+    join(data(), 'session.json'),
+    '--session-id',
+    expect.stringMatching(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/),
+  ]);
+  expect(JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'))).toEqual({});
+  await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
+  await expect(window.getByText('Stage 4 · Development')).toBeVisible();
+  await expect(window.getByText('Batch 3 of 7', { exact: true })).toBeVisible();
+  await quit(app);
+});
+
+test('what the person types reaches the agent, and what it prints is shown, accents and colours', async () => {
+  const { app, window } = await open(['clinic']);
+  await tell(window, 'été à Noël 🙂 日本');
+  await expect(screen(window)).toContainText('received ["été à Noël 🙂 日本"]');
+  await say(window, '\u001b[31mred\u001b[0m \u001b[38;2;255;120;0mexact\u001b[0m \u001b[1mbold\u001b[0m');
+  const colour = (text: string) =>
+    screen(window)
+      .locator('span')
+      .filter({ hasText: new RegExp(`^${text}$`) })
+      .evaluate((element) => getComputedStyle(element).color);
+  expect(await colour('red')).toBe('rgb(255, 138, 128)');
+  expect(await colour('exact')).toBe('rgb(255, 120, 0)');
+  // The theme changes what is already on screen.
+  await window.getByRole('button', { name: 'Change the theme' }).click();
+  await expect.poll(() => colour('red')).toBe('rgb(180, 35, 24)');
+  await quit(app);
+});
+
+test('a text of several lines sent by the interface is one message', async () => {
+  const { app, window, paths } = await open(['clinic']);
+  await window.evaluate((path) => {
+    type Send = { dummyProof: { sendToSession(path: string, text: string): Promise<void> } };
+    return (globalThis as unknown as Send).dummyProof.sendToSession(path, 'first line\nsecond é\n\nlast');
+  }, paths[0] as string);
+  await expect(screen(window)).toContainText('received ["first line","second é","","last"]');
+  // On a screen that asks something, the end of a line would be an answer: nothing is sent.
+  await say(window, '\u001b[?2004lquestion');
+  // The second one is what it prints, the first one what is typed.
+  await expect(screen(window)).toContainText('question"question');
+  const sent = await window.evaluate((path) => {
+    type Send = { dummyProof: { sendToSession(path: string, text: string): Promise<boolean> } };
+    return (globalThis as unknown as Send).dummyProof.sendToSession(path, 'yes\nno');
+  }, paths[0] as string);
+  expect(sent).toBe(false);
+  expect((await screen(window).textContent())?.match(/received/g)).toHaveLength(1);
+  await quit(app);
+});
+
+test('the person can paste, copy, and start a new line', async () => {
+  const { app, window } = await open(['clinic']);
+  // Made here: the clipboard of the person is none of the tests' business.
+  await keys(window).evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', 'pasted\nin two lines');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await window.keyboard.press('Shift+Enter');
+  await tell(window, 'and a third');
+  await expect(screen(window)).toContainText('received ["pasted","in two lines","and a third"]');
+  await say(window, '\r\nunforgettable\r\n');
+  await window.mouse.dblclick(...(await inside(window, /^unforgettable$/)));
+  const copied = await keys(window).evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
+    return clipboardData.getData('text/plain');
+  });
+  expect(copied).toBe('unforgettable');
+  await quit(app);
+});
+
+test('Stop interrupts the turn of the agent and leaves its session open', async () => {
+  const { app, window } = await open(['clinic']);
+  await tell(window, 'work');
+  await expect(screen(window)).toContainText('working');
+  await window.getByRole('button', { name: 'Stop' }).click();
+  await expect(screen(window)).toContainText('interrupted');
+  await tell(window, 'still there');
+  await expect(screen(window)).toContainText('received ["still there"]');
+  await quit(app);
+});
+
+test('two projects have two sessions, and going from one to the other loses nothing', async () => {
+  const { app, window, paths } = await open(['clinic', 'stock']);
+  const first = await whereabouts(window, 1);
+  await tell(window, 'lines 300');
+  await expect(screen(window)).toContainText('line 300');
+  await project(window, 'stock').click();
+  await expect(window.getByRole('heading', { name: 'stock' })).toBeVisible();
+  await expect(screen(window)).toContainText('ready');
+  await expect(screen(window)).not.toContainText('line 300');
+  const second = await whereabouts(window, 1);
+  expect([first.cwd, second.cwd]).toEqual(paths);
+  expect(second.args.at(-1)).not.toBe(first.args.at(-1));
+
+  // What an agent prints while another project is on screen is there on the way back.
+  await window.evaluate((path) => {
+    type Send = { dummyProof: { sendToSession(path: string, text: string): Promise<void> } };
+    return (globalThis as unknown as Send).dummyProof.sendToSession(path, 'behind your back');
+  }, paths[0] as string);
+  await window.getByRole('button', { name: 'Search', exact: true }).click();
+  await window.getByRole('searchbox', { name: 'Search in the session' }).fill('ready');
+  await expect(window.getByText('1 of 1')).toBeVisible();
+  await project(window, 'clinic').click();
+  await expect(window.getByRole('searchbox', { name: 'Search in the session' })).toBeHidden();
+  await expect(screen(window)).toContainText('received ["behind your back"]');
+  await window.mouse.move(...(await inside(window, /^line 300$/)));
+  await window.mouse.wheel(0, -200);
+  await expect(screen(window)).not.toContainText('behind your back');
+  for (let page = 0; page < 12; page++) await window.keyboard.press('Shift+PageUp');
+  await expect(screen(window)).toContainText('ready');
+  await expect(screen(window)).toContainText('line 1line 2');
+  await project(window, 'stock').click();
+  await expect(screen(window)).toContainText('ready');
+  await expect(screen(window)).not.toContainText('behind your back');
+  await quit(app);
+});
+
+test('when the agent dies, its conversation can be resumed, or another one started', async () => {
+  const { app, window } = await open(['clinic']);
+  const first = await whereabouts(window, 1);
+  process.kill(first.pid, 'SIGKILL');
+  await expect(window.getByText('The agent has left.')).toBeVisible();
+  await expect(window.getByRole('button', { name: 'Stop' })).toBeHidden();
+
+  await window.getByRole('button', { name: 'Resume' }).click();
+  await expect(window.getByRole('button', { name: 'Stop' })).toBeVisible();
+  // Typed sooner, the keys would wait in the terminal: the agent has to be there.
+  await expect.poll(async () => (await screen(window).textContent())?.match(/ready/g)?.length).toBe(2);
+  const second = await whereabouts(window, 2);
+  expect(second.args.slice(4)).toEqual(['--resume', first.args[5]]);
+  expect(second.args.slice(0, 4)).toEqual(first.args.slice(0, 4));
+
+  await tell(window, 'bye');
+  await window.getByRole('button', { name: 'New session' }).click();
+  await expect(window.getByRole('button', { name: 'Stop' })).toBeVisible();
+  // The screen is a new one too.
+  await expect(screen(window)).toHaveText(/^ready\s*$/);
+  const third = await whereabouts(window, 1);
+  expect(third.args[4]).toBe('--session-id');
+  expect(third.args[5]).not.toBe(first.args[5]);
+  await quit(app);
+});
+
+test('what the agent prints cannot reach the clipboard, the title or an unsafe address', async () => {
+  const { app, window } = await open(['clinic']);
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    Object.assign(globalThis, { opened });
+    Object.assign(shell, { openExternal: async (address: string) => opened.push(address) });
+  });
+  // Every way a page has to write in the clipboard, replaced: a failure here does not touch the person's own.
+  await window.evaluate(() => {
+    const written: unknown[] = [];
+    Object.assign(globalThis, { written });
+    for (const way of ['write', 'writeText']) {
+      Object.defineProperty(navigator.clipboard, way, { value: async (what: unknown) => written.push(what) });
+    }
+    document.execCommand = (command) => written.push(command) > 0;
+  });
+  const mark = `mark-${Date.now()}`;
+  const coded = Buffer.from(mark).toString('base64');
+  await say(
+    window,
+    `\u001b]52;c;${coded}\u0007\u001b]52;p;${coded}\u001b\\\u001b]0;taken\u0007\u001b]2;taken\u0007`,
+  );
+  const link = (address: string, text: string) => `\u001b]8;;${address}\u0007${text}\u001b]8;;\u0007`;
+  await say(
+    window,
+    `\r\n${link('https://example.test/page', 'safe-one')}\r\n${link('file:///etc/hosts', 'file-one')}\r\n${link('javascript:alert(1)', 'script-one')}\r\n`,
+  );
+  await expect(screen(window)).toContainText('script-one');
+  // Asked without reading it: what the person copied stays theirs.
+  const copied = await app.evaluate(
+    async ({ clipboard }, mark) => (await clipboard.readText()).includes(mark),
+    mark,
+  );
+  expect(copied).toBe(false);
+  expect(await window.evaluate(() => (globalThis as unknown as { written: unknown[] }).written)).toEqual([]);
+  expect(await window.title()).toBe('Dummy-Proof');
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getTitle())).toBe(
+    'Dummy-Proof',
+  );
+
+  const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+  expect(await opened()).toEqual([]);
+  for (const text of ['file-one', 'script-one', 'safe-one']) {
+    const [x, y] = await inside(window, new RegExp(`^${text}$`));
+    await window.mouse.move(x - 2, y);
+    await window.mouse.click(x, y);
+  }
+  await expect.poll(opened).toEqual(['https://example.test/page']);
+  await expect(window.locator('.terminal-host')).toHaveAttribute('title', 'https://example.test/page');
+  await quit(app);
+});
+
+test('the terminal follows the size of the window, and only that', async () => {
+  const { app, window } = await open(['clinic']);
+  const sizes = async () => (await screen(window).textContent())?.match(/\d+x\d+/g) ?? [];
+  await window.setViewportSize({ width: 1100, height: 700 });
+  await expect.poll(async () => (await sizes()).length).toBeGreaterThan(0);
+  await tell(window, 'settled');
+  await expect(screen(window)).toContainText('received ["settled"]');
+  const before = await sizes();
+  await tell(window, 'lines 100');
+  await expect(screen(window)).toContainText('line 100');
+  await tell(window, 'again');
+  await expect(screen(window)).toContainText('received ["again"]');
+  expect(before.length).toBeLessThan(5);
+  const fits = await window.evaluate(() => {
+    const [frame, screen] = ['.session-screen', '.xterm-screen'].map((name) =>
+      document.querySelector(name)?.getBoundingClientRect(),
+    );
+    return frame && screen && { right: frame.right - screen.right, bottom: frame.bottom - screen.bottom };
+  });
+  expect(fits?.right).toBeGreaterThanOrEqual(0);
+  expect(fits?.bottom).toBeGreaterThanOrEqual(0);
+  expect(await sizes()).toEqual([]);
+  await quit(app);
+});
+
+test('the person searches in what the agent said, far above the screen', async () => {
+  const { app, window } = await open(['clinic']);
+  await tell(window, 'lines 500');
+  await expect(screen(window)).toContainText('line 500');
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+Shift+F');
+  const field = window.getByRole('searchbox', { name: 'Search in the session' });
+  await expect(field).toBeFocused();
+  await field.fill('LINE 12');
+  // 12, and 120 to 129.
+  await expect(window.getByText('11 of 11')).toBeVisible();
+  await expect(screen(window)).toContainText('line 129');
+  await field.press('Shift+Enter');
+  await expect(window.getByText('10 of 11')).toBeVisible();
+  await field.press('Enter');
+  await field.press('Enter');
+  await expect(window.getByText('1 of 11', { exact: true })).toBeVisible();
+  await expect(screen(window)).toContainText('line 12line 13');
+  await window.screenshot({ path: test.info().outputPath('session-search.png'), scale: 'css' });
+  await field.press('Escape');
+  await expect(keys(window)).toBeFocused();
+  await expect(screen(window)).toContainText('line 500');
+  await quit(app);
+});
+
+test('the terminal is entered and left with the keyboard', async () => {
+  const { app, window } = await open(['clinic']);
+  await expect(keys(window)).toBeFocused();
+  // Tab belongs to the agent.
+  await window.keyboard.type('a\tb');
+  await window.keyboard.press('Enter');
+  await expect(screen(window)).toContainText('received ["a\\tb"]');
+  await window.keyboard.press('F6');
+  await expect(window.getByRole('button', { name: 'Stop' })).toBeFocused();
+  await window.keyboard.press('Shift+Tab');
+  await expect(keys(window)).toBeFocused();
+  await quit(app);
+});
+
+test('the keys of the person, which the agent has, go nowhere else', async () => {
+  const secret = `witness-${Date.now()}`;
+  const { app, window, paths } = await open(['clinic'], { env: { WITNESS_API_KEY: secret } });
+  const printed: string[] = [];
+  for (const output of [app.process().stdout, app.process().stderr]) {
+    output?.on('data', (text: Buffer) => printed.push(text.toString()));
+  }
+  await tell(window, 'has WITNESS_API_KEY');
+  await expect(screen(window)).toContainText('has it');
+  // All that the interface can ask, and all that is on its page.
+  const told = await window.evaluate(async (path) => {
+    const { dummyProof } = globalThis as unknown as { dummyProof: Bridge };
+    const size = { columns: 80, rows: 24 };
+    const answers = await Promise.all([
+      dummyProof.readSettings(),
+      dummyProof.listProjects(),
+      dummyProof.openProject(path),
+      dummyProof.detectAgent(),
+      dummyProof.startSession(path, 'open', size),
+      dummyProof.sendToSession(path, 'hello'),
+    ]);
+    return JSON.stringify(answers) + document.documentElement.outerHTML;
+  }, paths[0] as string);
+  expect(told).toContain('0.0.0');
+  expect(told).not.toContain(secret);
+  await quit(app);
+  expect(printed.join('')).not.toContain(secret);
+  const files = await readdir(test.info().outputPath(), { recursive: true, withFileTypes: true });
+  const written = files.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+  expect(written).toContain(join(data(), 'projects.json'));
+  for (const file of written) expect((await readFile(file)).includes(secret), file).toBe(false);
+});
+
+test('without the agent, the session says how to get it', async () => {
+  const { app, window } = await open(['clinic'], { agent: false });
+  await expect(window.getByText('Claude Code · Not found on this computer')).toBeVisible();
+  await expect(window.getByRole('link', { name: 'How to install it' })).toBeVisible();
+  await expect(window.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  // Nothing runs, so nothing is asked.
+  await app.close();
+});
+
+/** Keeps the questions the app asks before it closes, which wait for the answer of the test. */
+async function questions(app: ElectronApplication) {
+  await app.evaluate(({ dialog }) => {
+    const asked: unknown[] = [];
+    Object.assign(globalThis, { asked });
+    Object.assign(dialog, {
+      showMessageBox: (_window: unknown, question: unknown) =>
+        new Promise((response) => {
+          asked.push(question);
+          Object.assign(globalThis, { response });
+        }),
+    });
+  });
+  return {
+    asked: () => app.evaluate(() => (globalThis as unknown as { asked: unknown[] }).asked),
+    answer: (button: number) =>
+      app.evaluate((_, response) => {
+        (globalThis as unknown as { response(answer: object): void }).response({ response });
+      }, button),
+  };
+}
+
+test('closing with an agent running is asked first, and then ends it', async () => {
+  const { app, window, paths } = await open(['clinic', 'stock']);
+  const { pid } = await whereabouts(window, 1);
+  // It would outlive its terminal.
+  await tell(window, 'deaf');
+  await expect(screen(window)).toContainText('deafdeaf');
+  const { asked, answer } = await questions(app);
+  // Asked again before the person answers, it is still one question.
+  await app.evaluate(({ app }) => {
+    for (let i = 0; i < 3; i++) app.quit();
+  });
+  expect(await asked()).toMatchObject([
+    {
+      detail: `Still open: ${basename(paths[0] as string)}`,
+      buttons: ['Quit', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    },
+  ]);
+  await answer(1);
+  await tell(window, 'still there');
+  await expect(screen(window)).toContainText('received ["still there"]');
+  expect(alive(pid)).toBe(true);
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  expect(await asked()).toHaveLength(2);
+  const closed = app.waitForEvent('close');
+  await answer(0);
+  await closed;
+  await expect.poll(() => alive(pid)).toBe(false);
+});
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the session panel, on a large and on a small screen: ${theme}`, async () => {
+    const { app, window, refused } = await open(['clinic', 'stock', 'site'], {
+      settings: { theme, language: 'en' },
+    });
+    await say(
+      window,
+      '\u001b[2J\u001b[H\u001b[90mbatch 3 · booking an appointment\u001b[0m\r\n> writing the test before the code: booking_creation_test\r\n\u001b[31m  1 test, 0 passed, 1 failed (expected: red)\u001b[0m\r\n> writing the code that creates an appointment\r\n\u001b[32m  12 tests, 12 passed\u001b[0m\r\n\u001b[33m> visual check: 2 screenshots to review\u001b[0m',
+    );
+    await expect(screen(window)).toContainText('visual check');
+    await window.screenshot({ path: test.info().outputPath(`session-${theme}.png`), scale: 'css' });
+    await window.getByRole('button', { name: 'Passer en français' }).click();
+    await window.setViewportSize({ width: 800, height: 560 });
+    await expect(window.getByRole('button', { name: 'Arrêter' })).toBeVisible();
+    await window.screenshot({ path: test.info().outputPath(`session-${theme}-small-fr.png`), scale: 'css' });
+    const wide = await window.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+    expect(refused).toEqual([]);
+    await quit(app);
+  });
+}

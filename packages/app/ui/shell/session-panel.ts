@@ -1,0 +1,133 @@
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { Button } from '../kit/button';
+import { Icon } from '../kit/icon';
+import { T, Translator } from '../text/translator';
+import type { Step } from './session-terminal';
+import { Terminals } from './terminals';
+
+/** The real agent, in its terminal, for the project on screen. */
+@Component({
+  selector: 'dp-session-panel',
+  imports: [Button, Icon, T],
+  host: { class: 'session' },
+  template: `
+    <div class="session-screen ring" #frame></div>
+    <div class="session-foot">
+      @switch (session().state()) {
+        @case ('running') {
+          <button dpButton="danger" icon="stop" (click)="stop()" #first>{{ 'session.stop' | t }}</button>
+          <span class="session-hint">{{ 'session.leave' | t }}</span>
+        }
+        @case ('ended') {
+          <span role="status">{{ 'session.ended' | t }}</span>
+          <button dpButton="primary" (click)="start('resume')" #first>{{ 'session.resume' | t }}</button>
+          <button dpButton (click)="start('new')">{{ 'session.new' | t }}</button>
+        }
+        @case ('missing') {
+          <span role="status">Claude Code · {{ 'agent.missing' | t }}</span>
+          <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">{{ 'agent.install' | t }}</a>
+          <button dpButton (click)="start('open')" #first>{{ 'session.retry' | t }}</button>
+        }
+        @case ('failed') {
+          <span class="failed" role="alert">{{ 'session.failed' | t }}</span>
+          <button dpButton (click)="start('open')" #first>{{ 'session.retry' | t }}</button>
+        }
+        @default {
+          <span role="status">{{ 'session.starting' | t }}</span>
+        }
+      }
+      @if (session().state() === 'running' || session().state() === 'ended') {
+        @if (searching()) {
+          <label class="search ring session-search">
+            <dp-icon name="search" />
+            <span class="unseen">{{ 'session.search.field' | t }}</span>
+            <input
+              type="search"
+              [placeholder]="'session.search.field' | t"
+              (input)="find('here')"
+              (keydown.enter)="find('next')"
+              (keydown.shift.enter)="find('previous')"
+              (keydown.escape)="close()"
+              #words
+            />
+            <span role="status">
+              @if (result(); as result) {
+                {{ 'session.search.place' | t: { position: result.position, count: result.count } }}
+              }
+            </span>
+          </label>
+        } @else {
+          <button dpButton icon="search" class="session-search" (click)="searching.set(true)">
+            {{ 'session.search' | t }}
+          </button>
+        }
+      }
+    </div>
+  `,
+})
+export class SessionPanel {
+  readonly path = input.required<string>();
+  protected readonly session = computed(() => this.terminals.of(this.path()));
+  protected readonly searching = signal(false);
+  protected readonly result = signal<{ position: number; count: number } | undefined>(undefined);
+  private readonly words = viewChild<ElementRef<HTMLInputElement>>('words');
+  private readonly terminals = inject(Terminals);
+  private readonly translator = inject(Translator);
+  private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
+  private readonly first = viewChild<string, ElementRef<HTMLElement>>('first', { read: ElementRef });
+
+  constructor() {
+    const watcher = new ResizeObserver(() => this.session().fit());
+    inject(DestroyRef).onDestroy(() => watcher.disconnect());
+    effect(() => {
+      const session = this.session();
+      const frame = this.frame().nativeElement;
+      watcher.observe(frame);
+      session.leave = () => this.first()?.nativeElement.focus();
+      session.search = () => this.searching.set(true);
+      // What was searched in another project says nothing here.
+      this.searching.set(false);
+      this.result.set(undefined);
+      untracked(() => session.show(frame).then(() => session.focus()));
+    });
+    effect(() => this.words()?.nativeElement.focus());
+    effect(() => {
+      // Named again once it is on screen, and in the other language.
+      this.session().state();
+      this.session().name(this.translator.text('session.keys'));
+    });
+  }
+
+  protected find(step: Step): void {
+    const words = this.words()?.nativeElement.value ?? '';
+    this.result.set(words ? this.session().find(words, step) : undefined);
+  }
+
+  protected close(): void {
+    this.searching.set(false);
+    this.result.set(undefined);
+    this.session().clear();
+    this.session().focus();
+  }
+
+  protected stop(): void {
+    this.session().stop();
+    this.session().focus();
+  }
+
+  protected async start(how: 'open' | 'resume' | 'new'): Promise<void> {
+    await this.session().start(how);
+    this.session().focus();
+  }
+}

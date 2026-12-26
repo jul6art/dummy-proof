@@ -36,28 +36,34 @@ function outputOf(file: string, args: string[], options: SpawnOptions): Promise<
   });
 }
 
-function inherited(env: NodeJS.ProcessEnv): string {
+function pathOf(env: NodeJS.ProcessEnv): string {
+  // Windows calls it "Path".
   return Object.entries(env).find(([name]) => name.toUpperCase() === 'PATH')?.[1] ?? '';
 }
 
+// A mark first: the start files of the shell can print anything before the answer. Every shell reads these words
+// the same way.
+const question = "/usr/bin/printf '\\0'; /usr/bin/env -0";
+
 /**
- * The path of the person's own terminal. An app started from the desktop does not have it: on macOS and Linux,
- * it is asked to their login shell. Interactive, because most installers write in the start file of that one.
+ * The environment of the person's own terminal. An app started from the desktop does not have it: on macOS and
+ * Linux, it is asked to their login shell. Interactive, because most installers write in the start file of that one.
  */
-export async function loginPath(
+export async function loginEnvironment(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   timeout = 5_000,
-): Promise<string> {
-  if (platform === 'win32' || !env.SHELL) return inherited(env);
+): Promise<NodeJS.ProcessEnv> {
+  if (platform === 'win32' || !env.SHELL) return env;
   // Detached: an interactive shell would take over the terminal the app was started from.
-  const printed = await outputOf(env.SHELL, ['-ilc', '/usr/bin/env'], { env, timeout, detached: true });
-  // The last one: the start files of the shell can print anything before.
-  return (
-    printed
-      ?.match(/^PATH=.+$/gm)
-      ?.at(-1)
-      ?.slice('PATH='.length) ?? inherited(env)
+  const printed = await outputOf(env.SHELL, ['-ilc', question], { env, timeout, detached: true });
+  const entries = printed?.split('\0').slice(1, -1) ?? [];
+  if (entries.length === 0) return env;
+  return Object.fromEntries(
+    entries.map((entry) => {
+      const end = entry.indexOf('=');
+      return [entry.slice(0, end), entry.slice(end + 1)];
+    }),
   );
 }
 
@@ -80,13 +86,17 @@ export function findAgent(path: string, platform: NodeJS.Platform): string | und
     .find((file) => runs(file, platform));
 }
 
-export async function versionOf(file: string, path: string, timeout = 10_000): Promise<string | undefined> {
-  const printed = await outputOf(file, ['--version'], { env: { ...process.env, PATH: path }, timeout });
+export async function versionOf(
+  file: string,
+  env: NodeJS.ProcessEnv,
+  timeout = 10_000,
+): Promise<string | undefined> {
+  const printed = await outputOf(file, ['--version'], { env, timeout });
   // As its documentation writes it. Anything else it prints can hold another number.
   return printed?.match(/^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m)?.[1];
 }
 
-/** The environment of the person, with the shell of their account when nothing names it. */
+/** Its own environment, with the shell of the account when nothing names it. */
 function own(): NodeJS.ProcessEnv {
   if (process.env.SHELL) return process.env;
   try {
@@ -96,11 +106,21 @@ function own(): NodeJS.ProcessEnv {
   }
 }
 
-/** Looks for the agent the person installed. Its sign-in and its files are none of the app's business. */
-export async function detectAgent(): Promise<Agent> {
-  const path = await loginPath(own(), process.platform);
-  const file = findAgent(path, process.platform);
-  if (!file) return { found: false };
-  const version = await versionOf(file, path);
+/** The agent the person installed, and the environment it would have in their terminal. */
+export interface Installed {
+  file: string;
+  env: NodeJS.ProcessEnv;
+}
+
+/** Looks for the agent. Its sign-in and its files are none of the app's business. */
+export async function locateAgent(): Promise<Installed | undefined> {
+  const env = await loginEnvironment(own(), process.platform);
+  const file = findAgent(pathOf(env), process.platform);
+  return file ? { file, env } : undefined;
+}
+
+export async function describeAgent(installed: Installed | undefined): Promise<Agent> {
+  if (!installed) return { found: false };
+  const version = await versionOf(installed.file, installed.env);
   return version ? { found: true, version } : { found: true };
 }

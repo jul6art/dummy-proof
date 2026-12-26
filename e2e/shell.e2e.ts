@@ -74,9 +74,15 @@ test('the interface has no access to the system', async () => {
       'detectAgent',
       'forgetProject',
       'listProjects',
+      'onSession',
       'openProject',
       'readSettings',
+      'resizeSession',
       'saveSettings',
+      'sendToSession',
+      'startSession',
+      'stopSession',
+      'typeInSession',
     ],
   });
   const preferences = await app.evaluate(({ BrowserWindow }) => {

@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
-import { appFolder, fakeAgent, fakeShell, launch } from './app.ts';
+import { appFolder, fakeAgent, fakeShell, launch, quit } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 
@@ -82,7 +82,7 @@ for (const theme of ['dark', 'light'] as const) {
     await window.getByRole('button', { name: 'Passer en français' }).click();
     await expect(window.getByRole('heading', { name: "Que construisons-nous aujourd'hui ?" })).toBeVisible();
     await window.screenshot({ path: test.info().outputPath(`launch-${theme}-fr.png`), scale: 'css' });
-    await app.close();
+    await quit(app);
   });
 }
 
@@ -109,7 +109,7 @@ test('the projects show their stage and their batch, read from their files each 
   await expect(list).toHaveText([/Marketing site/]);
   await window.getByRole('searchbox', { name: 'Search projects' }).fill('zzz');
   await expect(window.getByText('No project with this name.')).toBeVisible();
-  await app.close();
+  await quit(app);
 });
 
 test('a project whose folder is gone says so, and can be forgotten', async () => {
@@ -121,11 +121,11 @@ test('a project whose folder is gone says so, and can be forgotten', async () =>
   await expect(window.getByText('Not found')).toHaveCount(2);
   await window.getByRole('button', { name: 'Forget Clinic bookings' }).click();
   await expect(window.getByText('Clinic bookings')).toHaveCount(0);
-  await app.close();
+  await quit(app);
   app = await launch(data());
   window = await app.firstWindow();
   await expect(window.getByRole('listitem').filter({ hasText: 'Not found' })).toHaveCount(1);
-  await app.close();
+  await quit(app);
   // Forgotten by the app, not deleted from the disk.
   expect(await readdir(join(stock, '.dummy-proof'))).toEqual(['state.json']);
 });
@@ -142,7 +142,7 @@ test('without the agent, its card says how to install it and the field still wor
   await expect(idea(window)).toHaveValue('A booking tool');
   await expect(window.getByRole('button', { name: /Codex/ })).toBeDisabled();
   await expect(window.getByText('Coming next')).toBeVisible();
-  await app.close();
+  await quit(app);
 });
 
 test('starting asks for the folder first, then opens the kickoff with the text', async () => {
@@ -168,7 +168,7 @@ test('starting asks for the folder first, then opens the kickoff with the text',
   ).toBeVisible();
   // Nothing is written in the folder of the person yet.
   expect(await readdir(folder)).toEqual([]);
-  await app.close();
+  await quit(app);
 });
 
 test('with a folder chosen, starting does not ask again', async () => {
@@ -188,7 +188,7 @@ test('with a folder chosen, starting does not ask again', async () => {
   await expect(window.getByRole('main')).toContainText('Use my house rules');
   await expect(window.getByRole('main')).toContainText('brief.md');
   expect(await opened()).toBe(2);
-  await app.close();
+  await quit(app);
 });
 
 test('the interface can neither open nor forget a folder nobody chose', async () => {
@@ -211,7 +211,7 @@ test('the interface can neither open nor forget a folder nobody chose', async ()
   for (const answer of answers) expect(answer).toContain('Not a chosen folder');
   const kept = JSON.parse(await readFile(join(data(), 'projects.json'), 'utf8')) as { path: string }[];
   expect(kept.map(({ path }) => path)).toEqual(paths);
-  await app.close();
+  await quit(app);
 });
 
 test('two paths to one folder are one project', async () => {
@@ -231,7 +231,7 @@ test('two paths to one folder are one project', async () => {
   }
   await expect(window.getByRole('listitem').filter({ hasText: 'New thing' })).toHaveCount(1);
   await expect(window.getByText('Shortcut')).toHaveCount(0);
-  await app.close();
+  await quit(app);
 });
 
 test('nothing is read outside the data of the app before a folder is chosen', async () => {
@@ -261,7 +261,8 @@ test('nothing is read outside the data of the app before a folder is chosen', as
   const agents = (process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']).map((name) =>
     join(fakeAgent, name),
   );
-  const shell = process.platform === 'win32' ? [] : [[fakeShell, '-ilc', '/usr/bin/env']];
+  const shell =
+    process.platform === 'win32' ? [] : [[fakeShell, '-ilc', "/usr/bin/printf '\\0'; /usr/bin/env -0"]];
   const before = await seen();
   expect(before.outside).toEqual(agents);
   expect(before.started).toEqual([...shell, [agents.at(-1), '--version']]);
@@ -273,7 +274,7 @@ test('nothing is read outside the data of the app before a folder is chosen', as
   expect(read).toContain(join(folder, '.dummy-proof', 'state.json'));
   expect(read.filter((path) => path !== folder && !path.startsWith(folder + sep))).toEqual([]);
   expect(after.started).toEqual(before.started);
-  await app.close();
+  await quit(app);
 });
 
 test('the whole screen is reached with the keyboard, in the order it is read', async () => {
@@ -315,7 +316,7 @@ test('the whole screen is reached with the keyboard, in the order it is read', a
     expect(seen.ring, String(name)).toBe(true);
     await window.keyboard.press('Tab');
   }
-  await app.close();
+  await quit(app);
 });
 
 test('two hundred projects and a very long name do not break the screen', async () => {
@@ -338,6 +339,6 @@ test('two hundred projects and a very long name do not break the screen', async 
     const wide = await window.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(wide).toBeLessThanOrEqual(0);
     await expect(window.getByRole('button', { name: /theme|thème/ })).toBeInViewport();
-    await app.close();
+    await quit(app);
   }
 });
