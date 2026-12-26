@@ -198,14 +198,19 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
   const [accepted, batches] = [await acceptedIn(root), await breakdownOf(project)];
   const paths = (await filesAt(root, [recordsFolder])).filter((path) => recordName.test(path)).sort();
   const marks = await treeOf(root, paths);
+  const isAcceptedNow = (path?: string) => path !== undefined && accepted.get(path) === marks.get(path);
+  const replacing = (said: string, path: string) =>
+    paths.find((one) => one !== path && Number(recordName.exec(one)?.[1]) === Number(/\d+/.exec(said)?.[0]));
   return Promise.all(
     paths.map(async (path) => {
       const text = (await read(root, path)) ?? '';
       const batch = batches.find(({ record }) => record === path);
-      const isAccepted = accepted.get(path) === marks.get(path);
+      const isAccepted = isAcceptedNow(path);
       const said = statusLine.exec(text)?.[3] ?? '';
-      // The one of a batch is replaced by another one only once the person has accepted it.
-      const isOver = /^(supersed|remplac)/i.test(said) && (!batch || accepted.has(path));
+      // What a batch is made from, or what the person accepted, is only replaced by another one that they accepted: the
+      // word alone would have it forgotten, whatever was changed in it.
+      const isTheirs = batch !== undefined || accepted.has(path);
+      const isOver = /^(supersed|remplac)/i.test(said) && (!isTheirs || isAcceptedNow(replacing(said, path)));
       const now = isAccepted ? (batch?.status === 'done' ? 'done' : 'accepted') : 'proposed';
       const title = /^#\s+(\S.*)$/m.exec(text)?.[1]?.replace(/^ADR[-\s]?\d+\s*[—–:.-]\s*/i, '');
       return {

@@ -310,6 +310,28 @@ describe('a decision record', () => {
     await expect(acceptRecords(project, await marks(project))).rejects.toMatchObject({ code: 'changed' });
   });
 
+  it('is replaced by another one that the person accepted, and not by a word', async () => {
+    const project = await planned();
+    await cut(project);
+    await acceptRecords(project, await marks(project));
+    const path = four[1]?.record ?? '';
+    // A command writes it: no tool can.
+    const over = record('slots', '- **Status**: Superseded by ADR-0009').replace('- [ ] It closes.', '');
+    await write(project, path, over);
+    const status = async () => (await recordsOf(project)).find((one) => one.path === path)?.status;
+    expect(await status()).toBe('proposed');
+    expect(await seen(project, 'decisions')).toBe('empty');
+    await write(project, 'docs/adr/0009-slots.md', record('slots'));
+    expect(await status()).toBe('proposed');
+    const next = (await recordsOf(project)).find(({ number }) => number === '0009');
+    await acceptRecords(project, { 'docs/adr/0009-slots.md': next?.print ?? '' });
+    expect(await status()).toBe('superseded');
+    expect(await seen(project, 'decisions')).toBe('ticked');
+    // One that no batch comes from, too, once it was accepted.
+    await write(project, 'docs/adr/0009-slots.md', record('slots', '- **Status**: Superseded by ADR-0010'));
+    expect((await recordsOf(project)).at(-1)?.status).toBe('proposed');
+  });
+
   it('is accepted in the language it is written in', async () => {
     const project = await planned();
     await cut(project);
