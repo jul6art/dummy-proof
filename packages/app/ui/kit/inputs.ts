@@ -38,6 +38,8 @@ export class Writing {
 export interface Choice {
   value: string;
   label: string;
+  /** What it means, under its name. */
+  about?: string | undefined;
   recommended?: boolean;
 }
 
@@ -56,7 +58,7 @@ export interface Choice {
             [checked]="option.value === value()"
             (change)="value.set(option.value)"
           />
-          <span class="choice-text">{{ option.label }}</span>
+          <span class="choice-text">{{ option.label }}@if (option.about) {<span class="hint">{{ option.about }}</span>}</span>
           @if (option.recommended) {
             <dp-badge>{{ 'choices.recommended' | t }}</dp-badge>
           }

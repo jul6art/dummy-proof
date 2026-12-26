@@ -8,6 +8,7 @@ import { type Expected, isCommand, isReport, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
 import { identityOf } from './identity.ts';
 import { type Count, countTests } from './junit.ts';
+import { licenseIn } from './licenses.ts';
 import { names, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from './tree.ts';
@@ -46,6 +47,12 @@ const reasons = [
   'not-written-down',
   /** These fields of the identity sheet wait for the person. */
   'field-missing',
+  /** The person has not approved the starter kit, or these files of it have changed since. */
+  'not-approved',
+  'no-commit',
+  /** Git follows no license, in a repository that was there before the project. */
+  'no-license',
+  'no-license-at-first',
 ] as const;
 export type Reason = (typeof reasons)[number];
 
@@ -186,6 +193,8 @@ export interface Context {
   isAgreed(command: string[]): Promise<boolean>;
   /** Whether the person signed files as they are. */
   isSigned(print: string): Promise<boolean>;
+  /** The files of the starter kit that the person approved last, each with its mark. */
+  approved(): Promise<Record<string, string> | undefined>;
 }
 
 type Read<Type extends Expected['type']> = (
@@ -327,7 +336,25 @@ const identity: Read<'identity'> = async (root) => {
   return missing.length > 0 ? { reason: 'field-missing', fields: missing } : { fields: Object.keys(values) };
 };
 
-const readers = { tests, command, score, file, capture, signature, rulings, identity };
+const kit: Read<'kit'> = async (root, _, { approved }) => {
+  const marks = await approved();
+  if (!marks) return { reason: 'not-approved' };
+  const names = Object.keys(marks);
+  const tree = await treeOf(root, names);
+  const changed = names.filter((name) => tree.get(name) !== marks[name]);
+  return changed.length > 0
+    ? { reason: 'not-approved', files: changed }
+    : { files: names, tree: printOf(tree) };
+};
+
+const license: Read<'license'> = async (root) => {
+  const { missing } = await identityOf({ root });
+  if (missing.includes('license')) return { reason: 'field-missing', fields: ['license'] };
+  const found = await licenseIn(root);
+  return 'file' in found ? { files: [found.file] } : found;
+};
+
+const readers = { tests, command, score, file, capture, signature, rulings, identity, kit, license };
 
 /** Reads what a box expects, and nothing else: the one who asks does not choose the command. */
 export function evidenceOf(root: string, expected: Expected, context: Context): Promise<Evidence> {
@@ -339,11 +366,17 @@ export async function isStale(root: string, expected: Expected, evidence: Eviden
   return (await hasChanged(root, expected, evidence).catch(unlessOutside)) ?? true;
 }
 
-async function hasChanged(root: string, expected: Expected, { tree, reports }: Evidence): Promise<boolean> {
+async function hasChanged(
+  root: string,
+  expected: Expected,
+  { tree, reports, files: named = [] }: Evidence,
+): Promise<boolean> {
   if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
   // Another one since, or a document that lost one.
   if (expected.type === 'rulings') return (await rulingsIn(root, expected.in)).missing.length > 0;
   if (expected.type === 'identity') return (await identityOf({ root })).missing.length > 0;
+  if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
+  if (expected.type === 'license') return 'reason' in (await licenseIn(root));
   if (expected.type !== 'tests' && expected.type !== 'command') return false;
   const files = await filesCovered(root, expected.covers, reports);
   return !files || tree !== printOf(await treeOf(root, files));

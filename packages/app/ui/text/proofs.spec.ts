@@ -74,6 +74,36 @@ describe('the line under a box', () => {
       'waiting for you to agree to its command: npm test',
     ],
     [
+      'that the starter kit waits for the person',
+      { expects: { type: 'kit' } },
+      'current',
+      'waiting for you to approve the starter kit',
+    ],
+    [
+      'that a file of the starter kit has changed since they approved it',
+      { expects: { type: 'kit' }, last: proof({ reason: 'not-approved', files: ['README.md'] }) },
+      'current',
+      'changed since you approved it: README.md',
+    ],
+    [
+      'what they approved',
+      { status: 'ticked', last: proof({ expected: { type: 'kit' }, files: ['LICENSE', 'README.md'] }) },
+      'ok',
+      'approved by you: LICENSE, README.md · 4 min ago',
+    ],
+    [
+      'that the license waits for the first commit, which is no failure',
+      { expects: { type: 'license' }, last: proof({ reason: 'no-commit' }) },
+      'todo',
+      'no commit yet: the first one holds the license',
+    ],
+    [
+      'where the license is',
+      { status: 'ticked', last: proof({ expected: { type: 'license' }, files: ['LICENSE'] }) },
+      'ok',
+      'LICENSE is committed · 4 min ago',
+    ],
+    [
       'who let it go, and why',
       { status: 'waived', waiver: { at: ago(130), by: 'the person', reason: 'No network here' } },
       'waived',
@@ -126,6 +156,10 @@ describe('the line under a box', () => {
       'not-signed': true,
       'not-written-down': true,
       'field-missing': true,
+      'not-approved': true,
+      'no-commit': true,
+      'no-license': true,
+      'no-license-at-first': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

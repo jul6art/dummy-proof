@@ -94,6 +94,11 @@ export async function prove(
         (await wordsOf(root, place, checklist)).some(
           ({ act, box, files }) => act === 'sign' && box === id && files === print,
         ),
+      approved: async () => {
+        const { files } =
+          (await wordsOf(root, place, checklist)).findLast(({ act }) => act === 'approve') ?? {};
+        return files && typeof files === 'object' ? (files as Record<string, string>) : undefined;
+      },
     });
     const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
     // Stopped on the way, it says nothing of the code: the box stays as it was.

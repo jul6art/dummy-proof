@@ -23,7 +23,11 @@ const private_ = [
 const touches = (text: string) => private_.some((pattern) => pattern.test(text));
 
 /** The rules name the settings of the agent in the project, to keep it from writing them. They read none. */
-const rules = ['packages/engine/src/rules.ts', 'packages/engine/test/rules.test.ts'];
+const rules = [
+  'packages/engine/src/rules.ts',
+  'packages/engine/test/kit.test.ts',
+  'packages/engine/test/rules.test.ts',
+];
 const named = /\.claude\\?\/(settings|commands)/gi;
 
 it('would see the code read them', () => {

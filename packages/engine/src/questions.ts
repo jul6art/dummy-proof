@@ -6,7 +6,7 @@ import { samePlace } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log, personFile } from './gate.ts';
-import { type IdentityField, valueFrom } from './identity.ts';
+import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState } from './state.ts';
@@ -37,7 +37,9 @@ export type Pending =
   | { id: string; at: string; question: Question }
   | { id: string; at: string; waiver: { place: Place; why: string } & ({ box: string } | FilesToWaive) }
   | { agreement: { place: Place; box: string; command: string[] } }
-  | { signature: { place: Place; box: string } };
+  | { signature: { place: Place; box: string } }
+  /** The files of the starter kit to read and approve, or their commit. */
+  | { kit: { place: Place; box: string } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
 export type Answer = { id: string } & (
@@ -159,7 +161,10 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     return [{ agreement: { place, box, command } }];
   });
   const toSign: Pending[] = [];
+  const isFilled = (await identityOf(project)).missing.length === 0;
   for (const { id: box, expects } of empty) {
+    if (isFilled && (expects.type === 'kit' || expects.type === 'license'))
+      toSign.push({ kit: { place, box } });
     if (expects.type !== 'signature') continue;
     const files = await Promise.all(
       (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),

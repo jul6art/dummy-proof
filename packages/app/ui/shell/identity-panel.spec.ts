@@ -100,7 +100,7 @@ describe('the identity sheet on screen', () => {
   it('says why nothing was written, and keeps what they wrote', async () => {
     const fillField = vi.fn(async (): Promise<Outcome> => 'secret');
     const { open, page, press, settle } = await show(started, { fillField });
-    await open('license');
+    await open('url');
     const input = page.querySelector<HTMLInputElement>('.identity-form input');
     if (!input) throw new Error('No field');
     expect(input.value).toBe('');
@@ -128,6 +128,40 @@ describe('the identity sheet on screen', () => {
     page.querySelectorAll<HTMLInputElement>('.identity-form input')[1]?.click();
     await press('Save');
     expect(bridge.fillField).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'documents', 'local');
+  });
+
+  it('says what each license allows, where its text is, and recommends none', async () => {
+    const { bridge, open, page, press, settle } = await show(started);
+    await open('license');
+    const form = page.querySelector('.identity-form');
+    const names = [...(form?.querySelectorAll('.choice-text') ?? [])].map(
+      (one) => one.firstChild?.textContent,
+    );
+    expect(names).toEqual([
+      'MIT',
+      'Apache-2.0',
+      'GPL-3.0',
+      'AGPL-3.0',
+      'MPL-2.0',
+      'All rights reserved',
+      'My own text',
+    ]);
+    expect(form?.querySelectorAll('.choice-text .hint')).toHaveLength(7);
+    expect(form?.querySelectorAll('input:checked')).toHaveLength(0);
+    expect(form?.textContent).not.toContain('Recommended');
+    const links = [...(form?.querySelectorAll('a') ?? [])].map(({ href, rel }) => [
+      new URL(href).protocol,
+      rel,
+    ]);
+    expect(links).toEqual(Array.from({ length: 5 }, () => ['https:', 'noopener']));
+    form?.querySelectorAll('input')[5]?.click();
+    await settle();
+    await press('Save');
+    expect(bridge.fillField).toHaveBeenCalledExactlyOnceWith(
+      '/work/clinic',
+      'license',
+      'all-rights-reserved',
+    );
   });
 
   it('says that a public repository makes the brief public', async () => {

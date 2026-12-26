@@ -31,14 +31,40 @@ const often: Record<string, PlainKey> = {
   'each-batch': 'value.each-batch',
   never: 'value.never',
 };
-/** The fields that hold one of a few values, and how each one reads. */
-const known: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
+/** The fields that hold one of a few values, and how each one reads. The others are names, the same everywhere. */
+const known: Partial<Record<IdentityField, Record<string, PlainKey | undefined>>> = {
   visibility: { private: 'value.private', public: 'value.public' },
   documents: { repository: 'value.repository', local: 'value.local' },
+  license: {
+    MIT: undefined,
+    'Apache-2.0': undefined,
+    'GPL-3.0': undefined,
+    'AGPL-3.0': undefined,
+    'MPL-2.0': undefined,
+    'all-rights-reserved': 'value.all-rights-reserved',
+    own: 'value.own',
+  },
   push: often,
   tag: often,
   work: { 'sub-agents': 'value.sub-agents', 'in-series': 'value.in-series' },
 };
+
+/** What each license allows, in a sentence. None is better than the others: it is for the person to say. */
+const allowed: Record<string, PlainKey> = {
+  MIT: 'about.MIT',
+  'Apache-2.0': 'about.Apache-2.0',
+  'GPL-3.0': 'about.GPL-3.0',
+  'AGPL-3.0': 'about.AGPL-3.0',
+  'MPL-2.0': 'about.MPL-2.0',
+  'all-rights-reserved': 'about.all-rights-reserved',
+  own: 'about.own',
+};
+
+/** What a value means, where its name does not say it. */
+export function aboutOf(field: IdentityField | undefined, value: string, t: Translator): string | undefined {
+  const key = field === 'license' && Object.hasOwn(allowed, value) ? allowed[value] : undefined;
+  return key && t.text(key);
+}
 
 /** The values of a field that has only a few. */
 export function choicesOf(field: IdentityField): string[] | undefined {
@@ -76,6 +102,13 @@ export function valueText(field: IdentityField, value: unknown, t: Translator): 
     .map((one) => t.language(one.trim()))
     .join(', ');
 }
+
+/** What the person picks from: each value of a field that has only a few, whatever the agent named. */
+export const optionsFor = ({ field, options }: Question): readonly string[] =>
+  (field && choicesOf(field)) || options;
+
+/** Whether an answer in other words can be one. */
+export const takesOwnWords = ({ field }: Question): boolean => !field || !choicesOf(field);
 
 /** An option of a question, as the person reads it. */
 export const optionText = ({ field }: Question, option: string, t: Translator): string =>

@@ -1,0 +1,7 @@
+Copyright (c) <year> <copyright holders>. Tous droits réservés.
+
+Aucune licence n'accompagne cette œuvre. Sans l'autorisation écrite des
+titulaires des droits, personne ne peut la copier, la modifier, la publier, la
+partager ni la vendre, en tout ou en partie, sauf dans les cas prévus par la loi.
+
+Pouvoir la lire ne donne aucun droit de s'en servir.

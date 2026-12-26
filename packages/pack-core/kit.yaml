@@ -1,0 +1,17 @@
+# The files that a project starts with. The person reads each of them, and approves the ones they keep.
+message:
+  en: Start the project
+  fr: Démarre le projet
+files:
+  - path: README.md
+    from: { en: kit/readme.en.md, fr: kit/readme.fr.md }
+  - path: .gitignore
+    from: { en: kit/gitignore.en.txt, fr: kit/gitignore.fr.txt }
+  - path: .editorconfig
+    from: { en: kit/editorconfig.txt, fr: kit/editorconfig.txt }
+  - path: CLAUDE.md
+    from: { en: kit/project.en.md, fr: kit/project.fr.md }
+  - path: docs/claude/core.md
+    from: { en: kit/core.en.md, fr: kit/core.fr.md }
+  - path: docs/handoff.md
+    from: { en: kit/handoff.en.md, fr: kit/handoff.fr.md }

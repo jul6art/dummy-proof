@@ -26,6 +26,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     // What only the person can fill is not for the agent.
     const theirs = pending.flatMap((one) => {
       if ('signature' in one) return [one.signature.box];
+      if ('kit' in one) return [one.kit.box];
       return 'agreement' in one ? [one.agreement.box] : [];
     });
     const { boxes, strays } = await gateOf(project, place);

@@ -13,9 +13,10 @@ import { Button } from '../kit/button';
 import { type Choice, Choices, Writing } from '../kit/inputs';
 import { Meter } from '../kit/meter';
 import { Card } from '../kit/surfaces';
-import { labelOf, optionText } from '../text/identity';
+import { aboutOf, labelOf, optionsFor, optionText, takesOwnWords } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
+import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
 import { Requests } from './requests';
 import { WaiverCard } from './waiver-card';
@@ -23,7 +24,7 @@ import { WaiverCard } from './waiver-card';
 /** All that the agent asks, on one page. The person picks an option, or writes their own answer, and records them all. */
 @Component({
   selector: 'dp-questions-page',
-  imports: [Button, Card, Choices, Meter, Outside, T, WaiverCard, Writing],
+  imports: [Button, Card, Choices, LicenseTexts, Meter, Outside, T, WaiverCard, Writing],
   host: { class: 'asks' },
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'ask.page' | t }}</h2>
@@ -46,6 +47,8 @@ import { WaiverCard } from './waiver-card';
             }
             @if (one.question.field === 'documents') {
               <dp-outside />
+            } @else if (one.question.field === 'license') {
+              <dp-license-texts />
             }
             <p class="hint">{{ 'ask.why' | t: { why: drawn(one.question.why) } }}</p>
             @if (one.question.field; as field) {
@@ -104,12 +107,13 @@ export class QuestionsPage {
 
   protected optionsOf({ question }: Extract<Request, { question: unknown }>): Choice[] {
     return [
-      ...question.options.map((option, i) => ({
+      ...optionsFor(question).map((option, i) => ({
         value: String(i),
         label: optionText(question, option, this.translator),
+        about: aboutOf(question.field, option, this.translator),
         recommended: option === question.recommended,
       })),
-      { value: 'own', label: this.translator.text('ask.own') },
+      ...(takesOwnWords(question) ? [{ value: 'own', label: this.translator.text('ask.own') }] : []),
     ];
   }
 

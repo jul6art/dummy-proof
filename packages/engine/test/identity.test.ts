@@ -36,20 +36,20 @@ describe('a question about the sheet', () => {
   it('fills its field with the words of the person, and is a ruling like the others', async () => {
     const project = await start();
     const [license = '', languages = '', push = ''] = await ask(project, [
-      about('license', ['MIT', 'All rights reserved']),
+      about('license', ['MIT', 'all-rights-reserved']),
       about('interfaceLanguages', ['en', 'en, fr']),
       about('push', ['on-request', 'never']),
     ]);
     expect((await identityOf(project)).values.license).toBeUndefined();
     await rule(project, [
-      { id: license, answer: 'My own license' },
+      { id: license, answer: ' GPL-3.0 ' },
       { id: languages, answer: 'en, fr' },
     ]);
     const { values, missing } = await identityOf(project);
-    expect(values).toMatchObject({ license: 'My own license', interfaceLanguages: ['en', 'fr'] });
+    expect(values).toMatchObject({ license: 'GPL-3.0', interfaceLanguages: ['en', 'fr'] });
     expect(missing).not.toContain('license');
     expect(missing).toContain('push');
-    expect((await rulingsOf(project)).map(({ answer }) => answer)).toEqual(['My own license', 'en, fr']);
+    expect((await rulingsOf(project)).map(({ answer }) => answer)).toEqual([' GPL-3.0 ', 'en, fr']);
     // The one they left is still asked.
     expect((await pendingOf(project)).map((one) => 'id' in one && one.id)).toEqual([push]);
   });
@@ -73,7 +73,7 @@ describe('a question about the sheet', () => {
   it('writes nothing at all when one answer is not a value, or looks like a key', async () => {
     const project = await start();
     const [license = '', visibility = ''] = await ask(project, [
-      about('license', ['MIT', 'Other']),
+      about('license', ['MIT', 'own']),
       about('visibility', ['private', 'public']),
     ]);
     const sheet = await text(project, 'project.yaml');
@@ -133,7 +133,7 @@ describe('the identity sheet', () => {
     const project = await start();
     const sheet = `${await text(project, 'project.yaml')}# My rule\npush: never # for good\ntests: { command: [run], report: r.xml }\n`;
     await put(project, 'project.yaml', sheet);
-    await fillIdentity(project, { license: 'Use only' });
+    await fillIdentity(project, { license: 'own' });
     const filled = await text(project, 'project.yaml');
     expect(filled).toContain('# My rule\npush: never # for good\ntests: ');
     expect(filled).toContain('# The identity sheet of the project.\n');
@@ -162,7 +162,7 @@ describe('the identity sheet', () => {
       'https://me:word@example.com/clinic.git',
       `https://${'a1B2'.repeat(8)}@example.com/clinic.git`,
       'https://:word@example.com/clinic.git',
-      `hf${'_'}${'aBcD'.repeat(9)}`,
+      `hf${'_'}${'aB1D'.repeat(9)}`,
       `SG${'.'}${'a1B2'.repeat(5)}.${'a1B2'.repeat(5)}`,
       `dop${'_'}v1_${'a1b2'.repeat(16)}`,
       `pypi${'-'}${'a1B2'.repeat(12)}`,
@@ -176,6 +176,7 @@ describe('the identity sheet', () => {
     }
     for (const wrong of [
       { license: ' ' },
+      { license: 'Use only' },
       { conversation: 'Ignore the gate' },
       { interfaceLanguages: [] },
       { interfaceLanguages: ['en', 'en'] },

@@ -143,7 +143,10 @@ test('opening a project starts the agent in its folder, with three options and n
   ]);
   expect(JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'))).toEqual({
     disableAllHooks: false,
-    env: { DUMMY_PROOF_RUNTIME: electronPath, DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json') },
+    env: {
+      DUMMY_PROOF_RUNTIME: electronPath,
+      DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
+    },
   });
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
   await expect(window.getByText('Stage 4 · Development')).toBeVisible();
@@ -921,7 +924,7 @@ for (const theme of ['dark', 'light'] as const) {
       why: 'It is the usual one',
     });
     const questions = [
-      about('license', 'Who can use, change and sell this work?', ['All rights reserved', 'MIT']),
+      about('license', 'Who can use, change and sell this work?', ['all-rights-reserved', 'MIT']),
       about('documents', 'Do the documents of the project go in the repository?', ['repository', 'local']),
       about('interfaceLanguages', 'Which languages does the interface speak?', ['en, fr', 'en']),
     ];
@@ -932,6 +935,9 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('radio', { name: 'English, French' })).toBeVisible();
     await expect(page).toContainText('another computer that clones the repository does not have them.');
     await window.screenshot({ path: test.info().outputPath(`kickoff-questions-${theme}.png`), scale: 'css' });
+    // Each license is there, whichever the agent named, with what it allows.
+    await expect(page).toContainText('Nobody can use it, copy it or change it without your permission.');
+    await expect(page.getByRole('link', { name: 'MPL-2.0' })).toBeVisible();
     await page.getByRole('radio', { name: 'All rights reserved' }).check();
     await page.getByRole('radio', { name: 'Out of the repository, on this computer' }).check();
     await page.getByRole('radio', { name: 'English, French' }).check();
@@ -954,7 +960,7 @@ for (const theme of ['dark', 'light'] as const) {
     await panel.getByRole('button', { name: 'Take what is usual for the rest' }).click();
     await expect(panel).toContainText('Every field is filled.');
     const sheet = await readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
-    expect(sheet).toContain('license: All rights reserved\n');
+    expect(sheet).toContain('license: all-rights-reserved\n');
     expect(sheet).toContain('documents: local\n');
     await quit(app);
 

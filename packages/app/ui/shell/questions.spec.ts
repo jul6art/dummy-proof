@@ -145,6 +145,22 @@ describe('the page of the questions', () => {
     expect(banner?.textContent).toContain('2 questions');
   });
 
+  it('has each license to choose from, whichever the agent named', async () => {
+    const about = { options: ['MIT', 'own'], recommended: 'MIT', field: 'license' };
+    const { banner, bridge, page, pick, press } = await show([question('q1', about)]);
+    // Two of them are named, and there are seven: it is not a question of two buttons.
+    expect(banner?.querySelectorAll('button')).toHaveLength(1);
+    const options = [...page.querySelectorAll('.choice')].map((one) => one.textContent);
+    expect(options).toHaveLength(7);
+    expect(options[0]).toContain('MITAnybody can use it');
+    expect(options[0]).toContain('Recommended');
+    expect(page.textContent).not.toContain('Another answer');
+    expect(page.querySelectorAll('.license-links a')).toHaveLength(5);
+    await pick(3);
+    await press('Record the rulings');
+    expect(bridge.rule).toHaveBeenLastCalledWith('/work/clinic', [{ id: 'q1', answer: 'AGPL-3.0' }]);
+  });
+
   it('has the documents answered on the page, where their meaning is', async () => {
     const about = { options: ['repository', 'local'], recommended: 'repository', field: 'documents' };
     const { banner } = await show([question('q1', about)]);

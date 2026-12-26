@@ -17,6 +17,7 @@ import { placeAtWork, readState, writeState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 
+export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { keepBrief, type Piece } from './brief.ts';
 export { valueFrom } from './identity.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';

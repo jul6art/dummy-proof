@@ -12,6 +12,8 @@ export { type BoxSeen, type Gate, gateOf, note, noteStrays, type Proof } from '.
 export { fieldsToAsk, type Identity, type IdentityField, identityOf, type Sheet } from './identity.ts';
 export { type Count, countTests } from './junit.ts';
 export { repositoryOf } from './kickoff.ts';
+export { type Kit, type KitFile, kitOf, proposeKit } from './kit.ts';
+export { type License, licenses } from './licenses.ts';
 export {
   type Checklists,
   commandsOf,

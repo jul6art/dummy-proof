@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
+import { licenses } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
 
@@ -69,7 +70,7 @@ const fields: Record<IdentityField, Field> = {
   conversation: { holds: isLanguage, usual: 'en' },
   interfaceLanguages: { holds: listOf(isLanguage, 1), usual: ['en'] },
   // The person chooses it: nobody gives away their work by leaving a field as it was.
-  license: { holds: isLine },
+  license: { holds: oneOf(...licenses) },
   visibility: { holds: oneOf('private', 'public'), usual: 'private' },
   // Said when the project is made, and until the kickoff is over.
   documents: { holds: oneOf('repository', 'local') },

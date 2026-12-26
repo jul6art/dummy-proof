@@ -1,0 +1,7 @@
+Copyright (c) <year> <copyright holders>. All rights reserved.
+
+No license is given with this work. Without the written permission of the
+copyright holders, nobody may copy, change, publish, share or sell it, in whole
+or in part, except where the law allows it.
+
+To be able to read it gives no right to use it.

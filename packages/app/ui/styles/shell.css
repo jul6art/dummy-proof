@@ -741,7 +741,7 @@ button.project {
 }
 
 .identity-row:hover {
-  background: var(--raised);
+  background: var(--ground);
 }
 
 .identity-form {
@@ -1005,4 +1005,21 @@ button.project {
   font: 13px / 1.6 var(--mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.license-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.license-links a {
+  color: inherit;
+}
+
+.choice-text .hint {
+  display: block;
 }

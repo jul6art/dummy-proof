@@ -29,7 +29,11 @@ export type Expected =
   /** Every ruling of the person, named by its id in one of these files or folders. */
   | { type: 'rulings'; in: string[] }
   /** The identity sheet, each field it needs filled. */
-  | { type: 'identity' };
+  | { type: 'identity' }
+  /** The files of the starter kit that the person approved, as they approved them. */
+  | { type: 'kit' }
+  /** The license, in the first commit. */
+  | { type: 'license' };
 
 export type ProofType = Expected['type'];
 
@@ -87,6 +91,8 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   signature: [{}, { of: texts }],
   rulings: [{ in: texts }, {}],
   identity: [{}, {}],
+  kit: [{}, {}],
+  license: [{}, {}],
 };
 
 /** Says what is wrong in what a box expects, or nothing. A mistake here would be a box nothing can tick. */

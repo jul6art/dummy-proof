@@ -1,0 +1,24 @@
+# Les secrets et les réglages locaux : jamais commités
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Ce que laissent les systèmes et les éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# Les journaux et les fichiers temporaires
+*.log
+*.tmp
+
+# Les réglages de l'agent propres à une personne
+.claude/settings.local.json
+CLAUDE.local.md

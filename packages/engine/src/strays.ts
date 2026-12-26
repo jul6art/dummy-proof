@@ -51,6 +51,14 @@ export async function takeReference(project: Project): Promise<void> {
   await save(root, { at: new Date().toISOString(), files: recall(root, tree) });
 }
 
+/** Takes some files as they are now: the person approved them, and nothing else that changed becomes known. */
+export async function takeFiles({ root }: Pick<Project, 'root'>, names: string[]): Promise<void> {
+  const reference = await readReference(root);
+  if (!reference) return;
+  const seen = recall(root, await treeOf(root, names));
+  await save(root, { ...reference, files: { ...reference.files, ...seen } });
+}
+
 async function readReference(root: string): Promise<Reference | undefined> {
   try {
     const { at, files } = JSON.parse((await read(root, path, longestLines)) ?? '') as Reference;

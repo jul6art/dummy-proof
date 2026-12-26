@@ -2,6 +2,7 @@ import { matchesGlob, resolve } from 'node:path';
 import { agreementsFile } from './agreements.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
+import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { readState } from './state.ts';
 import { isUnder, nameOf } from './tree.ts';
@@ -195,6 +196,13 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
   return (await isAgreements(project, path)) ? theirs : undefined;
 }
 
+/** A commit, whatever options git is given before it. */
+const commits = /\bgit(\.exe)?(\s+(-c|--git-dir|--work-tree|--namespace)\s+\S+|\s+-\S+)*\s+commit(?![\w-])/i;
+const unlicensed =
+  'The first commit of a project holds its license, and no license is staged. At the kickoff, the person makes this ' +
+  'commit from the app, with the starter kit they approve. If they ask you for it, stage the file of the license first, ' +
+  'in a command of its own.';
+
 /**
  * Why the agent cannot run this command, or nothing when it can. It reads the text of the command, so it stops a
  * mistake, not somebody who hides one: the gates do not depend on it.
@@ -203,6 +211,7 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   // The marks that hide a name from this reading, and the slashes of Windows, are left out of both.
   const plain = (text: string) => folded(text.replace(/["'\\]/g, ''));
   const said = plain(command);
+  if (commits.test(said) && (await lacksLicense(project.root))) return unlicensed;
   const names = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const isTheirs =
     /DUMMY_PROOF_AGREEMENTS/i.test(said) || names.some((name) => name && said.includes(plain(name)));

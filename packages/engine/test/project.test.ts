@@ -14,6 +14,7 @@ import {
   pathInside,
   planBatches,
   printedFor,
+  proposeKit,
   prove,
   readProgress,
   readState,
@@ -166,6 +167,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       outputOf: () => outputOf(project, stage, out),
       printedFor: () => printedFor(project, stage, out),
       waiveStray: () => waiveStray(project, out, 'because'),
+      proposeKit: () => proposeKit(project, [{ path: out, text: 'Text' }]),
     };
     for (const [name, call] of Object.entries(calls)) {
       await expect(call(), name).rejects.toMatchObject({ code: 'outside' });
@@ -226,6 +228,12 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'valueFrom',
       'repositoryOf',
       'keepBrief',
+      // They write the files of the packs, that stay in the project: see kit.test.ts.
+      'approveKit',
+      'commitKit',
+      'keepLicense',
+      'kitOf',
+      'licenses',
       'openFolder',
       'refusalToRead',
       'refusalToRun',

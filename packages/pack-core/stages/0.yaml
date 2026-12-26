@@ -11,11 +11,11 @@ boxes:
     expects: { type: identity }
   - id: license
     label:
-      en: The license is chosen, and its file is there
-      fr: La licence est choisie, et son fichier est là
-    expects: { type: signature, of: [LICENSE.md] }
+      en: The license is chosen, and the first commit holds it
+      fr: La licence est choisie, et le premier commit la contient
+    expects: { type: license }
   - id: starter-kit
     label:
       en: You approved the files of the starter kit
       fr: Vous avez validé les fichiers du kit de départ
-    expects: { type: signature, of: [README.md, .gitignore, .editorconfig] }
+    expects: { type: kit }

@@ -50,6 +50,10 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.rulings', { files: expects.in.join(', ') });
     case 'identity':
       return t.text('expects.identity');
+    case 'kit':
+      return t.text('expects.kit');
+    case 'license':
+      return t.text('expects.license');
   }
 }
 
@@ -72,6 +76,10 @@ function provenText({ expected, count, score, files, rulings = [] }: Proof, t: T
       return t.text('proof.signed');
     case 'identity':
       return t.text('proof.identity');
+    case 'kit':
+      return t.text('proof.kit', { files: files?.join(', ') ?? '' });
+    case 'license':
+      return t.text('proof.license', { file: files?.join(', ') ?? '' });
     case 'rulings': {
       const { length } = rulings;
       if (length === 0) return t.text('proof.rulings.none');
@@ -96,6 +104,9 @@ const plain = {
   'unreadable-report': 'reason.unreadable-report',
   'no-test': 'reason.no-test',
   'not-printed': 'reason.not-printed',
+  'no-commit': 'reason.no-commit',
+  'no-license': 'reason.no-license',
+  'no-license-at-first': 'reason.no-license-at-first',
 } as const satisfies Partial<Record<Reason, PlainKey>>;
 const ofFiles = {
   'no-file': 'reason.no-file',
@@ -122,6 +133,10 @@ function refusedText(proof: Proof, t: Translator): string {
       return t.text('reason.fewer-tests', { text, atLeast });
     case 'skipped-tests':
       return t.text('reason.skipped-tests', { text });
+    case 'not-approved':
+      return files.length > 0
+        ? t.text('reason.not-approved', { files: files.join(', ') })
+        : t.text('expects.kit');
     case 'below':
       return t.text('reason.below', {
         score,
@@ -171,6 +186,10 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
   if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
     return { state: 'current', text: expectedText(expects, t) };
   }
+  // It is for the person, and nothing failed: they read it, and approve it or not.
+  if (expects.type === 'kit')
+    return { state: 'current', text: last ? refusedText(last, t) : expectedText(expects, t) };
   if (!last) return { state: 'todo', text: expectedText(expects, t) };
+  if (last.reason === 'no-commit') return { state: 'todo', text: refusedText(last, t) };
   return { state: 'failed', text: dated(refusedText(last, t), last.at) };
 }

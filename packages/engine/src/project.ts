@@ -118,7 +118,13 @@ export async function createProject(
     );
     for (const name of ['person', 'rulings']) await write(root, `.dummy-proof/${name}.jsonl`, '');
     await writeChecklist(root, { stage: 0 }, boxes);
-    await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event: 'created' });
+    // The first commit is then not the one of this project.
+    const hadCommits = (await git(root, 'rev-parse', '-q', '--verify', 'HEAD')) !== undefined;
+    await append(root, '.dummy-proof/journal.jsonl', {
+      at: new Date().toISOString(),
+      event: 'created',
+      ...(hadCommits ? { commits: true } : {}),
+    });
     await takeReference({ root, documents: options.documents });
     // The last one: until it is there, there is no project.
     await writeState(root, { schema: 1, stage: 0, status: 'open', batches: [] });

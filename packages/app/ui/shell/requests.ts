@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import type { Asked, Given, Outcome, Question, Request } from '../../electron/api';
 import type { PlainKey } from '../text/en';
+import { optionsFor } from '../text/identity';
 import { BRIDGE } from './preferences';
 import { Terminals } from './terminals';
 
@@ -12,10 +13,14 @@ export interface Draft {
 }
 
 /** Two options that fit on two buttons. What it means to keep the documents out needs more room. */
-export const isClosed = ({ options, field }: Question): boolean =>
-  field !== 'documents' &&
-  options.length === 2 &&
-  options.every((one) => one.length <= 24 && !one.includes('\n'));
+export function isClosed(question: Question): boolean {
+  const options = optionsFor(question);
+  return (
+    question.field !== 'documents' &&
+    options.length === 2 &&
+    options.every((one) => one.length <= 24 && !one.includes('\n'))
+  );
+}
 
 const refusals: Record<Outcome, PlainKey | undefined> = {
   kept: undefined,
@@ -80,7 +85,7 @@ export class Requests {
     if (!('question' in one)) return undefined;
     const { pick, own } = this.draftOf(one.id);
     if (pick === 'own') return own.trim() ? own : undefined;
-    return pick === '' ? undefined : one.question.options[Number(pick)];
+    return pick === '' ? undefined : optionsFor(one.question)[Number(pick)];
   }
 
   rule(path: string, answers: Given[]): Promise<void> {

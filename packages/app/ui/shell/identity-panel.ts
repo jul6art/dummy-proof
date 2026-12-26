@@ -15,8 +15,9 @@ import { Button } from '../kit/button';
 import { type Choice, Choices, Field } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
-import { choicesOf, fields, hintOf, labelOf, valueText, wordsOf } from '../text/identity';
+import { aboutOf, choicesOf, fields, hintOf, labelOf, valueText, wordsOf } from '../text/identity';
 import { T, Translator } from '../text/translator';
+import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
 import { BRIDGE } from './preferences';
 import { refusalOf } from './requests';
@@ -25,7 +26,7 @@ import { Workbench } from './workbench';
 /** The identity sheet of a project, that fills in as the person answers the agent. They can write in it themselves. */
 @Component({
   selector: 'dp-identity-panel',
-  imports: [Box, Button, Card, Choices, Field, Outside, T],
+  imports: [Box, Button, Card, Choices, Field, LicenseTexts, Outside, T],
   template: `
     <dp-card class="identity">
       <h2 class="overline">{{ 'identity.title' | t }}</h2>
@@ -69,6 +70,8 @@ import { Workbench } from './workbench';
                   }
                   @if (row.field === 'documents') {
                     <dp-outside />
+                  } @else if (row.field === 'license') {
+                    <dp-license-texts />
                   }
                   <div class="ask-acts">
                     <button dpButton="primary" type="submit" [disabled]="!words().trim()">
@@ -132,7 +135,11 @@ export class IdentityPanel {
   protected readonly options = computed((): Choice[] | undefined => {
     const field = this.editing();
     if (!field) return undefined;
-    return choicesOf(field)?.map((value) => ({ value, label: valueText(field, value, this.translator) }));
+    return choicesOf(field)?.map((value) => ({
+      value,
+      label: valueText(field, value, this.translator),
+      about: aboutOf(field, value, this.translator),
+    }));
   });
   protected readonly hint = computed(() => {
     const field = this.editing();

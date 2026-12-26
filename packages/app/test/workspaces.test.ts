@@ -303,12 +303,12 @@ it('fills the identity sheet with what the person says, and says why when it doe
     usual: {},
     values: { interfaceLanguages: ['en', 'fr'], visibility: 'private' },
   });
-  const asked = { ...question, options: ['MIT', 'Mine'], recommended: 'MIT', field: 'license' as const };
+  const asked = { ...question, options: ['MIT', 'own'], recommended: 'MIT', field: 'license' as const };
   const [id = ''] = await ask(project, [asked]);
   expect(await workspaces.firstWords(root)).toBeUndefined();
-  expect(await workspaces.rule(root, [{ id, answer: 'Mine' }])).toBe('kept');
+  expect(await workspaces.rule(root, [{ id, answer: 'own' }])).toBe('kept');
   expect(await workspaces.firstWords(root)).toBeUndefined();
-  expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'Mine' } });
+  expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'own' } });
 });
 
 it('has the agent begin by itself only for what it has to ask, and at the kickoff', async () => {

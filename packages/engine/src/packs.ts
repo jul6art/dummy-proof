@@ -28,10 +28,18 @@ export interface Pack {
   batch: BoxTemplate[];
   /** The gates a project takes or leaves, by name. */
   gates: Record<string, BoxTemplate[]>;
+  /** The files a project starts with, and the message of the commit that holds them. */
+  kit: { files: KitTemplate[]; message?: Record<string, string> };
   /** Where its files are. */
   folder: string;
   /** The mark of all its files: changed, it is another pack, and the person takes it again. */
   print: string;
+}
+
+export interface KitTemplate {
+  path: string;
+  /** What it holds, in each language the pack has it in. */
+  texts: Record<string, string>;
 }
 
 export type Checklists = Pick<Pack, 'stages' | 'batch'>;
@@ -81,6 +89,26 @@ export async function readPack(asked: string): Promise<Pack> {
     for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
     return boxes.map(({ status: _, ...box }) => box);
   };
+  const kitOf = async (): Promise<Pack['kit']> => {
+    const { files: kept = [], message } = (await readData(folder, 'kit.yaml')) ?? {};
+    if (message !== undefined) checkTexts(message, 'the message of its kit');
+    if (!Array.isArray(kept)) throw damaged(`The kit of the pack ${name} has files`);
+    const templates = kept.map(async (one): Promise<KitTemplate> => {
+      const { path, from } = Object(one) as Record<string, unknown>;
+      if (typeof path !== 'string') throw damaged(`In the pack ${name}, a file of the kit has no path`);
+      checkTexts(from, `the file ${path} of the kit`);
+      const texts = Object.entries(Object(from)).map(async ([language, file]) => {
+        const text = await read(folder, String(file));
+        if (text === undefined) throw damaged(`In the pack ${name}, there is no ${file}`);
+        return [language, text];
+      });
+      return { path, texts: Object.fromEntries(await Promise.all(texts)) };
+    });
+    return {
+      files: await Promise.all(templates),
+      ...(message ? { message: message as Record<string, string> } : {}),
+    };
+  };
   const files = await filesAt(folder, ['.']);
   const gates = files.flatMap((file) => /^gates\/([^/]+)\.yaml$/.exec(file)?.[1] ?? []);
   return {
@@ -93,6 +121,7 @@ export async function readPack(asked: string): Promise<Pack> {
     gates: Object.fromEntries(
       await Promise.all(gates.map(async (gate) => [checkName(gate), await boxesOf(`gates/${gate}.yaml`)])),
     ),
+    kit: await kitOf(),
     folder,
     print: printOf(await treeOf(folder, files)),
   };
@@ -140,7 +169,8 @@ function isAsStrong(before: Expected, now: Expected): boolean {
   if (before.type === 'capture' && now.type === 'capture') return holdsAll(now.images, before.images);
   // One more place to look in is one more way to find them.
   if (before.type === 'rulings' && now.type === 'rulings') return holdsAll(before.in, now.in);
-  if (before.type === 'identity' && now.type === 'identity') return true;
+  if (before.type === 'identity' || before.type === 'kit' || before.type === 'license')
+    return before.type === now.type;
   return before.type === 'signature' && now.type === 'signature' && holdsAll(now.of, before.of);
 }
 
