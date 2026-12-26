@@ -105,6 +105,8 @@ function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
 function askBeforeLeaving(window: BrowserWindow, sessions: Sessions, language: () => Language): void {
   let asking = false;
   let leaving = false;
+  // An agent can be on its way, with nobody left to end it.
+  window.on('closed', () => void sessions.end());
   window.on('close', (event) => {
     if (leaving || sessions.open.length === 0) return;
     event.preventDefault();

@@ -104,6 +104,7 @@ export class Sessions {
   private readonly files: Files;
   private readonly say: (event: SessionEvent) => void;
   private readonly sessions = new Map<string, Session>();
+  private leaving = false;
 
   constructor(files: Files, say: (event: SessionEvent) => void) {
     this.files = files;
@@ -116,6 +117,8 @@ export class Sessions {
   }
 
   start(path: string, how: Start, size: Size, agent: Installed, folders: string[] = []): void {
+    // Asked for before the app left, and ready after: nobody would end this one.
+    if (this.leaving) return;
     const before = this.sessions.get(path);
     if (before?.terminal) {
       this.resize(path, size);
@@ -181,6 +184,7 @@ export class Sessions {
 
   /** Ends every agent. The ones that do not leave when their terminal closes are stopped. */
   async end(grace = 2_000): Promise<void> {
+    this.leaving = true;
     const running = [...this.sessions.values()].flatMap(({ terminal }) => terminal ?? []);
     for (const terminal of running) terminal.kill();
     const limit = performance.now() + grace;

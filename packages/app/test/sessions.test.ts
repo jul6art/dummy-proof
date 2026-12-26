@@ -164,6 +164,17 @@ describe('the sessions', () => {
     expect(said()).not.toMatch(/soon|yes/);
   });
 
+  it('do not start once the app is leaving', async () => {
+    const [one = '', two = ''] = folders;
+    sessions.start(one, 'open', size, agent);
+    await until('ready');
+    const ending = sessions.end();
+    sessions.start(two, 'open', size, agent);
+    await ending;
+    sessions.start(two, 'open', size, agent);
+    expect(sessions.open).toEqual([]);
+  });
+
   it('end with the app, even the agent that does not want to', async () => {
     const [one = '', two = ''] = folders;
     for (const path of [one, two]) {
