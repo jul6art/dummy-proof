@@ -8,6 +8,16 @@ settings of the agent or of the person.
 - **A server of tools**, `state`, reads the state of the project and has a box proven by the engine. No tool signs,
   waives, or ticks a box without a proof. It speaks on its standard streams, and opens no port.
 
+## What it holds, and what it does not
+
+- Each stage has its list of what is written there. The tool `state` gives the one of now.
+- The tools that read stay in the project, and in the folders the person opened to it.
+- **It is not a sandbox.** It cannot see what a command of the shell reads or writes. What a command changed is
+  compared, after the fact, with what the stage allows: a file out of the list closes the gate, until it is put back
+  as it was or the person lets it stay. The permissions of the agent are the ones the person gave it.
+
+## The programs
+
 `npm run plugin` makes the two programs, `dist/hook.mjs` and `dist/server.mjs`, once the packages are compiled.
 `launcher/run` starts them with the runtime of the app, or with `node` when there is no app: Node 24 or
 later, then.

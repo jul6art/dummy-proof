@@ -5,6 +5,7 @@ import { alone, inside, read, readLines, write } from './files.ts';
 import { log, openGate, personFile } from './gate.ts';
 import type { Project } from './project.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
+import { takeReference } from './strays.ts';
 
 /**
  * Goes to the next stage, with its checklist. Every box is ticked or waived, and the person signed the gate as it
@@ -26,6 +27,7 @@ export async function advance(project: Project, checklist: BoxTemplate[]): Promi
     state.status = 'open';
     await writeChecklist(project.root, { stage: state.stage }, boxes);
     await writeState(project.root, moved(state));
+    await takeReference(project);
     await log(project, 'stage', { stage: state.stage, status: state.status });
   });
 }

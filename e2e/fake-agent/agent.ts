@@ -4,6 +4,7 @@
 //   { "say": "text" }     prints a line
 //   { "expect": "text" }  waits for a line, and fails if it is another one
 //   and what an agent does with the plugin of its command line, see act()
+import { execSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { type Outcome, Plugin } from './plugin.ts';
@@ -26,7 +27,7 @@ const told = ({ refused, context }: Outcome, otherwise: string): string =>
 
 /**
  * Does one thing the real agent does, and says what came of it:
- *   { "use": "Write", "input": {…} }       uses one of its own tools, if no hook refuses
+ *   { "use": "Write", "input": {…} }       uses one of its own tools, if no hook refuses; "about": what it tells of its session
  *   { "stop": true }                       ends its turn, if no hook sends it back
  *   { "event": "SessionStart", "with": {} } tells the hooks of anything else
  *   { "tools": true }                      lists the tools of the server
@@ -35,11 +36,15 @@ const told = ({ refused, context }: Outcome, otherwise: string): string =>
 async function act(step: Record<string, unknown>): Promise<string> {
   const input = Object(step.input) as Record<string, unknown>;
   if (typeof step.use === 'string') {
-    const outcome = await plugin().tell('PreToolUse', { tool_name: step.use, tool_input: input }, step.use);
-    if (outcome.refused === undefined && step.use === 'Write') {
-      await writeFile(String(input.file_path), String(input.content));
-    }
-    return told(outcome, 'done');
+    const outcome = await plugin().tell(
+      'PreToolUse',
+      { ...Object(step.about), tool_name: step.use, tool_input: input },
+      step.use,
+    );
+    if (outcome.refused !== undefined) return told(outcome, '');
+    if (step.use === 'Write') await writeFile(String(input.file_path), String(input.content));
+    if (step.use === 'Bash') execSync(String(input.command), { stdio: 'ignore' });
+    return told(await plugin().tell('PostToolBatch', { tool_calls: [] }), 'done');
   }
   if (step.stop) return told(await plugin().tell('Stop', { stop_hook_active: false }), 'stopped');
   if (typeof step.event === 'string') return told(await plugin().tell(step.event, Object(step.with)), 'told');

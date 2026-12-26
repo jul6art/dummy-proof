@@ -1,51 +1,178 @@
-import { resolve, sep } from 'node:path';
+import { matchesGlob, resolve } from 'node:path';
 import { EngineError } from './errors.ts';
-import type { Project } from './project.ts';
+import { follow, isIn, read } from './files.ts';
+import { type Project, readSheet } from './project.ts';
 import { readState } from './state.ts';
-import { nameOf } from './tree.ts';
+import { isUnder, nameOf } from './tree.ts';
 
-const kept =
-  '.dummy-proof/ belongs to the engine: neither a tool nor a command of the agent touches it. ' +
-  'Read the state of the project with the tool "state", and prove a box with the tool "prove".';
+const stages = [
+  'the kickoff',
+  'the planning',
+  'the brand and the mockups',
+  'the breakdown',
+  'the development',
+  'the delivery',
+  'the go-live',
+  'the showcase',
+];
+
+const history = 'docs/history.md';
+const decisions = 'docs/adr';
+
+/** What the agent writes at each stage. A folder goes with all that it holds. */
+const table: string[][] = [
+  [history],
+  ['docs/specs.md'],
+  [],
+  [decisions],
+  ['docs/handoff.md'],
+  [],
+  [],
+  ['README.md', 'CHANGELOG.md'],
+];
+
+/** What depends on the project, and the name it has under `writes` in the identity sheet. */
+const own = ['kit', '', 'brand', 'acceptance', 'code', '', 'deployment', 'showcase'];
+
+export interface Allowed {
+  /** Files, folders, or patterns. */
+  paths: string[];
+  /** Without a list of the code in the identity sheet: all that is neither a document nor the state. */
+  code: boolean;
+}
+
+export function allowedAt(stage: number, sheet: Record<string, unknown>): Allowed {
+  const given: unknown = Reflect.get(Object(sheet.writes), own[stage] ?? '');
+  const more = Array.isArray(given) ? given.filter((one) => typeof one === 'string' && one !== '') : [];
+  return { paths: [...(table[stage] ?? []), ...more], code: stage === 4 && more.length === 0 };
+}
+
+/** Where a system does not tell capitals apart, neither do the rules. */
+const folded = (text: string): string =>
+  process.platform === 'win32' || process.platform === 'darwin' ? text.toLowerCase() : text;
+
+function isOne(name: string, pattern: string): boolean {
+  const [one, wanted] = [folded(name), folded(pattern)];
+  // A pattern leaves out the names that start with a dot. A folder does not.
+  return isUnder(one, wanted.replace(/\/(\*\*)?$/, '')) || matchesGlob(one, wanted);
+}
+
+export function isAllowed(name: string, { paths, code }: Allowed): boolean {
+  return (
+    paths.some((path) => isOne(name, path)) || (code && !isOne(name, 'docs') && !isOne(name, '.dummy-proof'))
+  );
+}
+
+/** What can be written, for the agent to read. */
+const wordsFor = ({ paths, code }: Allowed): string[] => [
+  ...(code ? ['the code and the tests of the project'] : []),
+  ...paths,
+];
+
+export async function writableNow(project: Project): Promise<string[]> {
+  return wordsFor(allowedAt((await readState(project)).stage, await readSheet(project.root)));
+}
+
+const askFor = 'If it cannot wait, ask the person with the tool "ask".';
+
+/** Where the project is, what is written there, and the way to what the agent wanted. */
+function refusal(why: string, stage: number, allowed: Allowed, way: string): string {
+  const now = wordsFor(allowed).join(', ') || 'nothing by you';
+  return `${why} The project is at the stage ${stage}, ${stages[stage]}, where is written: ${now}. ${way}`;
+}
+
+const isKept = (name: string) => name.split('/')[0]?.toLowerCase() === '.dummy-proof';
+/** Its settings and its hooks name programs, that the next command would run. */
+const isOfGit = (name: string) => name.toLowerCase().split('/').includes('.git');
+const kept = '.dummy-proof/ belongs to the engine: neither a tool nor a command of yours touches it.';
+const instead = 'Read the state with the tool "state", and prove a box with the tool "prove".';
+
+/** The words of a decision that was taken, in English and in French, from their start. */
+const decided = /^(accept|done|fait|supersed|remplac|reject|rejet|refus|deprecat|obsol)/;
+
+/** What a decision record says of itself, or nothing when it is not there or says nothing. */
+async function statusOf(root: string, name: string): Promise<string | undefined> {
+  const text = (await read(root, name)) ?? '';
+  return /^\W*statut?s?\W*:\W*(\w+)/im.exec(text)?.[1]?.toLowerCase();
+}
 
 /**
  * Why the agent cannot write this file now, or nothing when it can. A path out of the project is not the business of
  * the engine: the agent has the permissions the person gave it.
  */
 export async function refusalToWrite(project: Project, path: string): Promise<string | undefined> {
+  const { root } = project;
+  const [{ stage }, sheet] = [await readState(project), await readSheet(root)];
+  const allowed = allowedAt(stage, sheet);
   let name: string;
   try {
-    name = await nameOf(project.root, path);
+    name = await nameOf(root, path);
   } catch (error) {
     if (!(error instanceof EngineError)) throw error;
-    const isHere = typeof path === 'string' && resolve(project.root, path).startsWith(project.root + sep);
-    return isHere ? `"${path}" leads out of the project by a link: nothing is written there.` : undefined;
+    if (typeof path !== 'string' || !isIn(root, resolve(root, path))) return undefined;
+    return refusal(`"${path}" leads elsewhere by a link: nothing is written there.`, stage, allowed, askFor);
   }
-  // Two spellings of one folder, where the system does not tell capitals apart.
-  const first = name.split('/')[0]?.toLowerCase();
-  if (first === '.dummy-proof') return kept;
+  if (isKept(name)) return refusal(kept, stage, allowed, instead);
+  if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
+  if (!isAllowed(name, allowed)) {
+    const when = stages.findIndex((_, i) => i !== stage && isAllowed(name, allowedAt(i, sheet)));
+    const way = when < 0 ? '' : `"${name}" is written at the stage ${when}, ${stages[when]}. `;
+    return refusal(`"${name}" is not written now.`, stage, allowed, way + askFor);
+  }
+  if (isOne(name, history) && (await read(root, name))?.trim()) {
+    return refusal(`"${name}" stays as it was written the first time.`, stage, allowed, askFor);
+  }
+  if (isOne(name, decisions)) {
+    const status = await statusOf(root, name);
+    if (status && decided.test(status)) {
+      const way = 'A decision that changes is a new record, that names this one.';
+      return refusal(`"${name}" is ${status}: it does not change any more.`, stage, allowed, way);
+    }
+  }
+  return undefined;
+}
+
+/** The folders out of the project that the person opened to the agent. */
+export async function openFolders({ root }: Project): Promise<string[]> {
+  const { reads } = await readSheet(root);
+  return Array.isArray(reads)
+    ? reads.filter((one) => typeof one === 'string').map((one) => resolve(root, one))
+    : [];
+}
+
+/**
+ * Why the agent cannot read there, or nothing when it can: in the project, in the folders the person opened, and in the
+ * ones it is given, which are its own.
+ */
+export async function refusalToRead(
+  project: Project,
+  path: string,
+  given: string[] = [],
+): Promise<string | undefined> {
+  const { root } = project;
+  const real = await follow(resolve(root, path));
+  for (const folder of [root, ...given, ...(await openFolders(project))]) {
+    const open = await follow(folder);
+    if (real && open && isIn(open, real)) return undefined;
+  }
   const { stage } = await readState(project);
-  if (stage >= 4 || first === 'docs') return undefined;
   return (
-    `The project is at the stage ${stage}: only docs/ is written before the stage 4. ` +
-    `"${name}" comes with its batch, once the person has signed the breakdown. ` +
-    'If it cannot wait, ask the person with the tool "ask".'
+    `"${path}" is out of the project. At every stage, and this is the stage ${stage}, ${stages[stage]}, you read the ` +
+    'project and the folders the person opened to you. They open one in the app: ask them with the tool "ask".'
   );
 }
 
 /** Why a tool nobody knows cannot be given this path, or nothing when it can. */
 export async function refusalToTouch(project: Project, path: string): Promise<string | undefined> {
-  const isKept = await nameOf(project.root, path).then(
-    (name) => name.split('/')[0]?.toLowerCase() === '.dummy-proof',
-    () => false,
-  );
-  return isKept ? kept : undefined;
+  return (await nameOf(project.root, path).then(isKept, () => false)) ? kept : undefined;
 }
 
 /**
  * Why the agent cannot run this command, or nothing when it can. It reads the text of the command, so it stops a
  * mistake, not somebody who hides one: the gates do not depend on it.
  */
-export function refusalToRun(command: string): string | undefined {
-  return /\.dummy-proof(?![\w-])/i.test(command.replace(/["'\\]/g, '')) ? kept : undefined;
+export async function refusalToRun(project: Project, command: string): Promise<string | undefined> {
+  if (!/\.dummy-proof(?![\w-])/i.test(command.replace(/["'\\]/g, ''))) return undefined;
+  const { stage } = await readState(project);
+  return refusal(kept, stage, allowedAt(stage, await readSheet(project.root)), instead);
 }

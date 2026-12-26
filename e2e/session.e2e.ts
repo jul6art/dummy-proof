@@ -1,6 +1,7 @@
 import { access, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join } from 'node:path';
 import { createProject, gateOf } from '@dummy-proof/engine';
+import { openFolder } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
@@ -111,8 +112,12 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   const label = { en: 'The brief', fr: 'Le brief' };
   const held = await createProject(root, {
     documents: 'repository',
-    checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/brief.md' } }],
+    checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }],
   });
+  // The person opened a folder to the agent, out of the project.
+  const model = test.info().outputPath('model');
+  await mkdir(model);
+  await openFolder(held, model);
   await mkdir(data(), { recursive: true });
   const known = [{ path: root, name: 'held', lastOpened: '2026-01-09T00:00:00.000Z' }];
   await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
@@ -127,12 +132,13 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   await window.setViewportSize({ width: 1440, height: 900 });
   await project(window, 'held').click();
   await expect(screen(window)).toContainText('ready');
+  expect((await whereabouts(window, 1)).args.slice(0, 3)).toEqual(['--add-dir', model, '--plugin-dir']);
   const act = (step: object) => tell(window, JSON.stringify(step));
 
   await act({ use: 'Write', input: { file_path: join(root, 'code.ts'), content: '' } });
-  await expect(screen(window)).toContainText('refused: The project is at the stage 0');
+  await expect(screen(window)).toContainText('refused: "code.ts" is not written now');
   await expect(access(join(root, 'code.ts'))).rejects.toThrow();
-  await act({ use: 'Write', input: { file_path: join(root, 'docs/brief.md'), content: 'Brief' } });
+  await act({ use: 'Write', input: { file_path: join(root, 'docs/history.md'), content: 'Brief' } });
   await expect(screen(window)).toContainText('done');
   await act({ stop: true });
   await expect(screen(window)).toContainText('refused: The gate is closed: one box is empty');

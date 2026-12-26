@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, readlink } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import { join, posix, relative, sep } from 'node:path';
 import { inside } from './files.ts';
 
@@ -21,16 +22,22 @@ export function git(root: string, ...args: string[]): Promise<string | undefined
   return new Promise((done) => {
     execFile(
       'git',
-      // A setting of the repository can name a program to run each time: reading a project runs nothing of it.
-      ['-c', 'core.fsmonitor=false', ...args],
-      { cwd: root, env, maxBuffer: 256 * 1024 * 1024, windowsHide: true },
+      // The repository can name programs to run each time, by a setting or by its hooks: reading a project runs nothing
+      // of it.
+      ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`, ...args],
+      {
+        cwd: root,
+        env: { ...env, GIT_OPTIONAL_LOCKS: '0' },
+        maxBuffer: 256 * 1024 * 1024,
+        windowsHide: true,
+      },
       (error, printed) => done(error ? undefined : printed),
     );
   });
 }
 
 /** The files of the repository of a folder: the ones git knows, and the ones it could. */
-async function listed(folder: string): Promise<string[] | undefined> {
+export async function listed(folder: string): Promise<string[] | undefined> {
   const names = await git(folder, 'ls-files', '-z', '--cached', '--others', '--exclude-standard');
   // An empty submodule gives itself.
   return names?.split('\0').filter((name) => name && posix.normalize(name) !== './');
@@ -62,6 +69,25 @@ async function printOfFile(path: string): Promise<string> {
   }
 }
 
+/** What was read of a file, to be kept: its mark, and its dates when they can be trusted. */
+export type Seen = [print: string, stamp?: string];
+
+export function recall(root: string, tree: Tree): Record<string, Seen> {
+  const seen = [...tree].map(([name, print]): [string, Seen] => {
+    const one = known.get(join(root, name));
+    return [name, one?.print === print ? [print, one.stamp] : [print]];
+  });
+  return Object.fromEntries(seen);
+}
+
+/** Takes back what was kept: a file whose dates are the same is not read again. */
+export function remember(root: string, seen: Record<string, Seen>): void {
+  for (const [name, [print, stamp]] of Object.entries(seen)) {
+    const at = join(root, name);
+    if (stamp && !known.has(at)) known.set(at, { print, stamp });
+  }
+}
+
 /** The files of a project, each with the mark of its content. */
 export type Tree = Map<string, string>;
 
@@ -87,11 +113,17 @@ export async function nameOf(root: string, path: string): Promise<string> {
   );
 }
 
-const isUnder = (path: string, folder: string) =>
+export const isUnder = (path: string, folder: string): boolean =>
   folder === '.' || path === folder || path.startsWith(`${folder}/`);
 
 /** Written by a system in every folder it opens. */
 const litter = ['.DS_Store', 'Thumbs.db', 'desktop.ini'];
+/** What an editor keeps for itself, there too. */
+const editors = ['.idea', '.vscode'];
+
+/** What the tools of the person leave in a project without being asked. */
+export const isLitter = (name: string): boolean =>
+  name.split('/').some((part) => litter.includes(part) || editors.includes(part)) || /\.sw[op]$/.test(name);
 
 /** The files at these paths, and the ones under them when they are folders. Git may not know them. */
 export async function filesAt(root: string, paths: string[]): Promise<string[]> {

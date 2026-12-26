@@ -20,6 +20,11 @@ describe('the command of a session', () => {
     ]);
   });
 
+  it('opens the folders of the person, and none of its other options is one of them', () => {
+    const [option, ...others] = argumentsOf(files, 'some-id', false, ['/a', '/b']);
+    expect([option, ...others.slice(0, 3)]).toEqual(['--add-dir', '/a', '/b', '--plugin-dir']);
+  });
+
   it('asks for the same conversation when it is resumed', () => {
     expect(argumentsOf(files, 'some-id', true).slice(4)).toEqual(['--resume', 'some-id']);
   });

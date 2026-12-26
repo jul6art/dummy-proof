@@ -23,24 +23,100 @@ describe('the hooks', () => {
   it('refuse to write what the stage does not allow, and say why', async () => {
     const { root } = await start();
     const code = join(root, 'code.ts');
-    const notes = join(root, 'docs/notes.md');
+    const story = join(root, 'docs/history.md');
     const said = await play(root, [
       { use: 'Write', input: { file_path: code, content: '' } },
-      { use: 'Write', input: { file_path: notes, content: 'Notes\n' } },
+      { use: 'Write', input: { file_path: story, content: 'Once\n' } },
       { use: 'Edit', input: { file_path: join(root, 'docs/../code.ts') } },
       { use: 'NotebookEdit', input: { notebook_path: join(root, 'a.ipynb') } },
       { use: 'Write', input: { content: '' } },
+      { use: 'Write', input: { file_path: story, content: 'Twice\n' } },
     ]);
     expect(said[0]).toBe(
-      'refused: The project is at the stage 0: only docs/ is written before the stage 4. "code.ts" comes with its ' +
-        'batch, once the person has signed the breakdown. If it cannot wait, ask the person with the tool "ask".',
+      'refused: "code.ts" is not written now. The project is at the stage 0, the kickoff, where is written: ' +
+        'docs/history.md. "code.ts" is written at the stage 4, the development. If it cannot wait, ask the person ' +
+        'with the tool "ask".',
     );
     await expect(access(code)).rejects.toThrow();
     expect(said[1]).toBe('done');
-    expect(await readFile(notes, 'utf8')).toBe('Notes\n');
     expect(said[2]).toBe(said[0]);
     expect(said[3]).toContain('"a.ipynb"');
     expect(said[4]).toContain('names no file');
+    expect(said[5]).toContain('stays as it was written the first time');
+    expect(await readFile(story, 'utf8')).toBe('Once\n');
+  });
+
+  it('keep the agent in the project, and in the folders it is given', async () => {
+    const { root } = await start();
+    const [other, own] = [await folder(), await folder()];
+    const about = { transcript_path: join(own, 'kept/a.jsonl'), scratchpad_dir: join(own, 'temporary/pad') };
+    const use = (tool: string, input: object) => ({ use: tool, input, about });
+    const said = await play(root, [
+      use('Read', { file_path: join(root, 'docs/a.md') }),
+      use('Read', { file_path: join(other, 'README.md') }),
+      use('Grep', { pattern: 'a' }),
+      use('Grep', { pattern: 'a', path: other }),
+      use('Glob', { pattern: '**/*.ts' }),
+      use('Glob', { pattern: `${other}/*.ts` }),
+      use('Glob', { pattern: '../*/README.md' }),
+      use('Glob', { pattern: '*', path: other }),
+      use('Glob', { pattern: '{..,src}/**/*.md' }),
+      use('Glob', { pattern: 'src/{/etc,a}/*' }),
+      use('Read', { file_path: join(own, 'kept/output.txt') }),
+      use('Read', { file_path: join(own, 'temporary/task.output') }),
+      use('Read', { file_path: join(own, 'other.txt') }),
+      use('Read', { file_path: join(pluginFolder, 'README.md') }),
+    ]);
+    expect(said.map((one) => one.startsWith('refused'))).toEqual([
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(said[1]).toContain('out of the project');
+  });
+
+  it.skipIf(process.platform === 'win32')('see what a command has written, and close the gate', async () => {
+    const project = await start(box('brief', { type: 'file', path: 'docs/history.md' }));
+    const { root } = project;
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    await write(project, '.gitignore', 'node_modules/\n');
+    await write(project, 'docs/history.md');
+    const bash = (command: string) => ({ use: 'Bash', input: { command } });
+    const said = await play(root, [
+      { event: 'SessionStart' },
+      { call: 'prove', input: { box: 'brief' } },
+      bash('mkdir src && echo a > src/app.ts'),
+      bash('mkdir node_modules && echo a > node_modules/a.js'),
+      bash('true'),
+      { stop: true },
+      { call: 'state' },
+      { call: 'waiver_request', input: { box: 'src/app.ts', why: 'The generator needs it' } },
+      { stop: true },
+      bash('rm -r src'),
+      { stop: true },
+    ]);
+    expect(said[3]).toBe('done');
+    expect(said[2]).toContain(
+      'the stage does not allow it. ["src/app.ts"]. What is written now: docs/history.md.',
+    );
+    expect(said[4]).toBe('done');
+    expect(said[5]).toMatch(/^refused: .*\n- src\/app\.ts\n/);
+    expect(read(said[6]).value.gate).toMatchObject({ open: false, strays: ['src/app.ts'] });
+    expect(read(said[7]).isError).toBe(false);
+    expect(said[8]).toBe('stopped');
+    expect((await gateOf(project, place)).open).toBe(true);
+    expect(said[10]).toBe('stopped');
   });
 
   it('let the code be written once its stage is there, and never the state', async () => {
@@ -53,12 +129,12 @@ describe('the hooks', () => {
       { use: 'Write', input: { file_path: at('.dummy-proof/state.json'), content: '{}' } },
       { use: 'Edit', input: { file_path: at('docs/../.dummy-proof/person.jsonl') } },
       { use: 'Edit', input: { file_path: at('.DUMMY-PROOF/stages/9.yaml') } },
-      { use: 'Bash', input: { command: 'npm test' } },
+      { use: 'Bash', input: { command: 'true' } },
       { use: 'Bash', input: { command: 'echo {} > .dummy-proof/state.json' } },
       { use: 'Bash', input: { command: 'cd ".dummy"-proof && rm person.jsonl' } },
       { use: 'PowerShell', input: { command: 'Remove-Item .dummy-proof -Recurse' } },
       { use: 'Monitor', input: { command: 'tail -f .dummy-proof/journal.jsonl' } },
-      { use: 'Bash', input: { command: 'ls .dummy-proof-notes dummy-proof' } },
+      { use: 'Bash', input: { command: 'echo .dummy-proof-notes dummy-proof' } },
       { use: 'Read', input: { file_path: at('code.ts') } },
     ]);
     expect(said).toEqual(['done', kept, kept, kept, 'done', kept, kept, kept, kept, 'done', 'done']);
@@ -75,15 +151,18 @@ describe('the hooks', () => {
         { use: 'Write', input: { file_path: join(root, 'docs/link/a.md'), content: '' } },
         { use: 'Write', input: { file_path: join(outside, 'b.md'), content: '' } },
       ]);
-      expect(said).toEqual([expect.stringContaining('leads out of the project'), 'done']);
+      expect(said).toEqual([expect.stringContaining('leads elsewhere by a link'), 'done']);
     },
   );
 
   it('know the folder of the documents, however it is spelt', async () => {
     const { root } = await start();
     await rename(join(root, 'docs'), join(root, 'Docs'));
-    const input = { file_path: join(root, 'Docs/a.md'), content: '' };
-    expect(await play(root, [{ use: 'Write', input }])).toEqual(['done']);
+    const input = { file_path: join(root, 'Docs/history.md'), content: '' };
+    // Elsewhere, it is another folder.
+    const isOne = process.platform === 'darwin' || process.platform === 'win32';
+    const [said] = await play(root, [{ use: 'Write', input }]);
+    expect(said === 'done').toBe(isOne);
   });
 
   it('send the questions of the agent to the page of the person', async () => {
@@ -107,7 +186,8 @@ describe('the hooks', () => {
         'refused: The gate is closed: 2 boxes are empty.',
         '- sheet: The box sheet (no-file)',
         '- suite: The box suite',
-        'Prove a box with the tool "prove". If you need the person, ask with the tool "ask", or "waiver_request".',
+        'Prove a box with the tool "prove".',
+        'If you need the person, ask with the tool "ask", or "waiver_request".',
       ].join('\n'),
     );
     await write(project, 'docs/sheet.md');
@@ -396,7 +476,7 @@ describe('the server', () => {
       status: 'open',
       gate: { open: false, boxes: [{ id: 'brief', status: 'empty', reason: 'no-file' }, { id: 'sheet' }] },
       waitingForThePerson: [],
-      writes: ['docs/'],
+      writes: ['docs/history.md'],
     });
   });
 

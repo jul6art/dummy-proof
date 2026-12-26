@@ -10,9 +10,19 @@ interface Files {
   settings: string;
 }
 
-/** Three options, and no other: the model, the effort and the permissions are the ones of the person. */
-export function argumentsOf({ plugin, settings }: Files, id: string, resumed: boolean): string[] {
-  return ['--plugin-dir', plugin, '--settings', settings, resumed ? '--resume' : '--session-id', id];
+/**
+ * Three options, and the folders the person opened when there are some: the model, the effort and the permissions are
+ * the ones of the person.
+ */
+export function argumentsOf(
+  { plugin, settings }: Files,
+  id: string,
+  resumed: boolean,
+  folders: string[] = [],
+): string[] {
+  const own = ['--plugin-dir', plugin, '--settings', settings, resumed ? '--resume' : '--session-id', id];
+  // Before the others: this option takes all that follows it.
+  return folders.length > 0 ? ['--add-dir', ...folders, ...own] : own;
 }
 
 /** What a terminal sends for a paste: the lines of a text are one message, until Enter. */
@@ -105,7 +115,7 @@ export class Sessions {
     return [...this.sessions].filter(([, { terminal }]) => terminal).map(([path]) => path);
   }
 
-  start(path: string, how: Start, size: Size, agent: Installed): void {
+  start(path: string, how: Start, size: Size, agent: Installed, folders: string[] = []): void {
     const before = this.sessions.get(path);
     if (before?.terminal) {
       this.resize(path, size);
@@ -118,7 +128,7 @@ export class Sessions {
       end: '',
       stopped: Number.NEGATIVE_INFINITY,
     };
-    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed), {
+    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, folders), {
       name: 'xterm-256color',
       cwd: path,
       cols: size.columns,

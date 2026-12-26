@@ -6,6 +6,7 @@ import { placeAtWork, readState, writeState } from './state.ts';
 
 /** After so many refusals in a row, one more would change nothing: the person is needed. */
 const patience = 3;
+export const strayed = 'The gate is closed: these files changed, and the stage does not allow it.';
 /** What the journal says when something moved. */
 const progress = ['ticked', 'waived', 'signed', 'stage', 'batch', 'planned'];
 
@@ -22,9 +23,9 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     if (pending.some((one) => !('signature' in one))) return undefined;
     // What only the person can fill is not for the agent.
     const theirs = pending.flatMap((one) => ('signature' in one ? [one.signature.box] : []));
-    const { boxes } = await gateOf(project, place);
+    const { boxes, strays } = await gateOf(project, place);
     const missing = boxes.filter(({ id, status }) => status === 'empty' && !theirs.includes(id));
-    if (missing.length === 0) return undefined;
+    if (missing.length === 0 && strays.length === 0) return undefined;
 
     const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>
       String(event),
@@ -34,7 +35,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     if (refused >= patience) {
       if (!state.blocked) {
         await writeState(project.root, { ...state, blocked: new Date().toISOString() });
-        await log(project, 'blocked', { place, boxes: missing.map(({ id }) => id) });
+        await log(project, 'blocked', { place, boxes: missing.map(({ id }) => id), files: strays });
       }
       return undefined;
     }
@@ -44,11 +45,15 @@ export async function refusalToStop(project: Project): Promise<string | undefine
       const text = typeof label === 'string' ? label : (label.en ?? Object.values(label)[0]);
       return `- ${id}: ${text}${why ? ` (${why})` : ''}`;
     });
-    const shown = left.length > 20 ? [...left.slice(0, 20), `- and ${left.length - 20} more`] : left;
+    const several = (lines: string[]) =>
+      lines.length > 20 ? [...lines.slice(0, 20), `- and ${lines.length - 20} more`] : lines;
+    const empty = `The gate is closed: ${left.length === 1 ? 'one box is' : `${left.length} boxes are`} empty.`;
     return [
-      `The gate is closed: ${missing.length === 1 ? 'one box is' : `${missing.length} boxes are`} empty.`,
-      ...shown,
-      'Prove a box with the tool "prove". If you need the person, ask with the tool "ask", or "waiver_request".',
+      ...(left.length > 0 ? [empty, ...several(left), 'Prove a box with the tool "prove".'] : []),
+      ...(strays.length > 0
+        ? [strayed, ...several(strays.map((name) => `- ${name}`)), 'Put them back as they were.']
+        : []),
+      'If you need the person, ask with the tool "ask", or "waiver_request".',
     ].join('\n');
   });
 }

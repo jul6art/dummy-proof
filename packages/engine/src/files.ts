@@ -21,12 +21,29 @@ import { EngineError } from './errors.ts';
 /** Far more than a state needs: past it, the file is something else. */
 const longest = 1024 * 1024;
 /** The files that only grow have years to do so. */
-const longestLines = 64 * longest;
+export const longestLines: number = 64 * longest;
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
-function isIn(root: string, path: string): boolean {
+export function isIn(root: string, path: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+}
+
+/** Where a path really leads, its links followed. It may not exist yet. Nothing for a link that leads nowhere. */
+export async function follow(asked: string): Promise<string | undefined> {
+  // The part that exists can have links in it. The rest cannot.
+  for (let known = asked; ; ) {
+    try {
+      return join(await realpath(known), asked.slice(known.length));
+    } catch (error) {
+      if (codeOf(error) !== 'ENOENT') throw error;
+    }
+    const found = await lstat(known).catch(() => undefined);
+    // Writing to what a link leads to would create it, wherever it is.
+    if (found?.isSymbolicLink()) return undefined;
+    // Otherwise it was created since, by another program: it is looked at again.
+    if (!found) known = dirname(known);
+  }
 }
 
 /** Where a path of the project really leads, its links followed. It may not exist yet. */
@@ -35,23 +52,12 @@ export async function inside(root: string, path: string): Promise<string> {
     throw new EngineError('outside', `Not a path: ${JSON.stringify(path)}`);
   }
   const asked = resolve(root, path);
-  const out = new EngineError('outside', `This path leaves the project: ${path}`);
-  // The part that exists can have links in it. The rest cannot.
-  for (let known = asked; ; ) {
-    try {
-      const real = join(await realpath(known), asked.slice(known.length));
-      // What the engine keeps is never a link: it would write over a file of the person.
-      if (!isIn(root, real) || (real !== asked && isIn(join(root, '.dummy-proof'), asked))) throw out;
-      return real;
-    } catch (error) {
-      if (codeOf(error) !== 'ENOENT') throw error;
-    }
-    const found = await lstat(known).catch(() => undefined);
-    // A link to something that is not there: writing to it would create it, wherever it is.
-    if (found?.isSymbolicLink()) throw out;
-    // Otherwise it was created since, by another program: it is looked at again.
-    if (!found) known = dirname(known);
+  const real = await follow(asked);
+  // What the engine keeps is never a link: it would write over a file of the person.
+  if (!real || !isIn(root, real) || (real !== asked && isIn(join(root, '.dummy-proof'), asked))) {
+    throw new EngineError('outside', `This path leaves the project: ${path}`);
   }
+  return real;
 }
 
 /** Whether a path of the project goes through a link, wherever it leads. */
@@ -119,10 +125,10 @@ async function replace(draft: string, file: string): Promise<void> {
 }
 
 /** Writes beside, then moves: whatever happens, the file is the old one or the new one. Unchanged, it is left alone. */
-export async function write(root: string, path: string, text: string): Promise<void> {
-  if ((await read(root, path)) === text) return;
+export async function write(root: string, path: string, text: string, most: number = longest): Promise<void> {
+  if ((await read(root, path, most)) === text) return;
   // It would not be read again.
-  if (Buffer.byteLength(text) > longest) throw new EngineError('damaged', `Too long to be written: ${path}`);
+  if (Buffer.byteLength(text) > most) throw new EngineError('damaged', `Too long to be written: ${path}`);
   const file = await inside(root, path);
   await mkdir(dirname(file), { recursive: true });
   const draft = `${file}.${randomUUID()}.tmp`;

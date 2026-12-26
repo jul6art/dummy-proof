@@ -11,6 +11,7 @@ import {
   type Question,
   readState,
   requestWaiver,
+  writableNow,
 } from '@dummy-proof/engine';
 
 interface Tool {
@@ -25,7 +26,7 @@ interface Tool {
 async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
-  const { open, boxes } = await gateOf(project, place);
+  const { open, strays, boxes } = await gateOf(project, place);
   return {
     stage,
     status,
@@ -33,6 +34,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     atWork: place,
     gate: {
       open,
+      // They changed, and the stage does not allow it.
+      strays,
       boxes: boxes.map(({ id, label, expects, status, last, stale }) => ({
         id,
         label,
@@ -43,7 +46,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
-    writes: stage < 4 ? ['docs/'] : ['the code and the tests of the project', 'docs/'],
+    writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
   };
 }
@@ -123,10 +126,10 @@ export const tools: Record<string, Tool> = {
   waiver_request: {
     title: 'Ask for a waiver',
     description:
-      'Asks the person to let a box go without its proof, when it blocks by mistake. Only they decide, and the box ' +
-      'stays empty until then.',
+      'Asks the person to let a box go without its proof, when it blocks by mistake, or a file stay as it is, when the ' +
+      'stage does not allow its change. Only they decide, and the gate stays closed until then.',
     takes: {
-      box: text('The id of the box, as the tool "state" gives it'),
+      box: text('The id of the box, or the path of the file, as the tool "state" gives them'),
       why: text('What blocks, and why you think it should not'),
     },
     isReadOnly: false,

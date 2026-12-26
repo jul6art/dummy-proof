@@ -16,7 +16,8 @@ import { type Evidence, isStale } from './evidence.ts';
 import type { Expected } from './expected.ts';
 import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
-import { checkName, readState, type State, writeState } from './state.ts';
+import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
+import { hasReference, straysOf, takeReference } from './strays.ts';
 
 /** What the engine read for one box, one day. */
 export interface Proof extends Evidence {
@@ -37,10 +38,12 @@ export interface BoxSeen extends Box {
 }
 
 export interface Gate {
-  /** Never "almost": every box is ticked or waived. */
+  /** Never "almost": every box is ticked or waived, and nothing else has changed. */
   open: boolean;
   /** The boxes that are not. */
   missing: string[];
+  /** The files that changed and that the stage does not allow. One of them closes the gate. */
+  strays: string[];
   boxes: BoxSeen[];
   /** The mark of all that is above, proofs included: the person signs this, and nothing that is written later. */
   print: string;
@@ -56,6 +59,34 @@ export async function log({ root }: Project, event: string, about: object = {}):
 export async function note(project: Project, event: string, about: object = {}): Promise<void> {
   await readState(project);
   await log(project, `session/${event}`, about);
+}
+
+/**
+ * Looks at what the last tools have changed, and writes in the journal what the stage does not allow. The new ones come
+ * back: the agent is told once.
+ */
+export async function noteStrays(project: Project): Promise<string[]> {
+  return alone(project.root, async () => {
+    if (!(await hasReference(project.root))) {
+      await takeReference(project);
+      return [];
+    }
+    // Not the whole gate: this comes after every tool.
+    const strays = [...(await straysOf(project, true)).keys()];
+    const events = await readLines(project.root, '.dummy-proof/journal.jsonl');
+    const last = events.findLast(
+      ({ event }) => event === 'strays' || event === 'undone' || event === 'stage',
+    );
+    const before: unknown[] = last?.event === 'strays' && Array.isArray(last.files) ? last.files : [];
+    const added = strays.filter((name) => !before.includes(name));
+    if (added.length > 0) await log(project, 'strays', { files: strays });
+    else if (strays.length === 0 && before.length > 0) await log(project, 'undone', { files: before });
+    else return added;
+    // To undo is no progress, or an agent could do and undo for ever. It is one when nothing else was in the way.
+    const place = placeAtWork(await readState(project));
+    await follow(project, place, (await gateOf(project, place)).open);
+    return added;
+  });
 }
 
 /** Where the last run of a box is kept, out of git: what it printed, and why it did not tick the box. */
@@ -120,9 +151,10 @@ export async function gateOf(project: Project, place: Place): Promise<Gate> {
   const checklist = await readChecklist(project, place);
   // What is behind is shown as it was: the project has moved on since.
   const atWork = isAtWork(await readState(project), place);
-  const waived = new Set(
-    (await wordsOf(root, place, checklist)).filter(({ act }) => act === 'waive').map(({ box }) => box),
-  );
+  const waivers = (await wordsOf(root, place, checklist)).filter(({ act }) => act === 'waive');
+  const waived = new Set(waivers.map(({ box }) => box));
+  // The first ones: they say what is known of each file, and the boxes do not read it again.
+  const strays = atWork ? [...(await straysOf(project)).keys()] : [];
   const boxes: BoxSeen[] = [];
   // One after the other: they read the same files, and the second one finds them read.
   for (const { proof: name, ...box } of checklist.boxes) {
@@ -141,20 +173,21 @@ export async function gateOf(project: Project, place: Place): Promise<Gate> {
   }
   const missing = boxes.filter(({ status }) => status === 'empty').map(({ id }) => id);
   const print = createHash('sha256').update(JSON.stringify(boxes)).digest('hex');
-  return { open: missing.length === 0, missing, boxes, print };
+  return { open: missing.length === 0 && strays.length === 0, missing, strays, boxes, print };
 }
 
 /** Refuses a gate that is closed, and names what is missing. */
 export async function openGate(project: Project, place: Place): Promise<Gate> {
   const gate = await gateOf(project, place);
   if (!gate.open) {
-    throw new EngineError('closed', `The gate of ${placeName(place)} is closed: ${gate.missing.join(', ')}`);
+    const why = [...gate.missing, ...gate.strays].join(', ');
+    throw new EngineError('closed', `The gate of ${placeName(place)} is closed: ${why}`);
   }
   return gate;
 }
 
 /** Writes in the state whether the gate is ready. The boxes decide, this only says it. */
-async function follow(project: Project, place: Place, moved: boolean): Promise<void> {
+export async function follow(project: Project, place: Place, moved: boolean): Promise<void> {
   const [{ open }, state] = [await gateOf(project, place), await readState(project)];
   if ('batch' in place) {
     const batch = state.batches.find(({ id }) => id === place.batch);

@@ -22,7 +22,7 @@ import {
   toSign,
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
-import { sign, signBox, waive } from '@dummy-proof/engine/person';
+import { sign, signBox, waive, waiveStray } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, file, folder, put, start, text } from './helpers/project.ts';
 
@@ -162,6 +162,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       waive: () => waive(project, stage, out, 'because'),
       requestWaiver: () => requestWaiver(project, stage, out, 'because'),
       printedFor: () => printedFor(project, stage, out),
+      waiveStray: () => waiveStray(project, out, 'because'),
     };
     for (const [name, call] of Object.entries(calls)) {
       await expect(call(), name).rejects.toMatchObject({ code: 'outside' });
@@ -190,16 +191,23 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'countTests',
       'engineVersion',
       'note',
+      'noteStrays',
+      'openFolders',
       'openProject',
       'pendingOf',
       'placeAtWork',
       'readProgress',
       'readState',
-      // Out of the project, the agent has the permissions of the person: see the tests of the plugin.
+      // A path out of the project is their subject: see rules.test.ts.
+      'closeFolder',
+      'openFolder',
+      'refusalToRead',
       'refusalToRun',
       'refusalToStop',
       'refusalToTouch',
       'refusalToWrite',
+      'strayed',
+      'writableNow',
     ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),

@@ -10,7 +10,7 @@ import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { origin, scheme, serve } from './page.ts';
-import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
+import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 
@@ -91,7 +91,7 @@ function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
     const [path, how, size] = [list.check(project), checkStart(start), checkSize(box)];
     // Looked for once more when it was missing: the person may have installed it since.
     const installed = (await agent) ?? (await locate());
-    if (installed) sessions.start(path, how, size, installed);
+    if (installed) sessions.start(path, how, size, installed, await foldersOf(path));
     return installed !== undefined;
   });
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));

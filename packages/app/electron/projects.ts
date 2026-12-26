@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
-import type { Progress } from '@dummy-proof/engine';
+import { openFolders, openProject, type Progress } from '@dummy-proof/engine';
 import { readJson, writeJson } from './files.ts';
 
 export interface KnownProject {
@@ -89,5 +90,15 @@ export class ProgressReader {
       timer = setTimeout(done, this.timeout, undefined);
     });
     return Promise.race([reading, late]).finally(() => clearTimeout(timer));
+  }
+}
+
+/** The folders the person opened to the agent of a project. The agent does not start with one that is gone. */
+export async function foldersOf(path: string): Promise<string[]> {
+  try {
+    return (await openFolders(await openProject(path))).filter((folder) => existsSync(folder));
+  } catch {
+    // No project here yet, or one that cannot be read: nothing was opened.
+    return [];
   }
 }

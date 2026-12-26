@@ -1,0 +1,403 @@
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import {
+  advance,
+  gateOf,
+  noteStrays,
+  openFolders,
+  type Project,
+  pendingOf,
+  planBatches,
+  prove,
+  readState,
+  refusalToRead,
+  refusalToStop,
+  refusalToWrite,
+  requestWaiver,
+  startBatch,
+  writableNow,
+} from '@dummy-proof/engine';
+import { closeFolder, openFolder, sign, waiveStray } from '@dummy-proof/engine/person';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { box, file, put, start, text } from './helpers/project.ts';
+import { git, repository } from './helpers/repository.ts';
+
+const sheet = `documents: repository
+writes:
+  kit: [.editorconfig, .config/]
+  brand: [docs/brand]
+  acceptance: ['tests/**/*.acceptance.ts']
+  deployment: [deploy/**]
+  showcase: [docs/showcase.md]
+`;
+
+/** Takes the project to a stage, as if the person had signed the ones before. */
+async function goTo(project: Project, stage: number): Promise<void> {
+  if (stage > 0) await copyFile(file(project, 'stages/0.yaml'), file(project, `stages/${stage}.yaml`));
+  const state = JSON.parse(await text(project, 'state.json'));
+  await put(project, 'state.json', JSON.stringify({ ...state, stage }));
+}
+
+const write = async (project: Project, path: string, content = 'Written\n') => {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), content);
+};
+
+/** Looks at the project again as if its stage had just started. */
+async function takeStage(project: Project): Promise<void> {
+  await rm(file(project, 'proofs/raw/reference.json'), { force: true });
+  await noteStrays(project);
+}
+
+const names = ['kickoff', 'planning', 'brand', 'breakdown', 'development', 'delivery', 'go-live', 'showcase'];
+
+describe('what the agent writes', () => {
+  it.each([
+    [0, ['docs/history.md', '.editorconfig', '.config/a/.hidden'], ['docs/specs.md', 'src/app.ts']],
+    [1, ['docs/specs.md'], ['src/app.ts', 'docs/adr/0001-base.md', 'docs/history.md', '.editorconfig']],
+    [2, ['docs/brand/logo.svg'], ['docs/specs.md', 'docs/brands.md', '.dummy-proof/mockups/a.html']],
+    [3, ['docs/adr/0001-base.md', 'tests/a/b.acceptance.ts'], ['tests/a/b.test.ts', 'docs/specs.md']],
+    [
+      4,
+      ['src/app.ts', 'package.json', 'docs/handoff.md', '.github/a.yml'],
+      ['docs/specs.md', 'docs/adr/1.md'],
+    ],
+    [5, [], ['src/app.ts', 'docs/delivery.md', 'README.md']],
+    [6, ['deploy/host/.env.example'], ['src/app.ts', 'README.md']],
+    [7, ['README.md', 'CHANGELOG.md', 'docs/showcase.md'], ['src/app.ts', 'docs/handoff.md']],
+  ])('at the stage %i', async (stage, yes, no) => {
+    const project = await start('repository');
+    await put(project, 'project.yaml', sheet);
+    await goTo(project, stage);
+    for (const path of yes) expect(await refusalToWrite(project, path), path).toBeUndefined();
+    const now = (await writableNow(project)).join(', ') || 'nothing by you';
+    for (const path of no) {
+      const refused = await refusalToWrite(project, join(project.root, path));
+      // Where the project is, what is written there, and the way.
+      expect(refused, path).toMatch(new RegExp(`the stage ${stage}, the ${names[stage]}`));
+      expect(refused).toContain(`where is written: ${now}.`);
+      expect(refused).toMatch(/the tool "(ask|prove)"/);
+    }
+  });
+
+  it('names the stage of what it refuses', async () => {
+    const project = await start('repository');
+    await goTo(project, 1);
+    expect(await refusalToWrite(project, 'src/app.ts')).toBe(
+      '"src/app.ts" is not written now. The project is at the stage 1, the planning, where is written: ' +
+        'docs/specs.md. "src/app.ts" is written at the stage 4, the development. If it cannot wait, ask the person ' +
+        'with the tool "ask".',
+    );
+    expect(await refusalToWrite(project, 'docs/notes.md')).not.toContain('is written at the stage');
+  });
+
+  it('is the code the identity sheet names, when it does', async () => {
+    const project = await start('repository');
+    await put(project, 'project.yaml', 'documents: repository\nwrites:\n  code: [src, tests, 3, ""]\n');
+    await goTo(project, 4);
+    expect(await writableNow(project)).toEqual(['docs/handoff.md', 'src', 'tests']);
+    expect(await refusalToWrite(project, 'src/a.ts')).toBeUndefined();
+    expect(await refusalToWrite(project, 'srcs/a.ts')).toContain('is not written now');
+  });
+
+  it('is never what git keeps for itself', async () => {
+    const project = await start('repository');
+    await goTo(project, 4);
+    for (const path of ['.git/hooks/post-index-change', '.GIT/config', 'packages/a/.git']) {
+      expect(await refusalToWrite(project, path), path).toContain('is written by git alone');
+    }
+    expect(await refusalToWrite(project, '.gitignore')).toBeUndefined();
+  });
+
+  it('is its history once', async () => {
+    const project = await start('repository');
+    await write(project, 'docs/history.md', '');
+    expect(await refusalToWrite(project, 'docs/history.md')).toBeUndefined();
+    await write(project, 'docs/history.md');
+    for (const stage of [0, 1, 4, 7]) {
+      await goTo(project, stage);
+      expect(await refusalToWrite(project, 'docs/history.md')).toBeDefined();
+    }
+  });
+
+  it.each([
+    ['- **Status**: Proposed, 2026-12-26', true],
+    ['- **Statut** : Proposed — 2026-12-26', true],
+    ['Nothing yet', true],
+    ['Statut : Proposée', true],
+    ['Status: Draft', true],
+    ['- **Status**: Accepted, 2026-12-26', false],
+    ['Statut : Acceptée', false],
+    ['- **Statut** : Accepted — 2026-12-26', false],
+    ['Status: Done', false],
+    ['| Status | x |\n\nstatus: superseded by 12', false],
+  ])('is a decision until it is accepted: %s', async (status, can) => {
+    const project = await start('repository');
+    await goTo(project, 3);
+    await write(project, 'docs/adr/0001-base.md', `# The base\n\n${status}\n`);
+    const refused = await refusalToWrite(project, 'docs/adr/0001-base.md');
+    expect(refused === undefined).toBe(can);
+    if (!can) expect(refused).toMatch(/does not change any more.* the stage 3, the breakdown.* a new record/);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('what the agent reads', () => {
+  it('is the project, and the folders the person opens', async () => {
+    const project = await start('repository');
+    const other = await realpath(await mkdtemp(join(tmpdir(), 'other-')));
+    onTestFinished(() => rm(other, { recursive: true, force: true }));
+    await writeFile(join(other, 'README.md'), '');
+    const path = `../${basename(other)}/README.md`;
+    expect(await refusalToRead(project, 'src/not-there.ts')).toBeUndefined();
+    expect(await refusalToRead(project, project.root)).toBeUndefined();
+    expect(await refusalToRead(project, path)).toMatch(
+      /out of the project.* the stage 0, the kickoff.* "ask"/,
+    );
+    expect(await refusalToRead(project, `${project.root}-beside/a`)).toBeDefined();
+    expect(await refusalToRead(project, path, [other])).toBeUndefined();
+
+    const before = await text(project, 'project.yaml');
+    await openFolder(project, other);
+    await openFolder(project, other);
+    expect(await openFolders(project)).toEqual([other]);
+    // Its place from here: the whole path would name the person. The words of the sheet stay.
+    const after = await text(project, 'project.yaml');
+    expect(after).toContain(before.trim());
+    expect(after).not.toContain(tmpdir());
+    expect(await refusalToRead(project, path)).toBeUndefined();
+    expect(await refusalToRead(project, `${other}-beside/a`)).toBeDefined();
+    await closeFolder(project, other);
+    expect(await refusalToRead(project, path)).toBeDefined();
+    await expect(openFolder(project, '../not-there')).rejects.toMatchObject({ code: 'no-project' });
+  });
+
+  it('is not what a link of the project leads to', async () => {
+    const project = await start('repository');
+    await symlink('/etc', join(project.root, 'etc'));
+    await symlink('/not/there', join(project.root, 'broken'));
+    for (const path of ['etc', 'etc/hosts', 'broken']) {
+      expect(await refusalToRead(project, path), path).toBeDefined();
+    }
+  });
+});
+
+describe('a file the stage does not allow, written by a command', () => {
+  const stage = { stage: 0 };
+  const kickoff = async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await rm(file(project, 'proofs/raw/reference.json'), { force: true });
+    git(project, 'add', '.');
+    git(project, '-c', 'user.name=a', '-c', 'user.email=a@example.org', 'commit', '-qm', 'The start');
+    await write(project, 'before.md');
+    // The first look takes the project as it is.
+    expect(await noteStrays(project)).toEqual([]);
+    await write(project, 'docs/history.md');
+    await prove(project, stage, 'brief');
+    expect(await gateOf(project, stage)).toMatchObject({ open: true, strays: [] });
+    return project;
+  };
+  const journal = async (project: Project) =>
+    (await text(project, 'journal.jsonl'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .filter(({ event }) => event === 'strays' || event === 'undone');
+
+  it('closes the gate until it is undone', async () => {
+    const project = await kickoff();
+    await write(project, 'src/app.ts');
+    await write(project, 'code/a.ts', 'changed');
+    await rm(join(project.root, 'runner.mjs'));
+    await write(project, 'out/built.js');
+    const strays = ['code/a.ts', 'runner.mjs', 'src/app.ts'];
+    expect(await gateOf(project, stage)).toMatchObject({ open: false, missing: [], strays });
+    await expect(advance(project, [box('next')])).rejects.toMatchObject({
+      code: 'closed',
+      message: expect.stringContaining('src/app.ts'),
+    });
+    expect(await noteStrays(project)).toEqual(strays);
+    expect(JSON.parse(await text(project, 'state.json')).status).toBe('open');
+    // Told once.
+    expect(await noteStrays(project)).toEqual([]);
+    expect(await refusalToStop(project)).toBe(
+      'The gate is closed: these files changed, and the stage does not allow it.\n- code/a.ts\n- runner.mjs\n' +
+        '- src/app.ts\nPut them back as they were.\nIf you need the person, ask with the tool "ask", or ' +
+        '"waiver_request".',
+    );
+    // To commit it hides nothing.
+    git(project, 'add', '.');
+    git(project, '-c', 'user.name=a', '-c', 'user.email=a@example.org', 'commit', '-qm', 'Hidden');
+    expect((await gateOf(project, stage)).strays).toEqual(strays);
+
+    git(project, 'checkout', '-q', 'HEAD~1', '--', 'code/a.ts', 'runner.mjs');
+    await rm(join(project.root, 'src'), { recursive: true });
+    expect(await gateOf(project, stage)).toMatchObject({ open: true, strays: [] });
+    await noteStrays(project);
+    expect((await journal(project)).map(({ event, files }) => [event, files])).toEqual([
+      ['strays', strays],
+      ['undone', strays],
+    ]);
+    expect(await refusalToStop(project)).toBeUndefined();
+    expect(JSON.parse(await text(project, 'state.json')).status).toBe('gate-ready');
+  });
+
+  it('is not done and undone for ever', async () => {
+    const project = await kickoff();
+    const said: boolean[] = [];
+    for (let turn = 0; turn < 5; turn++) {
+      await write(project, 'src/app.ts');
+      await noteStrays(project);
+      said.push((await refusalToStop(project)) !== undefined);
+      if (turn === 3) expect(await readState(project)).toMatchObject({ blocked: expect.any(String) });
+      await rm(join(project.root, 'src'), { recursive: true });
+      if (turn < 3) await noteStrays(project);
+    }
+    expect(said).toEqual([true, true, true, false, false]);
+    await noteStrays(project);
+    expect((await readState(project)).blocked).toBeUndefined();
+  });
+
+  it('leaves the project blocked by its empty boxes', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await noteStrays(project);
+    await write(project, 'src/app.ts');
+    await noteStrays(project);
+    for (let turn = 0; turn < 4; turn++) await refusalToStop(project);
+    await rm(join(project.root, 'src'), { recursive: true });
+    await noteStrays(project);
+    expect(await readState(project)).toMatchObject({ status: 'open', blocked: expect.any(String) });
+  });
+
+  it('stays when the person lets it, as it is', async () => {
+    const project = await kickoff();
+    await write(project, 'src/app.ts');
+    await requestWaiver(project, stage, 'src/app.ts', 'The generator of the project needs it');
+    expect(await pendingOf(project)).toMatchObject([{ waiver: { file: 'src/app.ts' } }]);
+    expect(await refusalToStop(project)).toBeUndefined();
+    await expect(waiveStray(project, 'code/a.ts', 'Because')).rejects.toMatchObject({ code: 'unknown' });
+    await expect(waiveStray(project, 'src/app.ts', ' ')).rejects.toMatchObject({ code: 'damaged' });
+    await waiveStray(project, './src/app.ts', 'The generator needs it');
+    expect(await gateOf(project, stage)).toMatchObject({ open: true, strays: [] });
+    expect(await pendingOf(project)).toEqual([]);
+    expect(JSON.parse(await text(project, 'state.json')).status).toBe('gate-ready');
+    await write(project, 'src/app.ts', 'More\n');
+    expect((await gateOf(project, stage)).strays).toEqual(['src/app.ts']);
+    // What was let go at a stage says nothing of the next one.
+    await rm(join(project.root, 'src'), { recursive: true });
+    await takeStage(project);
+    await write(project, 'src/app.ts');
+    expect((await gateOf(project, stage)).strays).toEqual(['src/app.ts']);
+  });
+
+  it('is looked for from the start of each stage', async () => {
+    const project = await kickoff();
+    await sign(project, (await gateOf(project, stage)).print);
+    await advance(project, [box('specs', { type: 'file', path: 'docs/specs.md' })]);
+    // Written at the last stage, and in no commit yet.
+    expect((await gateOf(project, { stage: 1 })).strays).toEqual([]);
+    await write(project, 'docs/history.md', 'Another story\n');
+    await write(project, 'docs/specs.md');
+    expect((await gateOf(project, { stage: 1 })).strays).toEqual(['docs/history.md']);
+    // What is behind is not looked at again.
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+  });
+
+  it('is seen in a repository without any commit, and nowhere without a repository', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await noteStrays(project);
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+    await write(project, 'code/a.ts', 'changed');
+    expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
+    const alone = await start('repository');
+    await write(alone, 'src/app.ts');
+    expect(await noteStrays(alone)).toEqual([]);
+    expect((await gateOf(alone, stage)).strays).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'is looked for without running anything of the repository',
+    async () => {
+      const project = await kickoff();
+      await mkdir(join(project.root, 'out'), { recursive: true });
+      const spy = `touch "${join(project.root, 'out/seen')}"; cat`;
+      for (const name of ['filter.spy.clean', 'filter.spy.process', 'diff.external', 'core.fsmonitor']) {
+        git(project, 'config', name, spy);
+      }
+      await write(project, '.git/info/attributes', 'code/* filter=spy\n');
+      for (const name of ['post-index-change', 'reference-transaction']) {
+        await write(project, `.git/hooks/${name}`, `#!/bin/sh\n${spy}\n`);
+        await chmod(join(project.root, '.git/hooks', name), 0o755);
+      }
+      // Only its date changes: git would write its index again.
+      await utimes(join(project.root, 'runner.mjs'), 1, 1);
+      await write(project, 'code/a.ts', 'x');
+      expect(await noteStrays(project)).toEqual(['code/a.ts']);
+      expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
+      expect(await readdir(join(project.root, 'out'))).toEqual([]);
+    },
+  );
+
+  it('is seen whatever the settings of git, or what its index is told', async () => {
+    const project = await kickoff();
+    git(project, 'update-index', '--skip-worktree', 'code/a.ts');
+    // What big files are often kept with.
+    git(project, 'config', 'filter.big.clean', 'not-installed');
+    git(project, 'config', 'filter.big.required', 'true');
+    await write(project, '.git/info/attributes', '* filter=big\n');
+    await write(project, 'code/a.ts', 'x');
+    await write(project, 'src/new.ts');
+    expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts', 'src/new.ts']);
+    await rename(join(project.root, '.git'), join(project.root, 'out'));
+    // Nobody can say what is new any more: this is not "nothing has changed".
+    expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts', '.git']);
+  });
+
+  it('is not what the tools of the person leave, and is a document that git does not see', async () => {
+    const project = await kickoff();
+    for (const path of [
+      '.DS_Store',
+      'code/Thumbs.db',
+      '.idea/workspace.xml',
+      '.vscode/a.json',
+      '.a.ts.swp',
+    ]) {
+      await write(project, path);
+    }
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+    const local = await start('local');
+    git(local, 'init', '-q');
+    await noteStrays(local);
+    await write(local, 'docs/specs.md');
+    expect((await gateOf(local, stage)).strays).toEqual(['docs/specs.md']);
+  });
+
+  it('stays let go when a batch starts, with all the ones of its folder', async () => {
+    const project = await kickoff();
+    await goTo(project, 4);
+    await takeStage(project);
+    await write(project, 'docs/specs.md');
+    await write(project, 'docs/adr/1.md');
+    await requestWaiver(project, { stage: 4 }, 'docs', 'They come from a colleague');
+    expect(await pendingOf(project)).toHaveLength(1);
+    await waiveStray(project, 'docs', 'They come from a colleague');
+    expect(await pendingOf(project)).toEqual([]);
+    await planBatches(project, [{ id: '0001-base', adr: 'docs/adr/1.md', tests: ['It opens'] }]);
+    await startBatch(project, '0001-base', [box('next')]);
+    expect((await gateOf(project, { batch: '0001-base' })).strays).toEqual([]);
+    await write(project, 'docs/specs.md', 'More\n');
+    expect((await gateOf(project, { batch: '0001-base' })).strays).toEqual(['docs/specs.md']);
+  });
+});

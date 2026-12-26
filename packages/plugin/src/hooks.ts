@@ -1,15 +1,20 @@
+import { dirname, isAbsolute, resolve } from 'node:path';
 import {
   EngineError,
   gateOf,
   note,
+  noteStrays,
   type Project,
   pendingOf,
   placeAtWork,
   readState,
+  refusalToRead,
   refusalToRun,
   refusalToStop,
   refusalToTouch,
   refusalToWrite,
+  strayed,
+  writableNow,
 } from '@dummy-proof/engine';
 import { findProject } from './project.ts';
 
@@ -49,23 +54,55 @@ async function refusalToOther(project: Project, input: unknown): Promise<string 
   return undefined;
 }
 
-async function refusalOf(
-  project: Project,
-  tool: unknown,
-  input: Record<string, unknown>,
-): Promise<string | undefined> {
+/** The folders the agent is given for itself: this plugin, what it keeps of its sessions, and its temporary files. */
+function given({ transcript_path: transcript, scratchpad_dir: scratchpad }: HookInput): string[] {
+  const kept = [transcript, scratchpad].filter((path) => typeof path === 'string' && isAbsolute(path));
+  return [process.env.CLAUDE_PLUGIN_ROOT, ...kept.map((path) => dirname(String(path)))].filter(
+    (path) => path !== undefined,
+  );
+}
+
+/** The first folders of a pattern, before what can be anything. */
+function rootOf(pattern: string): string {
+  const parts = pattern.split(/[\\/]/);
+  const first = parts.findIndex((part) => /[*?[{(!]/.test(part));
+  // One of several ways can lead out, further on: `{..,src}/*`.
+  if (first >= 0 && /\.\.|[{,][\\/]/.test(parts.slice(first).join('/'))) return '/';
+  return first < 0 ? pattern : parts.slice(0, first).join('/') || (first > 0 ? '/' : '.');
+}
+
+/** Where a tool reads. Without a path, it is where the agent is. */
+function placesOf(tool: unknown, input: Record<string, unknown>, cwd: string): string[] {
+  const { file_path: file, path = '.', pattern } = input;
+  if (tool === 'Read') return [resolve(cwd, String(file))];
+  const from = resolve(cwd, String(path));
+  return tool === 'Glob' ? [from, resolve(from, rootOf(String(pattern)))] : [from];
+}
+
+async function refusalOf(project: Project, event: HookInput): Promise<string | undefined> {
+  const tool = event.tool_name;
+  const input = Object(event.tool_input) as Record<string, unknown>;
+  const cwd = typeof event.cwd === 'string' ? event.cwd : project.root;
   switch (tool) {
     case 'Write':
     case 'Edit':
     case 'NotebookEdit': {
       const path = input.file_path ?? input.notebook_path;
       if (typeof path !== 'string') return `${tool} names no file: it cannot be checked.`;
-      return refusalToWrite(project, path);
+      return refusalToWrite(project, resolve(cwd, path));
     }
+    case 'Read':
+    case 'Glob':
+    case 'Grep':
+      for (const place of placesOf(tool, input, cwd)) {
+        const refused = await refusalToRead(project, place, given(event));
+        if (refused) return refused;
+      }
+      return undefined;
     case 'Bash':
     case 'PowerShell':
     case 'Monitor':
-      return typeof input.command === 'string' ? refusalToRun(input.command) : undefined;
+      return typeof input.command === 'string' ? refusalToRun(project, input.command) : undefined;
     case 'AskUserQuestion':
       return 'The person answers on one page, when they can: ask this with the tool "ask" of the plugin dummy-proof.';
     default:
@@ -112,15 +149,26 @@ export async function answer(input: HookInput, folder: string): Promise<object |
 
   switch (event) {
     case 'PreToolUse': {
-      const tool = Object(input.tool_input) as Record<string, unknown>;
-      const reason = await refusalOf(project, input.tool_name, tool);
+      const reason = await refusalOf(project, input);
       return reason ? deny(reason) : undefined;
+    }
+    case 'PostToolBatch': {
+      const files = await noteStrays(project);
+      if (files.length === 0) return undefined;
+      const shown = files.length > 20 ? [...files.slice(0, 20), `and ${files.length - 20} more`] : files;
+      const now = (await writableNow(project)).join(', ') || 'nothing by you';
+      const additionalContext =
+        `${strayed} ${JSON.stringify(shown)}. What is written now: ${now}. Put them back as they were, or ask the ` +
+        'person to let one go with the tool "waiver_request", the path of the file in place of the box.';
+      return { hookSpecificOutput: { hookEventName: event, additionalContext } };
     }
     case 'Stop': {
       const reason = await refusalToStop(project);
       return reason ? { decision: 'block', reason } : undefined;
     }
     case 'SessionStart':
+      // What is there before the agent does anything is not its doing.
+      await noteStrays(project);
       return { hookSpecificOutput: { hookEventName: event, additionalContext: await welcome(project) } };
     case 'SubagentStart':
     case 'SubagentStop':

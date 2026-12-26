@@ -1,8 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createProject } from '@dummy-proof/engine';
+import { openFolder } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProgressReader, ProjectList } from '../electron/projects.ts';
+import { foldersOf, ProgressReader, ProjectList } from '../electron/projects.ts';
 
 let folder: string;
 let file: string;
@@ -100,5 +102,31 @@ describe('reading where the projects are', () => {
     const second = reader.of('/share/slow');
     answer({ stage: 3 });
     expect(await second).toEqual({ stage: 3 });
+  });
+});
+
+describe('the folders opened to an agent', () => {
+  it('are the ones of its project that are still there', async () => {
+    const work = realpathSync(mkdtempSync(join(tmpdir(), 'folders-')));
+    try {
+      const [root, model, gone] = ['clinic', 'model', 'gone'].map((name) => join(work, name)) as [
+        string,
+        string,
+        string,
+      ];
+      for (const path of [root, model, gone]) mkdirSync(path);
+      expect(await foldersOf(root)).toEqual([]);
+      const label = { en: 'The brief', fr: 'Le brief' };
+      const project = await createProject(root, {
+        documents: 'repository',
+        checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }],
+      });
+      await openFolder(project, model);
+      await openFolder(project, gone);
+      rmSync(gone, { recursive: true });
+      expect(await foldersOf(root)).toEqual([model]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });
