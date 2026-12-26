@@ -200,10 +200,12 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
  * mistake, not somebody who hides one: the gates do not depend on it.
  */
 export async function refusalToRun(project: Project, command: string): Promise<string | undefined> {
-  const said = folded(command.replace(/["'\\]/g, ''));
+  // The marks that hide a name from this reading, and the slashes of Windows, are left out of both.
+  const plain = (text: string) => folded(text.replace(/["'\\]/g, ''));
+  const said = plain(command);
   const names = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const isTheirs =
-    /DUMMY_PROOF_AGREEMENTS/i.test(said) || names.some((name) => name && said.includes(folded(name)));
+    /DUMMY_PROOF_AGREEMENTS/i.test(said) || names.some((name) => name && said.includes(plain(name)));
   if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);
   const allowed = allowedAt(stage, await readSheet(project.root));

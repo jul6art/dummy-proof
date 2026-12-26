@@ -156,6 +156,10 @@ describe('what the agent writes', () => {
     expect(await refusalToWrite(project, `${file}.txt`)).toBeUndefined();
     expect(await refusalToTouch(project, `${file}.txt`)).toBeUndefined();
     expect(await refusalToRun(project, 'npm test')).toBeUndefined();
+    // On Windows, the name has the marks that the reading of a command leaves out.
+    const windows = { ...project, agreements: 'C:\\Users\\someone\\data\\agreements.json' };
+    const typed = 'type "C:\\Users\\someone\\data\\agreements.json"';
+    expect(await refusalToRun(windows, typed)).toContain(theirs);
   });
 
   it('names the stage of what it refuses', async () => {
