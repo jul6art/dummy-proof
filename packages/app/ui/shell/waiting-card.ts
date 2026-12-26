@@ -5,6 +5,7 @@ import { Card } from '../kit/surfaces';
 import { T } from '../text/translator';
 import { commandLine } from '../text/written';
 import { BRIDGE, Preferences } from './preferences';
+import { Terminals } from './terminals';
 import { Workbench } from './workbench';
 
 /** What a project brings and would have run on this machine, until the person agrees to it. All of it is shown. */
@@ -62,6 +63,7 @@ export class WaitingCard {
   });
   private readonly preferences = inject(Preferences);
   private readonly bridge = inject(BRIDGE);
+  private readonly terminals = inject(Terminals);
 
   constructor() {
     const workbench = inject(Workbench);
@@ -79,6 +81,7 @@ export class WaitingCard {
     const isKept = await this.bridge.agree(path, print).catch(() => false);
     await this.look(path);
     this.refused.set(!isKept && this.waiting()?.print === print);
+    this.terminals.resume(path);
   }
 
   private async look(path: string): Promise<void> {

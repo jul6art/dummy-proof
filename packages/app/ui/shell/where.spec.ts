@@ -28,6 +28,7 @@ async function show(where: object, waiting: object[] = [], language = 'en', isHe
     onProject: () => {},
     listProjects: async () => [],
     detectAgent: async () => ({ found: false }),
+    onSession: () => {},
     readSettings: async () => ({ theme: 'dark', language }),
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });

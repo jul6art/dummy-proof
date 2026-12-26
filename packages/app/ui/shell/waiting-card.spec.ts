@@ -25,6 +25,7 @@ async function card(waiting: () => Promise<Waiting | undefined>) {
     },
     listProjects: async () => [],
     readSettings: async () => ({ theme: 'dark', language: 'fr' }),
+    onSession: () => {},
     saveSettings: async () => {},
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });

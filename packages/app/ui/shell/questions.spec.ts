@@ -61,6 +61,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
     answerWaiver: vi.fn(async () => true),
     output: async () => undefined,
     readSettings: async () => ({ theme: 'dark', language: 'en' }),
+    onSession: () => {},
     ...more,
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });

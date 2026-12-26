@@ -602,6 +602,8 @@ test('the person answers what the agent asks, and it is told once, between two t
   await expect(screen(window)).toContainText('R-2 · How long before?');
   await banner.getByRole('button', { name: 'French Recommended', exact: true }).click();
   await expect(banner).toBeHidden();
+  // The button they pressed is gone, and the keyboard is not.
+  await expect(keys(window)).toBeFocused();
   await expect.poll(received).toBe(2);
   expect(await untold(asked)).toEqual([]);
   await quit(app);

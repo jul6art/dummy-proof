@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { afterNextRender, Injectable, Injector, inject } from '@angular/core';
 import { BRIDGE } from './preferences';
 import { SessionTerminal } from './session-terminal';
 
@@ -6,6 +6,7 @@ import { SessionTerminal } from './session-terminal';
 @Injectable({ providedIn: 'root' })
 export class Terminals {
   private readonly bridge = inject(BRIDGE);
+  private readonly injector = inject(Injector);
   private readonly terminals = new Map<string, SessionTerminal>();
 
   constructor() {
@@ -19,5 +20,16 @@ export class Terminals {
     const terminal = this.terminals.get(path) ?? new SessionTerminal(path, this.bridge);
     this.terminals.set(path, terminal);
     return terminal;
+  }
+
+  /**
+   * The button they pressed has gone with what it answered: the keyboard goes back to the agent, and not nowhere. A
+   * person who is somewhere else by then stays there.
+   */
+  resume(path: string): void {
+    const back = () => {
+      if (document.activeElement === document.body) this.terminals.get(path)?.focus();
+    };
+    afterNextRender(back, { injector: this.injector });
   }
 }

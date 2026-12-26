@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import type { Asked, Given, Question, Request } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
+import { Terminals } from './terminals';
 
 /** What the person picked and wrote, and has not recorded yet. */
 export interface Draft {
@@ -20,6 +21,7 @@ const none: Asked = { waiting: [], isHeld: false };
 @Injectable({ providedIn: 'root' })
 export class Requests {
   private readonly bridge = inject(BRIDGE);
+  private readonly terminals = inject(Terminals);
   private readonly drafts = signal<Readonly<Record<string, Draft>>>({});
   private reads = 0;
   readonly asked = signal<Asked>(none);
@@ -77,5 +79,6 @@ export class Requests {
     );
     this.failure.set(why);
     await this.read(path);
+    this.terminals.resume(path);
   }
 }

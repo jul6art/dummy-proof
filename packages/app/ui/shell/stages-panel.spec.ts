@@ -56,6 +56,7 @@ async function panel(first: Checklist | undefined, more: object = {}) {
       change = listener;
     },
     readSettings: async () => ({ theme: 'dark', language: 'en' }),
+    onSession: () => {},
     ...more,
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
