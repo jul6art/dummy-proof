@@ -1,0 +1,69 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { type Project, refusalToWrite } from '@dummy-proof/engine';
+import { keepBrief } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { put, start, text } from './helpers/project.ts';
+
+const history = (project: Project) => readFile(join(project.root, 'docs/history.md'), 'utf8');
+
+describe('the brief', () => {
+  const pieces = [
+    {
+      from: 'Typed on the launch screen',
+      text: 'Une clinique — « réserver » 🙂\r\n\r\n# Not a title of ours\n  \n',
+    },
+    {
+      from: 'notes.md',
+      text: `See https://example.com/design <script>alert(1)</script>\n\n\n${'long '.repeat(9)}`,
+    },
+  ];
+
+  it('is kept as it was given, each piece with where it comes from and its day', async () => {
+    const project = await start();
+    await keepBrief(project, pieces);
+    const kept = await history(project);
+    const day = new Date().toISOString().slice(0, 10);
+    for (const { from, text } of pieces) {
+      const print = createHash('sha256').update(text).digest('hex');
+      const at = kept.indexOf(`## ${from}\n\n> ${day} · sha256 ${print}\n\n`);
+      expect(at).toBeGreaterThan(0);
+      const begin = kept.indexOf(print, at) + print.length + 2;
+      expect(
+        createHash('sha256')
+          .update(kept.slice(begin, begin + text.length))
+          .digest('hex'),
+      ).toBe(print);
+    }
+    expect(await text(project, 'journal.jsonl')).not.toContain('clinique');
+  });
+
+  it('is written once, by the app as by the agent', async () => {
+    const project = await start();
+    await keepBrief(project, pieces);
+    const kept = await history(project);
+    await expect(keepBrief(project, [{ from: 'Again', text: 'Another' }])).rejects.toMatchObject({
+      code: 'exists',
+    });
+    expect(await refusalToWrite(project, join(project.root, 'docs/history.md'))).toBeDefined();
+    expect(await history(project)).toBe(kept);
+  });
+
+  it('is a text, at the kickoff', async () => {
+    const project = await start();
+    for (const wrong of [
+      [],
+      [{ from: 'a.pdf', text: '%PDF-1.7 \ufffd\0' }],
+      [{ from: 'empty.md', text: ' \n' }],
+      [{ from: 'an export', text: 'a'.repeat(1024 * 1024) }],
+      [{ from: 'two\nlines', text: 'Text' }],
+    ]) {
+      await expect(keepBrief(project, wrong)).rejects.toMatchObject({ code: 'damaged' });
+    }
+    await put(project, 'state.json', (await text(project, 'state.json')).replace('"stage": 0', '"stage": 1'));
+    await put(project, 'stages/1.yaml', await text(project, 'stages/0.yaml'));
+    await expect(keepBrief(project, pieces)).rejects.toMatchObject({ code: 'not-at-work' });
+    await expect(history(project)).rejects.toThrow();
+  });
+});

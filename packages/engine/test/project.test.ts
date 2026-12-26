@@ -217,6 +217,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'readState',
       // A path out of the project is their subject: see rules.test.ts.
       'closeFolder',
+      // Its one file is fixed: see brief.test.ts.
+      'keepBrief',
       'openFolder',
       'refusalToRead',
       'refusalToRun',
