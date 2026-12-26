@@ -414,7 +414,10 @@ describe('the hooks', () => {
         ran('git diff --output=more'),
         ran('git -c core.pager=touch status'),
         ran('ls\ntouch more'),
-        ...tools(['Edit', 'NotebookEdit', 'PowerShell', 'Monitor', 'Agent', 'AskUserQuestion']),
+        ...['Edit', 'NotebookEdit', 'PowerShell', 'Monitor', 'Agent', 'AskUserQuestion'].map((use) => ({
+          use,
+          input: {},
+        })),
         ...tools([`${state}prove`, `${state}ask`, 'mcp__other__where']),
         { use: 'Read', input: { file_path: join(root, 'ready.md') } },
         ran('git status --short'),

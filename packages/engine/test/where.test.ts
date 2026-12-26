@@ -88,6 +88,19 @@ describe('the status of a project', () => {
     expect(await whereOf(project)).toMatchObject({ status: 'waiting', for: 'answer' });
   });
 
+  it('knows that it answers a question, from its first word to the end of the turn', async () => {
+    const project = await start();
+    const isQuestion = async (event: string, about = {}) => {
+      await note(project, event, about);
+      return (await turnOf(project))?.isQuestion;
+    };
+    await note(project, 'start');
+    expect(await isQuestion('UserPromptSubmit', { asks: true })).toBe(true);
+    expect(await isQuestion('PermissionRequest')).toBe(true);
+    expect(await isQuestion('PostToolBatch')).toBe(true);
+    expect(await isQuestion('Stop')).toBe(false);
+  });
+
   it('is over, once its last stage is signed', async () => {
     const project = await start();
     await goTo(project, { stage: 7, status: 'signed' });
@@ -112,6 +125,12 @@ describe('what is read again each time', () => {
     await note(project, 'server');
     expect(await seen()).toMatchObject({ commit: { subject: 'The first one' }, changed: 3 });
     commit(project, 'The "second" one\u0007');
+    // Its old name comes after, and is no other line.
+    git(project, 'mv', 'done.md', '1 end.md');
+    commit(project, 'It moves');
+    git(project, 'mv', '1 end.md', 'ready.md');
+    expect((await seen())?.changed).toBe(2);
+    git(project, 'reset', '-q', '--hard', 'HEAD~1');
     const { commit: last, ahead } = (await seen()) ?? {};
     expect(last).toEqual({
       id: git(project, 'log', '-1', '--format=%h').trim(),

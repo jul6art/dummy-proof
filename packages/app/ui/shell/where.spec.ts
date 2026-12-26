@@ -96,7 +96,7 @@ describe('where we are', () => {
       strays: ['a.ts', 'b.ts'],
       running: { place: { batch: '0002-agenda' }, box: 'screens', at: ago(2) },
       repository: {
-        commit: { id: 'abc1234', at: ago(20), subject: 'feat: <b>it</b>' },
+        commit: { id: 'abc1234', at: ago(20), subject: 'feat: <b>it</b>\u202e' },
         changed: 4,
         ahead: 1,
       },
@@ -111,7 +111,7 @@ describe('where we are', () => {
         '4 stages signed.',
         'Batches done: 1 of 6, the last one 0001-base.',
         'Boxes proven at this gate: 1 of 6.',
-        'Last commit: feat: <b>it</b> (abc1234, 20 min ago).',
+        expect.stringMatching(/^Last commit: feat: <b>it<\/b>[^\u202e]+ \(abc1234, 20 min ago\)\.$/),
         '4 files are not committed yet.',
         '1 commit is not pushed yet.',
       ],
@@ -176,6 +176,20 @@ describe('where we are', () => {
     for (const one of buttons) one.click();
     expect(opened).toEqual({ questions: 2, stages: 1 });
     expect(bridge.rule).toHaveBeenNthCalledWith(1, '/work/clinic', [{ id: 'q1', answer: 'Yes' }]);
+  });
+
+  it('does not say that nothing waits when one thing does', async () => {
+    const place = { stage: 0 };
+    for (const more of [
+      { pending: [{ agreement: { place, box: 'one', command: ['npm'] } }] },
+      { pending: [{ signature: { place, box: 'one' } }] },
+      { isToSign: true },
+    ]) {
+      const { sections } = await show(more);
+      expect(sections['Waiting on you'], JSON.stringify(more)).toHaveLength(1);
+      expect(sections['Waiting on you']).not.toContain('Nothing.');
+      TestBed.resetTestingModule();
+    }
   });
 
   it('says what became of their answer', async () => {

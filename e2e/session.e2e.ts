@@ -705,7 +705,9 @@ test('where we are is read at this instant, and asks the agent nothing', async (
   await act({ call: 'ask', input: { questions: [closed] } });
   await expect(panel).toContainText('Without an account? Recommended: Yes');
   // The buttons of the session stay in the window, however long the panel is.
+  await window.setViewportSize({ width: 1200, height: 640 });
   await expect(window.getByRole('button', { name: 'Stop' })).toBeInViewport({ ratio: 1 });
+  await window.setViewportSize({ width: 1440, height: 900 });
   await panel.getByRole('button', { name: 'Yes · Without an account?' }).click();
   await expect.poll(async () => (await rulingsOf(seen)).map(({ answer }) => answer)).toEqual(['Yes']);
   await quit(app);
