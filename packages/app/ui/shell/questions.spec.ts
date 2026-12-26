@@ -40,7 +40,7 @@ const waiver = {
 @Component({
   imports: [QuestionsPage, WaitingBanner],
   template: `
-    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" />
+    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" />
     @if (requests.asked().waiting.length > 0) {
       <dp-questions-page path="/work/clinic" />
     }
@@ -49,15 +49,16 @@ const waiver = {
 class Host {
   opened = 0;
   signing = 0;
+  choosing = 0;
   readonly requests = inject(Requests);
 }
 
 async function show(waiting: object[], isHeld = false, more: object = {}) {
-  let now = { waiting, isHeld, toSign: [] } as unknown as Asked;
+  let now = { waiting, isHeld, toSign: [], toChoose: 0 } as unknown as Asked;
   const bridge = {
     asked: vi.fn(async () => now),
     rule: vi.fn(async () => {
-      now = { waiting: [], isHeld: true, toSign: [] };
+      now = { waiting: [], isHeld: true, toSign: [], toChoose: 0 };
       return 'kept';
     }),
     answerWaiver: vi.fn(async () => true),
@@ -99,7 +100,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
     await fixture.whenStable();
   };
   const set = (waiting: object[]) => {
-    now = { waiting, isHeld: false, toSign: [] } as unknown as Asked;
+    now = { waiting, isHeld: false, toSign: [], toChoose: 0 } as unknown as Asked;
     return read();
   };
   return { banner, bridge, button, fixture, page, pick, press, set, write };
@@ -357,11 +358,11 @@ describe('the line of what waits', () => {
     await vi.waitFor(() => expect(reads).toHaveLength(1));
     // The file has changed too, and is read again before the first answer comes.
     void requests.read('/work/clinic');
-    reads[0]?.({ waiting: [], isHeld: true, toSign: [] });
+    reads[0]?.({ waiting: [], isHeld: true, toSign: [], toChoose: 0 });
     await new Promise((done) => setTimeout(done));
     expect(requests.asked().waiting).toHaveLength(1);
     expect(resume).not.toHaveBeenCalled();
-    reads[1]?.({ waiting: [], isHeld: true, toSign: [] });
+    reads[1]?.({ waiting: [], isHeld: true, toSign: [], toChoose: 0 });
     await ruled;
     expect(requests.asked().waiting).toEqual([]);
     expect(resume).toHaveBeenCalledExactlyOnceWith('/work/clinic');
@@ -370,9 +371,9 @@ describe('the line of what waits', () => {
   it('calls the person to what they sign, once nothing else is asked', async () => {
     const { banner, bridge, fixture, press, set } = await show([question('q1'), question('q2')]);
     const toSign = ['inventory', 'specs'].map((box) => ({ place: { stage: 1 }, box }));
-    const waits = (waiting: object[], boxes = toSign) => {
+    const waits = (waiting: object[], boxes = toSign, toChoose = 0) => {
       bridge.asked.mockImplementation(
-        async () => ({ waiting, isHeld: false, toSign: boxes }) as unknown as Asked,
+        async () => ({ waiting, isHeld: false, toSign: boxes, toChoose }) as unknown as Asked,
       );
       return set(waiting);
     };
@@ -386,6 +387,11 @@ describe('the line of what waits', () => {
     expect(fixture.componentInstance.signing).toBe(1);
     await waits([], toSign.slice(1));
     expect(banner?.textContent).toContain('Waiting for you: 1 signature');
+    // What is chosen comes before what is signed: it is made from it.
+    await waits([], toSign.slice(1), 3);
+    expect(banner?.textContent).toContain('Waiting for you: 3 choices of mockups, 1 signature');
+    await press('See the proposals', banner);
+    expect(fixture.componentInstance.choosing).toBe(1);
     await waits([], []);
     expect(banner?.hidden).toBe(true);
   });

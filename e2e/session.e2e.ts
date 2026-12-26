@@ -15,6 +15,7 @@ import {
 import { devNull, tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import {
+  brandFiles,
   createProject,
   type Project as EngineProject,
   gateOf,
@@ -90,6 +91,19 @@ async function planning(root: string): Promise<void> {
     writeFile(file(to), (await readFile(file(from), 'utf8')).replace(before, after));
   await move('stages/0.yaml', 'stages/1.yaml', 'stage: 0', 'stage: 1');
   await move('state.json', 'state.json', '"stage": 0', '"stage": 1');
+}
+
+/** The same project one stage further, with the checklist of the mockups. */
+async function mocking(root: string): Promise<void> {
+  await planning(root);
+  const { stages } = await readPack(join(appFolder, '../pack-core'));
+  const other = `${root}-gate`;
+  await mkdir(other);
+  await createProject(other, { documents: 'repository', checklist: stages[2] ?? [] });
+  const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
+  await writeFile(join(root, '.dummy-proof/stages/2.yaml'), gate.replace('stage: 0', 'stage: 2'));
+  const state = join(root, '.dummy-proof/state.json');
+  await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 1', '"stage": 2'));
 }
 
 const screen = (window: Page) => window.locator('.xterm-rows');
@@ -1149,6 +1163,186 @@ for (const [theme, language] of [
       .getByRole('button', { name: said('Sign and move to stage 2', "Signer et passer à l'étape 2") })
       .click();
     await expect.poll(async () => (await readState(await openProject(root))).stage).toBe(2);
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the logo and the screens are chosen by boxes, drawn away from all, and signed: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const site = 'http://rivermount.invalid';
+    const root = test.info().outputPath('clinic');
+    await mocking(root);
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('begins with "/dummy-proof:mockups"');
+    // What a page of the agent asks for, and that nothing has stopped.
+    await app.evaluate(({ session }) => {
+      const left: string[] = [];
+      Object.assign(globalThis, { left });
+      session.fromPartition('mockups').webRequest.onBeforeSendHeaders(({ url }, decide) => {
+        left.push(url);
+        decide({});
+      });
+    });
+    const act = async (step: object) => {
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await expect(screen(window)).toContainText('leads this stage');
+
+    // The list and the themes, by the person.
+    const why = said('It is what a patient sees first', "C'est ce qu'un patient voit d'abord");
+    const list = {
+      text: said('What do we draw?', 'Que dessine-t-on ?'),
+      options: ['logo, home page', 'home page'],
+      recommended: 'logo, home page',
+      why,
+      about: 'mockups',
+    };
+    const looks = {
+      text: said('Which themes?', 'Quels thèmes ?'),
+      options: ['light, dark', 'light'],
+      recommended: 'light, dark',
+      why,
+      field: 'themes',
+    };
+    await act({ call: 'ask', input: { questions: [list, looks] } });
+    const banner = window.locator('.banner');
+    await banner.getByRole('button', { name: said('Answer', 'Répondre') }).click();
+    const questions = window.locator('dp-questions-page');
+    for (const { options } of [list, looks])
+      await questions.getByRole('radio', { name: new RegExp(`^${options[0]}`) }).check();
+    await questions
+      .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
+      .click();
+    await expect(questions).toBeHidden();
+
+    // Each page tries to run, to go elsewhere, to open a window and to reach the network.
+    const page = (color: string, ground: string) =>
+      `<!doctype html><meta http-equiv="refresh" content="0;url=${site}/refresh"><link rel="stylesheet" href="${site}/style">` +
+      `<style>@import "${site}/import";body{margin:0;background:${ground};font:20px sans-serif;color:${color}}` +
+      `b{display:block;height:200px;background:${color} url(${site}/ground)}</style><b></b><p>Rivermount clinic</p>` +
+      `<img src="${site}/image"><iframe src="${site}/frame"></iframe>` +
+      `<script>document.body.style.background='#f00';fetch('${site}/fetch');window.open('${site}/open');require('fs')</script>`;
+    const titles = [
+      said('A banner, then the list', 'Un bandeau, puis la liste'),
+      said('The calendar first', "Le calendrier d'abord"),
+      said('One long page', 'Une seule longue page'),
+    ];
+    const colors = ['#0a7d5a', '#2255cc', '#aa5500'];
+    const logo = (color: string, more = '') =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>fetch("${site}/svg")</script>` +
+      `<image href="${site}/svg-image" width="1" height="1"/><circle cx="12" cy="12" r="11" fill="${color}"/>${more}</svg>`;
+    for (const [i, title] of titles.entries()) {
+      const color = colors[i] ?? '';
+      const drawings = [
+        { theme: 'light', text: page(color, '#fafafa') },
+        { theme: 'dark', text: page(color, '#101010') },
+      ];
+      await act({
+        call: 'mockup_propose',
+        input: { element: 'home-page', title, width: 720, height: 450, drawings },
+      });
+      const picture = { element: 'logo', title: `Logo ${i + 1}`, width: 128, height: 128 };
+      await act({ call: 'mockup_propose', input: { ...picture, drawings: [{ text: logo(color) }] } });
+    }
+    for (const box of ['elements', 'themes', 'proposals']) await act({ call: 'prove', input: { box } });
+    // Its turn is over: it reads what comes.
+    await act({ event: 'UserPromptSubmit', with: { prompt: 'Go on' } });
+    await act({ event: 'Stop' });
+    await expect(banner).toContainText(
+      said('Waiting for you: 2 choices of mockups', 'Vous attend : 2 maquettes à choisir'),
+    );
+    await banner.getByRole('button', { name: said('See the proposals', 'Voir les propositions') }).click();
+    const choosing = window.locator('dp-mockups-page');
+    const count = choosing.getByRole('status');
+    await expect(choosing.getByRole('heading', { name: 'logo' })).toBeVisible();
+    await expect(count).toHaveText(said('0 of 2 chosen', '0 sur 2 choisis'));
+
+    // No logo suits: a remark, and nothing else, all of it with the keyboard.
+    const remark = choosing.getByRole('textbox', {
+      name: said('A remark for the agent', "Une remarque pour l'agent"),
+    });
+    await remark.focus();
+    await window.keyboard.type('A cross inside');
+    await window.keyboard.press('Tab');
+    await window.keyboard.press('Enter');
+    await expect(choosing.getByRole('heading', { name: 'home page' })).toBeVisible();
+    const large = choosing.locator('.choosing-view img');
+    const seen = () =>
+      large.evaluate(async (image: HTMLImageElement) => {
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
+        const context = canvas.getContext('2d');
+        context?.drawImage(image, 0, 0);
+        const at = (x: number, y: number) => [...(context?.getImageData(x, y, 1, 1).data ?? [])].slice(0, 3);
+        return { size: [image.naturalWidth, image.naturalHeight], ground: at(1400, 880), first: at(20, 20) };
+      });
+    // Drawn as it is, twice as dense, and its script did not turn it red.
+    expect(await seen()).toEqual({ size: [1440, 900], ground: [250, 250, 250], first: [10, 125, 90] });
+    await choosing.getByRole('button', { name: said('Dark', 'Sombre') }).click();
+    await expect.poll(async () => (await seen()).ground).toEqual([16, 16, 16]);
+    const box = (title: string) => choosing.getByRole('checkbox', { name: new RegExp(title) });
+    await box(titles[0] ?? '').focus();
+    await window.keyboard.press('Space');
+    await box(titles[1] ?? '').focus();
+    await window.keyboard.press('Space');
+    await window.screenshot({ path: test.info().outputPath(`mockups-${theme}.png`), scale: 'css' });
+    await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
+    await expect(choosing).toBeHidden();
+
+    // The agent reads all of it in one message, and draws again.
+    const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
+    for (const words of [
+      said('I keep none.', "je n'en retiens aucune."),
+      '→ A cross inside',
+      'home-page/1, home-page/2',
+    ])
+      await expect.poll(printed).toContain(words.replace(/\s+/g, ''));
+    const cross = '<path d="M12 5v14M5 12h14" stroke="#fff" stroke-width="3"/>';
+    await act({
+      call: 'mockup_propose',
+      input: {
+        element: 'logo',
+        title: 'Logo 4',
+        width: 128,
+        height: 128,
+        drawings: [{ text: logo('#0a7d5a', cross) }],
+      },
+    });
+    await expect(banner).toContainText(said('1 choice of mockup', '1 maquette à choisir'));
+    await banner.getByRole('button', { name: said('See the proposals', 'Voir les propositions') }).click();
+    await expect(count).toHaveText(said('1 of 2 chosen', '1 sur 2 choisis'));
+    await box('Logo 4').check();
+    await window.screenshot({ path: test.info().outputPath(`logos-${theme}.png`), scale: 'css' });
+    await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
+
+    // The images are there, made by the app: the person signs them.
+    const signing = window.locator('dp-sign-page');
+    await expect(signing.getByRole('listitem')).toHaveCount(6);
+    await expect(signing.locator('.signing-file img')).toHaveJSProperty('naturalWidth', 1440);
+    await window.screenshot({ path: test.info().outputPath(`sign-images-${theme}.png`), scale: 'css' });
+    await signing
+      .getByRole('button', { name: said('I have seen them, and I sign', 'Je les ai vues, et je signe') })
+      .click();
+    await expect(signing).toBeHidden();
+    expect((await gateOf(await openProject(root), { stage: 2 })).open).toBe(true);
+    const brand = await readdir(join(root, 'assets/brand'));
+    expect(brand.sort()).toEqual([...brandFiles].sort());
+    await window.screenshot({ path: test.info().outputPath(`mockups-signed-${theme}.png`), scale: 'css' });
+    // Nothing went out, and nothing opened.
+    const left = await app.evaluate(() => Reflect.get(globalThis, 'left') as string[]);
+    expect(left.filter((url) => !url.startsWith('mockup:') && !url.startsWith('data:'))).toEqual([]);
+    expect(app.windows()).toHaveLength(1);
     await quit(app);
   });
 }

@@ -13,6 +13,7 @@ const about = (more: Partial<ToSign> = {}): ToSign => ({
   files: [brief, specs],
   print: 'print-1',
   isToSign: true,
+  images: {},
   ...more,
 });
 
@@ -77,6 +78,26 @@ describe('what the person signs', () => {
     expect(document.activeElement?.textContent).toBe('What you sign');
   });
 
+  it('is seen, when it is an image that the app made', async () => {
+    const path = '.dummy-proof/mockups/kept/logo-1-dark.png';
+    const { page } = await show(about({ files: [{ path }], images: { [path]: 'drawn/a.png' } }));
+    const [image] = page.querySelectorAll('img');
+    expect([image?.getAttribute('src'), image?.alt]).toEqual(['drawn/a.png', path]);
+    expect(page.textContent).not.toContain('This file is not a text');
+    expect(page.textContent).toContain('You sign these images as they are on screen');
+    expect(page.textContent).toContain('I have seen them, and I sign');
+    TestBed.resetTestingModule();
+    const names = ['home-page-1-dark.png', 'home-page-1-light.png', 'logo-1-dark.png'];
+    const files = names.map((name) => ({ path: `.dummy-proof/mockups/kept/${name}` }));
+    const several = await show(
+      about({ files, images: Object.fromEntries(files.map((one) => [one.path, 'a'])) }),
+    );
+    // Without the folder that they all have.
+    expect([...several.page.querySelectorAll('.signing-list code')].map((one) => one.textContent)).toEqual(
+      names,
+    );
+  });
+
   it('is signed as it is on screen, and is read again when it has changed', async () => {
     const signBox = vi.fn(async (..._: unknown[]): Promise<Outcome> => 'changed');
     const { change, page, press, signed } = await show(about(), { signBox });
@@ -109,10 +130,10 @@ describe('what the person signs', () => {
     const names = () =>
       [...page.querySelectorAll('.signing-file')].map((one) => one.getAttribute('aria-label'));
     expect(names()).toEqual(['docs/history.md']);
-    await press('docs/a.txt');
+    await press('a.txt');
     expect(names()).toEqual(['docs/a.txt']);
     expect(page.querySelector('.signing-file pre')?.textContent).toBe('# not a title\ufffd');
-    await press('docs/logo.png');
+    await press('logo.png');
     expect(page.querySelector('.signing-file')?.textContent).toContain('This file is not a text');
   });
 

@@ -33,7 +33,9 @@ import { Workbench } from './workbench';
       @for (file of both(); track file.path) {
         <section class="card signing-file" tabindex="0" [attr.aria-label]="drawn(file.path)">
           <p class="signing-name"><code>{{ drawn(file.path) }}</code></p>
-          @if (file.text === undefined) {
+          @if (about()?.images?.[file.path]; as image) {
+            <img class="signing-image" [src]="image" [alt]="drawn(file.path)" />
+          } @else if (file.text === undefined) {
             <p>{{ 'sign.no-text' | t }}</p>
           } @else if (isMarkdown(file.path)) {
             <dp-document [text]="file.text" />
@@ -62,7 +64,7 @@ import { Workbench } from './workbench';
                     [attr.aria-current]="file.path === both()[0]?.path"
                     (click)="picked.set(file.path)"
                   >
-                    <code>{{ drawn(file.path) }}</code>
+                    <code>{{ drawn(nameOf(file.path)) }}</code>
                   </button>
                 </li>
               }
@@ -71,8 +73,8 @@ import { Workbench } from './workbench';
           @if (about.signed; as at) {
             <p role="status">{{ 'sign.done' | t: { when: translator.date(at) } }}</p>
           } @else if (about.isToSign) {
-            <p class="hint">{{ (about.files.length > 0 ? 'sign.hint' : 'sign.hint.word') | t }}</p>
-            <button dpButton="primary" [disabled]="signing()" (click)="sign(about)">{{ 'sign.act' | t }}</button>
+            <p class="hint">{{ hint() | t }}</p>
+            <button dpButton="primary" [disabled]="signing()" (click)="sign(about)">{{ (isImages() ? 'sign.act.images' : 'sign.act') | t }}</button>
           }
           @if (refusal(); as refusal) {
             <p class="failed" role="alert">{{ refusal | t }}</p>
@@ -97,12 +99,27 @@ export class SignPage {
   protected readonly picked = signal<string | undefined>(undefined);
   protected readonly drawn = drawn;
   protected readonly translator = inject(Translator);
+  /** In the list, without the folder that they all have. */
+  protected readonly nameOf = (path: string): string => {
+    const [first = '', ...others] = (this.about()?.files ?? []).map((one) => one.path);
+    const folder = first.slice(0, first.lastIndexOf('/') + 1);
+    return others.every((one) => one.startsWith(folder)) ? path.slice(folder.length) : path;
+  };
   protected readonly isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
   /** Two of them are read side by side: one says what the other has to hold. More, one at a time. */
   protected readonly both = computed(() => {
     const files = this.about()?.files ?? [];
     if (files.length <= 2) return files;
     return [files.find(({ path }) => path === this.picked()) ?? files[0]].filter((one) => one !== undefined);
+  });
+  /** Images that the app made: they are seen, and not read. */
+  protected readonly isImages = computed(() => {
+    const { files = [], images = {} } = this.about() ?? {};
+    return files.length > 0 && files.every(({ path }) => path in images);
+  });
+  protected readonly hint = computed((): PlainKey => {
+    if (this.isImages()) return 'sign.hint.images';
+    return this.about()?.files.length ? 'sign.hint' : 'sign.hint.word';
   });
   private readonly bridge = inject(BRIDGE);
   private readonly workbench = inject(Workbench);

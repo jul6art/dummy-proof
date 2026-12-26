@@ -814,6 +814,123 @@ button.project {
   }
 }
 
+.signing-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.choosing {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* What is drawn is seen on the ground of its own theme, whatever the one of the app. */
+.choosing-view {
+  align-items: center;
+  overflow: auto;
+  background: #fff;
+  color: #171b20;
+}
+
+.choosing-view.choosing-dark {
+  background: #111418;
+  color: #f2f4f7;
+}
+
+.choosing-view img,
+.choosing-small img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.choosing-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.choosing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.choosing-themes {
+  display: flex;
+  gap: 8px;
+}
+
+.choosing-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choosing-list li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.choosing-small {
+  display: grid;
+  place-items: center;
+  height: 84px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.choosing-small.choosing-dark {
+  background: #111418;
+}
+
+.choosing-small img {
+  max-height: 82px;
+  object-fit: contain;
+}
+
+.choosing-small[aria-current="true"] {
+  border-color: var(--selected);
+  outline: 1px solid var(--selected);
+}
+
+.choosing-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+@media (width < 1000px) {
+  .choosing {
+    grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choosing-side {
+    overflow: visible;
+  }
+}
+
 .signing-list {
   display: grid;
   gap: 4px;

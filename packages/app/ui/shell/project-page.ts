@@ -7,6 +7,7 @@ import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
+import { MockupsPage } from './mockups-page';
 import { BRIDGE } from './preferences';
 import { QuestionsPage } from './questions-page';
 import { Readings } from './readings';
@@ -30,6 +31,7 @@ import { afterOf, Workbench } from './workbench';
     Chip,
     IdentityPanel,
     KitPage,
+    MockupsPage,
     QuestionsPage,
     Readings,
     SessionPanel,
@@ -92,6 +94,14 @@ import { afterOf, Workbench } from './workbench';
             (back)="toSign.set(undefined)"
             (signed)="next()"
           />
+        } @else if (isChoosing()) {
+          <dp-mockups-page
+            role="tabpanel"
+            [attr.aria-label]="(active() === 'stages' ? 'tabs.stages' : 'tabs.session') | t"
+            [path]="project().path"
+            (back)="isChoosing.set(false)"
+            (chosen)="afterChoice()"
+          />
         } @else if (active() === 'stages') {
           <dp-stages-panel
             role="tabpanel"
@@ -99,6 +109,7 @@ import { afterOf, Workbench } from './workbench';
             [path]="project().path"
             [stage]="progress.stage"
             (read)="toSign.set($event)"
+            (look)="isChoosing.set(true)"
           />
         } @else if (isAsking()) {
           <dp-questions-page
@@ -118,7 +129,7 @@ import { afterOf, Workbench } from './workbench';
           <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
             }
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
@@ -129,6 +140,7 @@ import { afterOf, Workbench } from './workbench';
                     (openQuestions)="isAsking.set(true)"
                     (openStages)="active.set('stages')"
                     (openKit)="isKit.set(true)"
+                    (openChoice)="isChoosing.set(true)"
                   />
                 }
                 @if (asksFor(); as only) {
@@ -200,6 +212,8 @@ export class ProjectPage {
   protected readonly isAsking = signal(false);
   /** They read what a box asks them to sign, in the place of either tab. */
   protected readonly toSign = signal<{ place: Place; box: string } | undefined>(undefined);
+  /** They look at the proposals of the agent, and choose. */
+  protected readonly isChoosing = signal(false);
   /** They read the files the project starts with, in its place too. */
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
@@ -228,11 +242,13 @@ export class ProjectPage {
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {
-    const isHere = this.active() === 'session' && !this.isAsking() && !this.isKit() && !this.toSign();
+    const isElsewhere = this.isAsking() || this.isKit() || this.isChoosing() || this.toSign() !== undefined;
+    const isHere = this.active() === 'session' && !isElsewhere;
     this.isWhere.update((is) => !(is && isHere));
     this.active.set('session');
     this.isAsking.set(false);
     this.isKit.set(false);
+    this.isChoosing.set(false);
     this.toSign.set(undefined);
   }
 
@@ -246,6 +262,15 @@ export class ProjectPage {
     const [one] = this.requests.asked().toSign;
     this.toSign.set(one);
     if (!one) this.active.set('stages');
+  }
+
+  /** All is chosen: the images of it wait for their signature, or the agent goes on. */
+  protected async afterChoice(): Promise<void> {
+    const { path } = this.project();
+    await this.requests.settle(path);
+    if (this.project().path !== path || !this.isChoosing()) return;
+    this.isChoosing.set(false);
+    this.toSign.set(this.requests.asked().toSign[0]);
   }
 
   /** Back to the agent, that goes on. */
@@ -263,6 +288,7 @@ export class ProjectPage {
       this.active.set('session');
       this.isAsking.set(false);
       this.isKit.set(false);
+      this.isChoosing.set(false);
       this.toSign.set(undefined);
       this.isOpened.set(false);
       this.requests.clear();

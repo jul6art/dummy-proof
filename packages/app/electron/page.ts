@@ -35,9 +35,20 @@ export function fileOf(folder: string, address: string): string | undefined {
   return join(folder, ...names);
 }
 
-/** Answers the requests of the interface with its files. */
-export function serve(folder: string): (request: Request) => Promise<Response> {
+/** Answers the requests of the interface with its files, and with the images the app has drawn. */
+export function serve(
+  folder: string,
+  drawn: (name: string) => Promise<Uint8Array | undefined> = async () => undefined,
+): (request: Request) => Promise<Response> {
   return async ({ url }) => {
+    const { host, pathname } = new URL(url);
+    const name = host === 'app' && /^\/drawn\/([\da-f]{64})\.png$/.exec(pathname)?.[1];
+    if (name) {
+      const image = await drawn(name).catch((error: unknown) => console.error(error));
+      // The same name can be asked for again after a change: it is never the browser that answers.
+      const headers = { 'content-type': 'image/png', 'cache-control': 'no-store' };
+      return image ? new Response(new Uint8Array(image), { headers }) : new Response(null, { status: 404 });
+    }
     const file = fileOf(folder, url);
     if (!file) return new Response(null, { status: 404 });
     try {

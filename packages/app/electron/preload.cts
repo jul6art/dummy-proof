@@ -29,6 +29,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   chooseLicense: (path) => ipcRenderer.invoke('project:choose-license', path),
   toSign: (path, place, box) => ipcRenderer.invoke('project:to-sign', path, place, box),
   signBox: (path, place, box, print) => ipcRenderer.invoke('project:sign-box', path, place, box, print),
+  mockups: (path) => ipcRenderer.invoke('project:mockups', path),
+  chooseMockups: (path, choices) => ipcRenderer.invoke('project:choose-mockups', path, choices),
   readings: (path) => ipcRenderer.invoke('project:readings', path),
   chooseReading: (path, as, what) => ipcRenderer.invoke('project:choose-reading', path, as, what),
   closeReading: (path, name) => ipcRenderer.invoke('project:close-reading', path, name),

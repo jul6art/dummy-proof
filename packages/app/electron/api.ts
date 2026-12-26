@@ -7,9 +7,12 @@ import type {
   IdentityField,
   Kit,
   KitFile,
+  Theme as Look,
+  MockupElement,
   NoPush,
   Place,
   Progress,
+  Proposal,
   Question,
   Reading,
   ReadingFor,
@@ -19,13 +22,16 @@ import type {
   ToRead,
   Where,
 } from '@dummy-proof/engine';
+import type { Choice } from '@dummy-proof/engine/person';
 
 export type {
   BoxSeen,
+  Choice,
   Expected,
   IdentityField,
   Kit,
   KitFile,
+  Look,
   Place,
   Progress,
   Question,
@@ -92,6 +98,24 @@ export interface Asked {
   isHeld: boolean;
   /** The boxes that are ready for their signature, in the gate at work. */
   toSign: { place: Place; box: string }[];
+  /** How many elements have their proposals, for the person to choose from. */
+  toChoose: number;
+}
+
+/** An image the app has drawn, or draws when it is asked for. The address is one of the interface, and holds for this one. */
+export type ImageAddress = string;
+
+/** One way to draw an element, as the app draws it: the interface gets an image, and never the page of the agent. */
+export interface Drawn extends Pick<Proposal, 'id' | 'title' | 'print' | 'width' | 'height'> {
+  images: Partial<Record<Look, ImageAddress>>;
+}
+
+/** What the agent proposed for each element, and what the person kept. */
+export interface ToChoose {
+  themes: Look[];
+  elements: (Omit<MockupElement, 'proposals'> & { proposals: Drawn[] })[];
+  /** Whether they can choose: behind, it is only there to be seen again. */
+  isAtWork: boolean;
 }
 
 /** What a box asks the person to sign, for them to read it first. */
@@ -100,6 +124,8 @@ export interface ToSign extends ToRead {
   signed?: string;
   /** Whether it can be signed: the gate is the one at work, and they have not yet. */
   isToSign: boolean;
+  /** Among its files, the ones that are images, by their paths. */
+  images: Record<string, ImageAddress>;
 }
 
 /** What the picker of the system takes: no system but macOS has one for both. */
@@ -224,6 +250,10 @@ export interface Bridge {
   chooseLicense(path: string): Promise<Outcome | undefined>;
   /** The files a box asks the person to sign, as they are now. Nothing without a project there. */
   toSign(path: string, place: Place, box: string): Promise<ToSign | undefined>;
+  /** The proposals of the agent. Nothing without a project there. */
+  mockups(path: string): Promise<ToChoose | undefined>;
+  /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
+  chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;
   /** Signs a box for the files they had in front of them. `print`: their mark. */
   signBox(path: string, place: Place, box: string, print: string): Promise<Outcome>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */

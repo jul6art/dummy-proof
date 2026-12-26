@@ -251,6 +251,28 @@ describe('a box to sign', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith({ place: { stage: 3 }, box: 'specs' });
   });
 
+  it('is not where the proposals are chosen: that box has its own page', async () => {
+    const box = {
+      id: 'choices',
+      label: 'You kept one of each',
+      status: 'empty',
+      expects: { type: 'mockups', holds: 'choices' },
+      last: {
+        at: '2026-12-26T10:00:00.000Z',
+        reason: 'not-chosen',
+        elements: ['logo'],
+        expected: { type: 'mockups', holds: 'choices' },
+      },
+    };
+    const { fixture, page, press } = await panel(gate({ boxes: [box], missing: ['choices'] }));
+    const look = vi.fn();
+    fixture.componentInstance.look.subscribe(look);
+    expect(page.textContent).toContain('nothing kept yet for: logo');
+    await press('You kept one of each');
+    await press('See the proposals');
+    expect(look).toHaveBeenCalledOnce();
+  });
+
   it('is the only one that leads there', async () => {
     const { button, press } = await panel(gate());
     await press('The suite is green');

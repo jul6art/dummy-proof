@@ -82,6 +82,16 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openKit.emit()">{{ 'identity.kit.open' | t }}</button>
               </div>
             }
+            @if (theirs.choices === 1) {
+              <p>{{ 'where.yours.choices.one' | t }}</p>
+            } @else if (theirs.choices > 1) {
+              <p>{{ 'where.yours.choices' | t: { count: theirs.choices } }}</p>
+            }
+            @if (theirs.choices > 0) {
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
+              </div>
+            }
             @if (theirs.isToSign) {
               <p>{{ 'where.yours.sign' | t }}</p>
             }
@@ -111,6 +121,7 @@ export class WherePanel {
   readonly openQuestions = output<void>();
   readonly openStages = output<void>();
   readonly openKit = output<void>();
+  readonly openChoice = output<void>();
   protected readonly headings = headings;
   protected readonly badges: Record<Where['status'], PlainKey> = {
     working: 'where.working',
@@ -139,11 +150,14 @@ export class WherePanel {
       where.pending.flatMap((one) => ('agreement' in one ? [JSON.stringify(one.agreement.command)] : [])),
     ).size;
     const boxes = where.pending.filter((one) => 'signature' in one).length;
-    return { commands, boxes, isToSign: where.isToSign, isKit: where.pending.some((one) => 'kit' in one) };
+    const [choices = 0] = where.pending.flatMap((one) => ('mockups' in one ? [one.mockups.elements] : []));
+    const isKit = where.pending.some((one) => 'kit' in one);
+    return { commands, boxes, choices, isToSign: where.isToSign, isKit };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
-    const isAsked = theirs && (theirs.commands > 0 || theirs.boxes > 0 || theirs.isToSign || theirs.isKit);
+    const isAsked =
+      theirs && (theirs.commands + theirs.boxes + theirs.choices > 0 || theirs.isToSign || theirs.isKit);
     return this.asked().length === 0 && !isAsked;
   });
 

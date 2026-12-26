@@ -7,6 +7,8 @@ const texts = {
     waived: (what: string, reason: string) => `I let "${what}" go: ${reason}`,
     kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
     write: (ids: string) => `Write each ruling down where it applies, with its id (${ids}).`,
+    chosen: (element: string, kept: string) => `For "${element}", I keep: ${kept}`,
+    notChosen: (element: string) => `For "${element}", I keep none.`,
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
   },
   fr: {
@@ -14,6 +16,8 @@ const texts = {
     waived: (what: string, reason: string) => `Je lève « ${what} » : ${reason}`,
     kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
     write: (ids: string) => `Inscris chaque arbitrage là où il s'applique, avec sa référence (${ids}).`,
+    chosen: (element: string, kept: string) => `Pour « ${element} », je retiens : ${kept}`,
+    notChosen: (element: string) => `Pour « ${element} », je n'en retiens aucune.`,
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
   },
 };
@@ -26,6 +30,11 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
     ...(rulings.length > 0 ? [text.answers] : []),
     ...rulings.map((one) => `${one.id} · ${one.text}\n→ ${one.answer}`),
     ...answers.flatMap((one) => {
+      if ('mockup' in one) {
+        const { element, kept, remark } = one.mockup;
+        const what = kept.length > 0 ? text.chosen(element, kept.join(', ')) : text.notChosen(element);
+        return [remark ? `${what}\n→ ${remark}` : what];
+      }
       if (!('waiver' in one)) return [];
       const { reason, ...waived } = one.waiver;
       const what = 'box' in waived ? waived.box : waived.file;

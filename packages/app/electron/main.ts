@@ -7,7 +7,9 @@ import { describeAgent, type Installed, locateAgent } from './agent.ts';
 import { changeOf, messageOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { contentOf, piecesOf } from './brief.ts';
+import { draw } from './drawing.ts';
 import { writeJson } from './files.ts';
+import type { Images } from './images.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
@@ -21,6 +23,7 @@ import {
   checkAnswers,
   checkApproval,
   checkAs,
+  checkChoices,
   checkPlace,
   checkStage,
   checkWords,
@@ -92,6 +95,7 @@ function serveProjects(
     if (!window.isDestroyed()) window.webContents.send('project:changed', path);
   };
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
+  workspaces.draw = draw;
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
@@ -143,6 +147,10 @@ function serveProjects(
   );
   answer('project:sign-box', (path, place, box, print) =>
     workspaces.signBox(list.check(path), checkPlace(place), checkText(box), checkText(print)),
+  );
+  answer('project:mockups', (path) => workspaces.mockups(list.check(path)));
+  answer('project:choose-mockups', (path, choices) =>
+    workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );
   answer('project:readings', (path) => workspaces.readings(list.check(path)));
   answer('project:choose-reading', async (message, as, what) => {
@@ -266,7 +274,9 @@ function askBeforeLeaving(window: BrowserWindow, sessions: Sessions, language: (
 
 async function open(): Promise<void> {
   const { defaultSession } = session;
-  defaultSession.protocol.handle(scheme, serve(beside('../ui')));
+  let images: Images | undefined;
+  const drawn = async (name: string) => images?.read(name);
+  defaultSession.protocol.handle(scheme, serve(beside('../ui'), drawn));
   // Electron grants a page every permission, unless it is told otherwise.
   defaultSession.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
   defaultSession.setPermissionCheckHandler(() => false);
@@ -290,7 +300,9 @@ async function open(): Promise<void> {
       webSecurity: true,
     },
   });
-  askBeforeLeaving(window, serveSessions(window, serveProjects(window, language), language), language);
+  const projects = serveProjects(window, language);
+  images = projects.workspaces.images;
+  askBeforeLeaving(window, serveSessions(window, projects, language), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {

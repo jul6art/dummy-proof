@@ -37,7 +37,13 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
 /** What the person reads when nothing was written. */
 export const refusalOf = (outcome: Outcome): PlainKey | undefined => refusals[outcome];
 
-const none: Asked = { waiting: [], isHeld: false, toSign: [] };
+const none: Asked = { waiting: [], isHeld: false, toSign: [], toChoose: 0 };
+
+/** What the person ticked of the proposals for an element, and wrote of them. */
+export interface Picked {
+  kept?: readonly string[];
+  remark?: string;
+}
 
 /** What the agent of the project on screen asks. What the person has begun to answer is kept when they look elsewhere. */
 @Injectable({ providedIn: 'root' })
@@ -45,6 +51,7 @@ export class Requests {
   private readonly bridge = inject(BRIDGE);
   private readonly terminals = inject(Terminals);
   private readonly drafts = signal<Readonly<Record<string, Draft>>>({});
+  private readonly picks = signal<Readonly<Record<string, Picked>>>({});
   private reads = 0;
   private last: Promise<void> = Promise.resolve();
   readonly asked = signal<Asked>(none);
@@ -81,6 +88,17 @@ export class Requests {
 
   write(id: string, change: Partial<Draft>): void {
     this.drafts.update((drafts) => ({ ...drafts, [id]: { ...this.draftOf(id), ...change } }));
+  }
+
+  /** What they have begun to choose for an element of a project, and have not confirmed. */
+  pickedFor(path: string, element: string): Picked {
+    return this.picks()[JSON.stringify([path, element])] ?? {};
+  }
+
+  /** Without a change, what they had begun is over. */
+  pick(path: string, element: string, change?: Picked): void {
+    const before = change && this.pickedFor(path, element);
+    this.picks.update((picks) => ({ ...picks, [JSON.stringify([path, element])]: { ...before, ...change } }));
   }
 
   /** The answer of the person to a question, word for word, or nothing yet. */

@@ -68,6 +68,11 @@ import { Workbench } from './workbench';
                     </button>
                   </div>
                 }
+                @if (box.seen.expects.type === 'mockups' && box.seen.expects.holds === 'choices') {
+                  <div class="ask-acts">
+                    <button dpButton (click)="look.emit()">{{ 'choose.open' | t }}</button>
+                  </div>
+                }
               }
             </li>
           }
@@ -132,6 +137,8 @@ export class StagesPanel {
   readonly stage = input.required<number>();
   /** The person wants to read what a box asks them to sign. */
   readonly read = output<{ place: Place; box: string }>();
+  /** They want to see what the agent proposes. */
+  readonly look = output<void>();
   /** Undefined while it is read, null when there is none. */
   protected readonly checklist = signal<Checklist | null | undefined>(undefined);
   protected readonly failed = signal(false);

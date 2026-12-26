@@ -17,23 +17,27 @@ import {
   ask,
   type BoxTemplate,
   createProject,
+  gateOf,
   note,
   noteTold,
   type Project,
   planBatches,
+  proposeMockup,
   prove,
+  readPack,
   readState,
   requestWaiver,
   startBatch,
   untold,
 } from '@dummy-proof/engine';
-import { sign, waive } from '@dummy-proof/engine/person';
+import { fillIdentity, rule, sign, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Quick } from '../electron/api.ts';
 import {
   checkAnswers,
   checkApproval,
   checkAs,
+  checkChoices,
   checkPlace,
   checkStage,
   checkWords,
@@ -478,6 +482,9 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
   expect(await workspaces.firstWords(root)).toBe('/dummy-proof:planning');
   writeFileSync(state, before.replace('"stage": 0', '"stage": 2'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/2.yaml'));
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:mockups');
+  writeFileSync(state, before.replace('"stage": 0', '"stage": 3'));
+  copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/3.yaml'));
   expect(await workspaces.firstWords(root)).toBeUndefined();
   writeFileSync(state, before);
   expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');
@@ -567,4 +574,141 @@ it('takes a stage and a place for what they are, and nothing else', () => {
     expect(() => checkStage(wrong)).toThrow();
     expect(() => checkPlace({ stage: wrong })).toThrow();
   }
+});
+
+/** The project at its mockups: a list of the person, and three proposals for each. */
+async function mocked(): Promise<void> {
+  const { stages } = await readPack(core);
+  const second = join(work, 'second');
+  mkdirSync(second);
+  await createProject(second, { documents: 'repository', checklist: stages[2] ?? [] });
+  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
+  const gate = readFileSync(at(second, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 2');
+  writeFileSync(at(root, 'stages/2.yaml'), gate);
+  const state = readFileSync(at(root, 'state.json'), 'utf8');
+  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 2'));
+  await fillIdentity(project, { themes: ['light', 'dark'] });
+  const list = {
+    text: 'What is drawn?',
+    options: ['home page, logo', 'home page'],
+    recommended: 'home page',
+    why: 'It is what comes first',
+    about: 'mockups' as const,
+  };
+  const [id = ''] = await ask(project, [list]);
+  await rule(project, [{ id, answer: 'home page, logo' }]);
+  for (const title of ['One', 'Two', 'Three']) {
+    const page = { text: `<!doctype html><p>${title}</p>` };
+    const drawings = [
+      { theme: 'light', ...page },
+      { theme: 'dark', ...page },
+    ];
+    await proposeMockup(project, { element: 'home-page', title, width: 390, height: 844, drawings });
+    const picture = [{ text: `<svg viewBox="0 0 8 8"><title>${title}</title></svg>` }];
+    await proposeMockup(project, { element: 'logo', title, width: 64, height: 64, drawings: picture });
+  }
+}
+
+/** An image of the size that was asked. */
+const drawn = async ({ width, height, density }: { width: number; height: number; density: number }) => {
+  const image = Buffer.alloc(57);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
+  image.write('IHDR', 12, 'latin1');
+  image.writeUInt32BE(width * density, 16);
+  image.writeUInt32BE(height * density, 20);
+  image.write('IEND', 49, 'latin1');
+  return image;
+};
+
+it('shows what the agent drew as images, and makes the ones the person keeps', async () => {
+  await mocked();
+  const draw = vi.fn(drawn);
+  workspaces.draw = draw;
+  expect(await workspaces.asked(root)).toMatchObject({ toChoose: 2, toSign: [] });
+  const seen = await workspaces.mockups(root);
+  expect(seen).toMatchObject({ themes: ['light', 'dark'], isAtWork: true });
+  // Not a word of the pages goes to the interface, and nothing is drawn before it is looked at.
+  expect(JSON.stringify(seen)).not.toContain('<p>');
+  expect(draw).not.toHaveBeenCalled();
+  const [home, logo] = seen?.elements ?? [];
+  const nameOf = (address = '') => address.replace(/^drawn\/|\.png$/g, '');
+  const first = home?.proposals[0];
+  await workspaces.images.read(nameOf(first?.images.dark));
+  await workspaces.images.read(nameOf(first?.images.dark));
+  expect(draw).toHaveBeenCalledTimes(1);
+
+  const kept = (one = first) => (one ? [{ id: one.id, print: one.print }] : []);
+  const wrong = [{ element: 'home-page', kept: [{ id: 'home-page/1', print: 'another' }] }];
+  expect(await workspaces.chooseMockups(root, wrong)).toBe('changed');
+  expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept: kept() }])).toBe('kept');
+  expect((await workspaces.asked(root)).toChoose).toBe(1);
+  expect(await workspaces.chooseMockups(root, [{ element: 'logo', kept: kept(logo?.proposals[1]) }])).toBe(
+    'kept',
+  );
+  const place = { stage: 2 };
+  const { boxes } = await gateOf(project, place);
+  expect(boxes.filter(({ status }) => status === 'empty').map(({ id }) => id)).toEqual(['visuals']);
+  expect(await workspaces.asked(root)).toMatchObject({ toChoose: 0, toSign: [{ place, box: 'visuals' }] });
+  // They sign images, that they see.
+  const { images = {} } = (await workspaces.toSign(root, place, 'visuals')) ?? {};
+  expect(Object.keys(images)).toHaveLength(4);
+  const [path = '', address] = Object.entries(images)[0] ?? [];
+  expect(await workspaces.images.read(nameOf(address))).toEqual(readFileSync(join(root, path)));
+});
+
+it('makes an image again when it failed, once the person chooses again', async () => {
+  await mocked();
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const draw = vi.fn(drawn).mockRejectedValueOnce(new Error('Too long'));
+  workspaces.draw = draw;
+  const [home] = (await workspaces.mockups(root))?.elements ?? [];
+  const kept = (home?.proposals ?? []).slice(0, 1).map(({ id, print }) => ({ id, print }));
+  const made = () => existsSync(join(root, '.dummy-proof/mockups/kept/home-page-1-light.png'));
+  // What they chose is kept all the same.
+  expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept }])).toBe('kept');
+  expect([made(), error.mock.calls.length]).toEqual([false, 1]);
+  expect((await workspaces.mockups(root))?.elements[0]?.kept).toEqual(['home-page/1']);
+  expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept }])).toBe('kept');
+  expect(made()).toBe(true);
+});
+
+it('tells the agent what is kept once all of it is chosen, with the remarks', async () => {
+  await mocked();
+  workspaces.draw = drawn;
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await note(project, 'SessionStart');
+  await noteTold(project, await untold(project));
+  await note(project, 'Stop');
+  const kept = ((await workspaces.mockups(root))?.elements[0]?.proposals ?? [])
+    .slice(1)
+    .map(({ id, print }) => ({ id, print }));
+  await workspaces.chooseMockups(root, [{ element: 'home-page', kept }]);
+  expect(say).not.toHaveBeenCalled();
+  await workspaces.chooseMockups(root, [{ element: 'logo', kept: [], remark: 'Rounder' }]);
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([
+    [
+      { id: expect.any(String), mockup: { element: 'home-page', kept: ['home-page/2', 'home-page/3'] } },
+      { id: expect.any(String), mockup: { element: 'logo', kept: [], remark: 'Rounder' } },
+    ],
+  ]);
+});
+
+it('takes a choice from the interface only in its form', () => {
+  const kept = [{ id: 'logo/1', print: 'a', more: 1 }];
+  expect(checkChoices([{ element: 'logo', kept, by: 'me' }])).toEqual([
+    { element: 'logo', kept: [{ id: 'logo/1', print: 'a' }] },
+  ]);
+  for (const wrong of [
+    undefined,
+    'logo',
+    [{}],
+    [{ element: 'logo' }],
+    [{ element: 'logo', kept: [1] }],
+    [{ kept }],
+  ]) {
+    expect(() => checkChoices(wrong)).toThrow();
+  }
+  expect(() => checkChoices([{ element: 'logo', kept, remark: 4 }])).toThrow();
 });

@@ -35,6 +35,10 @@ import { isClosed, Requests } from './requests';
           <button dpButton="primary" (click)="open.emit()">{{ 'ask.answer' | t }}</button>
         }
       </span>
+    } @else if (requests.asked().toChoose > 0) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
+      </span>
     } @else if (requests.asked().toSign.length > 0) {
       <span class="banner-acts">
         <button dpButton="primary" (click)="openSigning.emit()">{{ 'sign.open' | t }}</button>
@@ -46,6 +50,8 @@ export class WaitingBanner {
   readonly path = input.required<string>();
   /** The person wants the page of what is asked. */
   readonly open = output<void>();
+  /** They want the page of the proposals. */
+  readonly openChoice = output<void>();
   /** They want the page of what they sign. */
   readonly openSigning = output<void>();
   protected readonly requests = inject(Requests);
@@ -57,8 +63,9 @@ export class WaitingBanner {
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
   });
   protected readonly text = computed(() => {
-    const { waiting, isHeld, toSign } = this.requests.asked();
-    if (waiting.length === 0 && toSign.length === 0) return isHeld ? this.translator.text('ask.held') : '';
+    const { waiting, isHeld, toSign, toChoose } = this.requests.asked();
+    if (waiting.length === 0 && toSign.length === 0 && toChoose === 0)
+      return isHeld ? this.translator.text('ask.held') : '';
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
     const waivers = waiting.length - questions;
@@ -69,6 +76,8 @@ export class WaitingBanner {
           ...(questions > 1 ? [this.translator.text('ask.questions', { count: questions })] : []),
           ...(waivers === 1 ? [this.translator.text('ask.waivers.one')] : []),
           ...(waivers > 1 ? [this.translator.text('ask.waivers', { count: waivers })] : []),
+          ...(toChoose === 1 ? [this.translator.text('ask.choices.one')] : []),
+          ...(toChoose > 1 ? [this.translator.text('ask.choices', { count: toChoose })] : []),
           ...(toSign.length === 1 ? [this.translator.text('ask.signatures.one')] : []),
           ...(toSign.length > 1 ? [this.translator.text('ask.signatures', { count: toSign.length })] : []),
         ];

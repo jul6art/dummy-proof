@@ -43,6 +43,19 @@ it('says nothing of rulings when there is none', () => {
   expect(messageOf(en, kept)).toBe('I do not let "lint" go. It is still expected.');
 });
 
+it('says what they keep of the proposals, with the id of the element, and what they said of them', () => {
+  const answers: Answer[] = [
+    { id: 'm-1', mockup: { element: 'logo', kept: ['logo/1', 'logo/3'] } },
+    { id: 'm-2', mockup: { element: 'home-page', kept: [], remark: 'The calendar is too small' } },
+  ];
+  expect(messageOf(en, answers)).toBe(
+    'For "logo", I keep: logo/1, logo/3\n\nFor "home-page", I keep none.\n→ The calendar is too small',
+  );
+  expect(messageOf(fr, answers)).toMatch(
+    /^Pour « logo », je retiens : logo\/1, logo\/3\n\nPour « home-page »,/,
+  );
+});
+
 it('says which files the change is for, with the words of the person as they are', () => {
   expect(changeOf(en, ' Shorter,\nplease')).toBe(
     'A change in the starter kit, that you propose with the tool "kit_propose":\n\n Shorter,\nplease',

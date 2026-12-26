@@ -17,6 +17,7 @@ import {
   identityOf,
   type Kit,
   kitOf,
+  mockupsOf,
   noPushOf,
   note,
   noteTold,
@@ -46,15 +47,22 @@ import {
   agree,
   answerWaiver,
   approveKit,
+  type Choice,
+  chooseMockups,
   closeReading,
   commitKit,
   fillIdentity,
+  imagesLeft,
   initRepository,
   keepBrief,
+  keepImages,
   keepLicense,
   keepUsual,
   openReading,
+  type Page,
   type Piece,
+  pageOf,
+  readImage,
   rule,
   sign,
   signBox,
@@ -71,9 +79,11 @@ import type {
   Outcome,
   Quick,
   Request,
+  ToChoose,
   ToSign,
   Waiting,
 } from './api.ts';
+import { Images } from './images.ts';
 import { foldersOf } from './projects.ts';
 import { checkText } from './sessions.ts';
 
@@ -105,6 +115,22 @@ export function checkApproval(message: unknown): Approval {
     files: files.map(checkText),
     ...(holder === undefined ? {} : { holder: checkWords(holder) }),
   };
+}
+
+export function checkChoices(message: unknown): Choice[] {
+  if (!Array.isArray(message)) throw new Error('Not choices');
+  return message.map((one) => {
+    const { element, kept, remark } = Object(one) as Record<string, unknown>;
+    if (!Array.isArray(kept)) throw new Error('Not a choice');
+    return {
+      element: checkText(element),
+      kept: kept.map((proposal) => {
+        const { id, print } = Object(proposal) as Record<string, unknown>;
+        return { id: checkText(id), print: checkText(print) };
+      }),
+      ...(remark === undefined ? {} : { remark: checkText(remark) }),
+    };
+  });
 }
 
 export function checkAs(message: unknown): ReadingFor {
@@ -171,7 +197,14 @@ export type Say = (path: string, message: Message, conversation?: Conversation) 
 type Message = Answer[] | Quick | { kit: string } | { skill: string };
 
 /** The skills that lead the stages, in their order. */
-const leads = ['kickoff', 'planning'];
+const leads = ['kickoff', 'planning', 'mockups'];
+
+/** The images of a project, being made or made: what they are from, and whether it failed. */
+interface Made {
+  left: string;
+  hasFailed: boolean;
+  done: Promise<void>;
+}
 
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
@@ -184,6 +217,12 @@ export class Workspaces {
   private readonly typed = new Map<string, Turn | undefined>();
   /** What the person said on the launch screen that they would have the agent take after. */
   private readonly after = new Map<string, ReadingFor>();
+  /** What was tried last for each project: what cannot be drawn is not tried again and again. */
+  private readonly made = new Map<string, Made>();
+  /** What the interface shows of what the agent drew. */
+  readonly images: Images = new Images();
+  /** Draws a page of the agent, away from the interface and from the system. */
+  draw: (page: Page) => Promise<Uint8Array> = () => Promise.reject(new Error('Nothing draws here'));
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
@@ -209,6 +248,7 @@ export class Workspaces {
           this.changed(path);
           // Its turn may be over: what the person answered meanwhile is for it.
           this.tell(path).catch(console.error);
+          this.makeImages(path).catch(console.error);
         }, 100);
       });
       watcher.on('error', () => this.leave(path));
@@ -294,7 +334,7 @@ export class Workspaces {
   /** What the agent asked, and that waits for the person, each waiver with what failed. */
   async asked(path: string): Promise<Asked> {
     const project = await this.open(path);
-    if (!project) return { waiting: [], isHeld: false, toSign: [] };
+    if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0 };
     const waiting: Request[] = [];
     const pending = await pendingOf(project);
     for (const one of pending) {
@@ -313,7 +353,8 @@ export class Workspaces {
         ? [{ place: one.signature.place, box: one.signature.box }]
         : [],
     );
-    return { waiting, isHeld: (await untold(project)).length > 0, toSign };
+    const [toChoose = 0] = pending.flatMap((one) => ('mockups' in one ? [one.mockups.elements] : []));
+    return { waiting, isHeld: (await untold(project)).length > 0, toSign, toChoose };
   }
 
   /** What a box asks the person to sign. Behind, and once it is signed, they can still read it. */
@@ -324,7 +365,75 @@ export class Workspaces {
     const seen = (await gateOf(project, place)).boxes.find(({ id }) => id === box);
     const isAtWork = isDeepStrictEqual(place, placeAtWork(await readState(project)));
     const signed = seen?.status === 'ticked' ? seen.last?.at : undefined;
-    return { ...files, isToSign: isAtWork && !signed, ...(signed ? { signed } : {}) };
+    // Read each time: under the same name, they never see another image than the one that is there.
+    const images = files.files.flatMap(({ path: file }) =>
+      file.endsWith('.png')
+        ? [[file, this.images.add([path, file, files.print], () => readImage(project, file))]]
+        : [],
+    );
+    return {
+      ...files,
+      isToSign: isAtWork && !signed,
+      images: Object.fromEntries(images),
+      ...(signed ? { signed } : {}),
+    };
+  }
+
+  /** What the agent drew, as images: its pages stay out of the interface. */
+  async mockups(path: string): Promise<ToChoose | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const { elements, themes } = await mockupsOf(project);
+    return {
+      themes,
+      isAtWork: (await readState(project)).stage === 2,
+      elements: elements.map((element) => ({
+        ...element,
+        proposals: element.proposals.map((proposal) => {
+          const { id, title, print, width, height } = proposal;
+          const images = themes.map((theme) => {
+            const make = async () => {
+              const page = await pageOf(project, proposal, theme);
+              return page && this.drawOnce(page);
+            };
+            return [theme, this.images.add([path, id, theme, print], make)];
+          });
+          return { id, title, print, width, height, images: Object.fromEntries(images) };
+        }),
+      })),
+    };
+  }
+
+  async chooseMockups(path: string, choices: Choice[]): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => chooseMockups(project, choices));
+    if (outcome !== 'kept') return outcome;
+    // What they chose is kept. An image that cannot be drawn leaves its box empty, and is said there.
+    await this.makeImages(path, true).catch(console.error);
+    await this.tell(path);
+    return outcome;
+  }
+
+  private drawOnce(page: Page): Promise<Uint8Array> {
+    return this.images.once(JSON.stringify(page), () => this.draw(page));
+  }
+
+  /**
+   * The images of what the person kept, and the ones of the brand: made by the app, as soon as one is missing. What could
+   * not be made is tried again when they choose again, and not at each change in the project.
+   */
+  private async makeImages(path: string, isAgain = false): Promise<void> {
+    const project = await this.open(path);
+    const left = project && (await imagesLeft(project));
+    if (!project || !left) return;
+    const last = this.made.get(path);
+    if (last?.left === left && !(isAgain && last.hasFailed)) return last.done;
+    const made: Made = { left, hasFailed: false, done: Promise.resolve() };
+    made.done = keepImages(project, (page) => this.drawOnce(page)).catch((error: unknown) => {
+      made.hasFailed = true;
+      console.error(error);
+    });
+    this.made.set(path, made);
+    return made.done;
   }
 
   signBox(path: string, place: Place, box: string, print: string): Promise<Outcome> {
@@ -510,7 +619,7 @@ export class Workspaces {
     if (!project || stage === undefined || !lead) return undefined;
     const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
     // Asked already, it is for the person to answer.
-    const isAsked = waiting.some((one) => 'question' in one);
+    const isAsked = waiting.some((one) => 'question' in one || 'mockups' in one);
     if (stage > 0) {
       const { boxes } = await gateOf(project, { stage });
       const isLeft = boxes.some(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
