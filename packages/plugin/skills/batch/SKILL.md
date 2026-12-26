@@ -1,0 +1,65 @@
+---
+
+name: batch
+description: Leads the development of one batch, at the stage 4. Its acceptance tests are seen red, its code makes them green, it is reviewed, seen, and committed once. Use it when a batch is at work, and when all of them are done and the stage waits for its proofs.
+---
+
+One batch is at work. At the end of it, somebody can do what its decision record says, every box of its gate is proven, and
+all of it is in one commit. The app starts the next one: you do one batch, and you stop.
+
+## First
+
+1. Call the tool `state` of the plugin dummy-proof. Its `development` says which batch is at work, its record, where its
+   acceptance tests are, and the rule for its commit. Its `gate` says which boxes are empty: go on from the first of them.
+2. When `batch` is null, nothing is at work. With batches in `left`, the person starts one in the app: say so in one sentence,
+   and stop. With none, go to the last section.
+3. Read `docs/handoff.md`, the decision record of the batch, its acceptance tests, and the parts of the specs that the record
+   names. A mockup that the person kept for one of its screens is in `.dummy-proof/mockups/kept/`: it is what they expect to see.
+
+What you would have to guess is a question, asked with the tool `ask`, with what you recommend and why. The person decides;
+nothing else starts before they answer. A ruling is written where it applies, with its id.
+
+## The code
+
+1. Prove `acceptance-red` before any code: a test that nobody saw red proves nothing. The foundation brings what runs the
+   tests first, and they are red after that.
+2. Write a test for what you are about to write, see it red, write the least code that makes it green, then make it clean. Each
+   file of code has a test that uses it. The acceptance tests are what the person accepted: they do not change.
+3. Prove `acceptance-tests` when they are green.
+
+Do what the record says, and nothing beside it. What you see on the way and that is not in the record goes in the handoff.
+
+## What the batch leaves
+
+Say it before the review, that reads all of it:
+
+- `screens_set`: each screen that the batch adds or changes, with data of demonstration, and the product started on this
+  computer. An empty list when it changes none.
+- `workarounds_set`, after `workaround_add` for what is there only until something else follows. An empty list is an answer too.
+- `docs/handoff.md`, written again for this batch, with its name: what is done, what was learned, what comes next. The next
+  session has nothing else.
+
+## The review, the screens, the whole suite
+
+1. Have the batch reviewed, the way that `work` says in `state`. Correct each finding, call `finding_resolve`, and have it
+   reviewed again, until none is open. Then prove `quality`.
+2. The app takes the screens, and the person looks at them. Prove `screens`: when it says that they are waited for, go on with
+   what does not need them. What they say is wrong is corrected, and reviewed again.
+3. Prove `full-suite`, `workarounds` and `handoff`. The suite is the last one to be proven: any change after it asks for it again.
+
+## The commit
+
+A batch is **one** commit, at its end. Until the other boxes are full, `git commit` is refused, and the refusal names them: make no
+commit in between, not even for yourself. `git stash` puts something aside.
+
+1. Commit all of the project, with `.dummy-proof`, by the rule of `commit` in `development`. The message says what the batch
+   brings, and has its name as the project writes it.
+2. When `push` is `each-batch`, push it. When it is `on-request`, push nothing before the person asks for it. When it is `never`,
+   nothing leaves this computer. The same goes for `tag`.
+3. Prove `commit`, tell the person in two sentences what they can do now that they could not do before, and end your turn. The
+   app starts the next batch, or waits for the person.
+
+## Once every batch is done
+
+Prove the boxes `batches` and `full-suite` of the stage, repair what they say, and tell the person that the development waits for
+their signature. You start no other stage.

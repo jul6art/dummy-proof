@@ -252,6 +252,13 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'rangeOf',
       'recordsOf',
       'setBreakdown',
+      // They take the names of the list too: see course.test.ts.
+      'goOn',
+      'isToGoOn',
+      'returnTo',
+      'returnsOf',
+      'runBatches',
+      'stopAfter',
       // They take no name but the one of a finding, and the paths that a finding quotes: see review.test.ts.
       'askAboutFindings',
       'confirmFinding',

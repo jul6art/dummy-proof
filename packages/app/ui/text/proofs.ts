@@ -26,6 +26,15 @@ function testsOf({ tests, failures, errors, skipped }: NonNullable<Proof['count'
   return skipped > 0 ? t.text('proof.skipped', { text, skipped }) : text;
 }
 
+/** The tests that count, and how many wait for their batch. */
+function suiteOf({ count, toCome = 0 }: Proof, t: Translator): string {
+  const text = count ? testsOf(count, t) : '';
+  if (!text || toCome === 0) return text;
+  return toCome === 1
+    ? t.text('proof.to-come.one', { text })
+    : t.text('proof.to-come', { text, count: toCome });
+}
+
 const imagesOf = (count: number, t: Translator): string =>
   count === 1 ? t.text('proof.images.one') : t.text('proof.images', { count });
 
@@ -40,6 +49,7 @@ const planned = {
   records: 'expects.breakdown.records',
   tests: 'expects.breakdown.tests',
   accepted: 'expects.breakdown.accepted',
+  done: 'expects.breakdown.done',
 } as const;
 
 /** The images of the screens of a batch, that wait for the person. None: it does not show any more what they saw. */
@@ -95,6 +105,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.screens');
     case 'workarounds':
       return t.text('expects.workarounds');
+    case 'commit':
+      return t.text('expects.commit');
     case 'questions':
       return t.text('expects.questions');
     case 'kit':
@@ -105,8 +117,8 @@ function expectedText(expects: Expected, t: Translator): string {
 }
 
 /** What ticked a box. */
-function provenText(
-  {
+function provenText(proof: Proof, t: Translator): string {
+  const {
     expected,
     at,
     redAt,
@@ -119,14 +131,13 @@ function provenText(
     findings = [],
     screens = [],
     workarounds = [],
+    commit = '',
     tree,
     fields,
-  }: Proof,
-  t: Translator,
-): string {
+  } = proof;
   switch (expected.type) {
     case 'tests':
-      return count ? testsOf(count, t) : '';
+      return suiteOf(proof, t);
     case 'command':
       return t.text('proof.printed');
     case 'score':
@@ -146,6 +157,7 @@ function provenText(
     case 'breakdown':
       if (expected.holds === 'accepted') return t.text('proof.breakdown.accepted');
       if (expected.holds === 'records') return t.text('proof.breakdown.records');
+      if (expected.holds === 'done') return t.text('proof.breakdown.done');
       if (expected.holds === 'batches')
         return batches.length === 1
           ? t.text('proof.breakdown.batches.one')
@@ -180,6 +192,8 @@ function provenText(
       return screens.length === 1
         ? t.text('proof.screens.one')
         : t.text('proof.screens', { count: screens.length });
+    case 'commit':
+      return t.text('proof.commit', { commit: commit.slice(0, 7) });
     case 'questions':
       return t.text('proof.questions');
     case 'kit':
@@ -213,27 +227,28 @@ const plain = {
   'not-printed': 'reason.not-printed',
   'no-ruling': 'reason.no-ruling',
   'not-planned': 'reason.not-planned',
-  'no-commit': 'reason.no-commit',
   'no-license': 'reason.no-license',
   'no-license-at-first': 'reason.no-license-at-first',
   'no-screens': 'reason.no-screens',
   'not-taken': 'reason.not-taken',
+  'not-pushed': 'reason.not-pushed',
 } as const satisfies Partial<Record<Reason, PlainKey>>;
 const ofFiles = {
   'no-file': 'reason.no-file',
   'empty-file': 'reason.empty-file',
   'not-in-file': 'reason.not-in-file',
   'not-rewritten': 'reason.not-rewritten',
-  'batch-not-named': 'reason.batch-not-named',
   'no-number': 'reason.no-number',
   'not-an-image': 'reason.not-an-image',
   'wrong-size': 'reason.wrong-size',
+  'not-committed': 'reason.not-committed',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
 const ofBatches = {
   'no-acceptance-test': 'reason.no-acceptance-test',
   'not-seen': 'reason.not-seen',
   'green-tests': 'reason.green-tests',
+  'batches-left': 'reason.batches-left',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
 /** Why the app could not take a screen. `about`: the address, or the words that are not on the page. */
@@ -249,7 +264,7 @@ export const failures = {
 /** Why the last proof did not tick the box. */
 function refusedText(proof: Proof, t: Translator): string {
   const { reason, count, atLeast = 0, score = 0, exitCode, files = [], expected } = proof;
-  const text = count ? testsOf(count, t) : '';
+  const text = suiteOf(proof, t);
   switch (reason) {
     case undefined:
     case 'not-signed':
@@ -293,7 +308,16 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'no-acceptance-test':
     case 'not-seen':
     case 'green-tests':
+    case 'batches-left':
       return t.text(ofBatches[reason], { batches: proof.batches?.join(', ') ?? '' });
+    case 'batch-not-named': {
+      const batches = proof.batches?.join(', ') ?? '';
+      return files.length > 0
+        ? t.text('reason.batch-not-named', { files: files.join(', '), batches })
+        : t.text('reason.commit-not-named', { batches });
+    }
+    case 'no-commit':
+      return t.text(expected.type === 'commit' ? 'reason.no-commit.batch' : 'reason.no-commit');
     case 'not-reviewed':
       return t.text('reason.not-reviewed');
     case 'open-findings': {
@@ -328,11 +352,11 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'empty-file':
     case 'not-in-file':
     case 'not-rewritten':
-    case 'batch-not-named':
+    case 'not-committed':
     case 'no-number':
     case 'not-an-image':
     case 'wrong-size':
-      return t.text(ofFiles[reason], { files: files.join(', '), batches: proof.batches?.join(', ') ?? '' });
+      return t.text(ofFiles[reason], { files: files.join(', ') });
     default:
       return t.text(plain[reason]);
   }
@@ -365,7 +389,7 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
     'not-seen-yet',
   ];
   // Nothing failed: it is on its way.
-  const early: (Reason | undefined)[] = ['no-commit', 'no-screens', 'not-taken', 'to-redo'];
+  const early: (Reason | undefined)[] = ['no-commit', 'no-screens', 'not-taken', 'to-redo', 'batches-left'];
   if (last?.reason && theirs.includes(last.reason)) return { state: 'current', text: refusedText(last, t) };
   if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
     return { state: 'current', text: expectedText(expects, t) };

@@ -64,6 +64,7 @@ describe('where we are', () => {
       [{ for: 'answer' }, 'Waiting', 'Waiting for you to answer.'],
       [{ for: 'signature', isToSign: true }, 'Waiting', /^Waiting for your signature/],
       [{ for: 'agent' }, 'Waiting', /^Waiting for an agent/],
+      [{ for: 'batch' }, 'Waiting', /^Waiting for you to start a batch/],
       [{ status: 'blocked', since: ago(61) }, 'Blocked', /^Blocked: the agent stopped.*\(1 h ago\)$/],
       [{ status: 'done', stage: 7 }, 'Finished', 'Finished: the eight stages are signed.'],
     ] as const) {

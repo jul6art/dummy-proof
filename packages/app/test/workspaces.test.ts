@@ -21,6 +21,7 @@ import {
   endReview,
   gateOf,
   note,
+  noteStrays,
   noteTold,
   type Project,
   planBatches,
@@ -522,6 +523,9 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/3.yaml'));
   expect(await workspaces.firstWords(root)).toBe('/dummy-proof:breakdown');
   writeFileSync(state, before.replace('"stage": 0', '"stage": 4'));
+  copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/4.yaml'));
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  writeFileSync(state, before.replace('"stage": 0', '"stage": 5'));
   expect(await workspaces.firstWords(root)).toBeUndefined();
   writeFileSync(state, before);
   expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');
@@ -565,6 +569,155 @@ it('keeps what the agent did not take for the next time', async () => {
   await note(project, 'Stop');
   await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false));
 });
+
+/** The project at its development, in a repository, with batches that each ask for a file and for their commit. */
+async function developing(ids: string[]): Promise<(...args: string[]) => string> {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  git('init', '-q');
+  for (const [key, value] of [
+    ['user.name', 'a'],
+    ['user.email', 'a@example.org'],
+    ['commit.gpgsign', 'false'],
+    ['maintenance.auto', 'false'],
+  ] as const)
+    git('config', key, value);
+  const list = ids.map((id) => ({ id, adr: `docs/adr/${id}.md`, tests: ['It opens'] }));
+  await planBatches(project, list);
+  copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/4.yaml'));
+  const state = join(root, '.dummy-proof/state.json');
+  writeFileSync(state, JSON.stringify({ ...JSON.parse(readFileSync(state, 'utf8')), stage: 4 }));
+  git('add', '-A');
+  git('commit', '-qm', 'Start');
+  await noteStrays(project);
+  return git;
+}
+/** Every box of the batch is let go, but for the commit, that is made. */
+async function commitBatch(batch: string, git: (...args: string[]) => string): Promise<void> {
+  mkdirSync(join(root, 'src'), { recursive: true });
+  writeFileSync(join(root, `src/${batch}.js`), `${batch}\n`);
+  for (const { id, expects } of (await gateOf(project, { batch })).boxes)
+    if (expects.type !== 'commit') await waive(project, { batch }, id, 'Not this time');
+  git('add', '-A');
+  git('commit', '-qm', `The batch ${batch}`);
+  expect(await prove(project, { batch }, 'commit')).toMatchObject({ passed: true });
+}
+const batchesOf = async () =>
+  Object.fromEntries((await readState(project)).batches.map(({ id, status }) => [id, status]));
+
+it('has a range of batches follow each other, once the turn of the agent is over', async () => {
+  const git = await developing(['base', 'slots', 'booking']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  expect(await workspaces.asked(root)).toMatchObject({ isToStart: true });
+  expect((await workspaces.records(root, []))?.course).toEqual({ next: [], returns: {} });
+  // Nothing is at work: the agent has nothing to begin with.
+  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.runBatches(root, ['base', 'slots'])).toBe('kept');
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
+  expect((await workspaces.records(root, []))?.course).toEqual({
+    working: 'base',
+    next: ['slots'],
+    returns: {},
+  });
+  expect((await workspaces.asked(root)).isToStart).toBeUndefined();
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  // One at a time.
+  expect(await workspaces.runBatches(root, ['booking'])).toBe('changed');
+
+  await note(project, 'UserPromptSubmit');
+  await commitBatch('base', git);
+  await new Promise((done) => setTimeout(done, 400));
+  // In the middle of its turn, nothing goes on under it.
+  expect(await batchesOf()).toMatchObject({ base: 'gate-ready', slots: 'todo' });
+  await note(project, 'Stop');
+  await vi.waitFor(async () =>
+    expect(await batchesOf()).toMatchObject({ base: 'done', slots: 'in-progress' }),
+  );
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2));
+  expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' });
+
+  await note(project, 'UserPromptSubmit');
+  await commitBatch('slots', git);
+  await note(project, 'Stop');
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'done', booking: 'todo' }));
+  await vi.waitFor(async () => expect(await workspaces.asked(root)).toMatchObject({ isToStart: true }));
+  // The range is over: the person starts the next one.
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say).toHaveBeenCalledTimes(2);
+  expect(git('tag', '--list').trim().split('\n')).toEqual([
+    'dummy-proof/batch-base',
+    'dummy-proof/batch-slots',
+  ]);
+}, 20_000);
+
+it('holds a range for the answer of the person, that the agent reads first', async () => {
+  const git = await developing(['base', 'slots']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await workspaces.runBatches(root, ['base', 'slots']);
+  await note(project, 'UserPromptSubmit');
+  await commitBatch('base', git);
+  const [id = ''] = await ask(project, [question]);
+  await note(project, 'Stop');
+  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' }));
+  // It is not theirs to start: it goes on by itself after their answer.
+  expect((await workspaces.asked(root)).isToStart).toBeUndefined();
+  await workspaces.rule(root, [{ id, answer: 'Beta' }]);
+  expect(say.mock.calls.at(-1)?.[1]).toMatchObject([{ ruling: { answer: 'Beta' } }]);
+  await note(project, 'UserPromptSubmit');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(await batchesOf()).toMatchObject({ slots: 'todo' });
+  await note(project, 'Stop');
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }));
+  await vi.waitFor(() => expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' }));
+}, 20_000);
+
+it('ends a range where the person says, and has the last batch lead to the end of the stage', async () => {
+  const git = await developing(['base', 'slots']);
+  // Without an agent, the batches go on all the same: the next one starts with the skill.
+  await workspaces.runBatches(root, ['base', 'slots']);
+  expect(await workspaces.stopAfter(root)).toBe('kept');
+  await commitBatch('base', git);
+  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' }));
+  await workspaces.runBatches(root, ['slots']);
+  await commitBatch('slots', git);
+  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'done' }));
+  // The boxes of the stage are for the agent to prove.
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+}, 20_000);
+
+it('returns to a batch as the person saw it, not under the agent, and tells it', async () => {
+  const git = await developing(['base', 'slots']);
+  await workspaces.runBatches(root, ['base', 'slots']);
+  await commitBatch('base', git);
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }));
+  await commitBatch('slots', git);
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'done' }));
+  expect((await workspaces.records(root, []))?.course).toEqual({ next: [], returns: { base: ['slots'] } });
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'UserPromptSubmit');
+  expect(await workspaces.returnTo(root, 'base', ['slots'])).toBe('agent');
+  await note(project, 'Stop');
+  expect(await workspaces.returnTo(root, 'base', [])).toBe('changed');
+  writeFileSync(join(root, 'src/more.js'), 'more\n');
+  expect(await workspaces.returnTo(root, 'base', ['slots'])).toBe('not-committed');
+  rmSync(join(root, 'src/more.js'));
+  expect(say).not.toHaveBeenCalled();
+  expect(await workspaces.returnTo(root, 'base', ['slots'])).toBe('kept');
+  expect(say.mock.calls.at(-1)?.[1]).toEqual({ returned: { batch: 'base', undone: ['slots'] } });
+  expect(existsSync(join(root, 'src/slots.js'))).toBe(false);
+  expect(git('log', '-1', '--format=%s').trim()).toBe('Return to batch base');
+  expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' });
+}, 20_000);
 
 it('shows a waiver with what failed, and takes the decision for that proof only', async () => {
   const id = await requestWaiver(project, { stage: 0 }, 'brief', 'There is no brief');

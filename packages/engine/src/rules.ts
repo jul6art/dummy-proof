@@ -1,9 +1,10 @@
 import { resolve } from 'node:path';
 import { agreementsFile } from './agreements.ts';
 import { acceptedIn, breakdownOf } from './breakdown.ts';
+import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
-import { gateOf } from './gate.ts';
+import { gateOf, lineOf } from './gate.ts';
 import { acceptanceFolder, testFilesIn } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
@@ -222,16 +223,34 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
 /** Where a command starts, and not in the words that another one is given. */
 const starts =
   /(?:^|[;&|({`\n]|\b(?:sudo|env|exec|command|time|then|do|else|xargs)\s|\b(?:ba|z|da)?sh\s+-\w*c\s)\s*/;
-/** A commit, whatever is set for git, its folder, and the options it is given before. */
-const commits = new RegExp(
-  `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]*\\/)?git(?:\\.exe)?` +
-    '(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+commit(?![\\w-])',
-  'i',
-);
+/** What git is asked, whatever is set for it, its folder, and the options it is given before. */
+const gitDoes = (what: string) =>
+  new RegExp(
+    `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]*\\/)?git(?:\\.exe)?` +
+      `(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+${what}(?![\\w-])`,
+    'i',
+  );
+const [commits, pushes] = [gitDoes('commit'), gitDoes('push')];
 const unlicensed =
   'The first commit of a project holds its license, and no license is staged. At the kickoff, the person makes this ' +
   'commit from the app, with the starter kit they approve. If they ask you for it, stage the file of the license first, ' +
   'in a command of its own.';
+
+/** Why the batch at work is not committed yet, or nothing when it can be: all the other boxes of its gate are full. */
+async function refusalToCommit(project: Project): Promise<string | undefined> {
+  const place = placeAtWork(await readState(project));
+  if (!('batch' in place)) return undefined;
+  const { boxes, strays } = await gateOf(project, place);
+  if (!boxes.some(({ expects }) => expects.type === 'commit')) return undefined;
+  const left = boxes.filter(({ status, expects }) => status === 'empty' && expects.type !== 'commit');
+  if (left.length + strays.length === 0) return undefined;
+  return [
+    `The batch "${place.batch}" has one commit, at its end, once the other boxes of its gate are full. These are not:`,
+    ...left.map(lineOf),
+    ...strays.map((name) => `- ${name}: it changed, and the stage does not allow it`),
+    'To keep something aside meanwhile, use "git stash".',
+  ].join('\n');
+}
 
 /**
  * Why the agent cannot run this command, or nothing when it can. It reads the text of the command, so it stops a
@@ -241,7 +260,12 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   // The marks that hide a name from this reading, and the slashes of Windows, are left out of both.
   const plain = (text: string) => folded(text.replace(/["'\\]/g, ''));
   const said = plain(command);
-  if (commits.test(said) && (await lacksLicense(project.root))) return unlicensed;
+  if (commits.test(said)) {
+    const refused = (await lacksLicense(project.root)) ? unlicensed : await refusalToCommit(project);
+    if (refused) return refused;
+  }
+  if (pushes.test(said) && (await noPushOf(project)) === 'never')
+    return 'The identity sheet says that this project is never pushed: only the person changes that.';
   const names = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const isTheirs =
     /DUMMY_PROOF_AGREEMENTS/i.test(said) || names.some((name) => name && said.includes(plain(name)));

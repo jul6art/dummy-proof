@@ -24,13 +24,14 @@ import {
   openProject,
   readPack,
   readState,
+  recordsOf,
   rulingsOf,
   setBreakdown,
   startBatch,
   turnOf,
   untold,
 } from '@dummy-proof/engine';
-import { closeReading, fillIdentity, openReading } from '@dummy-proof/engine/person';
+import { acceptRecords, closeReading, fillIdentity, openReading } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
@@ -1869,6 +1870,212 @@ for (const [theme, language] of [
     await review.getByRole('button').first().click();
     await expect(found).toContainText(said(`You: ${leave}`, `Vous : ${leave}`));
     await expect(found).toContainText(said('F-1 · closed', 'F-1 · fermé'));
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`batches follow each other, wait for an answer, and can be returned to: ${theme}`, async () => {
+    // Three whole batches, each one from its red tests to its commit.
+    test.slow();
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    await cutting(root);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    for (const [key, value] of [
+      ['user.name', 'a'],
+      ['user.email', 'a@example.org'],
+      ['commit.gpgsign', 'false'],
+      ['maintenance.auto', 'false'],
+    ] as const)
+      git('config', key, value);
+    const ids = ['base', 'slots', 'booking'];
+    const titles = said(
+      'The first page,The slots,Booking an appointment',
+      'La première page,Les créneaux,Prendre rendez-vous',
+    );
+    // Each batch has one test, that is green once its code is there.
+    const runner =
+      "import{existsSync,writeFileSync}from'node:fs';let isRed=false;const cases=['base','slots','booking'].map((id)=>{" +
+      "const isThere=existsSync('src/'+id+'.js');isRed||=!isThere;return '<testcase name=\"a\" classname=\"tests/acceptance/'+id+" +
+      "'/opens.js\">'+(isThere?'':'<failure/>')+'</testcase>'});writeFileSync('report.xml','<testsuite>'+cases.join('')+" +
+      "'</testsuite>');process.exitCode=isRed?1:0";
+    await writeFile(join(root, 'run-tests.mjs'), runner);
+    await writeFile(join(root, '.gitignore'), 'report.xml\n');
+    const command = [process.execPath, 'run-tests.mjs'];
+    const tests = {
+      command,
+      report: 'report.xml',
+      acceptance: 'tests/acceptance/{batch}/',
+      files: ['tests'],
+    };
+    const rules = `tests: ${JSON.stringify(tests)}\nwrites: { code: [src, tests] }\nwork: in-series\npush: never\n`;
+    await appendFile(join(root, '.dummy-proof/project.yaml'), rules);
+    await mkdir(join(root, 'docs/adr'), { recursive: true });
+    await mkdir(join(root, 'src'));
+    for (const [i, id] of ids.entries()) {
+      const words = `# ADR-000${i + 1} — ${titles.split(',')[i]}\n\n- **Status**: Proposed\n\n## Context\n\nA clinic.\n`;
+      await writeFile(join(root, `docs/adr/000${i + 1}-${id}.md`), words);
+      await mkdir(join(root, 'tests/acceptance', id), { recursive: true });
+      await writeFile(join(root, 'tests/acceptance', id, 'opens.js'), '');
+    }
+    const made = await openProject(root);
+    await setBreakdown(
+      made,
+      ids.map((id, i) => ({
+        id,
+        record: `docs/adr/000${i + 1}-${id}.md`,
+        needs: ids.slice(Math.max(0, i - 1), i),
+        isFoundation: i === 0,
+      })),
+    );
+    await acceptRecords(
+      made,
+      Object.fromEntries((await recordsOf(made)).map(({ path, print }) => [path, print])),
+    );
+    const { stages } = await readPack(join(appFolder, '../pack-core'));
+    const other = test.info().outputPath('other');
+    await mkdir(other);
+    await createProject(other, { documents: 'repository', checklist: stages[4] ?? [] });
+    const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
+    await writeFile(join(root, '.dummy-proof/stages/4.yaml'), gate.replace('stage: 0', 'stage: 4'));
+    const state = join(root, '.dummy-proof/state.json');
+    await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
+    await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+    git('add', '-A');
+    git('commit', '-qm', 'The breakdown');
+
+    // What the agent does by itself, each time it is told to lead a batch.
+    const prove = (box: string) => ({ call: 'prove', input: { box } });
+    const write = (path: string, content: string) => ({
+      use: 'Write',
+      input: { file_path: join(root, path), content },
+    });
+    const commit = (message: string) => ({
+      use: 'Bash',
+      input: { command: `git add -A && git commit -qm "${message}"` },
+    });
+    const written = (id: string) => [
+      prove('acceptance-red'),
+      write(`src/${id}.js`, `export const ${id} = 1;\n`),
+      commit('too soon'),
+      prove('acceptance-tests'),
+      { call: 'screens_set', input: { screens: [] } },
+      { call: 'workarounds_set', input: { workarounds: [] } },
+      write('docs/handoff.md', `# Handoff\n\nThe batch ${id} is written.\n`),
+      { call: 'review_start' },
+      { call: 'review_end' },
+      ...['quality', 'screens', 'full-suite', 'workarounds', 'handoff'].map(prove),
+      commit(`feat: the batch ${id}`),
+      prove('commit'),
+      { stop: true },
+    ];
+    const begins = { event: 'UserPromptSubmit' };
+    const question = {
+      ...closed,
+      text: said('Slots of an hour?', "Des créneaux d'une heure ?"),
+      options: [said('Yes', 'Oui'), said('No', 'Non')],
+      recommended: said('Yes', 'Oui'),
+    };
+    const own = test.info().outputPath('own.json');
+    await writeFile(
+      own,
+      JSON.stringify({
+        start: [{ event: 'SessionStart', with: { source: 'startup' } }],
+        '/dummy-proof:batch': [
+          [begins, ...written('base')],
+          [begins, { call: 'ask', input: { questions: [question] } }, { stop: true }],
+          [begins, ...written('booking')],
+          [begins, prove('batches'), prove('full-suite'), { stop: true }],
+        ],
+        [said('My answers:', 'Mes réponses :')]: [begins, ...written('slots')],
+      }),
+    );
+    await mkdir(data(), { recursive: true });
+    const agreements = JSON.stringify({ [await realpath(root)]: { commands: [command] } });
+    await writeFile(join(data(), 'agreements.json'), agreements);
+    const app = await launch(data(), {
+      settings: { theme, language },
+      env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
+    });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
+    const picture = (name: string) =>
+      window.screenshot({ path: test.info().outputPath(`course-${name}-${theme}.png`), scale: 'css' });
+
+    // Nothing is at work, and the agent has nothing to begin with: the person starts the batches.
+    const banner = window.locator('.banner');
+    await expect(banner).toContainText(said('the next batch to start', 'le lot suivant à lancer'));
+    const choose = said('Choose the batches', 'Choisir les lots');
+    await banner.getByRole('button', { name: choose }).click();
+    const board = window.locator('dp-records-page');
+    const tick = (title: string) => board.getByRole('checkbox', { name: new RegExp(title) }).click();
+    const [first = '', second = '', third = ''] = titles.split(',');
+    await tick(third);
+    await expect(board).toContainText(said('Batch 3 needs 2 first', 'Le lot 3 a besoin de 2 avant lui'));
+    await tick(first);
+    await tick(second);
+    await picture('board');
+    await board.getByRole('button', { name: said('Run batches 1 to 3', 'Lancer les lots 1 à 3') }).click();
+
+    // The first one goes to its commit by itself, then the second one starts, and asks.
+    await expect(window.locator('.banner')).toContainText(question.text, { timeout: 45_000 });
+    await expect(screen(window)).toContainText('/dummy-proof:batch');
+    expect(await statuses()).toBe('done in-progress todo');
+    expect(git('log', '--format=%s').trim().split('\n')).toEqual(['feat: the batch base', 'The breakdown']);
+    const journal = (await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8')).trim().split('\n');
+    const proven = journal
+      .map((line) => JSON.parse(line))
+      .flatMap(({ event, place, box }) => (event === 'ticked' && place.batch === 'base' ? [box] : []));
+    const { batch: boxes } = await readPack(join(appFolder, '../pack-core'));
+    expect(proven.at(-1)).toBe('commit');
+    expect(new Set(proven)).toEqual(new Set(boxes.map(({ id }) => id)));
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await expect(window.locator('.gate-boxes > li').first()).toBeVisible();
+    await picture('batch');
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await banner.getByRole('button', { name: said('Yes', 'Oui') }).click();
+
+    // The rest follows by itself, up to the boxes of the stage.
+    await expect.poll(statuses, { timeout: 60_000 }).toBe('done done done');
+    await expect.poll(async () => (await readState(made)).status, { timeout: 30_000 }).toBe('gate-ready');
+    expect(git('log', '--format=%s').trim().split('\n').slice(0, 3)).toEqual(
+      ['booking', 'slots', 'base'].map((id) => `feat: the batch ${id}`),
+    );
+    expect(git('tag', '--list').trim().split('\n')).toEqual(
+      ['base', 'booking', 'slots'].map((id) => `dummy-proof/batch-${id}`),
+    );
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await expect(
+      window.getByRole('button', { name: said('Sign and move to stage 5', "Signer et passer à l'étape 5") }),
+    ).toBeEnabled();
+
+    // They look at it, and go back to the first one.
+    await window.locator('.gate-boxes > li').first().getByRole('button').first().click();
+    await window.getByRole('button', { name: said('See the decision records', 'Voir les ADR') }).click();
+    await board.getByRole('button', { name: new RegExp(first) }).click();
+    await board.getByRole('button', { name: said('Return to this batch', 'Revenir à ce lot') }).click();
+    await expect(board).toContainText(said('To be done again: 2, 3.', 'À refaire : 2, 3.'));
+    await picture('return');
+    await board.getByRole('button', { name: said('Return to batch 1', 'Revenir au lot 1') }).click();
+    await expect.poll(statuses).toBe('done todo todo');
+    expect(existsSync(join(root, 'src/base.js'))).toBe(true);
+    expect(existsSync(join(root, 'src/slots.js'))).toBe(false);
+    expect(git('log', '--format=%s').trim().split('\n')).toEqual([
+      'Return to batch base',
+      ...['booking', 'slots', 'base'].map((id) => `feat: the batch ${id}`),
+      'The breakdown',
+    ]);
+    await expect(screen(window)).toContainText(said('I returned the project', "J'ai ramené le projet"));
+    await picture('returned');
     await quit(app);
   });
 }

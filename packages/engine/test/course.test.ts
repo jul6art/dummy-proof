@@ -1,0 +1,406 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  ask,
+  type BoxTemplate,
+  finishBatch,
+  gateOf,
+  note,
+  noteStrays,
+  noteTold,
+  type Project,
+  prove,
+  readPack,
+  readState,
+  refusalToRun,
+  refusalToStop,
+  setBreakdown,
+  startBatch,
+  untold,
+  whereOf,
+} from '@dummy-proof/engine';
+import {
+  fillIdentity,
+  goOn,
+  isToGoOn,
+  returnsOf,
+  returnTo,
+  rule,
+  runBatches,
+  sign,
+  stopAfter,
+  waive,
+} from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { box, folder, put, text } from './helpers/project.ts';
+import { agreeTo, git, repository, tests } from './helpers/repository.ts';
+
+const core = await readPack(fileURLToPath(new URL('../../pack-core', import.meta.url)));
+const commit: BoxTemplate = box('commit', { type: 'commit' });
+const boxes = [box('written', { type: 'file', path: 'src/last.js', contains: 'done' }), commit];
+const question = {
+  text: 'Which hours?',
+  why: 'The slots need them',
+  options: ['Mornings', 'All day'],
+  recommended: 'Mornings',
+};
+
+async function write(project: Project, path: string, words: string): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), words);
+}
+const read = (project: Project, path: string): Promise<string | undefined> =>
+  readFile(join(project.root, path), 'utf8').catch(() => undefined);
+
+/** A project at its development, in a repository, with four batches: each one needs the one before, but for the last. */
+async function planned(identity: object = {}): Promise<Project> {
+  const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+  const at = async (stage: number) =>
+    put(
+      project,
+      'state.json',
+      (await text(project, 'state.json')).replace(/"stage": \d/, `"stage": ${stage}`),
+    );
+  const list = (['base', 'slots', 'booking', 'notes'] as const).map((id, i) => ({
+    id,
+    record: `docs/adr/000${i + 1}-${id}.md`,
+    needs: { base: [], slots: ['base'], booking: ['slots'], notes: [] }[id],
+    isFoundation: i === 0,
+  }));
+  for (const { id, record } of list)
+    await write(project, record, `# The batch ${id}\n\n- **Status**: Accepted\n`);
+  await write(project, 'src/first.js', 'first\n');
+  await fillIdentity(project, { acceptance: 'tests/acceptance/{batch}/', ...identity });
+  await at(3);
+  await setBreakdown(project, list);
+  await at(4);
+  const stage = (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 4');
+  await put(project, 'stages/4.yaml', stage);
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'The breakdown');
+  await noteStrays(project);
+  return project;
+}
+
+/** What the agent does in a batch: its code, then its commit. */
+async function made(project: Project, id: string, { message = `feat: the batch ${id}` } = {}): Promise<void> {
+  await write(project, 'src/last.js', `${id} is done\n`);
+  await write(project, `src/${id}.js`, `${id}\n`);
+  expect((await prove(project, { batch: id }, 'written')).passed).toBe(true);
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', message);
+  expect(await prove(project, { batch: id }, 'commit')).toMatchObject({ passed: true, batches: [id] });
+}
+const statusOf = async (project: Project) =>
+  Object.fromEntries((await readState(project)).batches.map(({ id, status }) => [id, status]));
+const next = async () => boxes;
+
+/** The batches are done one after the other. */
+async function done(project: Project, ...ids: string[]): Promise<void> {
+  for (const id of ids) {
+    await startBatch(project, id, boxes);
+    await made(project, id);
+    await goOn(project, next);
+  }
+}
+
+describe('a batch', () => {
+  it('does not start before the ones it needs are done', async () => {
+    const project = await planned();
+    await expect(startBatch(project, 'slots', boxes)).rejects.toThrow('The batch slots needs base');
+    await expect(runBatches(project, ['slots'], boxes)).rejects.toMatchObject({
+      code: 'too-soon',
+      message: 'These batches are not done: slots needs base',
+    });
+    await expect(runBatches(project, [], boxes)).rejects.toMatchObject({ code: 'unknown' });
+    expect((await statusOf(project)).slots).toBe('todo');
+    // One that needs nothing does not wait for the others.
+    await runBatches(project, ['notes'], boxes);
+    expect(await statusOf(project)).toMatchObject({ base: 'todo', notes: 'in-progress' });
+    // One at a time.
+    await expect(runBatches(project, ['base'], boxes)).rejects.toMatchObject({ code: 'too-soon' });
+  });
+
+  it('keeps the commit it was started from, in its file', async () => {
+    const project = await planned();
+    const head = git(project, 'rev-parse', 'HEAD').trim();
+    await startBatch(project, 'base', boxes);
+    expect(await text(project, 'batches/base/batch.yaml')).toContain(`from: ${head}`);
+  });
+});
+
+describe('the commit of a batch', () => {
+  it('has all of the project, comes after the start, and names the batch', async () => {
+    const project = await planned();
+    await startBatch(project, 'base', [commit]);
+    const proven = () => prove(project, { batch: 'base' }, 'commit');
+    expect(await proven()).toMatchObject({ passed: false, reason: 'no-commit' });
+    await write(project, 'src/base.js', 'base\n');
+    await write(project, 'src/é.js', 'accents\n');
+    expect(await proven()).toMatchObject({ reason: 'not-committed', files: ['src/base.js', 'src/é.js'] });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'feat: the database');
+    // «database» has the name of the batch inside, and is another word.
+    expect(await proven()).toMatchObject({ reason: 'batch-not-named' });
+    git(project, 'commit', '-q', '--amend', '-m', 'feat: the first pages\n\nThe batch base.');
+    const kept = await proven();
+    expect(kept).toMatchObject({ passed: true, commit: git(project, 'rev-parse', 'HEAD').trim() });
+    expect(await gateOf(project, { batch: 'base' })).toMatchObject({ open: true });
+    // What the engine writes is never all committed; a file of the project is.
+    await write(project, 'src/base.js', 'later\n');
+    const { boxes: seen } = await gateOf(project, { batch: 'base' });
+    expect(seen[0]).toMatchObject({ status: 'empty' });
+  });
+
+  it('is nowhere without a repository', async () => {
+    const project = await planned();
+    await startBatch(project, 'base', [commit]);
+    await rm(join(project.root, '.git'), { recursive: true });
+    expect(await prove(project, { batch: 'base' }, 'commit')).toMatchObject({ reason: 'no-repository' });
+  });
+
+  it('is pushed when the identity sheet says each batch', async () => {
+    const project = await planned({ push: 'each-batch' });
+    await startBatch(project, 'base', boxes);
+    // Nowhere to push it to.
+    await made(project, 'base');
+    const far = await folder();
+    execFileSync('git', ['init', '-q', '--bare', far]);
+    git(project, 'remote', 'add', 'origin', far);
+    const proven = () => prove(project, { batch: 'base' }, 'commit');
+    expect(await proven()).toMatchObject({ passed: false, reason: 'not-pushed' });
+    expect(await refusalToRun(project, 'git push origin HEAD')).toBeUndefined();
+    git(project, 'push', '-q', 'origin', 'HEAD');
+    expect(await proven()).toMatchObject({ passed: true });
+    expect(execFileSync('git', ['log', '-1', '--format=%s', '--all'], { cwd: far, encoding: 'utf8' })).toBe(
+      'feat: the batch base\n',
+    );
+  });
+
+  it('is not pushed when it says on request, and never when it says never', async () => {
+    const asked = await planned({ push: 'on-request' });
+    git(asked, 'remote', 'add', 'origin', await folder());
+    await startBatch(asked, 'base', boxes);
+    await made(asked, 'base');
+    expect(await refusalToRun(asked, 'git push')).toBeUndefined();
+
+    const never = await planned({ push: 'never' });
+    git(never, 'remote', 'add', 'origin', await folder());
+    for (const command of ['git push', 'cd src && git -C .. push origin master', 'git push --tags'])
+      expect(await refusalToRun(never, command), command).toContain('never pushed');
+    for (const command of ['git stash push', 'git log --grep push', 'git status'])
+      expect(await refusalToRun(never, command), command).toBeUndefined();
+    await startBatch(never, 'base', boxes);
+    await made(never, 'base');
+  });
+
+  it('is refused while a box is empty, and the refusal names it', async () => {
+    const project = await planned();
+    const command = 'git add -A && git commit -m "feat: base"';
+    // At no batch, there is nothing to wait for.
+    expect(await refusalToRun(project, command)).toBeUndefined();
+    await startBatch(project, 'base', boxes);
+    const refused = await refusalToRun(project, command);
+    expect(refused).toContain('The batch "base" has one commit, at its end');
+    expect(refused).toContain('The box written');
+    expect(refused).not.toContain('The box commit');
+    await waive(project, { batch: 'base' }, 'written', 'not this time');
+    expect(await refusalToRun(project, command)).toBeUndefined();
+  });
+
+  it('is not refused where the gate asks for no commit', async () => {
+    const project = await planned();
+    await startBatch(project, 'base', [box('other')]);
+    expect(await refusalToRun(project, 'git commit -m x')).toBeUndefined();
+  });
+});
+
+describe('a suite with fewer tests', () => {
+  it('does not fill the box of the next batch', async () => {
+    const suite = (count: number) => tests([count, 0, 0, 0, 0], { atLeast: 'last-batch' });
+    const listOf = (count: number) => [box('suite', suite(count))];
+    const project = await planned();
+    const commands = [5, 4].map((count) => (suite(count) as { command: string[] }).command);
+    const agreed = await agreeTo(project, ...commands);
+    await startBatch(agreed, 'base', listOf(5));
+    expect(await prove(agreed, { batch: 'base' }, 'suite')).toMatchObject({ passed: true });
+    await finishBatch(agreed);
+    await startBatch(agreed, 'slots', listOf(4));
+    expect(await prove(agreed, { batch: 'slots' }, 'suite')).toMatchObject({ passed: false });
+    expect(await goOn(agreed, next)).toEqual({});
+    expect((await statusOf(agreed)).slots).toBe('in-progress');
+  });
+});
+
+describe('a range of batches', () => {
+  it('goes from one to the next by itself, until a question waits for the person', async () => {
+    const project = await planned();
+    expect(isToGoOn(await readState(project))).toBe(false);
+    expect(await runBatches(project, ['booking', 'base', 'slots'], boxes)).toEqual([
+      'base',
+      'slots',
+      'booking',
+    ]);
+    expect(await readState(project)).toMatchObject({ batch: 'base', next: ['slots', 'booking'] });
+    // Its gate is not open.
+    expect(await goOn(project, next)).toEqual({});
+    await made(project, 'base');
+    expect(isToGoOn(await readState(project))).toBe(true);
+    expect(await goOn(project, next)).toEqual({ finished: 'base', started: 'slots' });
+    expect(await statusOf(project)).toMatchObject({ base: 'done', slots: 'in-progress', booking: 'todo' });
+    expect(await readState(project)).toMatchObject({ next: ['booking'] });
+
+    await made(project, 'slots');
+    await ask(project, [question]);
+    expect(await goOn(project, next)).toEqual({ finished: 'slots' });
+    expect(await goOn(project, next)).toEqual({});
+    expect(await statusOf(project)).toMatchObject({ slots: 'done', booking: 'todo' });
+    // It is held, and not lost.
+    expect(await readState(project)).toMatchObject({ next: ['booking'] });
+    const [asked] = (await whereOf(project)).pending;
+    if (!asked || !('id' in asked)) throw new Error('no question');
+    await rule(project, [{ id: asked.id, answer: 'Mornings' }]);
+    expect(isToGoOn(await readState(project))).toBe(true);
+    // The agent does not know it yet.
+    expect(await goOn(project, next)).toEqual({});
+    await noteTold(project, await untold(project));
+    expect(await goOn(project, next)).toEqual({ started: 'booking' });
+    expect((await readState(project)).next).toBeUndefined();
+    await made(project, 'booking');
+    expect(await goOn(project, next)).toEqual({ finished: 'booking' });
+    expect(isToGoOn(await readState(project))).toBe(false);
+
+    const marks = git(project, 'tag', '--list', 'dummy-proof/*').trim().split('\n');
+    expect(marks).toEqual(['base', 'booking', 'slots'].map((id) => `dummy-proof/batch-${id}`));
+    for (const id of ['base', 'slots', 'booking']) {
+      const subject = git(project, 'log', '-1', '--format=%s', `dummy-proof/batch-${id}`).trim();
+      expect(subject).toBe(`feat: the batch ${id}`);
+    }
+  });
+
+  it('ends with the batch at work when the person says so', async () => {
+    const project = await planned();
+    await stopAfter(project);
+    await runBatches(project, ['base', 'slots'], boxes);
+    await stopAfter(project);
+    expect((await readState(project)).next).toBeUndefined();
+    await made(project, 'base');
+    expect(await goOn(project, next)).toEqual({ finished: 'base' });
+    expect((await statusOf(project)).slots).toBe('todo');
+    // Between two batches, the agent can stop: the person starts the next one.
+    await note(project, 'session-start');
+    expect(await refusalToStop(project)).toBeUndefined();
+    expect(await whereOf(project)).toMatchObject({ status: 'waiting', for: 'batch' });
+  });
+
+  it('is for the stage of the development alone', async () => {
+    const project = await planned();
+    await put(project, 'state.json', (await text(project, 'state.json')).replace('"stage": 4', '"stage": 5'));
+    await expect(runBatches(project, ['base'], boxes)).rejects.toMatchObject({ code: 'not-at-work' });
+    await expect(returnTo(project, 'base', [])).rejects.toMatchObject({ code: 'not-at-work' });
+    expect(await goOn(project, next)).toEqual({});
+    expect(await returnsOf(project)).toEqual({});
+  });
+
+  it('refuses a state whose next batches are not of the list', async () => {
+    const project = await planned();
+    const state = JSON.parse(await text(project, 'state.json'));
+    await put(project, 'state.json', JSON.stringify({ ...state, next: ['elsewhere'] }));
+    await expect(readState(project)).rejects.toMatchObject({ code: 'damaged' });
+  });
+});
+
+describe('the return to a batch', () => {
+  it('puts the files back in a new commit, keeps the history, and undoes the ones that came after', async () => {
+    const project = await planned();
+    await done(project, 'base', 'slots');
+    const before = await text(project, 'person.jsonl').catch(() => '');
+    await runBatches(project, ['booking', 'notes'], boxes);
+    expect(await returnsOf(project)).toEqual({ slots: ['booking'], base: ['slots', 'booking'] });
+    // It is what they were told, and nothing else.
+    await expect(returnTo(project, 'base', ['slots'])).rejects.toMatchObject({ code: 'changed' });
+    await expect(returnTo(project, 'booking', [])).rejects.toMatchObject({ code: 'changed' });
+    await expect(returnTo(project, '../elsewhere', [])).rejects.toMatchObject({ code: 'changed' });
+    await write(project, 'src/more.js', 'not committed\n');
+    await expect(returnTo(project, 'base', ['slots', 'booking'])).rejects.toMatchObject({
+      code: 'not-committed',
+      message: 'Not in any commit: src/more.js',
+    });
+    expect(await read(project, 'src/more.js')).toBe('not committed\n');
+    git(project, 'stash', 'push', '-qu', '--', 'src');
+
+    const commits = git(project, 'log', '--format=%H').trim().split('\n');
+    await returnTo(project, 'base', ['slots', 'booking']);
+    expect(git(project, 'log', '-1', '--format=%s').trim()).toBe('Return to batch base');
+    expect(git(project, 'log', '--format=%H').trim().split('\n').slice(1)).toEqual(commits);
+    expect(await read(project, 'src/last.js')).toBe('base is done\n');
+    expect(await read(project, 'src/slots.js')).toBeUndefined();
+    expect(await statusOf(project)).toEqual({ base: 'done', slots: 'todo', booking: 'todo', notes: 'todo' });
+    const state = await readState(project);
+    expect(state).toMatchObject({ batch: 'base' });
+    expect(state.next).toBeUndefined();
+    // What was done to the project is written down, and what the person did before is still there.
+    const kept = await text(project, 'person.jsonl');
+    expect(kept.startsWith(before)).toBe(true);
+    expect(kept).toContain('"act":"return"');
+    // No file is one that a command changed.
+    expect((await gateOf(project, { stage: 4 })).strays).toEqual([]);
+
+    // The batches start again from there, and there is something to return to again.
+    expect(await returnsOf(project)).toEqual({});
+    await done(project, 'slots');
+    expect(await returnsOf(project)).toEqual({ base: ['slots'] });
+    await returnTo(project, 'base', ['slots']);
+    expect(await read(project, 'src/last.js')).toBe('base is done\n');
+  });
+
+  it('makes a commit of its own when nothing has to go back', async () => {
+    const project = await planned();
+    await done(project, 'base');
+    await startBatch(project, 'slots', boxes);
+    const commits = git(project, 'rev-list', '--count', 'HEAD');
+    await returnTo(project, 'base', ['slots']);
+    expect(git(project, 'rev-list', '--count', 'HEAD')).toBe(commits);
+    expect((await statusOf(project)).slots).toBe('todo');
+  });
+
+  it('says that git has not done it, and leaves the files as they were', async () => {
+    const project = await planned();
+    await done(project, 'base', 'slots');
+    git(project, 'config', 'commit.gpgsign', 'true');
+    git(project, 'config', 'gpg.program', '/nowhere/gpg');
+    await expect(returnTo(project, 'base', ['slots'])).rejects.toMatchObject({ code: 'git' });
+    expect(await read(project, 'src/last.js')).toBe('slots is done\n');
+    expect(git(project, 'status', '--porcelain', '--', 'src')).toBe('');
+    expect((await statusOf(project)).slots).toBe('done');
+  });
+});
+
+describe('the gate of the development', () => {
+  it('is ready when the last batch is done, and not before', async () => {
+    const project = await planned();
+    const stage = { stage: 4 };
+    const list = (core.stages[4] ?? []).filter(({ id }) => id === 'batches');
+    const words = await text(project, 'stages/4.yaml');
+    const since = /since: (.*)/.exec(words)?.[1];
+    await put(
+      project,
+      'stages/4.yaml',
+      JSON.stringify({ stage: 4, since, boxes: list.map((one) => ({ ...one, status: 'empty' })) }),
+    );
+    await done(project, 'base', 'slots', 'booking');
+    expect(await prove(project, stage, 'batches')).toMatchObject({
+      reason: 'batches-left',
+      batches: ['notes'],
+    });
+    expect(await readState(project)).toMatchObject({ status: 'open' });
+    expect((await whereOf(project)).isToSign).toBe(false);
+    await done(project, 'notes');
+    expect(await prove(project, stage, 'batches')).toMatchObject({ passed: true });
+    expect(await readState(project)).toMatchObject({ status: 'gate-ready' });
+    expect((await whereOf(project)).isToSign).toBe(true);
+    await sign(project, (await gateOf(project, stage)).print);
+  });
+});

@@ -33,6 +33,9 @@ async function show(records: DecisionRecord[], more: Partial<Board> = {}, outcom
         now = now.map((one) => (one.path in marks ? { ...one, status: 'accepted', print: 'another' } : one));
       return outcome;
     }),
+    runBatches: vi.fn(async (_path: string, _batches: string[]) => outcome),
+    stopAfter: vi.fn(async (_path: string) => outcome),
+    returnTo: vi.fn(async (_path: string, _batch: string, _undone: string[]) => outcome),
     listProjects: async () => [],
     onProject: (listener: (path: string) => void) => {
       tell = listener;
@@ -45,6 +48,8 @@ async function show(records: DecisionRecord[], more: Partial<Board> = {}, outcom
   const fixture = TestBed.createComponent(RecordsPage);
   const over = vi.fn();
   fixture.componentInstance.over.subscribe(over);
+  const started = vi.fn();
+  fixture.componentInstance.started.subscribe(started);
   fixture.componentRef.setInput('path', '/work/clinic');
   const page = fixture.nativeElement as HTMLElement;
   document.body.append(page);
@@ -77,9 +82,90 @@ async function show(records: DecisionRecord[], more: Partial<Board> = {}, outcom
     tell('/work/clinic');
     await settle();
   };
-  return { bridge, page, over, settle, press, tick, boxes, rows, change };
+  return { bridge, page, over, started, settle, press, tick, boxes, rows, change };
 }
 const four = [record(1), record(2), record(3), record(4)];
+/** At the development: every record is accepted, and some batches are done. */
+const accepted = (done = 0) =>
+  four.map((one, i) => ({ ...one, status: i < done ? ('done' as const) : ('accepted' as const) }));
+
+describe('the board of the batches', () => {
+  afterEach(() => document.body.replaceChildren());
+  const free = { isAtWork: false, course: { next: [], returns: {} } };
+
+  it('runs the ones that are ticked, in their order, and says which ones before', async () => {
+    const { bridge, page, started, press, tick, boxes } = await show(accepted(1), free);
+    // The one that is done is not run again.
+    expect(boxes()).toHaveLength(3);
+    const run = () => [...page.querySelectorAll('button')].at(-1);
+    expect(run()?.textContent?.trim()).toBe('Run the batches that are ticked');
+    expect(run()?.disabled).toBe(true);
+    expect(page.textContent).toContain('They follow each other');
+    await tick(0);
+    expect(run()?.textContent?.trim()).toBe('Run batch 2');
+    await tick(2);
+    expect(run()?.textContent?.trim()).toBe('Run batches 2, 4');
+    await tick(1);
+    await press('Run batches 2 to 4');
+    expect(bridge.runBatches).toHaveBeenCalledWith('/work/clinic', ['slots', 'booking', 'reminders']);
+    expect(started).toHaveBeenCalled();
+  });
+
+  it('runs none when one of them needs another first', async () => {
+    const waits = { waits: [{ batch: 'booking', needs: ['slots'] }] };
+    const { page, tick } = await show(accepted(1), { ...free, range: waits });
+    await tick(1);
+    expect(page.textContent).toContain('Batch 3 needs 2 first');
+    expect([...page.querySelectorAll('button')].at(-1)?.disabled).toBe(true);
+  });
+
+  it('shows the batch at work, the ones that follow, and stops after this one', async () => {
+    const course = { working: 'slots', next: ['booking', 'reminders'], returns: {} };
+    const { bridge, page, press, boxes, rows, started } = await show(accepted(1), { ...free, course });
+    expect(boxes()).toHaveLength(0);
+    expect(rows()[1]).toBe('ADR 0002 The <b>slots</b> 2 tests after 1 Batch 2 in progress');
+    expect(page.textContent).toContain('Batch 2 is in progress. Then: 3, 4.');
+    await press('Stop after this one');
+    expect(bridge.stopAfter).toHaveBeenCalledWith('/work/clinic');
+    expect(started).not.toHaveBeenCalled();
+  });
+
+  it('returns to a batch once the person has read what it undoes', async () => {
+    const course = { next: [], returns: { base: ['slots', 'booking', 'reminders'] } };
+    const { bridge, page, press, started } = await show(accepted(4), { ...free, course });
+    await press('ADR 0002');
+    expect(page.textContent).not.toContain('Return to this batch');
+    await press('Back to the list');
+    await press('ADR 0001');
+    await press('Return to this batch');
+    expect(page.textContent).toContain('at the end of batch 1, in a new commit. To be done again: 2 to 4.');
+    await press('Cancel');
+    expect(page.textContent).not.toContain('To be done again');
+    expect(bridge.returnTo).not.toHaveBeenCalled();
+    await press('Return to this batch');
+    await press('Return to batch 1');
+    expect(bridge.returnTo).toHaveBeenCalledWith('/work/clinic', 'base', ['slots', 'booking', 'reminders']);
+    expect(started).toHaveBeenCalled();
+  });
+
+  it('says why nothing went back', async () => {
+    const course = { next: [], returns: { base: ['slots'] } };
+    for (const [outcome, words] of [
+      ['agent', 'The agent is at work'],
+      ['not-committed', 'in no commit'],
+      ['changed', 'changed'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      document.body.replaceChildren();
+      const { page, press, started } = await show(accepted(2), { ...free, course }, outcome);
+      await press('ADR 0001');
+      await press('Return to this batch');
+      await press('Return to batch 1');
+      expect(page.querySelector('[role=alert]')?.textContent).toContain(words);
+      expect(started).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe('the board of the decision records', () => {
   afterEach(() => document.body.replaceChildren());

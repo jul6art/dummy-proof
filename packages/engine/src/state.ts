@@ -27,6 +27,8 @@ export interface State {
   /** The batch at work, or the last one that was. */
   batch?: string;
   batches: { id: string; status: BatchStatus }[];
+  /** The batches that the person started with this one: they come after it by themselves, in this order. */
+  next?: string[];
   /** Since when the agent has been stopping without filling a box. The person is needed. */
   blocked?: string;
 }
@@ -59,6 +61,7 @@ function isState(value: unknown): value is State {
     status,
     batch,
     batches,
+    next,
     blocked,
   } = Object(value) as Record<string, unknown>;
   if (written !== schema || !statuses.includes(status) || !Array.isArray(batches)) return false;
@@ -69,6 +72,7 @@ function isState(value: unknown): value is State {
     new Set(ids).size === ids.length &&
     batches.every((one: { status?: unknown }) => batchStatuses.includes(one.status)) &&
     (batch === undefined || ids.includes(batch)) &&
+    (next === undefined || (Array.isArray(next) && next.every((id) => ids.includes(id)))) &&
     (blocked === undefined || typeof blocked === 'string')
   );
 }

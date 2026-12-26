@@ -10,7 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { Board, DecisionRecord } from '../../electron/api';
+import type { Board, DecisionRecord, Outcome } from '../../electron/api';
 import { Button } from '../kit/button';
 import { DocumentText } from '../kit/document';
 import { Card, Chip } from '../kit/surfaces';
@@ -46,7 +46,7 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
             <dp-card>
               <h3>{{ 'records.name' | t: { number: one.number } }}</h3>
               <p class="records-marks">
-                <dp-chip [class.chip-ok]="one.status === 'accepted' || one.status === 'done'">{{ words[one.status] | t }}</dp-chip>
+                <dp-chip [class.chip-ok]="one.status === 'accepted' || one.status === 'done'">{{ wordOf(one) | t }}</dp-chip>
                 @if (one.batch) {
                   <span>{{ 'records.batch' | t: { n: placeOf(one.batch) } }}</span>
                 }
@@ -57,6 +57,19 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
               @if (board.isAtWork && one.status === 'proposed') {
                 <p class="hint">{{ 'records.hint' | t }}</p>
                 <button dpButton="primary" [disabled]="accepting()" (click)="accept([one])">{{ 'records.accept.one' | t }}</button>
+              }
+              @if (undoes(); as undone) {
+                @if (isReturning()) {
+                  <p>{{ 'records.return.undoes' | t: { batch: placeOf(undone.to), batches: spanOf(undone.batches) } }}</p>
+                  <div class="ask-acts">
+                    <button dpButton="primary" [disabled]="accepting()" (click)="returnTo(undone.to, undone.batches)">
+                      {{ 'records.return.confirm' | t: { batch: placeOf(undone.to) } }}
+                    </button>
+                    <button dpButton (click)="isReturning.set(false)">{{ 'identity.cancel' | t }}</button>
+                  </div>
+                } @else {
+                  <button dpButton (click)="isReturning.set(true)">{{ 'records.return' | t }}</button>
+                }
               }
               @if (refusal(); as refusal) {
                 <p class="failed" role="alert">{{ refusal | t }}</p>
@@ -80,7 +93,7 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
           <ul class="records-list">
             @for (one of board.records; track one.path) {
               <li>
-                @if (one.batch || one.status === 'proposed') {
+                @if (isToTick(one)) {
                   <input
                     type="checkbox"
                     [attr.aria-label]="'records.tick' | t: { title: drawn(one.title) }"
@@ -106,7 +119,7 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
                   @if (one.batch) {
                     <span>{{ 'records.batch' | t: { n: placeOf(one.batch) } }}</span>
                   }
-                  <dp-chip [class.chip-ok]="one.status === 'accepted' || one.status === 'done'">{{ words[one.status] | t }}</dp-chip>
+                  <dp-chip [class.chip-ok]="one.status === 'accepted' || one.status === 'done'">{{ wordOf(one) | t }}</dp-chip>
                 </span>
               </li>
             } @empty {
@@ -118,8 +131,12 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
               @if (refusal(); as refusal) {
                 <p class="failed" role="alert">{{ refusal | t }}</p>
               }
-              @if (picked().size > 0) {
+              @if (running(); as text) {
+                <p>{{ text }}</p>
+              } @else if (picked().size > 0) {
                 <p>{{ range() }}</p>
+              } @else if (canRun()) {
+                <p class="hint">{{ 'records.run.hint' | t }}</p>
               } @else if (board.isAtWork && proposed().length > 0) {
                 <p class="hint">{{ 'records.hint' | t }}</p>
               }
@@ -129,6 +146,15 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
               <button dpButton="primary" [disabled]="accepting() || ticked().length === 0" (click)="accept(ticked())">
                 {{ acceptText() | t: { count: ticked().length } }}
               </button>
+            }
+            @if (board.course; as course) {
+              @if (course.next.length > 0) {
+                <button dpButton [disabled]="accepting()" (click)="stop()">
+                  {{ (course.working ? 'records.stop' : 'records.stop.now') | t }}
+                </button>
+              } @else if (canRun()) {
+                <button dpButton="primary" [disabled]="accepting() || toRun().length === 0" (click)="run()">{{ runText() }}</button>
+              }
             }
           </div>
         </dp-card>
@@ -144,13 +170,15 @@ export class RecordsPage {
   readonly back = output<void>();
   /** Every record is accepted: the gate may be ready. */
   readonly over = output<void>();
-  protected readonly words = words;
+  /** Batches have started, or the files went back: the agent has something to do. */
+  readonly started = output<void>();
   protected readonly drawn = drawn;
   protected readonly board = signal<Board | undefined>(undefined);
   protected readonly failed = signal(false);
   protected readonly accepting = signal(false);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
+  protected readonly isReturning = signal(false);
   private readonly shown = signal<string | undefined>(undefined);
   private lastTicked: string | undefined;
   private reads = 0;
@@ -172,6 +200,38 @@ export class RecordsPage {
     const { length } = this.ticked();
     if (length === 0) return 'records.accept.none';
     return length === 1 ? 'records.accept.ticked.one' : 'records.accept.ticked';
+  });
+  /** Some batches are left, and none is at work. */
+  protected readonly canRun = computed(() => {
+    const { course } = this.board() ?? {};
+    return course !== undefined && !course.working && this.withStatus('accepted').length > 0;
+  });
+  protected readonly toRun = computed(() => {
+    const { range } = this.board() ?? {};
+    return range && 'order' in range ? range.order : [];
+  });
+  protected readonly runText = computed(() => {
+    const [batch, other] = this.toRun();
+    if (!batch) return this.translator.text('records.run.none');
+    return other
+      ? this.translator.text('records.run', { batches: this.spanOf(this.toRun()) })
+      : this.translator.text('records.run.one', { batch: this.placeOf(batch) });
+  });
+  /** What the batches do. */
+  protected readonly running = computed(() => {
+    const { working, next = [] } = this.board()?.course ?? {};
+    const batches = this.spanOf(next);
+    if (!working) return batches ? this.translator.text('records.next', { batches }) : '';
+    const batch = this.placeOf(working);
+    return batches
+      ? this.translator.text('records.running.next', { batch, batches })
+      : this.translator.text('records.running', { batch });
+  });
+  /** What a return to the batch on screen undoes, when they can return to it. */
+  protected readonly undoes = computed(() => {
+    const to = this.opened()?.batch ?? '';
+    const batches = this.board()?.course?.returns[to];
+    return batches && { to, batches };
   });
   /** In which order the batches they ticked go, or what they skipped. */
   protected readonly range = computed(() => {
@@ -221,8 +281,61 @@ export class RecordsPage {
     return batches.map((one) => this.placeOf(one)).join(', ');
   }
 
+  /** Batches that follow each other are said by the first one and the last one. */
+  protected spanOf(batches: string[]): string {
+    const places = batches.map((one) => this.placeOf(one));
+    const [first = 0, last = 0] = [places[0], places.at(-1)];
+    const isSpan = places.length > 2 && places.every((place, i) => place === first + i);
+    return isSpan ? this.translator.text('records.to', { first, last }) : places.join(', ');
+  }
+
+  protected wordOf({ batch, status }: DecisionRecord): PlainKey {
+    const { working } = this.board()?.course ?? {};
+    return working && batch === working ? 'records.at-work' : words[status];
+  }
+
+  /** To accept it, to run its batch, or to see in which order it would go. */
+  protected isToTick({ batch, status }: DecisionRecord): boolean {
+    if (this.board()?.course) return this.canRun() && Boolean(batch) && status === 'accepted';
+    return Boolean(batch) || status === 'proposed';
+  }
+
+  /** What the person asked of the batches. Then there is an agent to watch. */
+  private async act(act: (path: string) => Promise<Outcome>, isStarted: boolean): Promise<void> {
+    const path = this.path();
+    this.accepting.set(true);
+    this.refusal.set(undefined);
+    const why = await act(path)
+      .then((outcome): PlainKey | undefined =>
+        outcome === 'changed' ? 'records.changed' : refusalOf(outcome),
+      )
+      .catch((): PlainKey => 'ask.broken');
+    this.accepting.set(false);
+    if (this.path() !== path) return;
+    if (!why) this.picked.set(new Set());
+    await this.settle(path);
+    if (this.path() !== path) return;
+    if (why) this.refusal.set(why);
+    else if (isStarted) this.started.emit();
+  }
+
+  protected run(): Promise<void> {
+    const batches = this.toRun();
+    return this.act((path) => this.bridge.runBatches(path, batches), true);
+  }
+
+  protected stop(): Promise<void> {
+    return this.act((path) => this.bridge.stopAfter(path), false);
+  }
+
+  /** What they confirm is what was on screen, or it is refused. */
+  protected returnTo(batch: string, undone: string[]): Promise<void> {
+    return this.act((path) => this.bridge.returnTo(path, batch, undone), true);
+  }
+
   protected open(path: string | undefined): void {
     this.refusal.set(undefined);
+    this.isReturning.set(false);
     this.shown.set(path);
   }
 

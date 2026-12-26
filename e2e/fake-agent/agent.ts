@@ -92,7 +92,8 @@ async function play(file: string): Promise<void> {
  *   work          works until it is interrupted
  *   deaf          stays when its terminal closes, until it is stopped
  *   bye           leaves
- * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by the message that has it do so, and at its "start".
+ * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by how the message that has it do so begins, and at its
+ * "start". A list of lists: the first time, the second time…
  */
 function talk(): void {
   const { stdin, stdout } = process;
@@ -102,6 +103,10 @@ function talk(): void {
   let working = false;
   const file = process.env.DUMMY_PROOF_FAKE_AGENT_OWN;
   const own = Object(file ? JSON.parse(readFileSync(file, 'utf8')) : {}) as Record<string, object[]>;
+  const doneFor = (typed: string): object[] => {
+    const all = own[Object.keys(own).find((words) => typed.startsWith(words)) ?? ''] ?? [];
+    return Array.isArray(all[0]) ? (all.shift() as object[]) : all;
+  };
   const goOn = async (steps: object[]) => {
     for (const step of steps) print(await act(step as Record<string, unknown>));
   };
@@ -136,7 +141,7 @@ function talk(): void {
       stdin.setRawMode(false).pause();
     } else {
       print(`received ${JSON.stringify(message.split('\r'))}`);
-      goOn(own[message] ?? []).catch((error: Error) => print(`error: ${error.message}`));
+      goOn(doneFor(message)).catch((error: Error) => print(`error: ${error.message}`));
     }
     message = '';
   };

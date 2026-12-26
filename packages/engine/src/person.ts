@@ -32,6 +32,7 @@ export {
   pageOf,
   readImage,
 } from './choice.ts';
+export { goOn, isToGoOn, returnsOf, returnTo, runBatches, stopAfter, type Went } from './course.ts';
 export { valueFrom } from './identity.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
 export {

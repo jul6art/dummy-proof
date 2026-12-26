@@ -74,8 +74,11 @@ describe('the status of a project', () => {
     expect(await whereOf(project)).toMatchObject({ status: 'waiting', for: 'signature', isToSign: true });
     await goTo(project, { stage: 4, batches: [{ id: '0001-base', status: 'todo' }] });
     for (const id of ['one', 'two']) await prove(project, { stage: 4 }, id);
-    expect(await whereOf(project)).toMatchObject({ for: 'agent', isToSign: false });
-    await goTo(project, { batches: [{ id: '0001-base', status: 'done' }] });
+    expect(await whereOf(project)).toMatchObject({ for: 'batch', isToSign: false });
+    // The person started a range: the next one starts by itself.
+    await goTo(project, { next: ['0001-base'] });
+    expect(await whereOf(project)).toMatchObject({ for: 'agent' });
+    await goTo(project, { next: [], batches: [{ id: '0001-base', status: 'done' }] });
     expect(await whereOf(project)).toMatchObject({ for: 'signature', isToSign: true });
   });
 

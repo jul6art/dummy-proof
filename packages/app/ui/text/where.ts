@@ -33,6 +33,7 @@ const waits: Record<NonNullable<Where['for']>, PlainKey> = {
   permission: 'where.is.permission',
   answer: 'where.is.answer',
   signature: 'where.is.signature',
+  batch: 'where.is.batch',
   message: 'where.is.message',
   agent: 'where.is.agent',
 };

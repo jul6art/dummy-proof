@@ -51,6 +51,10 @@ import { isClosed, Requests } from './requests';
       <span class="banner-acts">
         <button dpButton="primary" (click)="openSigning.emit()">{{ 'sign.open' | t }}</button>
       </span>
+    } @else if (requests.asked().isToStart) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.choose' | t }}</button>
+      </span>
     }
   `,
 })
@@ -75,8 +79,8 @@ export class WaitingBanner {
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
   });
   protected readonly text = computed(() => {
-    const { waiting, isHeld, toSign, toChoose, toAccept, toSee } = this.requests.asked();
-    if (waiting.length === 0 && toSign.length === 0 && toChoose + toAccept === 0 && !toSee)
+    const { waiting, isHeld, toSign, toChoose, toAccept, toSee, isToStart } = this.requests.asked();
+    if (waiting.length === 0 && toSign.length === 0 && toChoose + toAccept === 0 && !toSee && !isToStart)
       return isHeld ? this.translator.text('ask.held') : '';
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
@@ -95,6 +99,7 @@ export class WaitingBanner {
           ...(toAccept > 1 ? [this.translator.text('ask.records', { count: toAccept })] : []),
           ...(toSign.length === 1 ? [this.translator.text('ask.signatures.one')] : []),
           ...(toSign.length > 1 ? [this.translator.text('ask.signatures', { count: toSign.length })] : []),
+          ...(isToStart ? [this.translator.text('ask.batch')] : []),
         ];
     return this.translator.text('ask.waiting', { what: what.join(', ') });
   });

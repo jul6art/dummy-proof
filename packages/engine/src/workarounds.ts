@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
-import { changedBy, isAsCommitted, markOf } from './changes.ts';
+import { changedBy, markOf } from './changes.ts';
 import { format, readChecklist } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
@@ -339,7 +339,8 @@ export async function removeWorkaround(project: Project, id: unknown): Promise<v
     const same: string[] = [];
     for (const path of one.files) {
       if (!there.includes(path)) continue;
-      const isKept = changed ? !changed.includes(path) : await isAsCommitted(project.root, path);
+      // Where nobody knows, nobody can say that it went.
+      const isKept = !changed?.includes(path);
       // Made by this batch, a file has changed since its start: not since the workaround was put in it.
       if (isKept || said.marks?.[one.id]?.[path] === (await markOf(project.root, path))) same.push(path);
     }

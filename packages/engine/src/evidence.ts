@@ -5,6 +5,7 @@ import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
 import { whyNotWritten } from './changes.ts';
+import { commitOf } from './commits.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
@@ -101,6 +102,12 @@ const reasons = [
   'to-redo',
   /** The batch has not said which workarounds it leaves, or the register says otherwise. */
   'no-workarounds',
+  /** These files are not in a commit as they are. */
+  'not-committed',
+  /** The commit of the batch is on this computer only, and the identity sheet says that each batch is pushed. */
+  'not-pushed',
+  /** These batches are not done. */
+  'batches-left',
   /** The person has not accepted these decision records as they are. */
   'not-accepted',
   /** These fields of the identity sheet wait for the person. */
@@ -124,6 +131,8 @@ export interface Evidence {
   count?: Count;
   /** The fewest tests that would do. */
   atLeast?: number;
+  /** The acceptance tests of the batches to come: they are red for now, and are not in the count. */
+  toCome?: number;
   score?: number;
   /** The files or the images the reason speaks of. */
   files?: string[];
@@ -143,6 +152,8 @@ export interface Evidence {
   screens?: string[];
   /** The workarounds that the batch leaves, or the ones that the register says otherwise. */
   workarounds?: string[];
+  /** The commit of the batch. */
+  commit?: string;
   /** Why a screen could not be taken, and what it is about. */
   failure?: Failure;
   about?: string;
@@ -171,6 +182,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
     return [tests, failures, errors, skipped].every(isNumber);
   },
   atLeast: isNumber,
+  toCome: isNumber,
   score: isNumber,
   files: isTexts,
   reports: isTexts,
@@ -183,6 +195,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   findings: isTexts,
   screens: isTexts,
   workarounds: isTexts,
+  commit: isText,
   failure: (value) => failures.includes(value as Failure),
   about: isText,
   redAt: isText,
@@ -324,16 +337,46 @@ async function reportOf(
   return { evidence, written, exitCode: done.exitCode };
 }
 
+/** Which tests are the acceptance tests of a batch that has not started. They are red until their code is there. */
+async function areToCome(root: string, at: string | undefined): Promise<(test: TestSeen) => boolean> {
+  const batches = await breakdownOf({ root });
+  const isLater = ({ id, status }: BatchSeen) => status === 'todo' && id !== at;
+  const { acceptance } = (await identityOf({ root })).values;
+  if (typeof acceptance !== 'string' || !batches.some(isLater)) return () => false;
+  const has = (some: BatchSeen[], { labels }: TestSeen) =>
+    some.some(({ id, tests }) => isOfBatch(labels, acceptancePlace(acceptance, id), tests));
+  const [later, others] = [batches.filter(isLater), batches.filter((one) => !isLater(one))];
+  return (test) => has(later, test) && !has(others, test);
+}
+
 const tests: Read<'tests'> = async (root, expected, context) => {
   const { evidence, written, exitCode } = await reportOf(root, expected, context);
   if (!written) return evidence;
-  const count = countTests(written.toString('utf8'));
-  if (!count) return { ...evidence, reason: 'unreadable-report' };
+  const seen: TestSeen[] = [];
+  const all = countTests(written.toString('utf8'), (test) => seen.push(test));
+  if (!all) return { ...evidence, reason: 'unreadable-report' };
+  const toCome = countOf(seen.filter(await areToCome(root, context.batch)));
+  // What a suite says of itself, and that none of its tests says, stays in the count.
+  const red = all.failures + all.errors - toCome.failures;
+  const errors = Math.min(all.errors, red);
+  const count = {
+    tests: all.tests - toCome.tests,
+    failures: red - errors,
+    errors,
+    skipped: all.skipped - toCome.skipped,
+  };
   const atLeast = expected.atLeast === 'last-batch' ? await context.floor() : (expected.atLeast ?? 0);
-  const read = { ...evidence, count, ...(atLeast > 0 ? { atLeast } : {}), report: digest(written) };
+  const read = {
+    ...evidence,
+    count,
+    ...(atLeast > 0 ? { atLeast } : {}),
+    ...(toCome.tests > 0 ? { toCome: toCome.tests } : {}),
+    report: digest(written),
+  };
   if (count.failures + count.errors > 0) return { ...read, reason: 'red-tests' };
   if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
-  if (exitCode !== 0) return { ...read, reason: 'exit-code' };
+  // A runner says no for one test that is red, whichever it is.
+  if (exitCode !== 0 && toCome.failures === 0) return { ...read, reason: 'exit-code' };
   if (count.tests < atLeast) return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
@@ -599,6 +642,10 @@ const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], 
   if (all.length === 0) return { reason: 'not-planned' };
   const batches = all.map(({ id }) => id);
   if (what === 'batches') return { batches };
+  if (what === 'done') {
+    const left = all.filter(({ status }) => status !== 'done').map(({ id }) => id);
+    return left.length > 0 ? { reason: 'batches-left', batches: left } : { batches };
+  }
   if (what === 'tests') return redIn(root, all, context, minutes);
   const records = await recordsOf({ root });
   if (what === 'accepted') {
@@ -664,6 +711,9 @@ const workarounds: Read<'workarounds'> = async (root, _, { batch }) => {
   return { workarounds: said.left.map(({ id }) => id), ...its };
 };
 
+const commit: Read<'commit'> = async (root, _, { batch }) =>
+  batch ? { ...(await commitOf(root, batch)), batches: [batch] } : { reason: 'not-planned' };
+
 const questions: Read<'questions'> = async (root) => {
   const count = await questionsLeft(root);
   return { questions: count, ...(count > 0 ? { reason: 'not-answered' as const } : {}) };
@@ -703,6 +753,7 @@ const readers = {
   review,
   screens,
   workarounds,
+  commit,
   questions,
   kit,
   license,
@@ -761,6 +812,10 @@ async function hasChanged(
     const [batch = ''] = batches;
     const now = await workarounds(root, expected, { batch } as Context);
     return 'reason' in now || !isDeepStrictEqual(now.workarounds, left);
+  }
+  if (expected.type === 'commit') {
+    const [batch = ''] = batches;
+    return 'reason' in (await commitOf(root, batch));
   }
   if (expected.type === 'review') {
     const [batch = ''] = batches;

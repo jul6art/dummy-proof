@@ -94,6 +94,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
     ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
+    ...(stage === 4 ? { development: await madeIn(project, place) } : {}),
     // What the review found in the batch at work, and that is not closed.
     ...('batch' in place
       ? {
@@ -184,6 +185,32 @@ async function plannedIn(project: Project): Promise<Record<string, unknown>> {
     testReport: values.testReport ?? null,
     batches: await breakdownOf(project),
     records: records.map(({ path, title, status }) => ({ path, title, status })),
+  };
+}
+
+/**
+ * What the batch at work is made from, and what the identity sheet says of its commit. The batches that come after it are
+ * there too: they start by themselves, or the person starts them.
+ */
+async function madeIn(
+  project: Project,
+  place: { stage: number } | { batch: string },
+): Promise<Record<string, unknown>> {
+  const [{ values }, batches, { next = [] }] = await Promise.all([
+    identityOf(project),
+    breakdownOf(project),
+    readState(project),
+  ]);
+  const one = 'batch' in place ? batches.find(({ id }) => id === place.batch) : undefined;
+  return {
+    // Null when the person has to start one.
+    batch: one ? { id: one.id, record: one.record, needs: one.needs, isFoundation: one.isFoundation } : null,
+    ...(one ? { acceptance: String(values.acceptance ?? '').replaceAll('{batch}', one.id) || null } : {}),
+    testCommand: values.testCommand ?? null,
+    testReport: values.testReport ?? null,
+    commit: { rule: values.commit ?? null, push: values.push ?? null, tag: values.tag ?? null },
+    startNext: next,
+    left: batches.filter(({ status }) => status !== 'done').map(({ id }) => id),
   };
 }
 

@@ -24,9 +24,11 @@ import {
   licenses,
   note,
   pendingOf,
+  planBatches,
   prove,
   readPack,
   readState,
+  startBatch,
   turnOf,
   untold,
 } from '@dummy-proof/engine';
@@ -1326,6 +1328,66 @@ it('has a skill for the breakdown, that plans the batches, and leaves the record
     batches: [{ id: 'base', isFoundation: true, status: 'todo' }],
     records: [{ path: 'docs/adr/0001-base.md', title: 'The base', status: 'proposed' }],
   });
+});
+
+it('has a skill for a batch, that commits once, when every other box is full, and lets the person start the next', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/batch/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'batch' });
+  const { stages, batch: boxes } = await readPack(join(pluginFolder, '../pack-core'));
+  for (const { id } of [...boxes, ...(stages[4] ?? [])]) expect(text, id).toContain(`\`${id}\``);
+  const project = await start(box('brief'));
+  const { root } = project;
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.org', ...args], { cwd: root });
+  git('init', '-q');
+  await goTo(project, 4);
+  await planBatches(project, [
+    { id: 'base', adr: 'docs/adr/0001-base.md', tests: ['It opens'] },
+    { id: 'slots', adr: 'docs/adr/0002-slots.md', tests: ['It opens'] },
+  ]);
+  const sheet = 'commit: "feat: the batch"\npush: never\ntests: { acceptance: "tests/{batch}/" }\n';
+  await appendFile(join(root, '.dummy-proof/project.yaml'), sheet);
+  const between = await play(root, [
+    { event: 'SessionStart', with: { source: 'startup' } },
+    { call: 'state' },
+    // There is nothing to do before the person starts one.
+    { stop: true },
+    { tools: true },
+  ]);
+  expect(between[0]).toContain('"dummy-proof:batch" leads this stage');
+  expect(read(between[1]).value.development).toMatchObject({ batch: null, left: ['base', 'slots'] });
+  expect(between[2]).toBe('stopped');
+  for (const tool of [
+    'state',
+    'ask',
+    'screens_set',
+    'workarounds_set',
+    'workaround_add',
+    'finding_resolve',
+  ]) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(between[3]).toContain(`"name":"${tool}"`);
+  }
+
+  // The first commit is the one of the starter kit.
+  git('add', '-A');
+  git('commit', '-qm', 'Start');
+  await startBatch(project, 'base', [box('code'), box('commit', { type: 'commit' })]);
+  const run = (command: string) => ({ use: 'Bash', input: { command } });
+  const working = await play(root, [
+    { call: 'state' },
+    run('git commit -m "feat: base"'),
+    run('git push origin master'),
+  ]);
+  expect(read(working[0]).value.development).toMatchObject({
+    batch: { id: 'base', record: 'docs/adr/0001-base.md' },
+    acceptance: 'tests/base/',
+    commit: { rule: 'feat: the batch', push: 'never' },
+    startNext: [],
+    left: ['base', 'slots'],
+  });
+  expect(working[1]).toMatch(/^refused: The batch "base" has one commit.*The box code/s);
+  expect(working[2]).toMatch(/^refused: .*never pushed/);
 });
 
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {

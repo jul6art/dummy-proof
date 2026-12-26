@@ -28,6 +28,8 @@ export type Refusal =
   | 'too-soon'
   /** A pack asks for less than the ones before it. */
   | 'weaker'
+  /** It would be lost: git does not have it. */
+  | 'not-committed'
   /** Git was asked, and did not do it. */
   | 'git'
   /** Another program is writing and does not finish, or took over. */

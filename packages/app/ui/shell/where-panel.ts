@@ -105,6 +105,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.open' | t }}</button>
               </div>
             }
+            @if (theirs.isToStart) {
+              <p>{{ 'where.yours.batch' | t }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.choose' | t }}</button>
+              </div>
+            }
             @if (theirs.isToSign) {
               <p>{{ 'where.yours.sign' | t }}</p>
             }
@@ -172,7 +178,8 @@ export class WherePanel {
       'records' in one && !one.records.early ? [one.records.count] : [],
     );
     const [images] = where.pending.flatMap((one) => ('screens' in one ? [one.screens.images] : []));
-    return { commands, boxes, choices, records, images, isToSign: where.isToSign, isKit };
+    const isToStart = this.requests.asked().isToStart === true;
+    return { commands, boxes, choices, records, images, isToSign: where.isToSign, isKit, isToStart };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
@@ -181,6 +188,7 @@ export class WherePanel {
       (theirs.commands + theirs.boxes + theirs.choices + theirs.records > 0 ||
         theirs.images !== undefined ||
         theirs.isToSign ||
+        theirs.isToStart ||
         theirs.isKit);
     return this.asked().length === 0 && !isAsked;
   });

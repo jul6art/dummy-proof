@@ -1,6 +1,6 @@
 import type { Answer } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
-import { changeOf, failureOf, lookOf, messageOf } from '../electron/answers.ts';
+import { changeOf, failureOf, lookOf, messageOf, returnOf } from '../electron/answers.ts';
 
 const en = { language: 'en', answer: '' } as const;
 const fr = { language: 'fr', answer: 'Réponds en français.' } as const;
@@ -116,5 +116,16 @@ it('asks whether the check of a workaround holds, in the words of the register',
   );
   expect(lookOf(fr, workaround)).toMatch(
     /^Regarde si le contrôle du contournement W-2 .*\n\nRéponds en français\.$/s,
+  );
+});
+
+it('says what the person undid, and to read it all again', () => {
+  const returned = { batch: 'base', undone: ['slots', 'booking'] };
+  expect(returnOf(en, returned)).toBe(
+    'I returned the project to the end of the batch "base", in a new commit. To be done again: slots, booking.\n\n' +
+      'The files are not as you knew them: read the state again. I start the next batch.',
+  );
+  expect(returnOf(fr, returned)).toMatch(
+    /^J'ai ramené le projet .*« base ».*slots, booking\.\n\n.*\n\nRéponds en français\.$/s,
   );
 });

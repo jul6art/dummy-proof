@@ -1,0 +1,154 @@
+// What the person starts, stops and undoes in the development. The batches of a range follow each other by themselves.
+import { isDeepStrictEqual } from 'node:util';
+import { breakdownOf, rangeOf } from './breakdown.ts';
+import type { BoxTemplate } from './checklist.ts';
+import { marked, notCommitted, restore } from './commits.ts';
+import { EngineError } from './errors.ts';
+import { alone, append } from './files.ts';
+import { gateOf, log } from './gate.ts';
+import type { Project } from './project.ts';
+import { pendingOf, untold } from './questions.ts';
+import { atWork, finish, start } from './stages.ts';
+import { readState, type State, writeState } from './state.ts';
+import { takeReference } from './strays.ts';
+import { git } from './tree.ts';
+import { personFile } from './words.ts';
+
+function checkDevelopment({ stage }: State): void {
+  if (stage !== 4) throw new EngineError('not-at-work', 'The batches are made at the stage 4');
+}
+
+/**
+ * Starts the batches that the person picked, one after the other, in their order. Refused when one of them needs a batch
+ * that is neither done nor picked.
+ */
+export async function runBatches(
+  project: Project,
+  picked: string[],
+  checklist: BoxTemplate[],
+): Promise<string[]> {
+  return alone(project.root, async () => {
+    const state = await readState(project);
+    checkDevelopment(state);
+    const range = rangeOf(await breakdownOf(project), picked);
+    if ('waits' in range) {
+      const why = range.waits.map(({ batch, needs }) => `${batch} needs ${needs.join(', ')}`);
+      throw new EngineError('too-soon', `These batches are not done: ${why.join('; ')}`);
+    }
+    const [first, ...next] = range.order;
+    if (!first) throw new EngineError('unknown', 'No batch to start');
+    // The batches of another range do not come after these ones.
+    await start(project, { ...state, next }, first, checklist);
+    await log(project, 'run', { batches: range.order });
+    return range.order;
+  });
+}
+
+/** Has the range end with the batch at work. */
+export async function stopAfter(project: Project): Promise<void> {
+  await alone(project.root, async () => {
+    const { next = [], ...state } = await readState(project);
+    if (next.length === 0) return;
+    await writeState(project.root, state);
+    await log(project, 'run', { batches: [] });
+  });
+}
+
+/** What became of the range: the batch that was over, and the one that has started. */
+export interface Went {
+  finished?: string;
+  started?: string;
+}
+
+/**
+ * Goes on with the range: ends the batch at work once its gate is open, and starts the next one. No signature is asked
+ * between the two: the person signs the stages. A question that waits for them holds the range, until the agent has the
+ * answer.
+ */
+export async function goOn(project: Project, checklist: () => Promise<BoxTemplate[]>): Promise<Went> {
+  return alone(project.root, async () => {
+    const went: Went = {};
+    let state = await readState(project);
+    if (state.stage !== 4) return went;
+    const batch = atWork(state);
+    if (batch) {
+      if (!(await gateOf(project, { batch: batch.id })).open) return went;
+      state = await finish(project, state, batch.id);
+      went.finished = batch.id;
+    }
+    const [id, ...next] = state.next ?? [];
+    if (!id) return went;
+    if ((await pendingOf(project)).some((one) => 'id' in one)) return went;
+    // Answered, and the agent does not know it yet: the batch would start without the answer.
+    if ((await untold(project)).length > 0) return went;
+    await start(project, { ...state, next }, id, await checklist());
+    return { ...went, started: id };
+  });
+}
+
+/** Whether something is left to do for `goOn`, before the gate is read. */
+export const isToGoOn = (state: State): boolean =>
+  state.stage === 4 &&
+  (atWork(state) ? atWork(state)?.status === 'gate-ready' : (state.next ?? []).length > 0);
+
+/**
+ * The batches that a return to each one would undo: the ones that were done after it, and the one at work. A batch that is
+ * not there has no commit to return to, or nothing came after it.
+ */
+export async function returnsOf(project: Project): Promise<Record<string, string[]>> {
+  const state = await readState(project);
+  if (state.stage !== 4) return {};
+  const working = atWork(state)?.id;
+  const isDone = (id: string) => state.batches.some((one) => one.id === id && one.status === 'done');
+  const after: string[] = working ? [working] : [];
+  const returns: Record<string, string[]> = {};
+  for (const { batch } of await marked(project.root)) {
+    if (!isDone(batch)) continue;
+    if (after.length > 0)
+      returns[batch] = state.batches.map(({ id }) => id).filter((id) => after.includes(id));
+    after.push(batch);
+  }
+  return returns;
+}
+
+/**
+ * Returns to a batch that is done: the files of the project are as they were in its commit, in a new commit, and nothing
+ * goes from the history. What the engine keeps, and what the person has said, stays as it is now. `seen`: the batches they
+ * were told that this undoes.
+ */
+export async function returnTo(project: Project, batch: string, seen: string[]): Promise<void> {
+  const { root } = project;
+  await alone(root, async () => {
+    const state = await readState(project);
+    checkDevelopment(state);
+    const undone = (await returnsOf(project))[batch];
+    if (!undone || !isDeepStrictEqual(undone, seen))
+      throw new EngineError('changed', `What a return to ${batch} undoes has changed since it was read`);
+    const left = await notCommitted(root);
+    // It would be lost: it is in no commit.
+    if (!left || left.length > 0)
+      throw new EngineError('not-committed', `Not in any commit: ${(left ?? []).slice(0, 5).join(', ')}`);
+    const commit = (await marked(root)).find((one) => one.batch === batch)?.commit;
+    if (!commit || !(await restore(root, commit)))
+      throw new EngineError('git', 'Git did not put the files back');
+    const isSame = (await git(root, 'diff', '--cached', '--quiet')) !== undefined;
+    if (!isSame && (await git(root, 'commit', '-q', '-m', `Return to batch ${batch}`)) === undefined) {
+      await restore(root, 'HEAD');
+      throw new EngineError('git', 'Git made no commit');
+    }
+    const { blocked: _, next: __, ...rest } = state;
+    const batches = state.batches.map((one) =>
+      undone.includes(one.id) ? { ...one, status: 'todo' as const } : one,
+    );
+    await append(root, personFile, {
+      at: new Date().toISOString(),
+      by: 'the person',
+      act: 'return',
+      batch,
+      undone,
+    });
+    await writeState(root, { ...rest, batch, batches });
+    await takeReference(project);
+    await log(project, 'returned', { batch, undone });
+  });
+}

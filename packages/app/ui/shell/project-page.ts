@@ -121,6 +121,7 @@ import { afterOf, Workbench } from './workbench';
             [path]="project().path"
             (back)="isReading.set(false)"
             (over)="afterRecords()"
+            (started)="watchAgent()"
           />
         } @else if (isLooking()) {
           <dp-screens-page
@@ -319,6 +320,13 @@ export class ProjectPage {
     if (this.project().path !== path || !this.isReading()) return;
     this.isReading.set(false);
     this.active.set('stages');
+  }
+
+  /** A batch has started, or its files went back: the agent is told, and goes on. */
+  protected watchAgent(): void {
+    this.isReading.set(false);
+    this.active.set('session');
+    this.terminals.resume(this.project().path);
   }
 
   /** They said what they had to say of the screens: the agent is told, and goes on. */

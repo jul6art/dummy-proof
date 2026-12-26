@@ -52,11 +52,11 @@ export type Expected =
   | { type: 'brand' }
   /**
    * The batches are planned, each one has its decision record with these titles, each one has its acceptance tests and they
-   * are red, or the person accepted every record.
+   * are red, the person accepted every record, or every batch is done.
    */
   | {
       type: 'breakdown';
-      holds: 'batches' | 'records' | 'tests' | 'accepted';
+      holds: 'batches' | 'records' | 'tests' | 'accepted' | 'done';
       sections?: Record<string, string>[];
       minutes?: number;
     }
@@ -71,6 +71,8 @@ export type Expected =
   | { type: 'screens' }
   /** The batch says which workarounds it leaves, or none, and the register says the same. The review reads that. */
   | { type: 'workarounds' }
+  /** All of the project is in a commit that names the batch, and that is pushed when the identity sheet says so. */
+  | { type: 'commit' }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -136,7 +138,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   mockups: [{ holds: (value) => ['proposals', 'choices', 'images'].includes(String(value)) }, {}],
   brand: [{}, {}],
   breakdown: [
-    { holds: (value) => ['batches', 'records', 'tests', 'accepted'].includes(String(value)) },
+    { holds: (value) => ['batches', 'records', 'tests', 'accepted', 'done'].includes(String(value)) },
     { sections: titles, minutes: time },
   ],
   acceptance: [
@@ -146,6 +148,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   review: [{}, {}],
   screens: [{}, {}],
   workarounds: [{}, {}],
+  commit: [{}, {}],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],

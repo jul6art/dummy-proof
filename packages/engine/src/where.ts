@@ -1,6 +1,6 @@
 import type { Place } from './checklist.ts';
 import { type BoxSeen, gateOf } from './gate.ts';
-import { type Project, readSheet } from './project.ts';
+import type { Project } from './project.ts';
 import { runningOf } from './prove.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { type BatchStatus, placeAtWork, readState } from './state.ts';
@@ -21,9 +21,9 @@ export interface Where {
   status: 'working' | 'waiting' | 'blocked' | 'done';
   /**
    * What it waits for: a permission the agent asks in its terminal, an answer of any other kind, the signature of the
-   * stage, a message to go on, or an agent.
+   * stage, a batch that they start, a message to go on, or an agent.
    */
-  for?: 'permission' | 'answer' | 'signature' | 'message' | 'agent';
+  for?: 'permission' | 'answer' | 'signature' | 'batch' | 'message' | 'agent';
   since?: string;
   stage: number;
   place: Place;
@@ -108,8 +108,10 @@ export async function whereOf(
     const asked = pending.flatMap((one) => ('at' in one ? [one.at] : [])).sort()[0];
     if (blocked && !asked) return { status: 'blocked', since: blocked };
     const since = asked ?? (hasAgent ? turn?.at : undefined);
-    const why =
-      pending.length > 0 ? 'answer' : isToSign ? 'signature' : hasAgent && turn ? 'message' : 'agent';
+    // Between two batches, and with no range that goes on by itself, the person starts the next one.
+    const isToStart = isLeft && 'stage' in place && !state.next?.length;
+    const by = isToSign ? 'signature' : isToStart ? 'batch' : hasAgent && turn ? 'message' : 'agent';
+    const why = pending.length > 0 ? 'answer' : by;
     return { status: 'waiting', for: why, ...(since ? { since } : {}) };
   };
   return {
@@ -124,14 +126,4 @@ export async function whereOf(
     ...(running ? { running } : {}),
     ...(repository ? { repository } : {}),
   };
-}
-
-/** Why a project is not pushed: its identity sheet says never, or its repository has nowhere to push to. */
-export type NoPush = 'never' | 'no-remote';
-
-export async function noPushOf({ root }: Project): Promise<NoPush | undefined> {
-  const { push } = await readSheet(root);
-  // Written in another way, by hand, it is not a go-ahead.
-  if (push !== undefined && push !== 'each-batch' && push !== 'on-request') return 'never';
-  return (await git(root, 'remote'))?.trim() ? undefined : 'no-remote';
 }

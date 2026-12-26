@@ -129,6 +129,11 @@ import { Workbench } from './workbench';
               } @else if (gate.batchesLeft > 1) {
                 <p>{{ 'gate.batches' | t: { count: gate.batchesLeft } }}</p>
               }
+              @if (gate.batchesLeft > 0) {
+                <div class="ask-acts">
+                  <button dpButton="primary" (click)="records.emit()">{{ 'records.choose' | t }}</button>
+                </div>
+              }
               @if (gate.strays.length > 0) {
                 <p>{{ 'gate.strays' | t }}</p>
                 <ul class="gate-strays">

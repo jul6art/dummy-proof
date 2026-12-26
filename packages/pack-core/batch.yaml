@@ -47,10 +47,6 @@ boxes:
     expects: { type: file, path: docs/handoff.md, during: batch }
   - id: commit
     label:
-      en: The batch is committed
-      fr: Le lot est commité
-    expects:
-      type: command
-      command: [git, status, --porcelain, --, ., ":(exclude).dummy-proof"]
-      # Nothing at all is printed.
-      prints: '(?<![\s\S])(?![\s\S])'
+      en: All of the batch is in a commit that names it, pushed if the identity sheet says so
+      fr: Tout le lot est dans un commit qui le nomme, poussé si la fiche d'identité le dit
+    expects: { type: commit }

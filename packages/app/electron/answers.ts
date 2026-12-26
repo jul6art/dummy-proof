@@ -9,6 +9,12 @@ export interface NotTakenYet {
   about: string;
 }
 
+/** The batch that the person returned to, and the ones that are to be done again. */
+export interface Returned {
+  batch: string;
+  undone: string[];
+}
+
 const texts = {
   en: {
     answers: 'My answers:',
@@ -34,6 +40,9 @@ const texts = {
       'not-drawn': () => 'the page could not be drawn.',
     },
     retake: 'Put it right, then prove its box again with the tool "prove": the app tries once more.',
+    returned: (batch: string, undone: string) =>
+      `I returned the project to the end of the batch "${batch}", in a new commit. To be done again: ${undone}.`,
+    readAgain: 'The files are not as you knew them: read the state again. I start the next batch.',
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
   },
   fr: {
@@ -61,6 +70,9 @@ const texts = {
     },
     retake:
       "Remets-le d'aplomb, puis prouve à nouveau sa case avec l'outil « prove » : l'application réessaie.",
+    returned: (batch: string, undone: string) =>
+      `J'ai ramené le projet à la fin du lot « ${batch} », dans un nouveau commit. À refaire : ${undone}.`,
+    readAgain: "Les fichiers ne sont plus comme tu les connaissais : relis l'état. Je lance le lot suivant.",
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
   },
 };
@@ -102,6 +114,12 @@ export const changeOf = ({ language, answer }: Speech, words: string): string =>
 /** What the person wants to know of a workaround, as the message they would have typed. */
 export const lookOf = ({ language, answer }: Speech, one: Workaround): string =>
   [texts[language].check(one), texts[language].checked, ...(answer ? [answer] : [])].join('\n\n');
+
+/** What the person has undone: the agent has read files that are not the same any more. */
+export const returnOf = ({ language, answer }: Speech, { batch, undone }: Returned): string => {
+  const text = texts[language];
+  return [text.returned(batch, undone.join(', ')), text.readAgain, ...(answer ? [answer] : [])].join('\n\n');
+};
 
 /** What stops the app from taking a screen, for the agent to put right. */
 export const failureOf = ({ language, answer }: Speech, { name, why, about }: NotTakenYet): string => {

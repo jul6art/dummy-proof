@@ -179,6 +179,8 @@ const aside = [
   'docs/workarounds.md',
 ];
 
+export const isCovered = (path: string): boolean => !aside.some((folder) => isUnder(path, folder));
+
 /**
  * The files a run depends on, as git knows them: all of them, or the ones under the given paths. The ones git
  * ignores are not there: they are built from the others.

@@ -23,6 +23,7 @@ const progress = [
   'kept',
   'stage',
   'batch',
+  'returned',
   'planned',
   'finding',
   'taken',
@@ -69,6 +70,10 @@ export async function refusalToStop(project: Project): Promise<string | undefine
         !(isTaking && expects.type === 'screens'),
     );
     if (missing.length === 0 && strays.length === 0) return undefined;
+    // Between two batches, the person starts the next one.
+    const isBetween =
+      state.stage === 4 && 'stage' in place && state.batches.some(({ status }) => status !== 'done');
+    if (isBetween && strays.length === 0) return undefined;
 
     const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>
       String(event),

@@ -2,6 +2,7 @@ import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { breakdownOf } from './breakdown.ts';
 import { keepStart } from './changes.ts';
 import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
+import { headOf, mark } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
 import { log, openGate } from './gate.ts';
@@ -69,7 +70,7 @@ const batchOf = (state: State, id: string) => {
 };
 
 /** The batch at work, if there is one. */
-const atWork = ({ batches }: State) =>
+export const atWork = ({ batches }: State): State['batches'][number] | undefined =>
   batches.find(({ status }) => status === 'in-progress' || status === 'gate-ready');
 
 /** Something moved: the agent is not stuck where it was. */
@@ -103,28 +104,45 @@ export async function planBatches(project: Project, plans: BatchPlan[]): Promise
 
 /** Starts a batch, or starts again one that was reopened: its whole checklist is empty. One batch at a time. */
 export async function startBatch(project: Project, id: string, checklist: BoxTemplate[]): Promise<void> {
+  await alone(project.root, async () => start(project, await readState(project), id, checklist));
+}
+
+/** The same, for who is alone at work on the project already. The state it is given is the one that is written. */
+export async function start(
+  project: Project,
+  { next = [], ...state }: State,
+  id: string,
+  checklist: BoxTemplate[],
+): Promise<void> {
   const boxes = instantiate(checklist, `the batch ${checkName(id)}`);
-  await alone(project.root, async () => {
-    const state = await readState(project);
-    const batch = batchOf(state, id);
-    const other = atWork(state);
-    if (other) throw new EngineError('too-soon', `The batch ${other.id} is not finished`);
-    if (state.stage < 4) throw new EngineError('too-soon', 'The breakdown is not signed yet');
-    if (batch.status === 'done')
-      throw new EngineError('too-soon', `The batch ${id} is done: reopen it first`);
-    await acceptTests(project, id);
-    const plan = await readPlan(project.root, id);
-    plan.set('since', new Date().toISOString());
-    plan.delete('finished');
-    plan.set('work', await workInSheet(project));
-    plan.set('boxes', plan.createNode(boxes));
-    await write(project.root, fileOf({ batch: id }), plan.toString(format));
-    await keepStart(project, id, boxes);
-    batch.status = 'in-progress';
-    state.batch = id;
-    await writeState(project.root, moved(state));
-    await log(project, 'batch', { batch: id, status: batch.status });
-  });
+  const batch = batchOf(state, id);
+  const other = atWork(state);
+  if (other) throw new EngineError('too-soon', `The batch ${other.id} is not finished`);
+  if (state.stage < 4) throw new EngineError('too-soon', 'The breakdown is not signed yet');
+  if (batch.status === 'done') throw new EngineError('too-soon', `The batch ${id} is done: reopen it first`);
+  const { needs = [] } = (await breakdownOf(project)).find((one) => one.id === id) ?? {};
+  const left = needs.filter((one) => state.batches.some(({ id, status }) => id === one && status !== 'done'));
+  if (left.length > 0)
+    throw new EngineError('too-soon', `The batch ${id} needs ${left.join(', ')}, that is not done`);
+  await acceptTests(project, id);
+  const plan = await readPlan(project.root, id);
+  plan.set('since', new Date().toISOString());
+  plan.delete('finished');
+  const from = await headOf(project.root);
+  if (from) plan.set('from', from);
+  else plan.delete('from');
+  plan.set('work', await workInSheet(project));
+  plan.set('boxes', plan.createNode(boxes));
+  await write(project.root, fileOf({ batch: id }), plan.toString(format));
+  await keepStart(project, id, boxes);
+  const batches = state.batches.map((one) =>
+    one.id === id ? { ...one, status: 'in-progress' as const } : one,
+  );
+  await writeState(
+    project.root,
+    moved({ ...state, batches, batch: id, ...(next.length > 0 ? { next } : {}) }),
+  );
+  await log(project, 'batch', { batch: id, status: 'in-progress' });
 }
 
 /** Ends the batch at work, once its gate is open. */
@@ -133,14 +151,24 @@ export async function finishBatch(project: Project): Promise<void> {
     const state = await readState(project);
     const batch = atWork(state);
     if (!batch) throw new EngineError('too-soon', 'No batch is at work');
-    await openGate(project, { batch: batch.id });
-    const plan = await readPlan(project.root, batch.id);
-    plan.set('finished', new Date().toISOString());
-    await write(project.root, fileOf({ batch: batch.id }), plan.toString(format));
-    batch.status = 'done';
-    await writeState(project.root, moved(state));
-    await log(project, 'batch', { batch: batch.id, status: batch.status });
+    await finish(project, state, batch.id);
   });
+}
+
+/** The same, for who is alone at work on the project already. Its commit is marked: the person can return to it. */
+export async function finish(project: Project, state: State, id: string): Promise<State> {
+  const { root } = project;
+  const { boxes } = await openGate(project, { batch: id });
+  const plan = await readPlan(root, id);
+  plan.set('finished', new Date().toISOString());
+  await write(root, fileOf({ batch: id }), plan.toString(format));
+  if (boxes.some(({ expects, status }) => expects.type === 'commit' && status === 'ticked'))
+    await mark(root, id);
+  const batches = state.batches.map((one) => (one.id === id ? { ...one, status: 'done' as const } : one));
+  const next = moved({ ...state, batches });
+  await writeState(root, next);
+  await log(project, 'batch', { batch: id, status: 'done' });
+  return next;
 }
 
 /** Opens a finished batch again: a decision changed, or something was missed. It goes through its gate again. */

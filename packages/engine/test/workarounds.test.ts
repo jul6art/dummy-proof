@@ -202,19 +202,36 @@ describe('the register of the workarounds', () => {
     expect(await addWorkaround(project, { ...pinned, files: ['src/slots.js'] })).toBe('W-2');
   });
 
-  it('stays when nobody knows what the batch has changed, unless the last commit says it', async () => {
+  it('is removed on another computer by what the batch has changed since its first commit', async () => {
     const project = await atWork();
     await addWorkaround(project, pinned);
+    const elsewhere = async () => {
+      await rm(join(project.root, '.dummy-proof/proofs/raw'), { recursive: true, force: true });
+      await rm(join(project.root, '.dummy-proof/batches/slots/workarounds.yaml'), { force: true });
+      await noteStrays(project);
+    };
+    await elsewhere();
+    await expect(removeWorkaround(project, 'W-1')).rejects.toMatchObject({ code: 'unproven' });
+    // It went, and all of it is in a commit already: the last one says nothing of the batch.
+    await write(project, 'docker/Dockerfile', 'FROM another\n');
     git(project, 'add', '-A');
-    git(project, 'commit', '-qm', 'The batch before');
+    git(project, 'commit', '-qm', 'The batch slots');
+    await elsewhere();
+    await removeWorkaround(project, 'W-1');
+    expect(await workaroundsOf(project)).toEqual([]);
+  });
+
+  it('stays when nobody knows what the batch has changed', async () => {
+    const project = await atWork();
+    await addWorkaround(project, pinned);
+    const started = await text(project, 'batches/slots/batch.yaml');
+    await put(project, 'batches/slots/batch.yaml', started.replace(/^from: .*\n/m, ''));
     await rm(join(project.root, '.dummy-proof/proofs/raw'), { recursive: true });
     await rm(join(project.root, '.dummy-proof/batches/slots/workarounds.yaml'));
     await noteStrays(project);
+    await write(project, 'docker/Dockerfile', 'FROM another\n');
     await expect(removeWorkaround(project, 'W-1')).rejects.toMatchObject({ code: 'unproven' });
     expect(await workaroundsOf(project)).toHaveLength(1);
-    await write(project, 'docker/Dockerfile', 'FROM another\n');
-    await removeWorkaround(project, 'W-1');
-    expect(await workaroundsOf(project)).toEqual([]);
   });
 });
 

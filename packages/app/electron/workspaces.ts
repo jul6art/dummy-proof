@@ -66,8 +66,10 @@ import {
   closeReading,
   commitKit,
   fillIdentity,
+  goOn,
   imagesLeft,
   initRepository,
+  isToGoOn,
   keepBrief,
   keepImages,
   keepLicense,
@@ -80,17 +82,21 @@ import {
   pageOf,
   printOfShots,
   readImage,
+  returnsOf,
+  returnTo,
   rule,
+  runBatches,
   screensLeft,
   sign,
   signBox,
+  stopAfter,
   type Take,
   type Took,
   takeScreens,
   valueFrom,
   widths,
 } from '@dummy-proof/engine/person';
-import type { NotTakenYet } from './answers.ts';
+import type { NotTakenYet, Returned } from './answers.ts';
 import type {
   Approval,
   Asked,
@@ -217,6 +223,7 @@ const refusals: Outcome[] = [
   'not-at-work',
   'closed',
   'git',
+  'not-committed',
   'outside',
 ];
 
@@ -230,7 +237,7 @@ async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
     const why = refusals.find((one) => one === code);
     if (why) return why;
     // What they had approved is not what is there any more.
-    if (code === 'unsigned') return 'changed';
+    if (code === 'unsigned' || code === 'too-soon') return 'changed';
     throw error;
   }
 }
@@ -246,10 +253,15 @@ type Message =
   | { kit: string }
   | { skill: string }
   | { workaround: Workaround }
+  | { returned: Returned }
   | { notTaken: NotTakenYet };
 
 /** The skills that lead the stages, in their order. */
-const leads = ['kickoff', 'planning', 'mockups', 'breakdown'];
+const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch'];
+
+/** The skill that leads what is at work. Between two batches, it is for the person to start the next one. */
+const leadOf = (state: State): string | undefined =>
+  'stage' in placeAtWork(state) && leftIn(state) > 0 ? undefined : leads[state.stage];
 
 /** The images of a project, being made or made: what they are from, and whether it failed. */
 interface Made {
@@ -316,8 +328,9 @@ export class Workspaces {
     }
   }
 
-  /** The images that only the app makes, as soon as one is missing. */
+  /** What the app does by itself: the images that are missing, and the batches that follow each other. */
   private fetch(path: string): void {
+    this.goOn(path).catch(console.error);
     this.makeImages(path).catch(console.error);
     this.takeLeft(path).catch(console.error);
   }
@@ -372,7 +385,7 @@ export class Workspaces {
     await sign(project, print);
     if (next) await advance(project, next);
     // An agent that reads a message goes on with the next stage. Another one learns of it when its session starts.
-    const skill = leads[stage + 1];
+    const skill = next && leadOf(await readState(project));
     if (skill) await this.inOrder(path, () => this.type(path, project, { skill }));
     return true;
   }
@@ -434,7 +447,17 @@ export class Workspaces {
         : [],
     );
     const isHeld = (await untold(project)).length > 0;
-    return { waiting, isHeld, toSign, toChoose, toAccept, ...(toSee ? { toSee } : {}) };
+    const state = await readState(project);
+    const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
+    return {
+      waiting,
+      isHeld,
+      toSign,
+      toChoose,
+      toAccept,
+      ...(toSee ? { toSee } : {}),
+      ...(isToStart ? { isToStart } : {}),
+    };
   }
 
   /** What a box asks the person to sign. Behind, and once it is signed, they can still read it. */
@@ -603,12 +626,70 @@ export class Workspaces {
     if (!project) return undefined;
     const [records, batches] = [await recordsOf(project), await breakdownOf(project)];
     const some = batches.filter(({ record }) => picked.includes(record)).map(({ id }) => id);
+    const state = await readState(project);
+    const place = placeAtWork(state);
+    const working = 'batch' in place ? { working: place.batch } : {};
     return {
       records,
       batches: batches.map(({ id }) => id),
       range: rangeOf(batches, some),
-      isAtWork: (await readState(project)).stage === 3,
+      isAtWork: state.stage === 3,
+      ...(state.stage === 4
+        ? { course: { ...working, next: state.next ?? [], returns: await returnsOf(project) } }
+        : {}),
     };
+  }
+
+  /** The person starts batches. The agent that reads a message is told, and another one learns of it when it starts. */
+  async runBatches(path: string, batches: string[]): Promise<Outcome> {
+    const outcome = await this.act(path, async (project) => {
+      await runBatches(project, batches, (await packsOf(project, this.packs)).batch);
+    });
+    if (outcome === 'kept') await this.lead(path);
+    return outcome;
+  }
+
+  stopAfter(path: string): Promise<Outcome> {
+    return this.act(path, stopAfter);
+  }
+
+  /** In order with the messages: nothing is typed to the agent while its files go back. */
+  returnTo(path: string, batch: string, undone: string[]): Promise<Outcome> {
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      if (!project) return 'changed';
+      if (this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading') return 'agent';
+      const outcome = await outcomeOf(returnTo(project, batch, undone));
+      if (outcome === 'kept') await this.type(path, project, { returned: { batch, undone } });
+      return outcome;
+    });
+  }
+
+  /** Has the agent do what is at work, when it reads a message. */
+  private lead(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      const skill = project && leadOf(await readState(project));
+      if (project && skill) await this.type(path, project, { skill });
+    });
+  }
+
+  /**
+   * Ends the batch whose gate is open, and starts the next one of the range. The agent has finished its turn: a batch
+   * does not start under it.
+   */
+  private async goOn(path: string): Promise<void> {
+    const isOn = await this.inOrder(path, async () => {
+      const project = await this.open(path);
+      if (!project || !isToGoOn(await readState(project))) return false;
+      if (this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading') return false;
+      const { finished, started } = await goOn(
+        project,
+        async () => (await packsOf(project, this.packs)).batch,
+      );
+      return Boolean(finished || started);
+    });
+    if (isOn) await this.lead(path);
   }
 
   acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
@@ -827,16 +908,17 @@ export class Workspaces {
   /** What a first conversation starts with, when the agent has something to ask: the skill of the stage. */
   async firstWords(path: string): Promise<string | undefined> {
     const project = await this.open(path).catch(() => undefined);
-    const stage = project && (await readState(project)).stage;
-    const lead = stage === undefined ? undefined : leads[stage];
-    if (!project || stage === undefined || !lead) return undefined;
+    const state = project && (await readState(project));
+    const lead = state && leadOf(state);
+    if (!project || !state || !lead) return undefined;
+    const { stage } = state;
     const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
     // Asked already, it is for the person to answer.
     const isAsked = waiting.some(
       (one) => 'question' in one || 'mockups' in one || ('records' in one && !one.records.early),
     );
     if (stage > 0) {
-      const { boxes } = await gateOf(project, { stage });
+      const { boxes } = await gateOf(project, placeAtWork(state));
       const isLeft = boxes.some(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
       return isLeft && !isAsked ? `/dummy-proof:${lead}` : undefined;
     }

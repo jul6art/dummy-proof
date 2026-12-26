@@ -117,6 +117,8 @@ export interface Asked {
   toAccept: number;
   /** The images of the screens of a batch that wait for their eyes. */
   toSee?: { batch: string; images: number };
+  /** No batch is at work, and some are left: they start the next ones. */
+  isToStart?: boolean;
 }
 
 /** A screen of the batch, at one width, in one theme, as the app took it. */
@@ -154,6 +156,18 @@ export interface Board {
   range: Range;
   /** Whether they can accept: behind and ahead, it is only there to be read. */
   isAtWork: boolean;
+  /** During the development alone. */
+  course?: Course;
+}
+
+/** What the batches do, and what the person can do about it. */
+export interface Course {
+  /** The batch at work. */
+  working?: string;
+  /** The ones that come after it by themselves. */
+  next: string[];
+  /** For each batch they can return to, the ones that this undoes. */
+  returns: Record<string, string[]>;
 }
 
 /** An image the app has drawn, or draws when it is asked for. The address is one of the interface, and holds for this one. */
@@ -219,6 +233,10 @@ export type Outcome =
   | 'closed'
   /** Git did not do its part. */
   | 'git'
+  /** Some files are in no commit, and would be lost. */
+  | 'not-committed'
+  /** The agent is in the middle of a turn. */
+  | 'agent'
   /** The folder holds everything the person has. */
   | 'outside';
 
@@ -336,6 +354,12 @@ export interface Bridge {
   records(path: string, picked: string[]): Promise<Board | undefined>;
   /** Accepts records as they had them in front of them, each with its mark. All of them, or none. */
   acceptRecords(path: string, records: Record<string, string>): Promise<Outcome>;
+  /** Starts batches, one after the other. The next one starts by itself, once the gate of the one before is open. */
+  runBatches(path: string, batches: string[]): Promise<Outcome>;
+  /** No other batch starts after the one at work. */
+  stopAfter(path: string): Promise<Outcome>;
+  /** Puts the files back as a batch left them, in a new commit. `undone`: the batches they were told that this undoes. */
+  returnTo(path: string, batch: string, undone: string[]): Promise<Outcome>;
   /** Signs a box for the files they had in front of them. `print`: their mark. */
   signBox(path: string, place: Place, box: string, print: string): Promise<Outcome>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */

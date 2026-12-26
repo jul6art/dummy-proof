@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  finishBatch,
   gateOf,
   noteStrays,
   type Project,
@@ -16,7 +17,7 @@ import {
 } from '@dummy-proof/engine';
 import { fillIdentity, waive } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
-import { put, text } from './helpers/project.ts';
+import { box as aBox, put, text } from './helpers/project.ts';
 import { agreeTo, git, node, repository } from './helpers/repository.ts';
 
 const { batch: boxes } = await readPack(fileURLToPath(new URL('../../pack-core', import.meta.url)));
@@ -80,6 +81,12 @@ async function started(says: Record<string, string> = {}, id = place.batch): Pro
     })),
   );
   await at(4);
+  // The ones that it needs are done.
+  for (const one of ids.slice(0, ids.indexOf(id))) {
+    await startBatch(project, one, [aBox('ready')]);
+    await prove(project, { batch: one }, 'ready');
+    await finishBatch(project);
+  }
   await startBatch(project, id, boxes);
   return project;
 }
@@ -182,6 +189,37 @@ describe('the acceptance tests of a batch', () => {
     expect(await prove(project, place, 'acceptance-red')).toMatchObject({ reason: 'green-tests' });
     expect(await refusalToStop(project)).toContain('- acceptance-red: ');
     expect((await readState(project)).batches[1]).toEqual({ id: 'slots', status: 'in-progress' });
+  });
+});
+
+describe('the whole suite of a batch', () => {
+  const suite = (project: Project) => prove(project, place, 'full-suite');
+
+  it('leaves out the acceptance tests of the batches to come, and says how many', async () => {
+    const project = await started({ base: 'green', booking: 'code code' });
+    // The one of the batch at work is red: its code is not there.
+    expect(await suite(project)).toMatchObject({
+      reason: 'red-tests',
+      count: { tests: 2, failures: 1 },
+      toCome: 2,
+    });
+    await write(project, 'src/slots.js', '');
+    expect(await suite(project)).toMatchObject({ passed: true, count: { tests: 2, failures: 0 }, toCome: 2 });
+  });
+
+  it('is red for a batch that is done, or for any other test', async () => {
+    const project = await started({ slots: 'green' });
+    expect(await suite(project)).toMatchObject({ reason: 'red-tests', count: { tests: 2, failures: 1 } });
+    await write(project, 'src/base.js', '');
+    expect(await suite(project)).toMatchObject({ passed: true, toCome: 1 });
+    await write(project, 'tests/acceptance/other/opens.js', 'code');
+    expect(await suite(project)).toMatchObject({ reason: 'red-tests', count: { tests: 3, failures: 1 } });
+  });
+
+  it('is not green when the runner fails, and no test to come is red', async () => {
+    const project = await started({ base: 'green', slots: 'green', booking: 'green' });
+    // This runner always ends as if something had failed.
+    expect(await suite(project)).toMatchObject({ reason: 'exit-code', toCome: 1 });
   });
 });
 

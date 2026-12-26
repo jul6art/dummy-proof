@@ -1,0 +1,126 @@
+import { parse } from 'yaml';
+import { fileOf } from './checklist.ts';
+import { read } from './files.ts';
+import { type Project, readSheet } from './project.ts';
+import { checkName } from './state.ts';
+import { git } from './tree.ts';
+
+/** Why a project is not pushed: its identity sheet says never, or its repository has nowhere to push to. */
+export type NoPush = 'never' | 'no-remote';
+
+export async function noPushOf({ root }: Pick<Project, 'root'>): Promise<NoPush | undefined> {
+  const { push } = await readSheet(root);
+  // Written in another way, by hand, it is not a go-ahead.
+  if (push !== undefined && push !== 'each-batch' && push !== 'on-request') return 'never';
+  return (await git(root, 'remote'))?.trim() ? undefined : 'no-remote';
+}
+
+/** Whether a text has the name of a batch, and not the one of another batch that has it inside. */
+export const isNamedIn = (text: string, batch: string): boolean =>
+  new RegExp(`(?<![\\w-])${checkName(batch)}(?![\\w-])`, 'u').test(text);
+
+const isCommit = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{40,64}$/.test(value);
+
+export const headOf = async (root: string): Promise<string | undefined> =>
+  (await git(root, 'rev-parse', '--verify', '-q', 'HEAD^{commit}'))?.trim() || undefined;
+
+/** The commit that a batch was started from. It is written in its file: another computer knows it too. */
+export async function startedFrom(root: string, batch: string): Promise<string | undefined> {
+  const { from } = Object(parse((await read(root, fileOf({ batch }))) ?? '')) as { from?: unknown };
+  return isCommit(from) ? from : undefined;
+}
+
+/** What the engine writes at each step is never all committed. */
+const others = ['--', '.', ':(exclude).dummy-proof'];
+
+/** The files that are not committed as they are, or nothing without a repository. */
+export async function notCommitted(root: string): Promise<string[] | undefined> {
+  const seen = await git(
+    root,
+    'status',
+    '--porcelain',
+    '-z',
+    '--no-renames',
+    '--untracked-files=all',
+    ...others,
+  );
+  return seen
+    ?.split('\0')
+    .filter(Boolean)
+    .map((line) => line.slice(3));
+}
+
+/** Why the commit of a batch is not there, or which one it is. */
+export type Committed =
+  | { commit: string }
+  | { reason: 'no-repository' | 'no-commit' }
+  | { reason: 'not-committed'; files: string[] }
+  | { reason: 'batch-not-named' | 'not-pushed'; commit: string };
+
+/**
+ * The commit of the batch at work: all of the project is in it, it came after the batch had started, and its message names
+ * the batch. When the identity sheet says that each batch is pushed, it is there too, as far as this computer knows.
+ */
+export async function commitOf(root: string, batch: string): Promise<Committed> {
+  const left = await notCommitted(root);
+  if (!left) return { reason: 'no-repository' };
+  if (left.length > 0) return { reason: 'not-committed', files: left.slice(0, 5) };
+  const [commit = '', message = ''] =
+    (await git(root, '-c', 'log.showSignature=false', 'log', '-1', '--format=%H%x00%B'))?.split('\0') ?? [];
+  if (!commit || commit === (await startedFrom(root, batch))) return { reason: 'no-commit' };
+  if (!isNamedIn(message, batch)) return { reason: 'batch-not-named', commit };
+  const { push } = await readSheet(root);
+  if (push !== 'each-batch' || (await noPushOf({ root }))) return { commit };
+  const there = await git(root, 'for-each-ref', '--count=1', `--contains=${commit}`, 'refs/remotes');
+  return there?.trim() ? { commit } : { reason: 'not-pushed', commit };
+}
+
+const tags = 'refs/tags/dummy-proof/batch-';
+
+/** Marks the commit of a batch, on this computer: it is what the person can return to. */
+export async function mark(root: string, batch: string): Promise<void> {
+  const commit = await headOf(root);
+  // Without the settings of the person that sign a tag, and that would ask for their key.
+  if (commit) await git(root, 'update-ref', `${tags}${checkName(batch)}`, commit);
+}
+
+/** The commits of the batches that are marked, from the last one to the first. */
+export async function marked(root: string): Promise<{ batch: string; commit: string }[]> {
+  const [refs, commits] = await Promise.all([
+    git(root, 'for-each-ref', '--format=%(refname) %(objectname)', `${tags}*`),
+    git(root, 'rev-list', '--first-parent', 'HEAD'),
+  ]);
+  const order = new Map(commits?.split('\n').map((commit, i) => [commit, i]));
+  return (refs?.split('\n') ?? [])
+    .map((line) => line.split(' '))
+    .flatMap(([ref = '', commit = '']) =>
+      order.has(commit) ? [{ batch: ref.slice(tags.length), commit }] : [],
+    )
+    .sort((one, other) => (order.get(one.commit) ?? 0) - (order.get(other.commit) ?? 0));
+}
+
+/** Whether a file is the one of a commit. */
+export async function isAsIn(root: string, commit: string, path: string): Promise<boolean> {
+  const [before, now] = await Promise.all([
+    git(root, 'rev-parse', '--verify', '-q', `${commit}:./${path}`),
+    git(root, 'hash-object', '--', path),
+  ]);
+  return before === now;
+}
+
+/** The names of the files that are not as they were in a commit, the ones that are gone too. */
+export async function changedSince(root: string, commit: string): Promise<string[] | undefined> {
+  const [changed, added] = await Promise.all([
+    git(root, 'diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--relative', commit, '--', '.'),
+    git(root, 'ls-files', '-z', '--others', '--exclude-standard'),
+  ]);
+  if (changed === undefined || added === undefined) return undefined;
+  return [...new Set(`${changed}\0${added}`.split('\0').filter(Boolean))].sort();
+}
+
+/** Puts the files of the project back as they were in a commit, all but what the engine keeps. */
+export async function restore(root: string, commit: string): Promise<boolean> {
+  const done = await git(root, 'restore', `--source=${commit}`, '--staged', '--worktree', ...others);
+  return done !== undefined;
+}

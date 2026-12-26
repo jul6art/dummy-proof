@@ -16,6 +16,7 @@ export {
   setBreakdown,
 } from './breakdown.ts';
 export type { Box, BoxTemplate, Place } from './checklist.ts';
+export { type NoPush, noPushOf } from './commits.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
@@ -117,7 +118,7 @@ export {
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
 export { refusalToStop, strayed } from './stop.ts';
 export { type Doing, doingOf, isAtRest, type Turn, turnOf } from './turn.ts';
-export { type NoPush, noPushOf, type Repository, type Where, whereOf } from './where.ts';
+export { type Repository, type Where, whereOf } from './where.ts';
 export { type Work, workOf } from './work.ts';
 export {
   addWorkaround,
