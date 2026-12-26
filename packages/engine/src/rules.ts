@@ -1,14 +1,15 @@
-import { matchesGlob, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { agreementsFile } from './agreements.ts';
-import { acceptedIn } from './breakdown.ts';
+import { acceptedIn, breakdownOf } from './breakdown.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
-import { acceptanceFolder } from './identity.ts';
+import { gateOf } from './gate.ts';
+import { acceptanceFolder, testFilesIn } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
-import { readState, stages } from './state.ts';
-import { isUnder, nameOf } from './tree.ts';
+import { placeAtWork, readState, stages } from './state.ts';
+import { folded, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
 
 const history = 'docs/history.md';
@@ -35,26 +36,20 @@ export interface Allowed {
   paths: string[];
   /** Without a list of the code in the identity sheet: all that is neither a document nor the state. */
   code: boolean;
+  /** The acceptance tests, once the person has accepted them with their records: nobody writes there any more. */
+  frozen?: string;
 }
 
 export function allowedAt(stage: number, sheet: Record<string, unknown>): Allowed {
   const given: unknown = Reflect.get(Object(sheet.writes), own[stage] ?? '');
   const more = Array.isArray(given) ? given.filter((one) => typeof one === 'string' && one !== '') : [];
-  const acceptance = stage === 3 ? acceptanceFolder(sheet) : undefined;
+  const folder = acceptanceFolder(sheet);
+  const acceptance = stage === 3 ? folder : undefined;
   return {
     paths: [...(table[stage] ?? []), ...(acceptance ? [acceptance] : []), ...more],
     code: stage === 4 && more.length === 0,
+    ...(stage === 4 && folder ? { frozen: folder } : {}),
   };
-}
-
-/** Where a system does not tell capitals apart, neither do the rules. */
-const folded = (text: string): string =>
-  process.platform === 'win32' || process.platform === 'darwin' ? text.toLowerCase() : text;
-
-function isOne(name: string, pattern: string): boolean {
-  const [one, wanted] = [folded(name), folded(pattern)];
-  // A pattern leaves out the names that start with a dot. A folder does not.
-  return isUnder(one, wanted.replace(/\/(\*\*)?$/, '')) || matchesGlob(one, wanted);
 }
 
 /** They name programs that every session runs, and what it is allowed: they are for the person to write. */
@@ -67,8 +62,8 @@ export async function settingsOf(root: string): Promise<string[]> {
   return [...new Set([...settings, ...real])];
 }
 
-export function isAllowed(name: string, { paths, code }: Allowed): boolean {
-  if (isSettings(name)) return false;
+export function isAllowed(name: string, { paths, code, frozen }: Allowed): boolean {
+  if (isSettings(name) || (frozen && isOne(name, frozen))) return false;
   return (
     paths.some((path) => isOne(name, path)) || (code && !isOne(name, 'docs') && !isOne(name, '.dummy-proof'))
   );
@@ -143,6 +138,12 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     return refusal(`"${name}" is for the person to write.`, stage, allowed, askFor);
   }
   if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
+  if (allowed.frozen && isOne(name, allowed.frozen)) {
+    const way =
+      'If it is wrong, do not change it for it to pass: ask the person to waive the box with the tool "waiver_request", or ' +
+      'to decide otherwise with the tool "ask". The tests you add go elsewhere.';
+    return refusal(`"${name}" was accepted with its decision record.`, stage, allowed, way);
+  }
   if (!isAllowed(name, allowed)) {
     const when = stages.findIndex((_, i) => i !== stage && isAllowed(name, allowedAt(i, sheet)));
     const way = when < 0 ? '' : `"${name}" is written at the stage ${when}, ${stages[when]}. `;
@@ -164,7 +165,36 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
       return refusal(`"${name}" is ${status}: it does not change any more.`, stage, allowed, way);
     }
   }
-  return undefined;
+  return refusalOfCode(project, name, sheet, allowed);
+}
+
+/**
+ * Why this file of the code cannot be written yet: no test of the batch was seen red. A test can be written at any time.
+ * The foundation brings what runs the tests, so what its box names is let through.
+ */
+async function refusalOfCode(
+  project: Project,
+  name: string,
+  sheet: Record<string, unknown>,
+  allowed: Allowed,
+): Promise<string | undefined> {
+  const place = placeAtWork(await readState(project));
+  if (!('batch' in place) || (table[4] ?? []).some((path) => isOne(name, path))) return undefined;
+  if (testFilesIn(sheet).some((pattern) => isOne(name, pattern))) return undefined;
+  const { boxes } = await gateOf(project, place);
+  const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
+  if (box?.status !== 'empty' || box.expects.type !== 'acceptance') return undefined;
+  const { installs = [] } = box.expects;
+  if (installs.some((pattern) => isOne(name, pattern))) {
+    const batch = (await breakdownOf(project)).find(({ id }) => id === place.batch);
+    if (batch?.isFoundation) return undefined;
+  }
+  const why = `"${name}" is code, and the acceptance tests of the batch "${place.batch}" were not seen red yet.`;
+  const way =
+    box.last?.reason === 'green-tests'
+      ? 'They pass before there is any code: they test nothing, or the batch is done already. Ask the person with the tool "ask".'
+      : `Have them run first: prove the box "${box.id}" with the tool "prove". A test can be written now.`;
+  return refusal(why, 4, allowed, way);
 }
 
 /** Why a tool nobody knows cannot be given this path, or nothing when it can. */

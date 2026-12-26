@@ -160,6 +160,7 @@ describe('the stack', () => {
     });
     const fields: [string, string, string][] = [
       ['code', 'src, tests, package.json', 'src'],
+      ['testFiles', 'tests, src/**/*.test.ts', 'tests'],
       ['testCommand', 'npm test -- --outputFile "var/my report.xml"', 'npm test'],
       ['testReport', 'var/junit.xml', 'junit.xml'],
       ['localStack', "docker compose up '--wait'", 'npm start'],
@@ -170,7 +171,11 @@ describe('the stack', () => {
     }
     expect(parse(await text(project, 'project.yaml'))).toMatchObject({
       writes: { code: ['src', 'tests', 'package.json'] },
-      tests: { command: ['npm', 'test', '--', '--outputFile', 'var/my report.xml'], report: 'var/junit.xml' },
+      tests: {
+        command: ['npm', 'test', '--', '--outputFile', 'var/my report.xml'],
+        report: 'var/junit.xml',
+        files: ['tests', 'src/**/*.test.ts'],
+      },
       stack: { command: ['docker', 'compose', 'up', '--wait'] },
     });
     expect(await prove(project, stage, 'stack-fields')).toMatchObject({ passed: true });
@@ -249,6 +254,7 @@ describe('the specs the person signs', () => {
     const project = await planned();
     await fillIdentity(project, {
       code: ['src'],
+      testFiles: ['tests'],
       testCommand: ['npm', 'test'],
       testReport: 'junit.xml',
       localStack: ['npm', 'start'],

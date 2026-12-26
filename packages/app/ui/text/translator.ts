@@ -25,6 +25,13 @@ export class Translator {
     return new Intl.DateTimeFormat(this.preferences.language(), how).format(new Date(at));
   }
 
+  /** The hour, with its day when it is not the one of what is said beside it. */
+  time(at: string, beside: string = at): string {
+    const [one, other] = [new Date(at), new Date(beside)];
+    if (one.toDateString() !== other.toDateString()) return this.date(at);
+    return new Intl.DateTimeFormat(this.preferences.language(), { timeStyle: 'short' }).format(one);
+  }
+
   /** The name of a language, from its code. */
   language(tag: string): string {
     const locale = this.preferences.language();

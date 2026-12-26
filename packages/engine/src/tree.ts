@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, readlink } from 'node:fs/promises';
 import { devNull } from 'node:os';
-import { join, posix, relative, resolve, sep } from 'node:path';
+import { join, matchesGlob, posix, relative, resolve, sep } from 'node:path';
 import { unlessOutside } from './errors.ts';
 import { inside, isIn } from './files.ts';
 
@@ -116,6 +116,17 @@ export async function nameOf(root: string, path: string): Promise<string> {
 
 export const isUnder = (path: string, folder: string): boolean =>
   folder === '.' || path === folder || path.startsWith(`${folder}/`);
+
+/** Where a system does not tell capitals apart, neither do the rules. */
+export const folded = (text: string): string =>
+  process.platform === 'win32' || process.platform === 'darwin' ? text.toLowerCase() : text;
+
+/** Whether a file is one of a pattern, or in a folder. */
+export function isOne(name: string, pattern: string): boolean {
+  const [one, wanted] = [folded(name), folded(pattern)];
+  // A pattern leaves out the names that start with a dot. A folder does not.
+  return isUnder(one, wanted.replace(/\/(\*\*)?$/, '')) || matchesGlob(one, wanted);
+}
 
 /** Written by a system in every folder it opens. */
 const litter = ['.DS_Store', 'Thumbs.db', 'desktop.ini'];

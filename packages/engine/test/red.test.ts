@@ -1,0 +1,209 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  gateOf,
+  noteStrays,
+  type Project,
+  pendingOf,
+  prove,
+  readPack,
+  readState,
+  refusalToStop,
+  refusalToWrite,
+  setBreakdown,
+  startBatch,
+} from '@dummy-proof/engine';
+import { fillIdentity, waive } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { put, text } from './helpers/project.ts';
+import { agreeTo, git, node, repository } from './helpers/repository.ts';
+
+const { batch: boxes } = await readPack(fileURLToPath(new URL('../../pack-core', import.meta.url)));
+const place = { batch: 'slots' };
+
+async function write(project: Project, path: string, words: string): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), words);
+}
+
+/** The runner of the project: a test is green once the code of its batch is there, or as its file says. */
+const runner = `
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+const at = 'tests/acceptance/';
+const cases = readdirSync(at, { recursive: true }).filter((one) => one.endsWith('.js')).flatMap((name) =>
+  readFileSync(at + name, 'utf8').trim().split(' ').map((says) => {
+    const isThere = existsSync('src/' + name.split(/[\\\\/]/)[0] + '.js');
+    const inside = { code: isThere ? '' : '<failure/>', skipped: '<skipped/>', green: '' }[says];
+    return inside === undefined ? '' : '<testcase name="works" classname="' + at + name + '">' + inside + '</testcase>';
+  }),
+);
+writeFileSync('report.xml', '<testsuite name="all">' + cases.join('') + '</testsuite>');
+process.exitCode = 1;
+`;
+
+/** A project whose batch has just started: its tests say what its files say. */
+async function started(says: Record<string, string> = {}, id = place.batch): Promise<Project> {
+  const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+  const at = async (stage: number) =>
+    put(
+      project,
+      'state.json',
+      (await text(project, 'state.json')).replace(/"stage": \d/, `"stage": ${stage}`),
+    );
+  await write(project, 'run-tests.mjs', runner);
+  await write(project, '.gitignore', 'report.xml\n');
+  const testCommand = [node, 'run-tests.mjs'];
+  await fillIdentity(project, {
+    acceptance: 'tests/acceptance/{batch}/',
+    code: ['src', 'tests', '*.json', '*.mjs', 'vitest.config.js'],
+    testFiles: ['tests', 'src/**/*.test.js'],
+    testCommand,
+    testReport: 'report.xml',
+  });
+  await agreeTo(project, testCommand);
+  const ids = ['base', 'slots', 'booking'];
+  for (const [i, one] of ids.entries()) {
+    await write(project, `docs/adr/000${i + 1}-${one}.md`, `# ${one}\n`);
+    const words = says[one] ?? 'code';
+    if (words) await write(project, `tests/acceptance/${one}/opens.js`, words);
+  }
+  git(project, 'add', '-A');
+  await at(3);
+  await setBreakdown(
+    project,
+    ids.map((one, i) => ({
+      id: one,
+      record: `docs/adr/000${i + 1}-${one}.md`,
+      needs: ids.slice(Math.max(0, i - 1), i),
+      isFoundation: i === 0,
+    })),
+  );
+  await at(4);
+  await startBatch(project, id, boxes);
+  return project;
+}
+const box = async (project: Project, id: string) =>
+  (await gateOf(project, place)).boxes.find((one) => one.id === id);
+
+describe('the code of a batch', () => {
+  it('waits for its acceptance tests to be seen red, and its tests do not', async () => {
+    const project = await started();
+    const why = await refusalToWrite(project, 'src/slots.js');
+    expect(why).toContain('the acceptance tests of the batch "slots" were not seen red yet');
+    expect(why).toContain('prove the box "acceptance-red"');
+    // What is around the code is code too: a batch that is not the foundation has all it needs to run the tests.
+    expect(await refusalToWrite(project, 'package.json')).toContain('not seen red');
+    for (const path of ['tests/slots.js', 'src/slots.test.js', 'docs/handoff.md'])
+      expect(await refusalToWrite(project, path), path).toBeUndefined();
+
+    expect(await prove(project, place, 'acceptance-red')).toMatchObject({
+      passed: true,
+      count: { tests: 1, failures: 1, errors: 0, skipped: 0 },
+    });
+    for (const path of ['src/slots.js', 'package.json'])
+      expect(await refusalToWrite(project, path), path).toBeUndefined();
+    // It is still red once the code changes: it was seen before.
+    await write(project, 'src/slots.js', '');
+    expect(await box(project, 'acceptance-red')).toMatchObject({ status: 'ticked' });
+  });
+
+  it.each([
+    ['pass already', 'green', 'green-tests', 'Ask the person'],
+    ['pass already, but for one', 'code green', 'green-tests', 'Ask the person'],
+    ['are not seen by the runner', 'unseen', 'not-seen', 'prove the box'],
+    ['are skipped, one of them', 'code skipped', 'not-seen', 'prove the box'],
+    ['are not there', '', 'no-acceptance-test', 'prove the box'],
+  ])('still waits when they %s', async (_, says, reason, way) => {
+    const project = await started({ slots: says });
+    expect(await prove(project, place, 'acceptance-red')).toMatchObject({ passed: false, reason });
+    expect(await refusalToWrite(project, 'src/slots.js')).toContain(way);
+  });
+
+  it('does not wait once the person has let the box go', async () => {
+    const project = await started({ slots: 'green' });
+    await waive(project, place, 'acceptance-red', 'These ones were written by hand');
+    expect(await refusalToWrite(project, 'src/slots.js')).toBeUndefined();
+  });
+
+  it('does not run what the person has not agreed to', async () => {
+    const project = await started();
+    await fillIdentity(project, { testCommand: [node, 'other.mjs'] });
+    expect(await prove(project, place, 'acceptance-red')).toMatchObject({ reason: 'not-agreed' });
+    const command = [node, 'other.mjs'];
+    expect(await pendingOf(project)).toContainEqual({ agreement: { place, box: 'acceptance-red', command } });
+  });
+});
+
+describe('the foundation', () => {
+  it('brings what runs the tests before anything else, and has them red before its code', async () => {
+    const project = await started({}, 'base');
+    for (const path of ['package.json', 'vitest.config.js'])
+      expect(await refusalToWrite(project, path), path).toBeUndefined();
+    expect(await refusalToWrite(project, 'src/base.js')).toContain('not seen red');
+    expect(await prove(project, { batch: 'base' }, 'acceptance-red')).toMatchObject({ passed: true });
+    expect(await refusalToWrite(project, 'src/base.js')).toBeUndefined();
+  });
+});
+
+describe('the acceptance tests of a batch', () => {
+  it('are green for the code as it is, whatever the ones of the next batches say', async () => {
+    const project = await started();
+    const red = await prove(project, place, 'acceptance-red');
+    expect(await prove(project, place, 'acceptance-tests')).toMatchObject({ reason: 'red-tests' });
+    await write(project, 'src/slots.js', '');
+    expect(await prove(project, place, 'acceptance-tests')).toMatchObject({
+      passed: true,
+      count: { tests: 1, failures: 0 },
+      redAt: red.at,
+    });
+    // Another run, once the code has changed.
+    await write(project, 'src/slots.js', 'export {};');
+    expect(await box(project, 'acceptance-tests')).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('do not change any more, for the agent, and a command that changes them closes the gate', async () => {
+    const project = await started();
+    await noteStrays(project);
+    await prove(project, place, 'acceptance-red');
+    for (const path of ['tests/acceptance/slots/opens.js', 'tests/acceptance/slots/more.js']) {
+      const why = await refusalToWrite(project, path);
+      expect(why).toContain('was accepted with its decision record');
+      expect(why).toContain('"waiver_request"');
+      expect(why).toContain('"ask"');
+    }
+    await write(project, 'tests/slots.js', 'more');
+    await write(project, 'tests/acceptance/slots/opens.js', 'green');
+    expect((await gateOf(project, place)).strays).toEqual(['tests/acceptance/slots/opens.js']);
+    expect(await box(project, 'acceptance-red')).toMatchObject({ status: 'empty', stale: true });
+    expect(await refusalToWrite(project, 'src/slots.js')).toContain('not seen red');
+    expect(await prove(project, place, 'acceptance-red')).toMatchObject({ reason: 'green-tests' });
+    expect(await refusalToStop(project)).toContain('- acceptance-red: ');
+    expect((await readState(project)).batches[1]).toEqual({ id: 'slots', status: 'in-progress' });
+  });
+});
+
+describe('the files of the tests, in the identity sheet', () => {
+  it.each([['**'], ['*'], ['**/*'], ['src'], ['src/**'], ['*/*'], ['{src,tests}/**'], ['**/*.*']])(
+    'are not all the files: %s',
+    async (pattern) => {
+      const project = await started();
+      await expect(fillIdentity(project, { testFiles: [pattern] })).rejects.toMatchObject({
+        code: 'damaged',
+      });
+      // Written by hand in the sheet, it is not believed.
+      const sheet = await readFile(join(project.root, '.dummy-proof/project.yaml'), 'utf8');
+      await put(project, 'project.yaml', sheet.replace('src/**/*.test.js', pattern));
+      expect(await refusalToWrite(project, 'src/slots.js')).toContain('not seen red');
+    },
+  );
+
+  it('are not all the ones of the code either', async () => {
+    const project = await started();
+    await fillIdentity(project, { code: ['lib/core/'], testFiles: ['lib'] });
+    expect(await refusalToWrite(project, 'lib/core/slots.js')).toContain('not seen red');
+    await rm(join(project.root, 'tests'), { recursive: true });
+    await fillIdentity(project, { testFiles: ['lib/core/checks'] });
+    expect(await refusalToWrite(project, 'lib/core/checks/slots.js')).toBeUndefined();
+  });
+});

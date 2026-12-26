@@ -60,6 +60,11 @@ export type Expected =
       sections?: Record<string, string>[];
       minutes?: number;
     }
+  /**
+   * The acceptance tests of the batch, and no other: all red before its code, or all green after it. `installs`: what the
+   * foundation can write before, to have something that runs the tests.
+   */
+  | { type: 'acceptance'; holds: 'red' | 'green'; installs?: string[]; minutes?: number }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -127,6 +132,10 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   breakdown: [
     { holds: (value) => ['batches', 'records', 'tests', 'accepted'].includes(String(value)) },
     { sections: titles, minutes: time },
+  ],
+  acceptance: [
+    { holds: (value) => value === 'red' || value === 'green' },
+    { installs: texts, minutes: time },
   ],
   questions: [{}, {}],
   kit: [{}, {}],

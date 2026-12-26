@@ -226,6 +226,26 @@ describe('the line under a box', () => {
     expect(summaryOf(box(more), now, await translator())).toEqual({ state, text });
   });
 
+  it('says when the tests of the batch were seen red, then green, as a clock says it', async () => {
+    const hour = (hours: number, minutes: number, day = 26) =>
+      new Date(2026, 11, day, hours, minutes).toISOString();
+    const said = async (holds: 'red' | 'green', more: Partial<Last>, language: 'en' | 'fr' = 'en') => {
+      const last = proof({ expected: { type: 'acceptance', holds }, count: count(3), ...more });
+      const { text } = summaryOf(box({ status: 'ticked', last }), now, await translator(language));
+      TestBed.resetTestingModule();
+      return text.split(' · ')[0]?.replace(/\s/g, ' ');
+    };
+    expect(await said('red', { at: hour(14, 2) })).toBe('tests: 3, red at 2:02 PM');
+    const both = { redAt: hour(14, 2), at: hour(14, 19) };
+    expect(await said('green', both)).toBe('tests: 3, red at 2:02 PM, green at 2:19 PM');
+    expect(await said('green', both, 'fr')).toBe('tests : 3, rouges à 14:02, verts à 14:19');
+    // Another day, it is said too. The person let the red go, there is none.
+    expect(await said('green', { ...both, redAt: hour(14, 2, 24) })).toMatch(
+      /red at Dec 24, 2026.*, green at 2:19 PM$/,
+    );
+    expect(await said('green', { at: hour(14, 19) })).toBe('tests: 3, green at 2:19 PM');
+  });
+
   it('has words for each reason, in the two languages, with nothing left to fill', async () => {
     const reasons: Record<Reason, true> = {
       'no-command': true,

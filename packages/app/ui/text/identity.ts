@@ -29,6 +29,7 @@ const labels: Record<IdentityField, PlainKey> = {
   localStack: 'field.localStack',
   themes: 'field.themes',
   acceptance: 'field.acceptance',
+  testFiles: 'field.testFiles',
 };
 /** What has its own place, or waits for the stack. */
 const elsewhere: IdentityField[] = [
@@ -39,6 +40,7 @@ const elsewhere: IdentityField[] = [
   'localStack',
   'themes',
   'acceptance',
+  'testFiles',
 ];
 export const isField = (name: string): name is IdentityField => Object.hasOwn(labels, name);
 /** The fields of the identity sheet that the kickoff fills, in the order they are shown. */

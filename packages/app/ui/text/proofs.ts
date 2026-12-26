@@ -72,6 +72,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.brand');
     case 'breakdown':
       return t.text(planned[expects.holds]);
+    case 'acceptance':
+      return t.text(expects.holds === 'red' ? 'expects.acceptance.red' : 'expects.acceptance.green');
     case 'identity':
       return expects.of
         ? t.text('expects.identity.of', {
@@ -92,7 +94,7 @@ function expectedText(expects: Expected, t: Translator): string {
 
 /** What ticked a box. */
 function provenText(
-  { expected, count, score, files, rulings = [], elements = [], batches = [] }: Proof,
+  { expected, at, redAt, count, score, files, rulings = [], elements = [], batches = [] }: Proof,
   t: Translator,
 ): string {
   switch (expected.type) {
@@ -123,6 +125,13 @@ function provenText(
       return count
         ? t.text('proof.breakdown.tests', { red: count.failures + count.errors })
         : t.text('proof.breakdown.tests.later');
+    case 'acceptance': {
+      const { tests = 0 } = count ?? {};
+      if (expected.holds === 'red') return t.text('proof.acceptance.red', { tests, red: t.time(at) });
+      return redAt
+        ? t.text('proof.acceptance.green', { tests, red: t.time(redAt, at), green: t.time(at) })
+        : t.text('proof.acceptance.green.only', { tests, green: t.time(at) });
+    }
     case 'signature':
       return t.text('proof.signed');
     case 'identity':

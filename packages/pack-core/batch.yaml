@@ -1,9 +1,23 @@
 boxes:
+  - id: acceptance-red
+    label:
+      en: The acceptance tests of the batch were seen red, before its code
+      fr: Les tests d'acceptation du lot ont été vus rouges, avant son code
+    expects:
+      type: acceptance
+      holds: red
+      # The foundation brings what runs the tests: it can write these ones before.
+      installs:
+        - "{,**/}*.{json,jsonc,json5,yaml,yml,toml,ini,cfg,conf,lock,xml,properties,gradle,kts,sln,csproj,mod,sum}"
+        - "{,**/}.*"
+        - "{,**/}*.{config,conf,setup}.*"
+        - "{,**/}{Makefile,Dockerfile,Gemfile,Rakefile,Procfile,Justfile,Taskfile,CMakeLists.txt,requirements*.txt}"
+        - "{,**/}{setup,conftest,phpunit,bootstrap}*.{py,php,js,ts,mjs,cjs,mts,cts}"
   - id: acceptance-tests
     label:
       en: The acceptance tests of the batch are green
       fr: Les tests d'acceptation du lot sont verts
-    expects: { type: tests, skipped: refused }
+    expects: { type: acceptance, holds: green }
   - id: quality
     label:
       en: The quality review left no open finding

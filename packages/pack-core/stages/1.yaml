@@ -27,7 +27,7 @@ boxes:
     label:
       en: The identity sheet says where the code goes, how it runs and how it is tested
       fr: La fiche d'identité dit où va le code, comment il se lance et comment il se teste
-    expects: { type: identity, of: [code, testCommand, testReport, localStack] }
+    expects: { type: identity, of: [code, testFiles, testCommand, testReport, localStack] }
   - id: no-open-question
     label:
       en: No question waits for you

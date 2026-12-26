@@ -5,6 +5,7 @@ import { commandFrom, isCommand, isReport } from './forms.ts';
 import { licenses } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
+import { isOne } from './tree.ts';
 
 export type IdentityField =
   | 'name'
@@ -31,7 +32,8 @@ export type IdentityField =
   | 'testReport'
   | 'localStack'
   | 'themes'
-  | 'acceptance';
+  | 'acceptance'
+  | 'testFiles';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -57,6 +59,11 @@ const isFolder: Check = (value) =>
 /** Where the code goes: neither the documents, nor what is of git or of the engine. */
 const isOfCode: Check = (value) =>
   isFolder(value) && !/^(\.\/)*(\.|docs|\.git|\.dummy-proof)([\\/]|$)/i.test(value as string);
+
+/** Names that have nothing of a test: a pattern that takes one of them would take the code for tests. */
+const anyFile = ['a', 'a.b', 'a/b', 'a/b.c', 'a/b/c.d', 'src/a', 'src/a.b', 'src/a/b.c', 'src/a/b/c.d'];
+/** The files of the tests, by their folders or their names. */
+const isOfTests: Check = (value) => isOfCode(value) && !anyFile.some((name) => isOne(name, value as string));
 
 /** Where the acceptance tests of a batch go: a folder at least, then a file or a folder that has its name. */
 const isByBatch: Check = (value) =>
@@ -114,6 +121,7 @@ const fields: Record<IdentityField, Field> = {
   localStack: { holds: isCommand, later: true, at: ['stack', 'command'] },
   themes: { holds: listOf(oneOf('light', 'dark'), 1), later: true },
   acceptance: { holds: isByBatch, later: true, at: ['tests', 'acceptance'] },
+  testFiles: { holds: listOf(isOfTests, 1), later: true, at: ['tests', 'files'] },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
@@ -128,7 +136,13 @@ export const fieldsToAsk: readonly IdentityField[] = [
 ];
 
 /** What the stack decides: the agent asks it once the stack is there. */
-export const fieldsOfStack: readonly IdentityField[] = ['code', 'testCommand', 'testReport', 'localStack'];
+export const fieldsOfStack: readonly IdentityField[] = [
+  'code',
+  'testFiles',
+  'testCommand',
+  'testReport',
+  'localStack',
+];
 
 export const all: [IdentityField, Field][] = Object.entries(fields) as [IdentityField, Field][];
 
@@ -167,7 +181,24 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 }
 
 /** Whether a field holds a list, that a person writes with commas. */
-const isList = (name: string): boolean => ['interfaceLanguages', 'packs', 'code', 'themes'].includes(name);
+const isList = (name: string): boolean =>
+  ['interfaceLanguages', 'packs', 'code', 'testFiles', 'themes'].includes(name);
+
+/**
+ * The patterns of the files of tests. None when they take all that the code has: every file would be a test, and none
+ * would wait for a red one.
+ */
+export function testFilesIn(sheet: Record<string, unknown>): string[] {
+  const [tests, code] = [saidIn(sheet, 'testFiles'), saidIn(sheet, 'code')];
+  if (!fields.testFiles.holds(tests)) return [];
+  const patterns = tests as string[];
+  const isAll =
+    fields.code.holds(code) &&
+    (code as string[]).every((one) =>
+      patterns.some((pattern) => isOne(one.replace(/\/(\*\*)?$/, ''), pattern)),
+    );
+  return isAll ? [] : patterns;
+}
 
 /** The folder that holds the acceptance tests of every batch, or nothing before the person said where. */
 export function acceptanceFolder(sheet: Record<string, unknown>): string | undefined {

@@ -113,6 +113,8 @@ export interface Evidence {
   elements?: string[];
   /** The batches that are planned, or the ones the reason speaks of. */
   batches?: string[];
+  /** When the tests that are green were seen red. */
+  redAt?: string;
   /** How many questions wait. */
   questions?: number;
   /** Where the run wrote its report: the only file it may change. */
@@ -145,6 +147,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   batches: isTexts,
   sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
   questions: isNumber,
+  redAt: isText,
   report: isText,
   output: isText,
   tree: isText,
@@ -235,6 +238,10 @@ export interface Context {
   tests: { command?: unknown; report?: unknown };
   /** The number of tests of the last finished batch. */
   floor(): Promise<number>;
+  /** The batch of the gate, if it is the one of a batch. */
+  batch?: string;
+  /** When its acceptance tests were seen red. */
+  redAt(): Promise<string | undefined>;
   /** Whether the person agreed to this command. */
   isAgreed(command: string[]): Promise<boolean>;
   /** Whether the person signed files as they are. */
@@ -503,6 +510,39 @@ async function redIn(root: string, all: BatchSeen[], context: Context, minutes?:
   return { ...read, batches };
 }
 
+/** The tests of a batch, as the runner saw them. */
+const countOf = (its: TestSeen[]): Count => ({
+  tests: its.length,
+  failures: its.filter(({ outcome }) => outcome === 'red').length,
+  errors: 0,
+  skipped: its.filter(({ outcome }) => outcome === 'skipped').length,
+});
+
+/** The whole suite runs, as it always does, and the tests of the batch are read in its report. */
+const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes }, context) => {
+  const batch = (await breakdownOf({ root })).find(({ id }) => id === context.batch);
+  if (!batch) return { reason: 'not-planned' };
+  const batches = [batch.id];
+  if (batch.tests.length === 0) return { reason: 'no-acceptance-test', batches };
+  // Seen red, they stay so as long as they are the same. Green, they are for the code as it is.
+  const own = what === 'red' ? { tree: await printOfTests(root, [batch]) } : {};
+  const { evidence, written } = await reportOf(root, minutes === undefined ? {} : { minutes }, context);
+  if (!written) return evidence;
+  const seen: TestSeen[] = [];
+  if (!countTests(written.toString('utf8'), (test) => seen.push(test)))
+    return { ...evidence, reason: 'unreadable-report' };
+  const { acceptance: convention } = (await identityOf({ root })).values;
+  const place = acceptancePlace(String(convention), batch.id);
+  const its = seen.filter(({ labels }) => isOfBatch(labels, place, batch.tests));
+  const count = countOf(its);
+  const read = { ...evidence, ...own, count, report: digest(written), batches };
+  if (count.tests === 0 || count.skipped > 0) return { ...read, reason: 'not-seen' };
+  if (what === 'red') return count.failures < count.tests ? { ...read, reason: 'green-tests' } : read;
+  if (count.failures > 0) return { ...read, reason: 'red-tests' };
+  const redAt = await context.redAt();
+  return { ...read, ...(redAt ? { redAt } : {}) };
+};
+
 const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], minutes }, context) => {
   const all = await breakdownOf({ root });
   if (all.length === 0) return { reason: 'not-planned' };
@@ -565,6 +605,7 @@ const readers = {
   mockups,
   brand,
   breakdown,
+  acceptance,
   questions,
   kit,
   license,
@@ -583,7 +624,7 @@ export async function isStale(root: string, expected: Expected, evidence: Eviden
 async function hasChanged(
   root: string,
   expected: Expected,
-  { tree, reports, files: named = [] }: Evidence,
+  { tree, reports, files: named = [], batches = [] }: Evidence,
 ): Promise<boolean> {
   if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
   // Another one since, or a document that lost one.
@@ -597,9 +638,14 @@ async function hasChanged(
     const all = await breakdownOf({ root });
     return all.some(({ tests }) => tests.length === 0) || tree !== (await printOfTests(root, all));
   }
+  if (expected.type === 'acceptance' && expected.holds === 'red') {
+    const some = (await breakdownOf({ root })).filter(({ id }) => batches.includes(id));
+    return some.length === 0 || tree !== (await printOfTests(root, some));
+  }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
-  if (expected.type !== 'tests' && expected.type !== 'command') return false;
-  const files = await filesCovered(root, expected.covers, reports);
+  if (expected.type !== 'tests' && expected.type !== 'command' && expected.type !== 'acceptance')
+    return false;
+  const files = await filesCovered(root, 'covers' in expected ? expected.covers : undefined, reports);
   return !files || tree !== printOf(await treeOf(root, files));
 }

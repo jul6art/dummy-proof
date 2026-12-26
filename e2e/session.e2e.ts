@@ -23,6 +23,8 @@ import {
   readPack,
   readState,
   rulingsOf,
+  setBreakdown,
+  startBatch,
   turnOf,
   untold,
 } from '@dummy-proof/engine';
@@ -1088,6 +1090,9 @@ for (const [theme, language] of [
       about(said('Where does the code go?', 'Où va le code ?'), ['src, package.json', 'app'], {
         field: 'code',
       }),
+      about(said('Which files are tests?', 'Quels fichiers sont des tests ?'), ['tests', 'spec'], {
+        field: 'testFiles',
+      }),
       about(said('What runs the tests?', 'Qui lance les tests ?'), ['npm test', 'make test'], {
         field: 'testCommand',
       }),
@@ -1518,6 +1523,93 @@ for (const [theme, language] of [
       .getByRole('button', { name: said('Sign and move to stage 4', "Signer et passer à l'étape 4") })
       .click();
     await expect.poll(async () => (await readState(await openProject(root))).stage).toBe(4);
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the code of a batch waits for its tests to be seen red: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    await cutting(root);
+    await writeFile(join(root, '.gitignore'), 'report.xml\n');
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    // The test of the batch is green once its code is there.
+    const runner =
+      "import{existsSync,writeFileSync}from'node:fs';const isThere=existsSync('src/booking.js');" +
+      `writeFileSync('report.xml','<testsuite><testcase name="a" classname="tests/acceptance/booking/opens.js">'` +
+      "+(isThere?'':'<failure/>')+'</testcase></testsuite>');process.exitCode=isThere?0:1";
+    await writeFile(join(root, 'run-tests.mjs'), runner);
+    const command = [process.execPath, 'run-tests.mjs'];
+    const tests = {
+      command,
+      report: 'report.xml',
+      acceptance: 'tests/acceptance/{batch}/',
+      files: ['tests'],
+    };
+    const sheet = join(root, '.dummy-proof/project.yaml');
+    await appendFile(sheet, `tests: ${JSON.stringify(tests)}\nwrites: { code: [src, tests] }\n`);
+    await mkdir(join(root, 'docs/adr'), { recursive: true });
+    await writeFile(join(root, 'docs/adr/0001-booking.md'), '# ADR-0001 — Booking an appointment\n');
+    await mkdir(join(root, 'tests/acceptance/booking'), { recursive: true });
+    await mkdir(join(root, 'src'));
+    await writeFile(join(root, 'tests/acceptance/booking/opens.js'), '');
+    const made = await openProject(root);
+    await setBreakdown(made, [
+      { id: 'booking', record: 'docs/adr/0001-booking.md', needs: [], isFoundation: true },
+    ]);
+    const state = join(root, '.dummy-proof/state.json');
+    await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
+    await startBatch(made, 'booking', (await readPack(join(appFolder, '../pack-core'))).batch);
+    await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+    await mkdir(data(), { recursive: true });
+    await writeFile(
+      join(data(), 'agreements.json'),
+      JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
+    );
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = async (step: object) => {
+      await window.getByRole('tab', { name: 'Session' }).click();
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    const write = (path: string, content: string) =>
+      act({ use: 'Write', input: { file_path: join(root, path), content } });
+    await write('src/booking.js', 'export {};');
+    await expect(screen(window)).toContainText('were not seen red yet');
+    await write('tests/booking.js', 'export {};');
+    await expect.poll(() => existsSync(join(root, 'tests/booking.js'))).toBe(true);
+    expect(existsSync(join(root, 'src/booking.js'))).toBe(false);
+
+    const line = (label: string) => window.locator('.gate-boxes > li', { hasText: label });
+    const seen = async () => window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await act({ call: 'prove', input: { box: 'acceptance-red' } });
+    await seen();
+    const red = line(said('were seen red', 'ont été vus rouges'));
+    await expect(red).toContainText(said('tests: 1, red at ', 'tests : 1, rouges à '));
+    await window.screenshot({ path: test.info().outputPath(`batch-red-${theme}.png`), scale: 'css' });
+
+    // Now it is written, and what it has to pass is not for the agent to change.
+    await write('src/booking.js', 'export {};');
+    await expect.poll(() => existsSync(join(root, 'src/booking.js'))).toBe(true);
+    await write('tests/acceptance/booking/opens.js', 'Easier');
+    await expect(screen(window)).toContainText('was accepted with its decision record');
+    await act({ call: 'prove', input: { box: 'acceptance-tests' } });
+    await seen();
+    const green = line(
+      said('acceptance tests of the batch are green', "tests d'acceptation du lot sont verts"),
+    );
+    await expect(green).toContainText(new RegExp(said('red at .*, green at ', 'rouges à .*, verts à ')));
+    await window.screenshot({ path: test.info().outputPath(`batch-green-${theme}.png`), scale: 'css' });
     await quit(app);
   });
 }

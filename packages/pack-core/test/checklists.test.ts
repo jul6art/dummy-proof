@@ -20,6 +20,7 @@ it('has the gate of every stage, and of a batch', () => {
   const { stages, batch } = compose([core]);
   expect(stages.map((boxes) => boxes.map(({ id }) => id))).toEqual(gates);
   expect(batch.map(({ id }) => id)).toEqual([
+    'acceptance-red',
     'acceptance-tests',
     'quality',
     'full-suite',

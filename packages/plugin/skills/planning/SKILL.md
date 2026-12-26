@@ -37,10 +37,12 @@ runs. Ask for each choice with the tool `ask` and `about` set to `stack`: two or
 person, what each one costs them, and the one you recommend. What they use already, in the brief or in their house rules, comes
 first. Write each choice in the section of the stack, with its reason and its ruling.
 
-Then ask the four fields of the identity sheet that the stack decides, in one call, `field` filled each time:
+Then ask the five fields of the identity sheet that the stack decides, in one call, `field` filled each time:
 
 - `code`: the folders and the files the code and its tests are written in, with commas, `src, tests, package.json`. Name the
   files that stay at the root too: during the development, nothing else can be written.
+- `testFiles`: which of these files are tests, by their folder or their name, with commas, `tests, src/**/*.test.ts`. During the
+  development, every other file of `code` waits for a test seen red. A pattern that takes all the code is refused.
 - `testCommand`: the command that runs the whole suite and writes a JUnit report. One program and its arguments: no shell reads
   it, so no `&&`, no `|`, no variable.
 - `testReport`: the file where it writes this report, `var/junit.xml`. Its name ends with `.xml`, and git does not follow it.

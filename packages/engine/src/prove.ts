@@ -90,6 +90,12 @@ export async function prove(
       output: lastRunOf(place, id).output,
       tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
       floor: () => floorOf(project, place, id),
+      ...('batch' in place ? { batch: place.batch } : {}),
+      redAt: async () => {
+        const { boxes } = await gateOf(project, place);
+        const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
+        return box?.status === 'ticked' ? box.last?.at : undefined;
+      },
       isAgreed: (command) => isAgreed(project, command),
       isSigned: async (print) =>
         (await wordsOf(root, place, checklist)).some(
@@ -109,6 +115,7 @@ export async function prove(
   const isRun =
     expected.type === 'tests' ||
     expected.type === 'command' ||
+    expected.type === 'acceptance' ||
     (expected.type === 'breakdown' && expected.holds === 'tests');
   if (!isRun) return work();
   // One run at a time: two of them would write the same report.
