@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   mkdirSync,
@@ -212,6 +213,38 @@ it('says which language the conversation of the project is in', async () => {
     [{ id, ruling: expect.objectContaining({ answer: 'Größer, bitte' }) }],
     { language: 'de', name: 'German' },
   );
+});
+
+it('types the message of a button only when the agent reads one', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+  git('init', '-q');
+  git('remote', 'add', 'origin', 'https://example.com/clinic.git');
+  await workspaces.starting(root);
+  const after = async (event: string) => {
+    await note(project, event);
+    return [(await workspaces.buttons(root)).doing, await workspaces.press(root, 'ok')];
+  };
+  expect(await workspaces.buttons(root)).toEqual({ doing: 'unknown' });
+  expect(await workspaces.press(root, 'ok')).toBe(false);
+  expect(await after('UserPromptSubmit')).toEqual(['working', false]);
+  // It would answer in the place of the person.
+  expect(await after('PermissionRequest')).toEqual(['asking', false]);
+  expect(await after('SessionEnd')).toEqual(['unknown', false]);
+  expect(say).not.toHaveBeenCalled();
+  expect(await after('Stop')).toEqual(['reading', true]);
+  expect(await workspaces.press(root, 'push')).toBe(true);
+  expect(say.mock.calls.map(([, message]) => message)).toEqual(['ok', 'push']);
+
+  git('remote', 'remove', 'origin');
+  expect(await workspaces.buttons(root)).toEqual({ doing: 'reading', noPush: 'no-remote' });
+  expect(await workspaces.press(root, 'push')).toBe(false);
+  git('remote', 'add', 'origin', 'https://example.com/clinic.git');
+  appendFileSync(join(root, '.dummy-proof/project.yaml'), 'push: never\n');
+  expect(await workspaces.buttons(root)).toEqual({ doing: 'reading', noPush: 'never' });
+  expect(await workspaces.press(root, 'push')).toBe(false);
+  expect(await workspaces.press(root, 'commit')).toBe(true);
 });
 
 it('says that a proof has started, to a panel that is open', async () => {

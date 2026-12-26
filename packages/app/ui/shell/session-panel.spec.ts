@@ -28,7 +28,14 @@ async function panel(state: SessionState) {
   };
   TestBed.configureTestingModule({
     providers: [
-      { provide: BRIDGE, useValue: {} },
+      {
+        provide: BRIDGE,
+        useValue: {
+          buttons: async () => ({ doing: 'reading' }),
+          onProject: () => {},
+          listProjects: async () => [],
+        },
+      },
       { provide: Terminals, useValue: { of: () => session } },
     ],
   });
@@ -40,7 +47,8 @@ async function panel(state: SessionState) {
   const page = fixture.nativeElement as HTMLElement;
   document.body.append(page);
   onTestFinished(() => page.remove());
-  const buttons = () => [...page.querySelectorAll('button')].map((button) => button.textContent.trim());
+  const buttons = () =>
+    [...page.querySelectorAll('.session-foot button')].map((button) => button.textContent.trim());
   const press = async (name: string) => {
     [...page.querySelectorAll('button')].find((button) => button.textContent.trim() === name)?.click();
     await fixture.whenStable();
@@ -53,7 +61,7 @@ describe('the panel of a session', () => {
     const { session, page, buttons, stable } = await panel('starting');
     const offers: Record<SessionState, [string, string[]]> = {
       starting: ['Starting the agent…', []],
-      running: ['F6 leaves the terminal', ['Stop', 'Search']],
+      running: ['F6 leaves the terminal', ['Search']],
       ended: ['The agent has left.', ['Resume', 'New session', 'Search']],
       missing: ['Not found on this computer', ['Try again']],
       failed: ['The agent could not be started.', ['Try again']],
@@ -63,6 +71,7 @@ describe('the panel of a session', () => {
       await stable();
       expect(page.textContent, state).toContain(text);
       expect(buttons(), state).toEqual(names);
+      expect(page.querySelector('dp-quick-bar') !== null, state).toBe(state === 'running');
     }
   });
 
@@ -82,7 +91,7 @@ describe('the panel of a session', () => {
     expect(back).toHaveBeenCalledOnce();
     session.leave(false);
     expect(back).toHaveBeenCalledOnce();
-    expect(document.activeElement?.textContent).toContain('Stop');
+    expect(document.activeElement?.textContent).toContain('OK');
     expect(page.contains(document.activeElement)).toBe(true);
   });
 

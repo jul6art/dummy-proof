@@ -590,6 +590,55 @@ button.project {
   inset: 14px 0 14px 16px;
 }
 
+.quick-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.quick-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick {
+  position: relative;
+}
+
+.quick kbd {
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* Above its button: under it is the end of the window. */
+.quick-why {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.quick:hover .quick-why,
+.quick:focus-within .quick-why {
+  display: block;
+}
+
 .session-foot {
   display: flex;
   flex-wrap: wrap;

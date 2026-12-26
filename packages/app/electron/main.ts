@@ -12,6 +12,7 @@ import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { origin, scheme, serve } from './page.ts';
 import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
+import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 import { speechOf } from './speech.ts';
@@ -107,6 +108,7 @@ function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: 
       reason === undefined ? undefined : checkText(reason),
     ),
   );
+  answer('project:buttons', (path) => workspaces.buttons(list.check(path)));
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
   return { list, workspaces };
 }
@@ -133,9 +135,12 @@ function serveSessions(
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
   workspaces.hasAgent = (path) => sessions.open.includes(path);
-  workspaces.say = (path, answers, conversation) =>
-    sessions.open.includes(path) &&
-    sessions.send(path, messageOf(speechOf(conversation, language()), answers));
+  workspaces.say = (path, message, conversation) => {
+    if (!sessions.open.includes(path)) return false;
+    const speech = speechOf(conversation, language());
+    const text = typeof message === 'string' ? wordsOf(speech, message) : messageOf(speech, message);
+    return sessions.send(path, text);
+  };
   let agent: Promise<Installed | undefined> | undefined;
   const locate = () => {
     agent = locateAgent();
@@ -155,6 +160,7 @@ function serveSessions(
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));
   answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
   answer('session:send', (project, text) => sessions.send(list.check(project), checkText(text)));
+  answer('session:press', (project, button) => workspaces.press(list.check(project), checkQuick(button)));
   answer('session:stop', (project) => sessions.stop(list.check(project)));
   return sessions;
 }

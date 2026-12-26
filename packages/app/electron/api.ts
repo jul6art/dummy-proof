@@ -1,8 +1,10 @@
 // What crosses between the main process and the interface. Types only: the interface imports nothing else.
 import type {
   BoxSeen,
+  Doing,
   Expected,
   Gate,
+  NoPush,
   Place,
   Progress,
   Question,
@@ -75,6 +77,16 @@ export interface Given {
   answer: string;
 }
 
+/** The buttons that type a message for the person. */
+export type Quick = 'ok' | 'continue' | 'commit' | 'push';
+
+/** What the buttons under the terminal can do now. */
+export interface Buttons {
+  doing: Doing;
+  /** Why nothing is pushed here. */
+  noPush?: NoPush;
+}
+
 /** The parts of the plugin that have answered since the agent was started. */
 export interface Connections {
   hooks: boolean;
@@ -137,6 +149,9 @@ export interface Bridge {
   typeInSession(path: string, keys: string): Promise<void>;
   /** Types a text for the person and validates it, as one message. Says whether the agent was reading one. */
   sendToSession(path: string, text: string): Promise<boolean>;
+  buttons(path: string): Promise<Buttons>;
+  /** Types the message of a button, and validates it. Says no when the agent is not reading one. */
+  pressInSession(path: string, button: Quick): Promise<boolean>;
   /** Interrupts the turn of the agent. Its session goes on. */
   stopSession(path: string): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): void;

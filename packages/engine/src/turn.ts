@@ -32,6 +32,15 @@ export async function turnOf({ root }: Project): Promise<Turn | undefined> {
   return turn;
 }
 
+/** What the agent does: it reads a message, it works, or it asks for a permission in its terminal. */
+export type Doing = 'reading' | 'working' | 'asking' | 'unknown';
+
+export function doingOf(turn: Turn | undefined): Doing {
+  if (!turn || turn.event === 'SessionEnd') return 'unknown';
+  if (turn.event === 'PermissionRequest') return 'asking';
+  return isInside(turn) ? 'working' : 'reading';
+}
+
 /** Whether the agent is at work, or stopped in the middle of it by a question of its own. */
 export const isInside = (turn: Turn | undefined): boolean => inside.includes(turn?.event ?? '');
 
@@ -40,6 +49,5 @@ export const isInside = (turn: Turn | undefined): boolean => inside.includes(tur
  * permission: a text and the Enter key would then answer in the place of the person.
  */
 export async function isAtRest(project: Project): Promise<boolean> {
-  const turn = await turnOf(project);
-  return turn !== undefined && !isInside(turn) && turn.event !== 'SessionEnd';
+  return doingOf(await turnOf(project)) === 'reading';
 }

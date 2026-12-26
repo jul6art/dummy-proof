@@ -56,5 +56,5 @@ export {
 } from './stages.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
 export { refusalToStop, strayed } from './stop.ts';
-export { isAtRest, type Turn, turnOf } from './turn.ts';
-export { type Repository, type Where, whereOf } from './where.ts';
+export { type Doing, doingOf, isAtRest, type Turn, turnOf } from './turn.ts';
+export { type NoPush, noPushOf, type Repository, type Where, whereOf } from './where.ts';

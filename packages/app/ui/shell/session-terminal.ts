@@ -3,6 +3,7 @@ import { type ITheme, Terminal } from '@xterm/xterm';
 import type { Bridge, SessionEvent, Size, Start } from '../../electron/api';
 import { find, type Place } from './find';
 import { withItsStyles } from './inline-styles';
+import { rankOf } from './quick-keys';
 import { widths } from './widths';
 
 /** Which of the places found to show: the last one while the person types, then from there. */
@@ -66,6 +67,8 @@ export class SessionTerminal {
   private readonly bridge: Bridge;
   private readonly terminal: Terminal;
   private opened = false;
+  /** How wide a character is. */
+  private column: number | undefined;
   private found: Place | undefined;
 
   constructor(path: string, bridge: Bridge) {
@@ -191,13 +194,13 @@ export class SessionTerminal {
 
   /** Fills the frame with as many whole characters as it can hold. */
   fit(): void {
-    const screen = this.host.querySelector('.xterm-screen');
-    const { cols, rows } = this.terminal;
-    const width = (screen?.clientWidth ?? 0) / cols;
-    const height = (screen?.clientHeight ?? 0) / rows;
+    const { width = 0, height = 0 } =
+      this.host.querySelector('.xterm-rows > div')?.getBoundingClientRect() ?? {};
     if (!width || !height || !this.host.clientWidth) return;
+    // Once: a terminal that comes back takes a size and draws it later, and its rows would be of another one.
+    this.column ??= width / this.terminal.cols;
     // The scroll bar lies over the last column otherwise.
-    const columns = Math.max(20, Math.floor((this.host.clientWidth - 14) / width));
+    const columns = Math.max(20, Math.floor((this.host.clientWidth - 14) / this.column));
     this.terminal.resize(columns, Math.max(4, Math.floor(this.host.clientHeight / height)));
   }
 
@@ -216,6 +219,8 @@ export class SessionTerminal {
       if (pressed) this.leave(event.shiftKey);
       return false;
     }
+    // The bar under it takes these.
+    if (rankOf(event)) return false;
     // Ctrl and F alone is a key of the agent.
     if (event.code === 'KeyF' && (event.metaKey || (event.ctrlKey && event.shiftKey))) {
       event.preventDefault();

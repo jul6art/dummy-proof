@@ -28,6 +28,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   resizeSession: (path, size) => ipcRenderer.invoke('session:resize', path, size),
   typeInSession: (path, keys) => ipcRenderer.invoke('session:type', path, keys),
   sendToSession: (path, text) => ipcRenderer.invoke('session:send', path, text),
+  buttons: (path) => ipcRenderer.invoke('project:buttons', path),
+  pressInSession: (path, button) => ipcRenderer.invoke('session:press', path, button),
   stopSession: (path) => ipcRenderer.invoke('session:stop', path),
   // The event itself stays here: it would hand the channel over to the interface.
   onSession: (listener) => {

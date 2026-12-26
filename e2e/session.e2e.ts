@@ -261,7 +261,7 @@ test('two projects have two sessions, and going from one to the other loses noth
   await window.mouse.move(...(await inside(window, /^line 300$/)));
   await window.mouse.wheel(0, -200);
   await expect(screen(window)).not.toContainText('behind your back');
-  for (let page = 0; page < 12; page++) await window.keyboard.press('Shift+PageUp');
+  for (let page = 0; page < 20; page++) await window.keyboard.press('Shift+PageUp');
   await expect(screen(window)).toContainText('ready');
   await expect(screen(window)).toContainText('line 1line 2');
   await project(window, 'stock').click();
@@ -405,7 +405,7 @@ test('the terminal is entered and left with the keyboard', async () => {
   await window.keyboard.press('Enter');
   await expect(screen(window)).toContainText('received ["a\\tb"]');
   await window.keyboard.press('F6');
-  await expect(window.getByRole('button', { name: 'Stop' })).toBeFocused();
+  await expect(window.getByRole('button', { name: 'OK' })).toBeFocused();
   await window.keyboard.press('Shift+Tab');
   await expect(keys(window)).toBeFocused();
   await quit(app);
@@ -668,6 +668,77 @@ for (const { writes, screen: language, says, ends, ...more } of people) {
   });
 }
 
+test('a quick button types for the person, from its keys too, when the agent reads a message', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const { root } = await kickoff('quick');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+  git('init', '-q');
+  await appendFile(join(root, '.dummy-proof/project.yaml'), 'conversation: fr\n');
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await project(window, 'quick').click();
+  await expect(screen(window)).toContainText('ready');
+  const button = (name: string) => window.locator('dp-quick-bar').getByRole('button', { name });
+  const isOff = (name: string) => expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+  const isOn = (name: string) => expect(button(name)).not.toHaveAttribute('aria-disabled');
+  const press = (digit: number) =>
+    window.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control+Shift'}+Digit${digit}`);
+  const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
+  const prints = (text: string) =>
+    expect.poll(printed).toContain(`received[${JSON.stringify(text).replace(/\s+/g, '')}`);
+
+  // Its plugin has said nothing yet: nobody knows whether it reads. It can be stopped all the same.
+  await isOff('OK');
+  await isOn('Stop');
+  const reads = async () => {
+    await tell(window, JSON.stringify({ event: 'SessionStart', with: { source: 'startup' } }));
+    await isOn('OK');
+  };
+  await reads();
+  await isOff('Stop');
+
+  // There is nowhere to push to, and the button says so to the mouse and to the keyboard.
+  await isOff('Push');
+  const why = window.getByRole('tooltip').filter({ hasText: 'no remote repository' });
+  await expect(why).toBeHidden();
+  await button('Push').hover();
+  await expect(why).toBeVisible();
+  await window.mouse.move(0, 0);
+  await expect(why).toBeHidden();
+  await button('Push').focus();
+  await expect(why).toBeVisible();
+
+  await button('OK').click();
+  await prints('OK');
+  await isOff('OK');
+  await reads();
+  // From the terminal, that keeps nothing of these keys for itself.
+  await expect(keys(window)).toBeFocused();
+  await press(2);
+  await prints('Continue');
+  await reads();
+  await press(3);
+  await prints("Commite le lot en cours, selon la règle de commit de la fiche d'identité du projet.");
+  git('remote', 'add', 'origin', 'https://example.com/clinic.git');
+  await reads();
+  await isOn('Push');
+  await press(4);
+  await prints("Pousse ce qui est commité, selon la règle de poussée de la fiche d'identité du projet.");
+  expect((await printed()).match(/received\["Pousse/g)).toHaveLength(1);
+
+  await tell(window, JSON.stringify({ event: 'UserPromptSubmit' }));
+  for (const name of ['OK', 'Continue', 'Commit', 'Push']) await isOff(name);
+  await tell(window, 'work');
+  await expect(screen(window)).toContainText('working');
+  await press(5);
+  await expect(screen(window)).toContainText('interrupted');
+  // Its session is still there.
+  await tell(window, 'still there');
+  await prints('still there');
+  await quit(app);
+});
+
 test('only the person waives a box, for a reason that stays written', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const waived = await kickoff('waived');
@@ -766,10 +837,78 @@ test('where we are is read at this instant, and asks the agent nothing', async (
   await act({ call: 'ask', input: { questions: [closed] } });
   await expect(panel).toContainText('Without an account? Recommended: Yes');
   // The buttons of the session stay in the window, however long the panel is.
-  await window.setViewportSize({ width: 1200, height: 640 });
+  await panel.locator('.where').evaluate((card) => card.setAttribute('style', 'height: 3000px'));
   await expect(window.getByRole('button', { name: 'Stop' })).toBeInViewport({ ratio: 1 });
-  await window.setViewportSize({ width: 1440, height: 900 });
+  await panel.locator('.where').evaluate((card) => card.removeAttribute('style'));
   await panel.getByRole('button', { name: 'Yes · Without an account?' }).click();
   await expect.poll(async () => (await rulingsOf(seen)).map(({ answer }) => answer)).toEqual(['Yes']);
   await quit(app);
 });
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`what the agent asks, where we are and the buttons are drawn in both languages: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const drawn = await kickoff('drawn');
+    execFileSync('git', ['init', '-q'], { cwd: drawn.root });
+    const app = await launch(data(), { settings: { theme, language: 'en' } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    const picture = async (name: string) => {
+      const path = test.info().outputPath(`${name}-${theme}.png`);
+      await window.screenshot({ path, scale: 'css' });
+      // Nothing is cut on the side, in the longest of the two languages either.
+      const isCut = await window.evaluate(() =>
+        [...document.querySelectorAll('.main, .main *')].some(
+          (one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX === 'auto',
+        ),
+      );
+      expect(isCut, name).toBe(false);
+    };
+    await project(window, 'drawn').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = (step: object) => tell(window, JSON.stringify(step));
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await expect(window.locator('dp-quick-bar').getByRole('button', { name: 'OK' })).toBeEnabled();
+    await picture('buttons');
+    const questions = [
+      {
+        text: 'Can a customer book without an account?',
+        options: [
+          'Yes, with a phone number only',
+          'Yes, with an email and a phone number',
+          'No, an account is needed',
+        ],
+        recommended: 'Yes, with a phone number only',
+        why: 'It is the shortest way to a first booking',
+      },
+      {
+        text: 'Is there one calendar per vet?',
+        options: ['Yes', 'No'],
+        recommended: 'Yes',
+        why: 'They work apart',
+      },
+    ];
+    await act({ call: 'ask', input: { questions } });
+    await act({ call: 'prove', input: { box: 'brief' } });
+    await act({ call: 'waiver_request', input: { box: 'brief', why: 'It was written on paper' } });
+    await expect(window.locator('.banner')).toContainText('2 questions');
+    await window.getByRole('button', { name: 'Where we are' }).click();
+    await expect(window.locator('.where')).toContainText('one calendar per vet');
+    await picture('where');
+    await window.getByRole('button', { name: 'Answer', exact: true }).first().click();
+    await expect(window.locator('dp-questions-page')).toContainText('What the agent asks you');
+    await picture('questions');
+    await window.getByRole('button', { name: 'Passer en français' }).click();
+    await expect(window.locator('dp-questions-page')).toContainText('La ronde');
+    await picture('questions-fr');
+    await window.getByRole('button', { name: 'Revenir à la session' }).click();
+    await expect(window.locator('.where')).toContainText("J'attends de vous");
+    // Its terminal comes back before the buttons under it: it makes room for them.
+    const bottom = (one: string) => window.locator(one).evaluate((it) => it.getBoundingClientRect().bottom);
+    await expect
+      .poll(async () => (await bottom('.xterm-screen')) <= (await bottom('.terminal-host')))
+      .toBe(true);
+    await picture('where-fr');
+    await quit(app);
+  });
+}

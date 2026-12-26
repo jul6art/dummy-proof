@@ -14,20 +14,23 @@ import {
 import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
 import { T, Translator } from '../text/translator';
+import { QuickBar } from './quick-bar';
 import type { Step } from './session-terminal';
 import { Terminals } from './terminals';
 
 /** The real agent, in its terminal, for the project on screen. */
 @Component({
   selector: 'dp-session-panel',
-  imports: [Button, Icon, T],
+  imports: [Button, Icon, QuickBar, T],
   host: { class: 'session' },
   template: `
     <div class="session-screen ring" #frame></div>
+    @if (session().state() === 'running') {
+      <dp-quick-bar [path]="path()" />
+    }
     <div class="session-foot">
       @switch (session().state()) {
         @case ('running') {
-          <button dpButton="danger" icon="stop" (click)="stop()" #first>{{ 'session.stop' | t }}</button>
           <span class="session-hint">{{ 'session.leave' | t }}</span>
         }
         @case ('ended') {
@@ -88,6 +91,7 @@ export class SessionPanel {
   private readonly terminals = inject(Terminals);
   private readonly translator = inject(Translator);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
+  private readonly bar = viewChild(QuickBar);
   private readonly first = viewChild<string, ElementRef<HTMLElement>>('first', { read: ElementRef });
 
   constructor() {
@@ -97,7 +101,10 @@ export class SessionPanel {
       const session = this.session();
       const frame = this.frame().nativeElement;
       watcher.observe(frame);
-      session.leave = (back) => (back ? this.back.emit() : this.first()?.nativeElement.focus());
+      session.leave = (back) => {
+        if (back) this.back.emit();
+        else (this.bar() ?? this.first()?.nativeElement)?.focus();
+      };
       session.search = () => this.searching.set(true);
       // What was searched in another project says nothing here.
       this.searching.set(false);
@@ -121,11 +128,6 @@ export class SessionPanel {
     this.searching.set(false);
     this.result.set(undefined);
     this.session().clear();
-    this.session().focus();
-  }
-
-  protected stop(): void {
-    this.session().stop();
     this.session().focus();
   }
 

@@ -43,6 +43,7 @@ async function open(
           onProject: () => {},
           where: async () => undefined,
           asked: async () => ({ waiting: [], isHeld: false }),
+          buttons: async () => ({ doing: 'reading' }),
           connections: async () => ({ hooks: false, server: false }),
           listProjects: async () => [],
           detectAgent: async () => ({ found: false }),

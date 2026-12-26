@@ -1,6 +1,6 @@
 import type { Place } from './checklist.ts';
 import { type BoxSeen, gateOf } from './gate.ts';
-import type { Project } from './project.ts';
+import { type Project, readSheet } from './project.ts';
 import { runningOf } from './prove.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { type BatchStatus, placeAtWork, readState } from './state.ts';
@@ -120,4 +120,12 @@ export async function whereOf(
     ...(running ? { running } : {}),
     ...(repository ? { repository } : {}),
   };
+}
+
+/** Why a project is not pushed: its identity sheet says never, or its repository has nowhere to push to. */
+export type NoPush = 'never' | 'no-remote';
+
+export async function noPushOf({ root }: Project): Promise<NoPush | undefined> {
+  if ((await readSheet(root)).push === 'never') return 'never';
+  return (await git(root, 'remote'))?.trim() ? undefined : 'no-remote';
 }

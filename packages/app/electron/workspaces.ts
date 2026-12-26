@@ -6,8 +6,10 @@ import {
   type Conversation,
   connectionsOf,
   conversationOf,
+  doingOf,
   gateOf,
   isAtRest,
+  noPushOf,
   note,
   noteTold,
   openProject,
@@ -20,13 +22,14 @@ import {
   placeAtWork,
   readState,
   type State,
+  turnOf,
   untold,
   type Where,
   waitingIn,
   whereOf,
 } from '@dummy-proof/engine';
 import { agree, answerWaiver, rule, sign } from '@dummy-proof/engine/person';
-import type { Asked, Checklist, Connections, Given, Request, Waiting } from './api.ts';
+import type { Asked, Buttons, Checklist, Connections, Given, Quick, Request, Waiting } from './api.ts';
 import { checkText } from './sessions.ts';
 
 export function checkPlace(message: unknown): Place {
@@ -68,8 +71,8 @@ async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
   }
 }
 
-/** Types a message in the session of a project. Says whether the agent took it. */
-export type Say = (path: string, answers: Answer[], conversation?: Conversation) => boolean;
+/** Types a message in the session of a project: answers, or the one of a button. Says whether the agent took it. */
+export type Say = (path: string, message: Answer[] | Quick, conversation?: Conversation) => boolean;
 
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
@@ -232,6 +235,21 @@ export class Workspaces {
       });
     this.telling.set(path, next);
     return next;
+  }
+
+  async buttons(path: string): Promise<Buttons> {
+    const project = await this.open(path);
+    if (!project) return { doing: 'unknown' };
+    const [turn, noPush] = await Promise.all([turnOf(project), noPushOf(project)]);
+    return { doing: doingOf(turn), ...(noPush ? { noPush } : {}) };
+  }
+
+  /** Read again before anything is typed: the button on screen can be late. */
+  async press(path: string, button: Quick): Promise<boolean> {
+    const { doing, noPush } = await this.buttons(path);
+    if (doing !== 'reading' || (button === 'push' && noPush)) return false;
+    const project = await this.open(path);
+    return project !== undefined && this.say(path, button, await conversationOf(project));
   }
 
   /** Written before the agent starts: what answers after that is its plugin. */

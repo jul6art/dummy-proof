@@ -71,7 +71,8 @@
   color: var(--bad);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   border: 1px solid var(--line);
   background: transparent;
   color: var(--text-faint);
