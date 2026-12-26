@@ -30,6 +30,7 @@ async function namesOf({ root, documents: kept }: Project): Promise<string[] | u
       ? await filesAt(
           root,
           documents.map((name) => `docs/${name}`),
+          { withLinks: true },
         )
       : [];
   const own = await settingsOf(root);

@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, readlink } from 'node:fs/promises';
 import { devNull } from 'node:os';
-import { join, posix, relative, sep } from 'node:path';
-import { inside } from './files.ts';
+import { join, posix, relative, resolve, sep } from 'node:path';
+import { unlessOutside } from './errors.ts';
+import { inside, isIn } from './files.ts';
 
 const digest = (content: string): string => createHash('sha256').update(content).digest('hex');
 
@@ -125,17 +126,32 @@ const editors = ['.idea', '.vscode'];
 export const isLitter = (name: string): boolean =>
   name.split('/').some((part) => litter.includes(part) || editors.includes(part)) || /\.sw[op]$/.test(name);
 
-/** The files at these paths, and the ones under them when they are folders. Git may not know them. */
-export async function filesAt(root: string, paths: string[]): Promise<string[]> {
+/**
+ * The files at these paths, and the ones under them when they are folders. Git may not know them. A link that leaves
+ * the project is refused, unless the caller wants it by its own name: it is one file, and nothing of what it leads to.
+ */
+export async function filesAt(
+  root: string,
+  paths: string[],
+  { withLinks = false }: { withLinks?: boolean } = {},
+): Promise<string[]> {
   const files: string[] = [];
+  const leaves = (path: string) => (error: unknown) => {
+    if (!withLinks || !isIn(root, resolve(root, path))) throw error;
+    unlessOutside(error);
+    files.push(relative(root, resolve(root, path)).split(sep).join('/'));
+  };
   for (const path of paths) {
-    const name = await nameOf(root, path);
+    const name = await nameOf(root, path).catch(leaves(path));
+    if (name === undefined) continue;
     const found = await lstat(join(root, name)).catch(() => undefined);
     if (found && !found.isDirectory()) files.push(name);
     if (!found?.isDirectory()) continue;
     for (const entry of await readdir(join(root, name), { recursive: true, withFileTypes: true })) {
       if (entry.isDirectory() || litter.includes(entry.name)) continue;
-      files.push(await nameOf(root, join(entry.parentPath, entry.name)));
+      const at = join(entry.parentPath, entry.name);
+      const real = await nameOf(root, at).catch(leaves(at));
+      if (real !== undefined) files.push(real);
     }
   }
   return files;

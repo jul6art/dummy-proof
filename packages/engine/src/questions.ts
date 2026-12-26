@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { agreementOf, commandFor } from './agreements.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
-import { EngineError } from './errors.ts';
+import { EngineError, unlessOutside } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log, personFile } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
@@ -156,20 +156,25 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const toSign: Pending[] = [];
   for (const { id: box, expects } of empty) {
     if (expects.type !== 'signature') continue;
-    const files = await Promise.all((expects.of ?? []).map((path) => filesAt(root, [path])));
+    const files = await Promise.all(
+      (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
+    );
     // Without its files, there is nothing to sign yet: they are for the agent to write.
-    if (files.every((some) => some.length > 0)) toSign.push({ signature: { place, box } });
+    if (files.every((some) => some && some.length > 0)) toSign.push({ signature: { place, box } });
   }
   return [...left, ...toAgree, ...toSign];
 }
 
-/** What the person answered and that no message has told the agent yet, the oldest first. */
+/**
+ * What the person answered and that no message has told the agent yet, the oldest first. The journal stays on its
+ * machine: what is older than it came with the project, and was told where it was said.
+ */
 export async function untold(project: Project): Promise<Answer[]> {
   const { root } = project;
+  const events = await readLines(root, journal);
+  const since = String(events[0]?.at ?? '');
   const told = new Set(
-    (await readLines(root, journal)).flatMap(({ event, answers }) =>
-      event === 'told' && Array.isArray(answers) ? answers : [],
-    ),
+    events.flatMap(({ event, answers }) => (event === 'told' && Array.isArray(answers) ? answers : [])),
   );
   const rulings = (await rulingsOf(project)).map((ruling) => ({
     id: ruling.question,
@@ -187,7 +192,7 @@ export async function untold(project: Project): Promise<Answer[]> {
     });
   }
   return [...rulings, ...waivers.values()]
-    .filter(({ id }) => !told.has(id))
+    .filter(({ id, at }) => events.length > 0 && at >= since && !told.has(id))
     .sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))
     .map(({ at, ...answer }) => answer);
 }

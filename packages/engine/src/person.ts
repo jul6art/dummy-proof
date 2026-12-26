@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { agreementOf, agreementsFile, agreementsIn } from './agreements.ts';
 import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, write as writeFile } from './files.ts';
+import { alone, append, readLines, write as writeFile } from './files.ts';
 import { changeBox, follow, lastRunOf, log, openGate, type Proof, personFile, proofIn } from './gate.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import { changeFolders, type Project } from './project.ts';
@@ -112,6 +112,12 @@ export async function waiveStray(
   });
 }
 
+/** Their first answer in a project that came without its journal: from here on, what they say is told to the agent. */
+async function begin(project: Project): Promise<void> {
+  if ((await readLines(project.root, '.dummy-proof/journal.jsonl')).length === 0)
+    await log(project, 'opened');
+}
+
 /** They answered: the agent has something new to go on with. */
 async function unblock(project: Project): Promise<void> {
   const { blocked, ...state } = await readState(project);
@@ -131,6 +137,7 @@ export async function rule(project: Project, answers: { id: string; answer: stri
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
       throw new EngineError('damaged', 'One answer for each question');
     }
+    await begin(project);
     const last = Math.max(0, ...(await rulingsOf(project)).map(({ id }) => Number(id.slice(2))));
     const at = new Date().toISOString();
     const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));
@@ -150,6 +157,7 @@ export async function answerWaiver(
   const asked = (await pendingOf(project)).find((one) => 'waiver' in one && one.id === id);
   if (!asked || !('waiver' in asked)) throw new EngineError('changed', `No waiver is asked under ${id}`);
   const { place, why, ...what } = asked.waiver;
+  await alone(project.root, () => begin(project));
   if (reason === undefined) {
     const about = { place, ...('box' in what ? { box: what.box } : { file: what.file }) };
     await alone(project.root, async () => {

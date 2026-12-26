@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ask,
@@ -15,12 +15,13 @@ import {
   refusalToStop,
   requestWaiver,
   rulingsOf,
+  toSign,
   untold,
 } from '@dummy-proof/engine';
-import { answerWaiver, rule } from '@dummy-proof/engine/person';
+import { answerWaiver, rule, signBox } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
-import { box, put, start, text } from './helpers/project.ts';
-import { repository } from './helpers/repository.ts';
+import { box, file, folder, put, start, text } from './helpers/project.ts';
+import { git, repository } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
 const question = (words: string): Question => ({
@@ -233,6 +234,71 @@ describe('the box of the rulings', () => {
     expect(await seen()).toMatchObject({ status: 'ticked' });
     await write(project, 'docs/adr/0001-accounts.md', 'No account.\n');
     expect(await seen()).toMatchObject({ status: 'empty', stale: true });
+  });
+});
+
+describe('a link that leaves the project', () => {
+  const written = box('rulings', { type: 'rulings', in: ['docs/specs.md', 'docs/adr', 'docs/shared'] });
+
+  it('names no ruling, and leaves the gate to be read', async () => {
+    const project = await start('repository', [written]);
+    const out = await folder();
+    await writeFile(join(out, 'far.md'), 'R-1\n');
+    await symlink(join(out, 'far.md'), join(project.root, 'docs/adr/0001-far.md'));
+    await symlink(out, join(project.root, 'docs/shared'));
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ passed: true, rulings: [] });
+    const [id = ''] = await ask(project, [question('Without an account?')]);
+    await rule(project, [{ id, answer: 'No' }]);
+    await noteTold(project, await untold(project));
+    expect((await gateOf(project, stage)).missing).toEqual(['rulings']);
+    expect(await refusalToStop(project)).toContain('rulings');
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ passed: false, rulings: ['R-1'] });
+    await writeFile(join(project.root, 'docs/adr/0002-near.md'), 'No account: R-1.\n');
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ passed: true });
+  });
+
+  it('takes its signature away from what the person looked at', async () => {
+    const project = await start('repository', [box('seen', { type: 'signature', of: ['docs/adr'] })]);
+    await writeFile(join(project.root, 'docs/adr/0001-near.md'), 'Near\n');
+    expect(await pendingOf(project)).toHaveLength(1);
+    await signBox(project, stage, 'seen', await toSign(project, stage, 'seen'));
+    expect((await gateOf(project, stage)).open).toBe(true);
+    await symlink(await folder(), join(project.root, 'docs/adr/0002-far.md'));
+    expect(await gateOf(project, stage)).toMatchObject({ open: false, boxes: [{ stale: true }] });
+    expect(await pendingOf(project)).toEqual([]);
+  });
+
+  it('is a change like the others, where git is told not to look', async () => {
+    const project = await start('local');
+    git(project, 'init', '-q');
+    await noteStrays(project);
+    await symlink(await folder(), join(project.root, 'docs/adr/0001-far.md'));
+    expect((await gateOf(project, stage)).strays).toEqual(['docs/adr/0001-far.md']);
+  });
+});
+
+describe('a project that was cloned', () => {
+  it('tells its agent what the person answers here, and nothing of what was told elsewhere', async () => {
+    const project = await start();
+    const [id = '', next = ''] = await ask(project, [question('Without an account?'), question('In two?')]);
+    const waived = await requestWaiver(project, stage, 'one', 'There is no brief');
+    await rule(project, [{ id, answer: 'Yes' }]);
+    await answerWaiver(project, waived, {});
+    // Git leaves it out: it speaks of what happened on one machine.
+    await rm(file(project, 'journal.jsonl'));
+    expect(await untold(project)).toEqual([]);
+    await new Promise((done) => setTimeout(done, 5));
+    await rule(project, [{ id: next, answer: 'No' }]);
+    expect(await untold(project)).toMatchObject([{ id: next, ruling: { id: 'R-2' } }]);
+  });
+
+  it('counts its rulings from a number that can be', async () => {
+    const project = await start();
+    const old = { at: '2026-01-09', by: 'the person', question: 'q-1', text: 'Which name?', answer: 'Beta' };
+    await put(project, 'rulings.jsonl', `${JSON.stringify({ id: `R-${'9'.repeat(23)}`, ...old })}\n`);
+    const [id = ''] = await ask(project, [question('Without an account?')]);
+    expect(await rule(project, [{ id, answer: 'Yes' }])).toMatchObject([{ id: 'R-1' }]);
+    expect(await untold(project)).toMatchObject([{ id }]);
   });
 });
 

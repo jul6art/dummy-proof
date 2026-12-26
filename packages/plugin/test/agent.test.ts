@@ -457,7 +457,7 @@ describe('the hooks', () => {
     const [id = ''] = await ask(project, [question]);
     expect(await starts()).not.toContain('They answered');
     // The way the app writes it: nothing here can.
-    const ruling = { at: '2026-01-09', by: 'the person', text: 'Which name?' };
+    const ruling = { at: new Date().toISOString(), by: 'the person', text: 'Which name?' };
     const rule = (more: object) =>
       appendFile(
         join(project.root, '.dummy-proof/rulings.jsonl'),

@@ -38,3 +38,8 @@ export class EngineError extends Error {
     this.code = code;
   }
 }
+
+/** For a `catch`: what is out of the project is not there, for the one who reads it. */
+export function unlessOutside(error: unknown): undefined {
+  if (!(error instanceof EngineError) || error.code !== 'outside') throw error;
+}

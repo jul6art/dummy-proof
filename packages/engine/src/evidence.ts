@@ -3,6 +3,7 @@ import { readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
+import { unlessOutside } from './errors.ts';
 import { type Expected, isCommand, isReport, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
 import { type Count, countTests } from './junit.ts';
@@ -299,12 +300,12 @@ const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => 
   return { tree, ...((await isSigned(tree)) ? {} : { reason: 'not-signed' as const }) };
 };
 
-/** Every ruling, and the ones that none of these files names. */
+/** Every ruling, and the ones that none of these files names. A link that leaves the project names none. */
 async function rulingsIn(root: string, paths: string[]): Promise<{ all: string[]; missing: string[] }> {
   const all = (await rulingsOf({ root })).map(({ id }) => id);
   let missing = all;
-  for (const path of missing.length > 0 ? await filesAt(root, paths) : []) {
-    const text = (await content(root, path))?.toString('utf8') ?? '';
+  for (const path of missing.length > 0 ? await filesAt(root, paths, { withLinks: true }) : []) {
+    const text = (await content(root, path).catch(unlessOutside))?.toString('utf8') ?? '';
     missing = missing.filter((id) => !names(text, id));
   }
   return { all, missing };
@@ -322,12 +323,12 @@ export function evidenceOf(root: string, expected: Expected, context: Context): 
   return (readers[expected.type] as Read<Expected['type']>)(root, expected as never, context);
 }
 
-/** Whether what a proof was read from has changed since. */
-export async function isStale(
-  root: string,
-  expected: Expected,
-  { tree, reports }: Evidence,
-): Promise<boolean> {
+/** Whether what a proof was read from has changed since. Behind a link that leaves the project, nobody can say. */
+export async function isStale(root: string, expected: Expected, evidence: Evidence): Promise<boolean> {
+  return (await hasChanged(root, expected, evidence).catch(unlessOutside)) ?? true;
+}
+
+async function hasChanged(root: string, expected: Expected, { tree, reports }: Evidence): Promise<boolean> {
   if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
   // Another one since, or a document that lost one.
   if (expected.type === 'rulings') return (await rulingsIn(root, expected.in)).missing.length > 0;
