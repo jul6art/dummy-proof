@@ -1543,7 +1543,9 @@ for (const [theme, language] of [
   ['dark', 'en'],
   ['light', 'fr'],
 ] as const) {
-  test(`the code of a batch waits for its tests to be seen red: ${theme}`, async () => {
+  test(`the code of a batch waits for its red tests, then it is reviewed: ${theme}`, async () => {
+    // A whole batch, from its red tests to its review.
+    test.slow();
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
@@ -1622,6 +1624,60 @@ for (const [theme, language] of [
     );
     await expect(green).toContainText(new RegExp(said('red at .*, green at ', 'rouges à .*, verts à ')));
     await window.screenshot({ path: test.info().outputPath(`batch-green-${theme}.png`), scale: 'css' });
+
+    // The review: what it finds keeps the box empty, and the person reads it under the box.
+    await act({ call: 'review_start' });
+    const rule = { from: 'quality', words: 'each file of code the batch changed has a test' };
+    const expected = said('A test that opens a booking', 'Un essai qui ouvre un rendez-vous');
+    await act({
+      call: 'finding_open',
+      input: { rule, proof: { file: 'src/booking.js', line: 1 }, expected },
+    });
+    await act({ call: 'review_end' });
+    await act({ call: 'prove', input: { box: 'quality' } });
+    await seen();
+    const review = line(said('The quality review', 'La relecture qualité'));
+    await expect(review).toContainText(said('one finding is open: F-1', 'un manquement est ouvert : F-1'));
+    await review.getByRole('button').first().click();
+    const found = review.locator('.sheet-findings');
+    for (const words of [said('F-1 · open', 'F-1 · ouvert'), 'src/booking.js:1', expected])
+      await expect(found).toContainText(words);
+    await window.screenshot({ path: test.info().outputPath(`batch-review-${theme}.png`), scale: 'css' });
+
+    // They decide of it, and see which answer lets it go.
+    const [again, leave] = [said('Write this test', 'Écrire cet essai'), said('It is fine', 'Cela me va')];
+    await act({
+      call: 'finding_ask',
+      input: {
+        findings: ['F-1'],
+        text: said('Does this file need its own test?', 'Ce fichier a-t-il besoin de son essai ?'),
+        options: [again, leave],
+        recommended: again,
+        why: said('The rule says so', 'La règle le dit'),
+        leave,
+      },
+    });
+    await window
+      .locator('.banner')
+      .getByRole('button', { name: said('Answer', 'Répondre') })
+      .click();
+    const page = window.locator('dp-questions-page');
+    const letting = page.locator('.choice', { hasText: leave });
+    await expect(letting).toContainText(
+      said('Lets go, without a correction: F-1', 'Laisse passer, sans correction : F-1'),
+    );
+    await window.screenshot({
+      path: test.info().outputPath(`batch-review-asked-${theme}.png`),
+      scale: 'css',
+    });
+    await page.getByRole('radio', { name: leave }).check();
+    await page
+      .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
+      .click();
+    await seen();
+    await review.getByRole('button').first().click();
+    await expect(found).toContainText(said(`You: ${leave}`, `Vous : ${leave}`));
+    await expect(found).toContainText(said('F-1 · closed', 'F-1 · fermé'));
     await quit(app);
   });
 }

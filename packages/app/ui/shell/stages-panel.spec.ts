@@ -194,6 +194,48 @@ describe('the proof of a box', () => {
     expect(page.querySelector('.sheet')?.textContent).toContain('npm test');
   });
 
+  it('lists what the review found: the rule, what shows it, and what was said since', async () => {
+    const proven = { file: 'src/a.ts', line: 12 };
+    const said = [
+      { at: passed.at, by: 'developer', said: 'It looks at the day', proof: 'tests/a.ts:4' },
+      { at: passed.at, by: 'review', said: 'It does' },
+      { at: passed.at, by: 'person', said: 'Fine' },
+    ];
+    const rule = { from: 'docs/adr/0002-slots.md', words: 'No slot is <b>in the past</b>\u202e' };
+    const found = { at: passed.at, rule, expected: 'A day before today is refused' };
+    const all = [
+      { ...found, id: 'F-1', status: 'closed', proof: proven, turns: said },
+      {
+        ...found,
+        id: 'F-2',
+        status: 'asked',
+        proof: { command: 'npm test', printed: '1 failed' },
+        turns: [],
+      },
+    ];
+    const findings = vi.fn(async () => all);
+    const last = { ...passed, passed: false, reason: 'open-findings', findings: ['F-2'], output: undefined };
+    const box = { id: 'quality', label: 'The review', status: 'empty', expects: { type: 'review' }, last };
+    const { page, press } = await panel(gate({ boxes: [box], missing: ['quality'] }), { findings });
+    await press('The review');
+    await vi.waitFor(() => expect(page.querySelectorAll('.sheet-findings li')).toHaveLength(2));
+    const [first, second] = [...page.querySelectorAll('.sheet-findings li')].map((one) =>
+      one.textContent?.replace(/\s+/g, ' '),
+    );
+    for (const words of [
+      'F-1 · closed',
+      'No slot is <b>in the past</b>\ufffd',
+      '0002-slots.md',
+      'src/a.ts:12',
+    ])
+      expect(first).toContain(words);
+    for (const words of ['The agent: It looks at the day', 'The review: It does', 'You: Fine'])
+      expect(first).toContain(words);
+    for (const words of ['F-2 · waits for your answer', 'npm test', '1 failed', 'is refused'])
+      expect(second).toContain(words);
+    expect(page.querySelector('.sheet-findings b')).toBeNull();
+  });
+
   it('writes out what a command or the name of a file would hide', async () => {
     const [suite, plan] = gate().boxes;
     const last = { ...passed, command: ['npm', 'te\u202est'], files: ['a\u202eb.md'] };

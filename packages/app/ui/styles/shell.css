@@ -1416,6 +1416,19 @@ button.project {
   white-space: pre-wrap;
 }
 
+.sheet-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-findings p {
+  margin: 0 0 4px;
+}
+
 /* The starter kit: the files on one side, what they hold on the other, and the word of the person under them. */
 .starter {
   display: flex;

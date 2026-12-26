@@ -12,8 +12,10 @@ import {
   createProject,
   type Doing,
   doingOf,
+  type Finding,
   fieldsToAsk,
   filesToSign,
+  findingsOf,
   gateOf,
   identityOf,
   type Kit,
@@ -303,6 +305,11 @@ export class Workspaces {
   async output(path: string, place: Place, box: string): Promise<string | undefined> {
     const project = await this.open(path);
     return project && outputOf(project, place, box);
+  }
+
+  async findings(path: string, place: Place): Promise<Finding[]> {
+    const project = await this.open(path);
+    return project && 'batch' in place ? (await findingsOf(project, place.batch)).findings : [];
   }
 
   /** The person signs what they had in front of them, and the project goes on. The last stage ends it. */

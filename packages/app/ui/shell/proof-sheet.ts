@@ -2,12 +2,13 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import type { BoxSeen, Place } from '../../electron/api';
 import { T, Translator } from '../text/translator';
 import { commandLine, drawn } from '../text/written';
+import { Findings } from './findings';
 import { BRIDGE } from './preferences';
 
-/** The proof of a box, to the last word its command printed. */
+/** The proof of a box, to the last word its command printed, or to the last finding of its review. */
 @Component({
   selector: 'dp-proof-sheet',
-  imports: [T],
+  imports: [Findings, T],
   host: { class: 'sheet', role: 'group', '[attr.aria-label]': 'title()' },
   template: `
     @if (box().last; as proof) {
@@ -47,6 +48,9 @@ import { BRIDGE } from './preferences';
       }
     } @else {
       <p>{{ 'sheet.none' | t }}</p>
+    }
+    @if (box().expects.type === 'review') {
+      <dp-findings [path]="path()" [place]="place()" [after]="box()" />
     }
   `,
 })

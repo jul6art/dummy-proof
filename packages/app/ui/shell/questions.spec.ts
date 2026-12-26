@@ -56,7 +56,15 @@ class Host {
 
 async function show(waiting: object[], isHeld = false, more: object = {}) {
   let now = { waiting, isHeld, toSign: [], toChoose: 0, toAccept: 0 } as unknown as Asked;
+  const found = {
+    at: '',
+    status: 'asked',
+    rule: { from: 'docs/adr/0002.md', words: 'No slot in the past' },
+    turns: [],
+  };
+  const proven = { ...found, proof: { file: 'src/a.ts', line: 12 }, expected: 'It is refused' };
   const bridge = {
+    findings: vi.fn(async () => ['F-1', 'F-2', 'F-3'].map((id) => ({ ...proven, id }))),
     asked: vi.fn(async () => now),
     rule: vi.fn(async () => {
       now = { waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0 };
@@ -125,10 +133,24 @@ describe('the page of the questions', () => {
     expect(banner?.textContent).toContain('Waiting for you: 3 questions');
   });
 
+  it('has the ones on the findings of the review answered there, and not in the banner that says less', async () => {
+    const options = ['Correct it', 'All is well'];
+    const findings = { batch: 'slots', ids: ['F-1'], leave: options[1] };
+    const { banner } = await show([question('q1', { options, recommended: options[0], findings })]);
+    const names = [...(banner?.querySelectorAll('button') ?? [])].map((one) => one.textContent?.trim());
+    expect(names).toEqual(['Answer']);
+  });
+
   it('says which option lets the findings of the review go, in its own words', async () => {
     const options = ['Correct it', 'All is well'];
     const findings = { batch: 'slots', ids: ['F-1', 'F-3'], leave: options[1] };
-    const { page } = await show([question('q1', { options, recommended: options[0], findings })]);
+    const { bridge, page } = await show([question('q1', { options, recommended: options[0], findings })]);
+    expect(bridge.findings).toHaveBeenCalledWith('/work/clinic', { batch: 'slots' });
+    // What it speaks of is there, in the words of the review, and nothing else that it found.
+    await vi.waitFor(() => expect(page.querySelectorAll('.ask .sheet-findings li')).toHaveLength(2));
+    const listed = page.querySelector('.sheet-findings')?.textContent;
+    for (const words of ['F-1', 'F-3', 'No slot in the past', 'src/a.ts:12']) expect(listed).toContain(words);
+    expect(listed).not.toContain('F-2');
     const shown = [...page.querySelectorAll('.choice')].map((one) => one.textContent);
     expect(shown[1]).toContain('Lets go, without a correction: F-1, F-3');
     expect(shown.filter((one) => one?.includes('Lets go'))).toHaveLength(1);

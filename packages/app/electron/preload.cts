@@ -15,6 +15,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   agree: (path, print) => ipcRenderer.invoke('project:agree', path, print),
   checklist: (path, stage) => ipcRenderer.invoke('project:checklist', path, stage),
   output: (path, place, box) => ipcRenderer.invoke('project:output', path, place, box),
+  findings: (path, place) => ipcRenderer.invoke('project:findings', path, place),
   signStage: (path, print) => ipcRenderer.invoke('project:sign', path, print),
   where: (path) => ipcRenderer.invoke('project:where', path),
   asked: (path) => ipcRenderer.invoke('project:asked', path),

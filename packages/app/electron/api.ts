@@ -4,6 +4,7 @@ import type {
   DecisionRecord,
   Doing,
   Expected,
+  Finding,
   Gate,
   IdentityField,
   Kit,
@@ -31,6 +32,7 @@ export type {
   Choice,
   DecisionRecord,
   Expected,
+  Finding,
   IdentityField,
   Kit,
   KitFile,
@@ -239,6 +241,8 @@ export interface Bridge {
   checklist(path: string, stage?: number): Promise<Checklist | undefined>;
   /** What the last run of a box printed, as it is. Nothing when it is not on this machine any more. */
   output(path: string, place: Place, box: string): Promise<string | undefined>;
+  /** What the review found in a batch, the closed ones too. */
+  findings(path: string, place: Place): Promise<Finding[]>;
   /**
    * Signs the gate of the stage that was shown, and goes to the next one. Says no when it has changed since, and fails
    * without a signature when the next stage cannot be opened.

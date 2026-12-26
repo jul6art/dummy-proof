@@ -120,6 +120,7 @@ function serveProjects(
   answer('project:output', (path, place, box) =>
     workspaces.output(list.check(path), checkPlace(place), checkText(box)),
   );
+  answer('project:findings', (path, place) => workspaces.findings(list.check(path), checkPlace(place)));
   answer('project:sign', (path, print) => workspaces.sign(list.check(path), checkText(print)));
   answer('project:where', (path) => workspaces.where(list.check(path)));
   answer('project:asked', (path) => workspaces.asked(list.check(path)));

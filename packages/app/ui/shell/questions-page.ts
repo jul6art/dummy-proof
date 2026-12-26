@@ -17,6 +17,7 @@ import { Card } from '../kit/surfaces';
 import { aboutOf, labelOf, optionsFor, optionText, takesOwnWords } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
+import { Findings } from './findings';
 import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
 import { Readings } from './readings';
@@ -26,7 +27,7 @@ import { WaiverCard } from './waiver-card';
 /** All that the agent asks, on one page. The person picks an option, or writes their own answer, and records them all. */
 @Component({
   selector: 'dp-questions-page',
-  imports: [Button, Card, Choices, LicenseTexts, Meter, Outside, Readings, T, WaiverCard, Writing],
+  imports: [Button, Card, Choices, Findings, LicenseTexts, Meter, Outside, Readings, T, WaiverCard, Writing],
   host: { class: 'asks' },
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'ask.page' | t }}</h2>
@@ -55,6 +56,10 @@ import { WaiverCard } from './waiver-card';
               <dp-readings [path]="path()" [only]="only" (opened)="isOpened.set($event)" />
             }
             <p class="hint">{{ 'ask.why' | t: { why: drawn(one.question.why) } }}</p>
+            <!-- What it speaks of, as the review wrote it: the one who asks is the one it is held against. -->
+            @if (one.question.findings; as found) {
+              <dp-findings [path]="path()" [place]="{ batch: found.batch }" [ids]="found.ids" />
+            }
             <!-- What they open is there already, by its name. -->
             @if (one.question.field; as field) {
               @if (field !== 'reads') {
