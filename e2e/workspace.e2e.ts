@@ -40,8 +40,8 @@ console.log('\\u001b[31m' + count + ' tests\\u001b[0m <script>globalThis.injecte
 `;
 
 /** A project the app already knows, that agreed to what its boxes run. */
-async function project(checklist: BoxTemplate[]): Promise<Project> {
-  const root = test.info().outputPath('work', name);
+async function project(checklist: BoxTemplate[], folder: string = name): Promise<Project> {
+  const root = test.info().outputPath('work', folder);
   await mkdir(root, { recursive: true });
   execFileSync('git', ['init', '-q'], { cwd: root });
   execFileSync('git', ['config', 'core.excludesFile', devNull], { cwd: root });
@@ -49,7 +49,7 @@ async function project(checklist: BoxTemplate[]): Promise<Project> {
   await writeFile(join(root, '.gitignore'), 'out/\n');
   await writeFile(join(root, 'plan.md'), 'The plan\n');
   await mkdir(data(), { recursive: true });
-  const known = [{ path: root, name, lastOpened: '2026-01-09T00:00:00.000Z' }];
+  const known = [{ path: root, name: folder, lastOpened: '2026-01-09T00:00:00.000Z' }];
   await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
   const agreements = join(data(), 'agreements.json');
   const commands = checklist.flatMap(({ expects }) =>
@@ -60,8 +60,8 @@ async function project(checklist: BoxTemplate[]): Promise<Project> {
 }
 
 /** The same one in its third batch of seven, with this checklist. */
-async function inBatch(checklist: BoxTemplate[]): Promise<Project> {
-  const made = await project(checklist);
+async function inBatch(checklist: BoxTemplate[], folder?: string): Promise<Project> {
+  const made = await project(checklist, folder);
   const ids = [
     '0001-the-base',
     '0002-the-agenda',
@@ -110,16 +110,12 @@ const gate = (window: Page) => window.locator('.gate');
 const picture = (window: Page, file: string) =>
   window.screenshot({ path: test.info().outputPath(`${file}.png`), scale: 'css' });
 
-/**
- * Compares a part of the screen with the same one of its mockup. Drawn on macOS: the other systems shape letters their
- * own way, which these few pixels cannot tell from a mistake.
- */
+/** Compares a part of the screen with the same one of its mockup. */
 async function compare(
   window: Page,
   name: string,
   clip: { x: number; y: number; width: number; height: number },
 ) {
-  if (process.platform !== 'darwin') return;
   expect(await window.screenshot({ clip, scale: 'css' })).toMatchSnapshot(`workspace-${name}.png`, {
     maxDiffPixelRatio: 0.02,
   });
@@ -133,30 +129,42 @@ async function corner(window: Page, card: string): Promise<{ x: number; y: numbe
 }
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`the workspace is the one of the mockups: ${theme}`, async () => {
+  test(`the workspace shows its session and its stages in both languages: ${theme}`, async () => {
     const made = await inBatch(mocked);
     for (const id of ['acceptance', 'plan', 'full', 'lint']) await prove(made, { batch }, id);
     const { app, window } = await open({ settings: { theme, language: 'en' } });
     await expect(window.locator('.header').getByText('Batch 3 of 7')).toBeVisible();
     await picture(window, `session-${theme}`);
-    await compare(window, `head-${theme}`, { x: 251, y: 0, width: 460, height: 60 });
-    const side = { ...(await corner(window, '.work-side .eight')), width: 200, height: 340 };
-    await compare(window, `session-rail-${theme}`, side);
     await tab(window, 'Stages').click();
     await expect(gate(window)).toContainText('Batch 3 · Booking an appointment');
     await expect(gate(window)).toContainText('3 of 7 boxes proven');
     await picture(window, `stages-${theme}`);
-    const rail = { ...(await corner(window, '.gates-stages')), width: 200, height: 340 };
-    await compare(window, `rail-${theme}`, rail);
-    const list = { ...(await corner(window, '.gate')), width: 380, height: 92 };
-    await compare(window, `list-${theme}`, list);
     await window.getByRole('button', { name: 'Passer en français' }).click();
-    await expect(gate(window)).toContainText('3 cases prouvées sur 7');
+    await expect(gate(window)).toContainText('Cases prouvées : 3 sur 7');
     await gate(window)
       .getByRole('button', { name: /Lint et types/ })
       .click();
     await expect(window.locator('.sheet-output')).toBeVisible();
     await picture(window, `stages-${theme}-fr`);
+    await quit(app);
+  });
+
+  test(`four parts of the workspace are the ones of the mockups: ${theme}`, async () => {
+    // The other systems shape letters their own way, which these few pixels cannot tell from a mistake.
+    test.skip(process.platform !== 'darwin', 'The mockups were drawn on macOS');
+    const made = await inBatch(mocked);
+    for (const id of ['acceptance', 'plan', 'full', 'lint']) await prove(made, { batch }, id);
+    const { app, window } = await open({ settings: { theme, language: 'en' } });
+    await expect(window.locator('.header').getByText('Batch 3 of 7')).toBeVisible();
+    await compare(window, `head-${theme}`, { x: 251, y: 0, width: 460, height: 60 });
+    const side = { ...(await corner(window, '.work-side .eight')), width: 200, height: 340 };
+    await compare(window, `session-rail-${theme}`, side);
+    await tab(window, 'Stages').click();
+    await expect(gate(window)).toContainText('3 of 7 boxes proven');
+    const rail = { ...(await corner(window, '.gates-stages')), width: 200, height: 340 };
+    await compare(window, `rail-${theme}`, rail);
+    const list = { ...(await corner(window, '.gate')), width: 380, height: 92 };
+    await compare(window, `list-${theme}`, list);
     await quit(app);
   });
 }
@@ -172,13 +180,14 @@ async function writeBrief({ root }: Project): Promise<void> {
 }
 
 test('the name of the project stays in sight in each tab, down to the smallest window', async () => {
-  await inBatch(mocked);
+  const long = `${name} for the vets, the dentists and the physiotherapists of the three valleys of the region`;
+  await inBatch(mocked, long);
   const { app, window } = await open();
   for (const width of [1440, 1024]) {
     await window.setViewportSize({ width, height: 700 });
     for (const label of ['Stages', 'Session']) {
       await tab(window, label).click();
-      const heading = window.getByRole('heading', { name, level: 1 });
+      const heading = window.getByRole('heading', { name: long, level: 1 });
       await expect(heading).toBeInViewport({ ratio: 1 });
       // Whole, not cut short with an ellipsis.
       expect(await heading.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
@@ -201,7 +210,7 @@ test('a box ticked by another program is ticked on screen within a second', asyn
   await prove(made, { stage: 0 }, 'brief');
   await expect(row).toContainText('docs/history.md is there · just now', { timeout: 1000 });
   await expect(row).toContainText('Proven');
-  await expect(gate(window)).toContainText('1 of 1 boxes proven');
+  await expect(gate(window)).toContainText('1 of 1 box proven');
   await quit(app);
 });
 
@@ -312,9 +321,14 @@ test('all of it is done from the keyboard, and each state has a word', async () 
 
 test('the header says which parts of the plugin have answered', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
-  await project([brief]);
+  const { root } = await project([brief]);
+  // The ones of an agent that was there before say nothing of this one.
+  const before = ['start', 'SessionStart', 'server'].map((one) =>
+    JSON.stringify({ event: `session/${one}` }),
+  );
+  await writeFile(join(root, '.dummy-proof/journal.jsonl'), `${before.join('\n')}\n`);
   const { app, window } = await open();
-  const connections = window.locator('.project-connections');
+  const connections = window.locator('.project-connections summary');
   await expect(connections).toHaveText('Connections 0 of 2');
   const tell = async (step: object) => {
     await window.keyboard.type(JSON.stringify(step));
@@ -325,6 +339,13 @@ test('the header says which parts of the plugin have answered', async () => {
   await tell({ call: 'state' });
   await expect(connections).toHaveText('Connections 2 of 2');
   await expect(connections).toHaveClass(/chip-ok/);
-  await window.getByRole('button', { name: 'Stop' }).click();
+  // What they are is said to the keyboard too.
+  await connections.press('Enter');
+  await expect(window.locator('.project-connections p')).toBeVisible();
+  await window.locator('.xterm-helper-textarea').focus();
+  await window.keyboard.type('bye');
+  await window.keyboard.press('Enter');
+  await expect(window.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await expect(connections).toHaveCount(0);
   await quit(app);
 });

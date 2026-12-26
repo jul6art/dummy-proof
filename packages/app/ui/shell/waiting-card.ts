@@ -3,22 +3,9 @@ import type { Waiting } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Card } from '../kit/surfaces';
 import { T } from '../text/translator';
+import { commandLine } from '../text/written';
 import { BRIDGE, Preferences } from './preferences';
 import { Workbench } from './workbench';
-
-const lookalike = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
-
-/**
- * An argument as it is: what has a space, what a screen would not show, or a letter that looks like another one, is
- * written out.
- */
-const written = (one: string): string =>
-  /^[\p{L}\p{N}_./:=@%+,-]+$/u.test(one) && !lookalike.test(one)
-    ? one
-    : JSON.stringify(one).replace(
-        /[\p{C}\p{Zl}\p{Zp}\p{Script=Cyrillic}\p{Script=Greek}]/gu,
-        (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`,
-      );
 
 /** What a project brings and would have run on this machine, until the person agrees to it. All of it is shown. */
 @Component({
@@ -68,9 +55,7 @@ export class WaitingCard {
   protected readonly failed = signal(false);
   /** They agreed to what is still on screen, and it could not be written down. */
   protected readonly refused = signal(false);
-  protected readonly commands = computed(() => [
-    ...new Set(this.waiting()?.commands.map((command) => command.map(written).join(' '))),
-  ]);
+  protected readonly commands = computed(() => [...new Set(this.waiting()?.commands.map(commandLine))]);
   protected readonly description = computed(() => {
     const said = this.waiting()?.pack?.description;
     return said?.[this.preferences.language()] ?? said?.en;

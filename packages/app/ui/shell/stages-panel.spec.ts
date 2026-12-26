@@ -182,15 +182,31 @@ describe('the gate of a stage', () => {
 
 describe('the proof of a box', () => {
   it('draws what a terminal would obey, and never reads it as a page', async () => {
-    const output = vi.fn(async () => '\x1b[31mred\x1b[0m\r\n<script>alert(1)</script>\u202e\tend\r');
+    const output = vi.fn(async () => '\x1b[31mred\x1b[0m\r\n<script>alert(1)</script>\u202e\u061c\tend\r');
     const { page, press } = await panel(gate(), { output });
     await press('The suite is green');
     await vi.waitFor(() => expect(page.querySelector('.sheet-output')).not.toBeNull());
     expect(output).toHaveBeenCalledWith('/work/clinic', { stage: 3 }, 'suite');
     const said = page.querySelector('.sheet-output')?.textContent;
-    expect(said).toBe('␛[31mred␛[0m\n<script>alert(1)</script>\ufffd\tend␍');
+    expect(said).toBe('␛[31mred␛[0m\n<script>alert(1)</script>\ufffd\ufffd\tend␍');
     expect(page.querySelector('script')).toBeNull();
     expect(page.querySelector('.sheet')?.textContent).toContain('npm test');
+  });
+
+  it('writes out what a command or the name of a file would hide', async () => {
+    const [suite, plan] = gate().boxes;
+    const last = { ...passed, command: ['npm', 'te\u202est'], files: ['a\u202eb.md'] };
+    const waits = { type: 'file', path: 'p\u202elan.md' };
+    const boxes = [
+      { ...suite, last },
+      { ...plan, expects: waits },
+    ];
+    const { page, press } = await panel(gate({ boxes }));
+    await press('The suite is green');
+    expect(page.querySelector('.sheet')?.textContent).toContain('npm "te\\u{202e}st"');
+    expect(page.textContent).toContain('a\ufffdb.md');
+    expect(page.textContent).toContain('p\ufffdlan.md');
+    expect(page.textContent).not.toContain('\u202e');
   });
 
   it('says that nothing was printed, that it is gone, or that nothing was tried', async () => {

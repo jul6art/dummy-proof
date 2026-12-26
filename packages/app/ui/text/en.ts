@@ -84,6 +84,7 @@ export const en = {
   'checklist.stage': 'Stage checklist',
   'checklist.batch': 'Batch checklist',
   'checklist.batch.title': 'Batch {position} · {name}',
+  'checklist.proven.one': '{proven} of 1 box proven',
   'checklist.proven': '{proven} of {count} boxes proven',
   'checklist.none': 'This project has no checklist yet.',
   'checklist.failed': 'The state of this project cannot be read.',

@@ -2,6 +2,7 @@ import type { BoxSeen, Expected, Reason } from '../../electron/api';
 import type { BoxState } from '../kit/box';
 import type { PlainKey, TextKey } from './en';
 import type { Translator } from './translator';
+import { commandLine, drawn } from './written';
 
 export interface Summary {
   state: BoxState;
@@ -33,7 +34,7 @@ function expectedText(expects: Expected, t: Translator): string {
         ? t.text('expects.tests.floor', { count: expects.atLeast })
         : t.text('expects.tests');
     case 'command':
-      return t.text('expects.command', { command: expects.command.join(' ') });
+      return t.text('expects.command', { command: commandLine(expects.command) });
     case 'score':
       return t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
     case 'file':
@@ -102,7 +103,7 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'not-signed':
       return expectedText(expected, t);
     case 'not-agreed':
-      return t.text('expects.agreement', { command: proof.command?.join(' ') ?? '' });
+      return t.text('expects.agreement', { command: commandLine(proof.command ?? []) });
     case 'red-tests':
       return t.text('reason.red-tests', { text, red: (count?.failures ?? 0) + (count?.errors ?? 0) });
     case 'fewer-tests':
@@ -129,11 +130,13 @@ function refusedText(proof: Proof, t: Translator): string {
 }
 
 /** A box in one line: the proof that ticked it and when, who let it go and why, or what it waits for. */
-export function summaryOf(
-  { status, expects, last, stale, waiver }: BoxSeen,
-  now: number,
-  t: Translator,
-): Summary {
+export function summaryOf(seen: BoxSeen, now: number, t: Translator): Summary {
+  const { state, text } = lineOf(seen, now, t);
+  // The names of files, and the words of a checklist, come from the project.
+  return { state, text: drawn(text) };
+}
+
+function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, t: Translator): Summary {
   const dated = (text: string, at: string) => t.text('proof.when', { text, when: whenOf(at, now, t) });
   if (status === 'waived' && waiver) {
     // The engine writes no name: the files of a project can be public.

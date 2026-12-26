@@ -27,13 +27,12 @@ import { Workbench } from './workbench';
             <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
           }
           @if (connections(); as count) {
-            <dp-chip
-              class="project-connections"
-              [tone]="count.answered === 2 ? 'ok' : 'quiet'"
-              [title]="'project.connections.hint' | t"
-            >
-              {{ 'project.connections' | t: { count: count.answered } }}
-            </dp-chip>
+            <details class="project-connections">
+              <summary class="chip" [class.chip-ok]="count.answered === 2">
+                {{ 'project.connections' | t: { count: count.answered } }}
+              </summary>
+              <p class="card">{{ 'project.connections.hint' | t }}</p>
+            </details>
           }
         }
       </div>
