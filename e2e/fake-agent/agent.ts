@@ -79,7 +79,8 @@ async function play(file: string): Promise<void> {
 
 /**
  * Reads keys the way the real one does: a paste is one block, Enter validates, Escape interrupts, and both
- * together make a new line. It repeats every message it receives, and knows nine:
+ * together make a new line. It says what its command line has it begin with, repeats every message it receives, and
+ * knows nine:
  *   {"stop":true}  does one thing with its plugin, see act()
  *   where         prints its command line, its folder, the terminal it believes to be in and its process
  *   say "\\u001b"  prints a JSON string as it is, control characters included
@@ -161,6 +162,9 @@ function talk(): void {
   stdout.on('resize', () => print(`${stdout.columns}x${stdout.rows}`));
   // Asks the terminal to mark its pastes.
   print('\x1b[?2004hready');
+  const session = process.argv.indexOf('--session-id');
+  const prompt = session < 0 ? undefined : process.argv[session + 2];
+  if (prompt) print(`begins with ${JSON.stringify(prompt)}`);
 }
 
 const scenario = process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO;

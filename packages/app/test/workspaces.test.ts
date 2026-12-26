@@ -284,6 +284,8 @@ it('starts a project with its brief, once', async () => {
 it('fills the identity sheet with what the person says, and says why when it does not', async () => {
   expect(await workspaces.identity(join(work, 'nowhere'))).toBeUndefined();
   expect(await workspaces.identity(root)).toMatchObject({ repository: 'none', values: {} });
+  // The agent begins by itself, as long as something is missing and nothing is asked.
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
   expect(await workspaces.fill(root, 'interfaceLanguages', 'en, fr')).toBe('kept');
   expect(await workspaces.fill(root, 'visibility', 'for my friends')).toBe('damaged');
   expect(await workspaces.fill(root, 'constructor', 'x')).toBe('damaged');
@@ -299,7 +301,9 @@ it('fills the identity sheet with what the person says, and says why when it doe
   });
   const asked = { ...question, options: ['MIT', 'Mine'], recommended: 'MIT', field: 'license' as const };
   const [id = ''] = await ask(project, [asked]);
+  expect(await workspaces.firstWords(root)).toBeUndefined();
   expect(await workspaces.rule(root, [{ id, answer: 'Mine' }])).toBe('kept');
+  expect(await workspaces.firstWords(root)).toBeUndefined();
   expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'Mine' } });
 });
 

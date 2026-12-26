@@ -175,6 +175,7 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
     'Start with the tool "state" of the plugin dummy-proof. ' +
+    (state.stage === 0 ? 'The skill "dummy-proof:kickoff" leads this stage. ' : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
   return { words, told };
 }

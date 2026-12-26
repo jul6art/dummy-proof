@@ -12,6 +12,12 @@ interface Files {
   env: Record<string, string>;
 }
 
+/** The folders the person opened to the agent, and the message that a new conversation starts with. */
+export interface Beginning {
+  folders?: string[];
+  prompt?: string | undefined;
+}
+
 /**
  * Three options, and the folders the person opened when there are some: the model, the effort and the permissions are
  * the ones of the person.
@@ -20,9 +26,10 @@ export function argumentsOf(
   { plugin, settings }: Pick<Files, 'plugin' | 'settings'>,
   id: string,
   resumed: boolean,
-  folders: string[] = [],
+  { folders = [], prompt }: Beginning = {},
 ): string[] {
   const own = ['--plugin-dir', plugin, '--settings', settings, resumed ? '--resume' : '--session-id', id];
+  if (prompt) own.push(prompt);
   // Before the others: this option takes all that follows it.
   return folders.length > 0 ? ['--add-dir', ...folders, ...own] : own;
 }
@@ -117,7 +124,7 @@ export class Sessions {
     return [...this.sessions].filter(([, { terminal }]) => terminal).map(([path]) => path);
   }
 
-  start(path: string, how: Start, size: Size, agent: Installed, folders: string[] = []): void {
+  start(path: string, how: Start, size: Size, agent: Installed, beginning: Beginning = {}): void {
     // Asked for before the app left, and ready after: nobody would end this one.
     if (this.leaving) return;
     const before = this.sessions.get(path);
@@ -132,7 +139,7 @@ export class Sessions {
       end: '',
       stopped: Number.NEGATIVE_INFINITY,
     };
-    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, folders), {
+    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, beginning), {
       name: 'xterm-256color',
       cwd: path,
       cols: size.columns,

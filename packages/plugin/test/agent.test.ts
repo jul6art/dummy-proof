@@ -18,6 +18,7 @@ import {
   ask,
   connectionsOf,
   gateOf,
+  identityOf,
   isAtRest,
   note,
   pendingOf,
@@ -899,4 +900,28 @@ it('has the command that the hooks know, and it takes no tool that writes', asyn
   expect(head['disallowed-tools'].split(' ')).toEqual(['Write', 'Edit', 'NotebookEdit', 'Agent']);
   const { name } = JSON.parse(await readFile(join(pluginFolder, '.claude-plugin/plugin.json'), 'utf8'));
   expect(`/${name}:${head.name}`).toBe('/dummy-proof:where');
+});
+
+it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'kickoff' });
+  const project = await start();
+  const { missing, values } = await identityOf(project);
+  const known = [...missing, ...Object.keys(values), 'url', 'domain', 'remote'];
+  const lines = text.split('\n').filter((line) => line.startsWith('- '));
+  const named = lines.flatMap((line) =>
+    [...(line.split(':')[0]?.matchAll(/`(\w+)`/g) ?? [])].map(([, name]) => String(name)),
+  );
+  expect(named).toHaveLength(11);
+  expect(named.filter((name) => !known.includes(name))).toEqual([]);
+  const [tools = ''] = await play(project.root, [{ tools: true }]);
+  for (const tool of ['state', 'ask', 'prove']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(tools).toContain(`"name":"${tool}"`);
+  }
+  // The agent is told of it when its session starts, at this stage and at no other.
+  const session = [{ event: 'SessionStart', with: { source: 'startup' } }];
+  expect((await play(project.root, session))[0]).toContain('"dummy-proof:kickoff" leads this stage');
+  await goTo(project, 1);
+  expect((await play(project.root, session))[0]).not.toContain('kickoff');
 });

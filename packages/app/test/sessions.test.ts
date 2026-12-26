@@ -21,8 +21,13 @@ describe('the command of a session', () => {
   });
 
   it('opens the folders of the person, and none of its other options is one of them', () => {
-    const [option, ...others] = argumentsOf(files, 'some-id', false, ['/a', '/b']);
+    const [option, ...others] = argumentsOf(files, 'some-id', false, {
+      folders: ['/a', '/b'],
+      prompt: '/dummy-proof:kickoff',
+    });
     expect([option, ...others.slice(0, 3)]).toEqual(['--add-dir', '/a', '/b', '--plugin-dir']);
+    // It is a message, and not the value of an option.
+    expect(others.slice(-3)).toEqual(['--session-id', 'some-id', '/dummy-proof:kickoff']);
   });
 
   it('asks for the same conversation when it is resumed', () => {

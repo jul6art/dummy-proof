@@ -901,10 +901,11 @@ for (const theme of ['dark', 'light'] as const) {
     }, root);
     await window.getByRole('textbox', { name: 'Your idea' }).fill('A booking tool for clinics');
     await window.getByRole('textbox', { name: 'Your idea' }).press('Enter');
-    await expect(screen(window)).toContainText('ready');
+    // The agent begins by itself: the person has said what they want.
+    await expect(screen(window)).toContainText('begins with "/dummy-proof:kickoff"');
     const act = (step: object) => tell(window, JSON.stringify(step));
     await act({ event: 'SessionStart', with: { source: 'startup' } });
-    await expect(screen(window)).toContainText('Where the project is');
+    await expect(screen(window)).toContainText('leads this stage');
     const panel = window.locator('dp-identity-panel');
     const row = (field: string) => panel.locator(`[data-field="${field}"]`);
     await expect(row('license')).toContainText('to answer');
@@ -964,6 +965,7 @@ for (const theme of ['dark', 'light'] as const) {
     await project(back, 'clinic').click();
     await expect(screen(back)).toContainText('ready');
     await expect(back.locator('dp-identity-panel')).toContainText('Chaque champ est rempli.');
+    await expect(screen(back)).not.toContainText('begins with');
     await back.screenshot({ path: test.info().outputPath(`kickoff-${theme}-fr.png`), scale: 'css' });
     await quit(again);
   });
