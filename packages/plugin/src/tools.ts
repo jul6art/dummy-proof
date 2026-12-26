@@ -12,6 +12,7 @@ import {
   readState,
   requestWaiver,
   rulingsOf,
+  whereOf,
   writableNow,
 } from '@dummy-proof/engine';
 
@@ -53,6 +54,22 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   };
 }
 
+/** The boxes and the batches by their names: the person sees the rest on their page. */
+async function whereWeAre(project: Project): Promise<Record<string, unknown>> {
+  const { boxes, ...rest } = await whereOf(project);
+  return {
+    ...rest,
+    boxes: boxes.map(({ id, label, status, last, stale, waiver }) => ({
+      id,
+      label,
+      status,
+      ...(status === 'empty' && last?.reason ? { reason: last.reason } : {}),
+      ...(stale ? { reason: 'out-of-date' } : {}),
+      ...(waiver ? { waivedFor: waiver.reason } : {}),
+    })),
+  };
+}
+
 const text = (description: string) => ({ type: 'string', minLength: 1, maxLength: 4_000, description });
 
 /** What the agent can ask of the engine. Nothing here signs, waives or ticks a box without a proof. */
@@ -69,11 +86,12 @@ export const tools: Record<string, Tool> = {
   where: {
     title: 'Where we are',
     description:
-      'Reads the state again at this instant, to tell the person where the project is. It changes nothing: neither do ' +
-      'you while you answer them.',
+      'Reads at this instant where the project is, to tell the person: its status, its gate, what waits for them, the ' +
+      'proof that runs, the last commit and what is not committed. It changes nothing: neither do you while you answer ' +
+      'them.',
     takes: {},
     isReadOnly: true,
-    run: stateOf,
+    run: whereWeAre,
   },
   prove: {
     title: 'Prove a box',

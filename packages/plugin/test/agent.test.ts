@@ -14,8 +14,19 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ask, connectionsOf, gateOf, isAtRest, note, pendingOf, prove, readState } from '@dummy-proof/engine';
+import {
+  ask,
+  connectionsOf,
+  gateOf,
+  isAtRest,
+  note,
+  pendingOf,
+  prove,
+  readState,
+  turnOf,
+} from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
 
 const place = { stage: 0 };
@@ -385,6 +396,57 @@ describe('the hooks', () => {
     );
   });
 
+  it('hold the agent still while it answers where the project is, and let it stop', async () => {
+    const project = await start();
+    const { root } = project;
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const story = { file_path: join(root, 'docs/history.md'), content: 'Once\n' };
+    const ran = (command: string) => ({ use: 'Bash', input: { command } });
+    const tools = (names: string[]) =>
+      names.map((name) => ({ event: 'PreToolUse', with: { tool_name: name, tool_input: {} } }));
+    const state = 'mcp__plugin_dummy-proof_state__';
+    for (const prompt of ['/dummy-proof:where', '/? in short']) {
+      const said = await play(root, [
+        { event: 'UserPromptSubmit', with: { prompt } },
+        { use: 'Write', input: story },
+        ran('git commit -m "All"'),
+        ran('git status && touch more'),
+        ran('git diff --output=more'),
+        ran('git -c core.pager=touch status'),
+        ran('ls\ntouch more'),
+        ...tools(['Edit', 'NotebookEdit', 'PowerShell', 'Monitor', 'Agent', 'AskUserQuestion']),
+        ...tools([`${state}prove`, `${state}ask`, 'mcp__other__where']),
+        { use: 'Read', input: { file_path: join(root, 'ready.md') } },
+        ran('git status --short'),
+        ran('ls'),
+        ...tools([`${state}where`, `${state}state`]),
+        // It is not sent back to its boxes. The turn is over, and the next one is a turn like the others.
+        { stop: true },
+        { event: 'UserPromptSubmit', with: { prompt: 'Go on: /? was a question' } },
+        { stop: true },
+      ]);
+      const refused = said.map((one) => one.startsWith('refused: This is a question, not a go-ahead'));
+      expect(refused, prompt).toEqual([false, ...Array(15).fill(true), ...Array(8).fill(false)]);
+      expect(said.at(-3), prompt).toBe('stopped');
+      expect(said.at(-1), prompt).toContain('The gate is closed');
+    }
+    await expect(access(join(root, 'more'))).rejects.toThrow();
+    const [written] = await play(root, [{ use: 'Write', input: story }]);
+    expect(written).toBe('done');
+  });
+
+  it('say that the agent is at work again once its permission is answered', async () => {
+    const project = await start();
+    const events = async (...steps: object[]) => {
+      await play(project.root, steps);
+      return (await turnOf(project))?.event;
+    };
+    const batch = { event: 'PostToolBatch', with: { tool_calls: [] } };
+    expect(await events({ event: 'UserPromptSubmit' }, batch)).toBe('UserPromptSubmit');
+    expect(await events({ event: 'PermissionRequest' })).toBe('PermissionRequest');
+    expect(await events(batch)).toBe('PostToolBatch');
+  });
+
   it('tell the answers of the person to a session that starts, once', async () => {
     const project = await start();
     const starts = async () =>
@@ -675,4 +737,31 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     expect(code, program).not.toContain('"the person"');
     expect(code, program).not.toContain('answerWaiver');
   }
+});
+
+it('says where the project is with the tool of the command, from what is there now', async () => {
+  const project = await start();
+  const { root } = project;
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const [first] = await play(root, [{ call: 'where' }]);
+  expect(read(first).value).toMatchObject({
+    status: 'waiting',
+    for: 'agent',
+    boxes: [{ id: 'brief', status: 'empty' }, { id: 'sheet' }],
+    repository: { changed: 0 },
+  });
+  await write(project, 'more.md');
+  const [second] = await play(root, [{ call: 'where' }]);
+  expect(read(second).value).toMatchObject({ repository: { changed: 1 } });
+  // What a box runs is for the tool "state".
+  expect(second).not.toContain('expects');
+});
+
+it('has the command that the hooks know, and it takes no tool that writes', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/where/SKILL.md'), 'utf8');
+  const head = parse(text.split('---\n')[1] ?? '');
+  expect(head).toMatchObject({ name: 'where' });
+  expect(head['disallowed-tools'].split(' ')).toEqual(['Write', 'Edit', 'NotebookEdit', 'Agent']);
+  const { name } = JSON.parse(await readFile(join(pluginFolder, '.claude-plugin/plugin.json'), 'utf8'));
+  expect(`/${name}:${head.name}`).toBe('/dummy-proof:where');
 });

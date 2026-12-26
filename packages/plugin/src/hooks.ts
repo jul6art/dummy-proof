@@ -15,9 +15,11 @@ import {
   refusalToTouch,
   refusalToWrite,
   strayed,
+  turnOf,
   untold,
   writableNow,
 } from '@dummy-proof/engine';
+import { isWhere, refusalWhileAnswering } from './answering.ts';
 import { findProject } from './project.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
@@ -85,6 +87,10 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
   const tool = event.tool_name;
   const input = Object(event.tool_input) as Record<string, unknown>;
   const cwd = typeof event.cwd === 'string' ? event.cwd : project.root;
+  if ((await turnOf(project))?.isQuestion) {
+    const refused = refusalWhileAnswering(String(tool), input, ours);
+    if (refused) return refused;
+  }
   switch (tool) {
     case 'Write':
     case 'Edit':
@@ -166,6 +172,8 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return reason ? deny(reason) : undefined;
     }
     case 'PostToolBatch': {
+      // The person answered what it asked in its terminal: it is at work again.
+      if ((await turnOf(project))?.event === 'PermissionRequest') await note(project, event);
       const files = await noteStrays(project);
       if (files.length === 0) return undefined;
       const shown = files.length > 20 ? [...files.slice(0, 20), `and ${files.length - 20} more`] : files;
@@ -176,7 +184,9 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return { hookSpecificOutput: { hookEventName: event, additionalContext } };
     }
     case 'Stop': {
-      const reason = await refusalToStop(project);
+      // It answered where the project is: it is not sent back to its boxes for that.
+      const isAnswered = (await turnOf(project))?.isQuestion;
+      const reason = isAnswered ? undefined : await refusalToStop(project);
       if (reason) return { decision: 'block', reason };
       await note(project, event);
       return undefined;
@@ -190,6 +200,8 @@ export async function answer(input: HookInput, folder: string): Promise<object |
     }
     // Where the agent is in its turn: the app types nothing in the middle of one. Not a word of what is said.
     case 'UserPromptSubmit':
+      await note(project, event, isWhere(input.prompt) ? { asks: true } : {});
+      return undefined;
     case 'PermissionRequest':
     case 'Interrupt':
       await note(project, event);

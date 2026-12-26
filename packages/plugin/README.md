@@ -7,6 +7,8 @@ settings of the agent or of the person.
   back to it, three times at most.
 - **A server of tools**, `state`, reads the state of the project and has a box proven by the engine. No tool signs,
   waives, or ticks a box without a proof. It speaks on its standard streams, and opens no port.
+- **A command**, `/dummy-proof:where`, has the agent say where the project is. While it answers, it writes, commits and
+  starts nothing. A project can have a shorter name for it, `/?`, in a file of its own.
 
 ## What it holds, and what it does not
 
