@@ -24,11 +24,10 @@ export {
 } from './packs.ts';
 export { connectionsOf, type Progress, readProgress } from './progress.ts';
 export { createProject, type Documents, openProject, type Project, pathInside } from './project.ts';
-export { outputOf, printedFor, prove, toSign } from './prove.ts';
+export { outputOf, printedFor, prove, runningOf, toSign } from './prove.ts';
 export {
   type Answer,
   ask,
-  isAtRest,
   noteTold,
   type Pending,
   pendingOf,
@@ -55,3 +54,5 @@ export {
 } from './stages.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
 export { refusalToStop, strayed } from './stop.ts';
+export { isAtRest, type Turn, turnOf } from './turn.ts';
+export { type Repository, type Where, whereOf } from './where.ts';

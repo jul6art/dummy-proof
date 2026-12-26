@@ -175,23 +175,3 @@ export async function untold(project: Project): Promise<Answer[]> {
 export async function noteTold(project: Project, answers: Answer[]): Promise<void> {
   if (answers.length > 0) await log(project, 'told', { answers: answers.map(({ id }) => id) });
 }
-
-/** What the plugin writes when the agent ends its turn, and what it writes when it is in one, or asks the person. */
-const rest = ['Stop', 'Interrupt', 'SessionStart'];
-const busy = ['UserPromptSubmit', 'PermissionRequest', 'SessionEnd'];
-
-/**
- * Whether the agent the app started reads a message, and nothing else. In the middle of a turn it could be asking for a
- * permission: a text and the Enter key would then answer in the place of the person.
- */
-export async function isAtRest({ root }: Project): Promise<boolean> {
-  const events = await readLines(root, journal);
-  const since = events.slice(events.findLastIndex(({ event }) => event === 'session/start') + 1);
-  const last = since.findLast(({ event, type, source }) => {
-    const name = String(event).replace('session/', '');
-    // A conversation that is made shorter starts again in the middle of a turn.
-    if (name === 'SessionStart') return source !== 'compact';
-    return rest.includes(name) || busy.includes(name) || (name === 'Notification' && type === 'idle_prompt');
-  });
-  return last !== undefined && !busy.includes(String(last.event).replace('session/', ''));
-}

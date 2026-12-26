@@ -216,6 +216,12 @@ function isLeft({ token, since }: Held): boolean {
   return Date.now() - since > (pid > 0 ? abandoned : nameless) || (pid > 0 && !isRunning(pid));
 }
 
+/** Whether a program at work holds this lock. */
+export async function isLocked(root: string, path: string): Promise<boolean> {
+  const found = await heldBy(await inside(root, path));
+  return found !== undefined && !isLeft(found);
+}
+
 /** Removes the lock of a program that was killed. */
 async function release(lock: string): Promise<void> {
   const found = await heldBy(lock);

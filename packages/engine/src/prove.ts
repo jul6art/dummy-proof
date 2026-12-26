@@ -6,11 +6,15 @@ import { isAgreed } from './agreements.ts';
 import { type Box, format, type Place, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
-import { alone, endOf, inside, write } from './files.ts';
+import { alone, endOf, inside, isLocked, read, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, wordsOf } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { readState } from './state.ts';
 import { digestOf } from './tree.ts';
+
+const raw = '.dummy-proof/proofs/raw';
+const lock = `${raw}/lock`;
+const running = `${raw}/running.json`;
 
 const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
 
@@ -98,9 +102,25 @@ export async function prove(
   };
   if (expected.type !== 'tests' && expected.type !== 'command') return work();
   // One run at a time: two of them would write the same report.
-  const raw = '.dummy-proof/proofs/raw';
   await mkdir(await inside(root, raw), { recursive: true });
-  return alone(root, work, { path: `${raw}/lock`, wait: Number.POSITIVE_INFINITY });
+  const run = async () => {
+    await write(root, running, JSON.stringify({ place, box: id, at: new Date().toISOString() }));
+    return work();
+  };
+  return alone(root, run, { path: lock, wait: Number.POSITIVE_INFINITY });
+}
+
+/** The proof that runs now, whichever program takes it. */
+export async function runningOf({
+  root,
+}: Project): Promise<{ place: Place; box: string; at: string } | undefined> {
+  if (!(await isLocked(root, lock))) return undefined;
+  try {
+    const { place, box, at } = JSON.parse((await read(root, running)) ?? '');
+    return typeof box === 'string' && typeof at === 'string' ? { place, box, at } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const signatureOf = ({ id, expects }: Box): string[] | undefined => {
