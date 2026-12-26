@@ -42,6 +42,8 @@ interface Tool {
   /** The names of what it takes, and their form. All of them are needed, and there is no other. */
   takes: Record<string, object>;
   isReadOnly: boolean;
+  /** Used at each turn: the agent has it from the start. It looks for the others when it needs them. */
+  isUpfront?: true;
   run(project: Project, given: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
 }
 
@@ -211,6 +213,7 @@ export const tools: Record<string, Tool> = {
       'you start, and after each proof.',
     takes: {},
     isReadOnly: true,
+    isUpfront: true,
     run: stateOf,
   },
   where: {
@@ -231,6 +234,7 @@ export const tools: Record<string, Tool> = {
       'that this project runs this command.',
     takes: { box: text('The id of the box, as the tool "state" gives it') },
     isReadOnly: false,
+    isUpfront: true,
     run: async (project, { box }, signal) => {
       const place = placeAtWork(await readState(project));
       const { passed, expected, ...proof } = await prove(project, place, String(box), { signal });
@@ -285,6 +289,7 @@ export const tools: Record<string, Tool> = {
       },
     },
     isReadOnly: false,
+    isUpfront: true,
     run: async (project, { questions }) => ({ waiting: await ask(project, questions as Question[]) }),
   },
   template: {
@@ -528,7 +533,7 @@ export const tools: Record<string, Tool> = {
 
 /** The tools as the protocol publishes them. */
 export const published: object[] = Object.entries(tools).map(
-  ([name, { title, description, takes, isReadOnly }]) => ({
+  ([name, { title, description, takes, isReadOnly, isUpfront }]) => ({
     name,
     title,
     description,
@@ -539,6 +544,7 @@ export const published: object[] = Object.entries(tools).map(
       additionalProperties: false,
     },
     annotations: { readOnlyHint: isReadOnly, openWorldHint: false },
+    ...(isUpfront ? { _meta: { 'anthropic/alwaysLoad': true } } : {}),
   }),
 );
 

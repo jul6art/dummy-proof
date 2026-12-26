@@ -809,7 +809,12 @@ describe('the server', () => {
     const { root } = await start();
     const [listed] = await play(root, [{ tools: true }]);
     const { tools } = JSON.parse(listed ?? '') as {
-      tools: { name: string; inputSchema: { properties: object } }[];
+      tools: {
+        name: string;
+        description: string;
+        inputSchema: { properties: object };
+        _meta?: Record<string, unknown>;
+      }[];
     };
     expect(tools.map(({ name, inputSchema }) => [name, Object.keys(inputSchema.properties)])).toEqual([
       ['state', []],
@@ -830,6 +835,15 @@ describe('the server', () => {
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
+    // The ones of each turn are there from the start. The agent looks for the others when it needs them.
+    const mark = 'anthropic/alwaysLoad';
+    expect(tools.flatMap(({ name, _meta: meta }) => (meta?.[mark] === true ? [name] : []))).toEqual([
+      'state',
+      'prove',
+      'ask',
+    ]);
+    // Longer, the agent has only the beginning of it.
+    for (const { name, description } of tools) expect(description.length, name).toBeLessThan(4_096);
   });
 
   it('gives the same answer twice, to the byte', async () => {
