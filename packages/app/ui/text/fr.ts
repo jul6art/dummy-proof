@@ -614,8 +614,10 @@ export const fr: Catalogue = {
   'workarounds.less': 'Fermer',
   'workarounds.ask': 'Faire vérifier',
   'workarounds.empty': "Aucun. L'agent en inscrit un le jour où il le pose dans le code.",
-  'workarounds.failed':
-    "Le registre ne se lit pas. Si quelqu'un a écrit à la main dans docs/workarounds.md, remettez-le comme il était.",
+  'workarounds.looked': "C'est vu",
+  'workarounds.wrong':
+    "Le registre ne se lit pas : la ligne {line} de docs/workarounds.md n'est pas de celles que ses outils écrivent. Remettez-la comme elle était.",
+  'workarounds.failed': "Le registre n'a pas pu être lu.",
   'expects.screens': 'attend que vous regardiez chaque écran changé par le lot',
   'proof.screens.none': 'le lot ne change aucun écran',
   'proof.screens.one': '1 écran, bon pour vous',

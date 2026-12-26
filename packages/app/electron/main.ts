@@ -163,8 +163,8 @@ function serveProjects(
     workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );
   answer('project:workarounds', (path) => workspaces.workarounds(list.check(path)));
-  answer('project:check-workaround', (path, id) =>
-    workspaces.checkWorkaround(list.check(path), checkText(id)),
+  answer('project:check-workaround', (path, id, isToCheck) =>
+    workspaces.checkWorkaround(list.check(path), checkText(id), isToCheck === true),
   );
   answer('project:screens', (path) => workspaces.screens(list.check(path)));
   answer('project:look-at', (path, print, remarks) =>

@@ -73,9 +73,18 @@ import { Workbench } from './workbench';
                   dpButton
                   [disabled]="asking() !== undefined"
                   [attr.aria-label]="('workarounds.ask' | t) + ' ' + one.id"
-                  (click)="ask(one.id)"
+                  (click)="ask(one.id, true)"
                 >
                   {{ 'workarounds.ask' | t }}
+                </button>
+              } @else {
+                <button
+                  dpButton
+                  [disabled]="asking() !== undefined"
+                  [attr.aria-label]="('workarounds.looked' | t) + ' ' + one.id"
+                  (click)="ask(one.id, false)"
+                >
+                  {{ 'workarounds.looked' | t }}
                 </button>
               }
             </div>
@@ -84,6 +93,8 @@ import { Workbench } from './workbench';
           <li class="card">{{ 'workarounds.empty' | t }}</li>
         }
       </ul>
+    } @else if (line(); as line) {
+      <p class="failed" role="alert">{{ 'workarounds.wrong' | t: { line } }}</p>
     } @else if (failed()) {
       <p class="failed" role="alert">{{ 'workarounds.failed' | t }}</p>
     }
@@ -94,6 +105,8 @@ export class WorkaroundsPage {
   protected readonly drawn = drawn;
   protected readonly all = signal<Workaround[] | undefined>(undefined);
   protected readonly failed = signal(false);
+  /** Where somebody wrote in it by hand. */
+  protected readonly line = signal<number | undefined>(undefined);
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
   protected readonly asking = signal<string | undefined>(undefined);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);
@@ -126,13 +139,13 @@ export class WorkaroundsPage {
     });
   }
 
-  /** Has the agent look whether its check holds. The mark stays until somebody has. */
-  protected async ask(id: string): Promise<void> {
+  /** Has the agent look whether its check holds. The mark stays until somebody has, the person too. */
+  protected async ask(id: string, isToCheck: boolean): Promise<void> {
     const path = this.path();
     this.asking.set(id);
     this.refusal.set(undefined);
     const why = await this.bridge
-      .checkWorkaround(path, id)
+      .checkWorkaround(path, id, isToCheck)
       .then(refusalOf)
       .catch((): PlainKey => 'ask.broken');
     if (this.path() !== path) return;
@@ -145,7 +158,8 @@ export class WorkaroundsPage {
     const read = ++this.reads;
     const found = await this.bridge.workarounds(path).catch(() => undefined);
     if (read !== this.reads) return;
-    this.all.set(found);
+    this.all.set(Array.isArray(found) ? found : undefined);
+    this.line.set(found && !Array.isArray(found) ? found.line : undefined);
     this.failed.set(!found);
   }
 }

@@ -35,7 +35,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   acceptRecords: (path, records) => ipcRenderer.invoke('project:accept-records', path, records),
   chooseMockups: (path, choices) => ipcRenderer.invoke('project:choose-mockups', path, choices),
   workarounds: (path) => ipcRenderer.invoke('project:workarounds', path),
-  checkWorkaround: (path, id) => ipcRenderer.invoke('project:check-workaround', path, id),
+  checkWorkaround: (path, id, isToCheck) =>
+    ipcRenderer.invoke('project:check-workaround', path, id, isToCheck),
   screens: (path) => ipcRenderer.invoke('project:screens', path),
   lookAt: (path, print, remarks) => ipcRenderer.invoke('project:look-at', path, print, remarks),
   takeScreens: (path) => ipcRenderer.invoke('project:take-screens', path),

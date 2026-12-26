@@ -570,24 +570,24 @@ export class Workspaces {
     });
   }
 
-  /** What stands in the project until something else follows, or nothing when somebody wrote in the register by hand. */
-  async workarounds(path: string): Promise<Workaround[] | undefined> {
+  /** What stands in the project until something else follows, or the line that somebody wrote in the register by hand. */
+  async workarounds(path: string): Promise<Workaround[] | { line: number } | undefined> {
     const project = await this.open(path);
     if (!project) return undefined;
     return workaroundsOf(project).catch((error: unknown) => {
-      if (error instanceof EngineError && error.code === 'damaged') return undefined;
+      if (error instanceof EngineError && error.line) return { line: error.line };
       throw error;
     });
   }
 
   /** Marks a workaround, then asks the agent. When it reads no message now, it finds the mark later. */
-  async checkWorkaround(path: string, id: string): Promise<Outcome> {
+  async checkWorkaround(path: string, id: string, isToCheck: boolean): Promise<Outcome> {
     let marked: Workaround | undefined;
     const outcome = await this.act(path, async (project) => {
-      marked = await markWorkaround(project, id, true);
+      marked = await markWorkaround(project, id, isToCheck);
     });
     const one = marked;
-    if (one)
+    if (one && isToCheck)
       await this.inOrder(path, async () => {
         const project = await this.open(path);
         if (project) await this.type(path, project, { workaround: one });

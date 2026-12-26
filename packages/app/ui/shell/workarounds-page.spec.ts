@@ -16,14 +16,19 @@ const pinned: Workaround = {
 };
 const ignored: Workaround = { ...pinned, id: 'W-3', what: 'Warning ignored', status: 'to-check' };
 
-async function show(all: Workaround[] | undefined, outcome: Outcome = 'kept', language: 'en' | 'fr' = 'en') {
+async function show(
+  all: Workaround[] | { line: number } | undefined,
+  outcome: Outcome = 'kept',
+  language: 'en' | 'fr' = 'en',
+) {
   let now = all;
   let tell = (_path: string) => {};
   const bridge = {
     workarounds: vi.fn(async (_path: string) => now),
-    checkWorkaround: vi.fn(async (_path: string, id: string): Promise<Outcome> => {
-      if (outcome === 'kept')
-        now = now?.map((one) => (one.id === id ? { ...one, status: 'to-check' as const } : one));
+    checkWorkaround: vi.fn(async (_path: string, id: string, isToCheck: boolean): Promise<Outcome> => {
+      const status = isToCheck ? 'to-check' : 'in-place';
+      if (outcome === 'kept' && Array.isArray(now))
+        now = now.map((one) => (one.id === id ? { ...one, status } : one));
       return outcome;
     }),
     listProjects: async () => [],
@@ -51,7 +56,7 @@ async function show(all: Workaround[] | undefined, outcome: Outcome = 'kept', la
     found.click();
     await settle();
   };
-  const change = async (next: Workaround[] | undefined) => {
+  const change = async (next: Workaround[] | { line: number } | undefined) => {
     now = next;
     tell('/work/clinic');
     await settle();
@@ -76,7 +81,7 @@ describe('the register of the workarounds', () => {
       'in place W-1 Cache <b>pinned</b> Where docker/Dockerfilecomposer.json Its check A version is published View Have it checked',
     );
     // Somebody waits for an answer already.
-    expect(second).toMatch(/^to check W-3 .* View$/);
+    expect(second).toMatch(/^to check W-3 .* View Looked at$/);
     expect(page.querySelector('li b')).toBeNull();
     await press('View W-1');
     expect(cards()[0]).toContain(
@@ -90,8 +95,12 @@ describe('the register of the workarounds', () => {
   it('has the agent look at the check of one, and says when it is refused', async () => {
     const { page, bridge, press, cards } = await show([pinned]);
     await press('Have it checked W-1');
-    expect(bridge.checkWorkaround).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'W-1');
-    expect(cards()[0]).toMatch(/^to check .* View$/);
+    expect(bridge.checkWorkaround).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'W-1', true);
+    expect(cards()[0]).toMatch(/^to check .* View Looked at$/);
+    // They looked by themselves.
+    await press('Looked at W-1');
+    expect(bridge.checkWorkaround).toHaveBeenLastCalledWith('/work/clinic', 'W-1', false);
+    expect(cards()[0]).toMatch(/^in place .* Have it checked$/);
     expect(page.querySelector('[role=alert]')).toBeNull();
     TestBed.resetTestingModule();
     const other = await show([pinned], 'changed');
@@ -106,9 +115,11 @@ describe('the register of the workarounds', () => {
     await change([pinned]);
     expect(cards()).toHaveLength(1);
     expect(page.querySelector('[role=status]')?.textContent).toContain('1 in place');
-    await change(undefined);
+    await change({ line: 12 });
     expect(cards()).toEqual([]);
-    expect(page.querySelector('[role=alert]')?.textContent).toContain('docs/workarounds.md');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('line 12 of docs/workarounds.md');
+    await change(undefined);
+    expect(page.querySelector('[role=alert]')?.textContent).toBe('The register could not be read.');
   });
 
   it('speaks the language of the person', async () => {

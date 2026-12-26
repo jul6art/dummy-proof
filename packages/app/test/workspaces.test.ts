@@ -460,7 +460,7 @@ it('asks the agent for a change in the starter kit, only when it reads a message
   expect(await workspaces.askAboutKit(root, 'Again')).toBe(false);
 });
 
-it('has the agent look at a workaround, marked until it has, and says nothing of a register it cannot read', async () => {
+it('has the agent look at a workaround, marked until somebody has, and says where a register cannot be read', async () => {
   expect(await workspaces.workarounds(root)).toEqual([]);
   writeFileSync(join(root, 'Dockerfile'), 'FROM base\n');
   const words = { what: 'Pinned', files: ['Dockerfile'], why: 'None', remove: 'Take it', check: 'It is out' };
@@ -468,20 +468,24 @@ it('has the agent look at a workaround, marked until it has, and says nothing of
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;
   // The agent reads no message: it is marked, and is told by what it reads when it starts.
-  expect(await workspaces.checkWorkaround(root, 'W-1')).toBe('kept');
+  expect(await workspaces.checkWorkaround(root, 'W-1', true)).toBe('kept');
   expect(say).not.toHaveBeenCalled();
   expect(await workspaces.workarounds(root)).toMatchObject([{ id: 'W-1', status: 'to-check' }]);
   await note(project, 'UserPromptSubmit');
   await note(project, 'Stop');
-  await workspaces.checkWorkaround(root, 'W-1');
+  await workspaces.checkWorkaround(root, 'W-1', true);
   expect(say).toHaveBeenCalledExactlyOnceWith(
     root,
     { workaround: expect.objectContaining({ id: 'W-1', check: 'It is out' }) },
     undefined,
   );
-  await expect(workspaces.checkWorkaround(root, 'W-2')).rejects.toMatchObject({ code: 'unknown' });
+  // The person looked by themselves: the agent has nothing to do.
+  expect(await workspaces.checkWorkaround(root, 'W-1', false)).toBe('kept');
+  expect(await workspaces.workarounds(root)).toMatchObject([{ status: 'in-place' }]);
+  expect(say).toHaveBeenCalledOnce();
+  await expect(workspaces.checkWorkaround(root, 'W-2', true)).rejects.toMatchObject({ code: 'unknown' });
   writeFileSync(join(root, 'docs/workarounds.md'), 'Mine\n');
-  expect(await workspaces.workarounds(root)).toBeUndefined();
+  expect(await workspaces.workarounds(root)).toEqual({ line: 1 });
 });
 
 it('checks what the page sends for the starter kit', () => {

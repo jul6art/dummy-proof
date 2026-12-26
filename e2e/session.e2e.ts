@@ -1737,6 +1737,7 @@ for (const [theme, language] of [
     await window.screenshot({ path: test.info().outputPath(`workarounds-${theme}.png`), scale: 'css' });
     await card.getByRole('button', { name: said('Have it checked', 'Faire vérifier') }).click();
     await expect(card).toContainText(said('to check', 'à vérifier'));
+    await expect(card).toContainText(said('Looked at', "C'est vu"));
     await window.getByRole('tab', { name: 'Session' }).click();
     await expect(screen(window)).toContainText(
       said('Look whether the check of', 'Regarde si le contrôle du'),

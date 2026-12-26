@@ -603,8 +603,10 @@ export const en = {
   'workarounds.less': 'Close',
   'workarounds.ask': 'Have it checked',
   'workarounds.empty': 'None. The agent writes one down the day it puts it in the code.',
-  'workarounds.failed':
-    'The register cannot be read. If somebody wrote in docs/workarounds.md by hand, put it back as it was.',
+  'workarounds.looked': 'Looked at',
+  'workarounds.wrong':
+    'The register cannot be read: line {line} of docs/workarounds.md is not one its tools write. Put it back as it was.',
+  'workarounds.failed': 'The register could not be read.',
   'expects.screens': 'waiting for you to look at each screen the batch changes',
   'proof.screens.none': 'the batch changes no screen',
   'proof.screens.one': '1 screen, right for you',

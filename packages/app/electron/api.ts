@@ -316,10 +316,13 @@ export interface Bridge {
   lookAt(path: string, print: string, remarks: { screen: string; text: string }[]): Promise<Outcome>;
   /** Has the app try again, once the product is started or repaired. */
   takeScreens(path: string): Promise<Outcome>;
-  /** What stands in the project until something else follows. Nothing when its register cannot be read. */
-  workarounds(path: string): Promise<Workaround[] | undefined>;
-  /** Has the agent look whether the check of a workaround holds now. It is marked as long as nobody has looked. */
-  checkWorkaround(path: string, id: string): Promise<Outcome>;
+  /** What stands in the project until something else follows, or the line where its register is not one any more. */
+  workarounds(path: string): Promise<Workaround[] | { line: number } | undefined>;
+  /**
+   * Has the agent look whether the check of a workaround holds now: it is marked as long as nobody has looked. Or takes the
+   * mark off, once the person has looked.
+   */
+  checkWorkaround(path: string, id: string, isToCheck: boolean): Promise<Outcome>;
   /** `picked`: the records that are ticked. Nothing without a project there. */
   records(path: string, picked: string[]): Promise<Board | undefined>;
   /** Accepts records as they had them in front of them, each with its mark. All of them, or none. */
