@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.ui.json",
+  "compilerOptions": { "types": ["vitest/globals"] },
+  "include": ["ui/**/*.ts"]
+}

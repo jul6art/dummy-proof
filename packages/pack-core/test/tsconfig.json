@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../../../out/types/pack-core-test",
+    "emitDeclarationOnly": true
+  },
+  "include": ["."]
+}

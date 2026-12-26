@@ -1,0 +1,70 @@
+import { execFile } from 'node:child_process';
+import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { delimiter, join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { agentsOn, appFolder, electronPath, environment, fakeAgent, launch } from './app.ts';
+
+test('the app opens its window and closes it', async () => {
+  const app = await launch(test.info().outputPath('data'));
+  const window = await app.firstWindow();
+  await expect(window.getByRole('heading', { name: 'Dummy-Proof' })).toBeVisible();
+
+  const closed = app.waitForEvent('close');
+  await window.close();
+  // On every system, the app ends with its last window.
+  await closed;
+});
+
+test('the only agent the app sees is the fake one', async () => {
+  const app = await launch(test.info().outputPath('data'));
+  const path = await app.evaluate(() => process.env.PATH ?? '');
+  expect(agentsOn(path)).toEqual([fakeAgent]);
+  await app.close();
+});
+
+test('a real agent installed on the machine is taken off the path', async () => {
+  const installed = test.info().outputPath('installed');
+  await mkdir(installed, { recursive: true });
+  for (const name of ['claude', 'claude.exe']) await writeFile(join(installed, name), '');
+  const kept = test.info().outputPath('kept');
+  const { PATH = '' } = environment({ Path: [installed, kept].join(delimiter) });
+  expect(PATH.split(delimiter)).toEqual([fakeAgent, kept]);
+});
+
+test('the app cannot reach the network', async () => {
+  // A server that answers, on this machine: the test says the same thing with and without a connection.
+  const server = createServer((_, response) => response.end('reached'));
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  const app = await launch(test.info().outputPath('data'));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const answer = await app.evaluate(
+      ({ net }, url) =>
+        net.fetch(url).then(
+          (response) => response.text(),
+          (error: Error) => error.message,
+        ),
+      `http://127.0.0.1:${port}/`,
+    );
+    expect(answer).toBe('net::ERR_NAME_NOT_RESOLVED');
+  } finally {
+    await app.close();
+    server.close();
+  }
+});
+
+test('an app that cannot show its interface says so and ends', async () => {
+  const broken = test.info().outputPath('app');
+  await cp(join(appFolder, 'package.json'), join(broken, 'package.json'));
+  await cp(join(appFolder, 'dist/electron'), join(broken, 'dist/electron'), { recursive: true });
+  const { code, stderr } = await new Promise<{ code: unknown; stderr: string }>((done) => {
+    const args = [broken, `--user-data-dir=${test.info().outputPath('data')}`];
+    execFile(electronPath, args, { env: environment(), timeout: 8_000 }, (error, _, stderr) =>
+      done({ code: error?.code ?? 0, stderr }),
+    );
+  });
+  expect(stderr).toContain('ERR_FILE_NOT_FOUND');
+  expect(code).toBe(1);
+});

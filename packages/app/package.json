@@ -1,0 +1,25 @@
+{
+  "name": "@dummy-proof/app",
+  "version": "0.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN ../../LICENSE.md",
+  "type": "module",
+  "dependencies": {
+    "@angular/common": "22.3.4",
+    "@angular/compiler": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/platform-browser": "22.3.4"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/compiler-cli": "22.3.4",
+    "electron": "45.8.2",
+    "jsdom": "31.3.0"
+  },
+  "main": "dist/electron/main.js",
+  "scripts": {
+    "build:ui": "ng build",
+    "start": "electron ."
+  }
+}

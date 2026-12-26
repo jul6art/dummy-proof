@@ -9,6 +9,9 @@ trim_trailing_whitespace = true
 indent_style = space
 max_line_length = 120
 
+[*.cmd]
+end_of_line = crlf
+
 [*.md]
 trim_trailing_whitespace = false
 max_line_length = off

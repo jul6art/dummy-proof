@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${DUMMY_PROOF_NODE:-node}" "${0%/*}/../agent.ts" "$@"

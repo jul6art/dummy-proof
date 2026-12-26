@@ -1,0 +1,43 @@
+{
+  "name": "@dummy-proof/monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A desktop app that wraps a coding agent and takes a project through eight stages, each closed by a gate that reads proof.",
+  "homepage": "https://github.com/jul6art/dummy-proof#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jul6art/dummy-proof.git"
+  },
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc -b && npm run build:ui -w @dummy-proof/app",
+    "start": "npm run build && npm run start -w @dummy-proof/app",
+    "format": "biome check --write .",
+    "check": "node tools/gate.ts check",
+    "e2e": "node tools/gate.ts e2e",
+    "gate": "node tools/gate.ts check e2e"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@fontsource/archivo": "6.0.0",
+    "@fontsource/inter": "6.0.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "esbuild": false,
+    "fsevents": false,
+    "lmdb": false,
+    "msgpackr-extract": false
+  }
+}
