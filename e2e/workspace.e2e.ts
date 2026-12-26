@@ -110,15 +110,24 @@ const gate = (window: Page) => window.locator('.gate');
 const picture = (window: Page, file: string) =>
   window.screenshot({ path: test.info().outputPath(`${file}.png`), scale: 'css' });
 
-/** Compares a part of the screen with the same one of its mockup. */
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** Compares a part of the screen with the same one of its mockup. It is looked for again as long as the page moves. */
 async function compare(
   window: Page,
   name: string,
-  clip: { x: number; y: number; width: number; height: number },
+  size: Size,
+  where: () => Promise<{ x: number; y: number }>,
 ) {
-  expect(await window.screenshot({ clip, scale: 'css' })).toMatchSnapshot(`workspace-${name}.png`, {
-    maxDiffPixelRatio: 0.02,
-  });
+  await expect(async () => {
+    const clip = { ...(await where()), ...size };
+    expect(await window.screenshot({ clip, scale: 'css' })).toMatchSnapshot(`workspace-${name}.png`, {
+      maxDiffPixelRatio: 0.02,
+    });
+  }).toPass({ timeout: 5_000 });
 }
 
 /** Where a card starts on screen: the window of a mockup is not the one of the app. */
@@ -156,15 +165,14 @@ for (const theme of ['dark', 'light'] as const) {
     for (const id of ['acceptance', 'plan', 'full', 'lint']) await prove(made, { batch }, id);
     const { app, window } = await open({ settings: { theme, language: 'en' } });
     await expect(window.locator('.header').getByText('Batch 3 of 7')).toBeVisible();
-    await compare(window, `head-${theme}`, { x: 251, y: 0, width: 460, height: 60 });
-    const side = { ...(await corner(window, '.work-side .eight')), width: 200, height: 340 };
-    await compare(window, `session-rail-${theme}`, side);
+    await compare(window, `head-${theme}`, { width: 460, height: 60 }, async () => ({ x: 251, y: 0 }));
+    const side = () => corner(window, '.work-side .eight');
+    await compare(window, `session-rail-${theme}`, { width: 200, height: 340 }, side);
     await tab(window, 'Stages').click();
     await expect(gate(window)).toContainText('3 of 7 boxes proven');
-    const rail = { ...(await corner(window, '.gates-stages')), width: 200, height: 340 };
-    await compare(window, `rail-${theme}`, rail);
-    const list = { ...(await corner(window, '.gate')), width: 380, height: 92 };
-    await compare(window, `list-${theme}`, list);
+    const rail = () => corner(window, '.gates-stages');
+    await compare(window, `rail-${theme}`, { width: 200, height: 340 }, rail);
+    await compare(window, `list-${theme}`, { width: 380, height: 92 }, () => corner(window, '.gate'));
     await quit(app);
   });
 }
