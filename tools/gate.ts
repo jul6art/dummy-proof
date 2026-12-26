@@ -39,11 +39,13 @@ function suite(name: string): Step {
   };
 }
 
+// Before everything that reads the compiled packages: on a fresh clone, there are none yet.
+const types: Step = { name: 'types', run: beside('typescript', 'bin/tsc'), args: ['-b'] };
+
 const stages: Record<string, Step[][]> = {
   check: [
+    [{ name: 'format and lint', run: beside('@biomejs/biome', 'bin/biome'), args: ['ci', '.'] }, types],
     [
-      { name: 'format and lint', run: beside('@biomejs/biome', 'bin/biome'), args: ['ci', '.'] },
-      { name: 'types', run: beside('typescript', 'bin/tsc'), args: ['-b'] },
       {
         // On its own settings: with those of the specs, the interface would see the types of Node.
         name: 'interface',
@@ -55,8 +57,6 @@ const stages: Record<string, Step[][]> = {
         run: beside('@angular/compiler-cli', 'bundles/src/bin/ngc.js', fromApp),
         args: ['-p', 'packages/app/tsconfig.spec.json', '--noEmit'],
       },
-    ],
-    [
       suite('engine'),
       suite('plugin'),
       suite('pack-core'),
@@ -72,8 +72,8 @@ const stages: Record<string, Step[][]> = {
     ],
   ],
   e2e: [
+    [types],
     [
-      { name: 'types', run: beside('typescript', 'bin/tsc'), args: ['-b'] },
       { name: 'interface', run: ng, args: ['build'], cwd: app },
       // Electron downloads its binary at its first use: here, not on the clock of the first test.
       { name: 'electron', run: beside('electron', 'install.js', fromApp), args: [] },
