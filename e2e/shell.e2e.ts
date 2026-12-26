@@ -82,7 +82,9 @@ test('the interface has no access to the system', async () => {
       'sendToSession',
       'startSession',
       'stopSession',
+      'takePack',
       'typeInSession',
+      'waitingPack',
     ],
   });
   const preferences = await app.evaluate(({ BrowserWindow }) => {

@@ -492,6 +492,18 @@ button.project {
   gap: 16px;
 }
 
+.commands {
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.commands code {
+  overflow-wrap: anywhere;
+}
+
 .rail-down .rail {
   flex-direction: column;
 }

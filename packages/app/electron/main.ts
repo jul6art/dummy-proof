@@ -9,6 +9,7 @@ import { writeJson } from './files.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
+import { PackKeeper } from './packs.ts';
 import { origin, scheme, serve } from './page.ts';
 import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
@@ -69,6 +70,12 @@ function serveProjects(window: BrowserWindow): ProjectList {
   answer('brief:choose', () => pick('openFile'));
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
   answer('projects:forget', (message) => list.forget(list.check(message)));
+  const packs = new PackKeeper(join(app.getPath('userData'), 'packs.json'), {
+    core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
+    packs: join(app.getPath('userData'), 'packs'),
+  });
+  answer('packs:waiting', (path) => packs.waiting(list.check(path)));
+  answer('packs:take', (path, print) => packs.take(list.check(path), checkText(print)));
   return list;
 }
 

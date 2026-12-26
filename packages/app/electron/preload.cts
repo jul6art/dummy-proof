@@ -10,6 +10,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   chooseBrief: () => ipcRenderer.invoke('brief:choose'),
   openProject: (path) => ipcRenderer.invoke('projects:open', path),
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
+  waitingPack: (path) => ipcRenderer.invoke('packs:waiting', path),
+  takePack: (path, print) => ipcRenderer.invoke('packs:take', path, print),
   startSession: (path, how, size) => ipcRenderer.invoke('session:start', path, how, size),
   resizeSession: (path, size) => ipcRenderer.invoke('session:resize', path, size),
   typeInSession: (path, keys) => ipcRenderer.invoke('session:type', path, keys),
