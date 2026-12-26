@@ -219,7 +219,7 @@ export class SessionTerminal {
       if (pressed) this.leave(event.shiftKey);
       return false;
     }
-    // The bar under it takes these.
+    // The bar under it takes these: on some systems, one of them is a character to type.
     if (rankOf(event)) return false;
     // Ctrl and F alone is a key of the agent.
     if (event.code === 'KeyF' && (event.metaKey || (event.ctrlKey && event.shiftKey))) {

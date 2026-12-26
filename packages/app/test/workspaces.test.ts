@@ -249,9 +249,14 @@ it('types the message of a button only when the agent reads one', async () => {
 
 it('says that a proof has started, to a panel that is open', async () => {
   await workspaces.checklist(root);
-  changed.mockClear();
+  const pause = () => new Promise((done) => setTimeout(done, 300));
+  // The system tells what was written before in its own time.
+  do {
+    changed.mockClear();
+    await pause();
+  } while (changed.mock.calls.length > 0);
   writeFileSync(join(root, '.dummy-proof/proofs/raw/other.txt'), '');
-  await new Promise((done) => setTimeout(done, 300));
+  await pause();
   expect(changed).not.toHaveBeenCalled();
   writeFileSync(join(root, '.dummy-proof/proofs/raw/running.json'), '{}');
   await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root));

@@ -837,9 +837,14 @@ test('where we are is read at this instant, and asks the agent nothing', async (
   await act({ call: 'ask', input: { questions: [closed] } });
   await expect(panel).toContainText('Without an account? Recommended: Yes');
   // The buttons of the session stay in the window, however long the panel is.
-  await panel.locator('.where').evaluate((card) => card.setAttribute('style', 'height: 3000px'));
+  const stretch = (height: string) =>
+    panel.locator('.where').evaluate((card, height) => {
+      (card as HTMLElement).style.minHeight = height;
+      return card.clientHeight;
+    }, height);
+  expect(await stretch('3000px')).toBeGreaterThan(2_900);
   await expect(window.getByRole('button', { name: 'Stop' })).toBeInViewport({ ratio: 1 });
-  await panel.locator('.where').evaluate((card) => card.removeAttribute('style'));
+  await stretch('');
   await panel.getByRole('button', { name: 'Yes · Without an account?' }).click();
   await expect.poll(async () => (await rulingsOf(seen)).map(({ answer }) => answer)).toEqual(['Yes']);
   await quit(app);
