@@ -235,6 +235,7 @@ const ofBatches = {
 /** Why the app could not take a screen. `about`: the address, or the words that are not on the page. */
 export const failures = {
   'no-answer': 'screens.failure.no-answer',
+  elsewhere: 'screens.failure.elsewhere',
   'error-page': 'screens.failure.error-page',
   'no-step': 'screens.failure.no-step',
   'too-slow': 'screens.failure.too-slow',

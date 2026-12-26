@@ -641,6 +641,7 @@ export const en = {
   'screens.broken': 'The screens could not be read.',
   'screens.failed': '“{name}” could not be taken.',
   'screens.failure.no-answer': 'Nothing answers at {about}: the product has to be started.',
+  'screens.failure.elsewhere': 'This address is not on this computer: {about}',
   'screens.failure.error-page': 'The page answers with an error: {about}',
   'screens.failure.no-step': 'This is not on the page: “{about}”',
   'screens.failure.too-slow': 'The page took more than a minute.{about}',

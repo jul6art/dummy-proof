@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import { NotTaken, type Take, type Took, widths } from '@dummy-proof/engine/person';
 import { BrowserWindow, type Session, session, type WebContents } from 'electron';
 
@@ -12,6 +13,12 @@ const heights = { desktop: 900, phone: 844 } as const;
 const tallest = 12_000;
 /** Away from the scripts of the page: it cannot change what is looked for there. */
 const world = 907;
+
+/**
+ * Nothing answers there. The requests of a page are filtered, and a call from one browser to another is not a request: it
+ * goes through this, like all that is not for the product.
+ */
+const nowhere = 'socks5://127.0.0.1:9';
 
 const sleep = (time: number) => new Promise<void>((done) => setTimeout(done, time));
 
@@ -57,6 +64,35 @@ function sessionOfScreens(): Session {
   own.setPermissionCheckHandler(() => false);
   own.on('will-download', (event) => event.preventDefault());
   return own;
+}
+
+/** Its port is a part of it: beside the product, something else can listen on the same machine. */
+function placeOf(origin: string): string {
+  const { protocol, hostname, port } = new URL(origin);
+  return `${hostname}:${port || (protocol === 'https:' ? 443 : 80)}`;
+}
+
+/** Opens the way to the product, and to nothing else. */
+async function openOnly(places: readonly string[]): Promise<void> {
+  const its = sessionOfScreens();
+  origins = places;
+  await its.setProxy({
+    proxyRules: nowhere,
+    proxyBypassRules: ['<-loopback>', ...places.map(placeOf)].join(';'),
+  });
+  await its.closeAllConnections();
+}
+
+const isHere = (address: string): boolean => address === '::1' || /^127\./.test(address);
+
+/** A name can be the one of another machine, whatever it ends with: only the system knows. */
+async function checkIsHere(address: string): Promise<void> {
+  const { hostname, origin } = new URL(address);
+  // The browser keeps these on this computer by itself.
+  if (hostname === '[::1]' || isHere(hostname) || /(^|\.)localhost$/.test(hostname)) return;
+  const found = await lookup(hostname, { all: true }).catch(() => undefined);
+  if (!found) throw new NotTaken('no-answer', origin);
+  if (!found.every((one) => isHere(one.address))) throw new NotTaken('elsewhere', origin);
 }
 
 /** Waits for the page to load what it needs. */
@@ -205,8 +241,9 @@ let last: Promise<unknown> = Promise.resolve();
 
 /** One screen after the other: they share what they can reach. */
 export function take(one: Take): Promise<Took> {
-  const next = last.then(() => {
-    origins = one.origins;
+  const next = last.then(async () => {
+    await checkIsHere(one.address);
+    await openOnly(one.origins);
     blocked = new Set();
     return takeOne(one);
   });

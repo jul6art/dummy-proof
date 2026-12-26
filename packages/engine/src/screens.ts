@@ -46,6 +46,8 @@ export interface Shot {
 export const failures = [
   /** Nothing answers there: the product is not started. */
   'no-answer',
+  /** The name of the product leads to another machine. */
+  'elsewhere',
   /** The page answers with an error. */
   'error-page',
   /** A step names something that is not on the page. */

@@ -652,6 +652,7 @@ export const fr: Catalogue = {
   'screens.broken': "Les écrans n'ont pas pu être lus.",
   'screens.failed': "« {name} » n'a pas pu être pris.",
   'screens.failure.no-answer': 'Rien ne répond à {about} : il faut lancer le produit.',
+  'screens.failure.elsewhere': "Cette adresse n'est pas sur cet ordinateur : {about}",
   'screens.failure.error-page': 'La page répond par une erreur : {about}',
   'screens.failure.no-step': "Ceci n'est pas sur la page : « {about} »",
   'screens.failure.too-slow': 'La page a mis plus d’une minute.{about}',

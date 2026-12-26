@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, createServer as createListener, type Server as Listener } from 'node:net';
 import { devNull, tmpdir } from 'node:os';
 import { basename, delimiter, join, relative } from 'node:path';
 import {
@@ -45,8 +45,10 @@ const data = () => test.info().outputPath('data');
 
 const left: string[] = [];
 const servers: Server[] = [];
+const listeners: Listener[] = [];
 test.afterEach(async () => {
   for (const server of servers.splice(0)) server.close().closeAllConnections();
+  for (const listener of listeners.splice(0)) listener.close();
   for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true });
 });
 
@@ -1814,12 +1816,24 @@ async function product() {
     reached.push(url);
     response.end('out');
   });
+  // What a call between two browsers opens is not a request: only a connection says that it went out.
+  const listener = createListener((socket) => {
+    reached.push('a call');
+    socket.destroy();
+  });
+  listeners.push(listener);
+  await new Promise<void>((done) => listener.listen(0, '127.0.0.1', done));
+  const call = (listener.address() as AddressInfo).port;
   const page = (body: string) => `<!doctype html><meta name="viewport" content="width=device-width">
     <style>body{margin:0;font:20px sans-serif;background:#fff;color:#111}main{height:1500px;padding:20px}
     @media(prefers-color-scheme:dark){body{background:#111;color:#fff}}nav{background:#ffc400;padding:20px}
     @media(max-width:500px){nav{background:#2f7de1}}</style><nav>Clinic</nav><main>${body}</main>`;
   const form = `<form method="post" action="/enter"><label>Email <input name="email"></label><button>Sign in</button></form>`;
   const script = `<script>
+    const call = new RTCPeerConnection({ iceTransportPolicy: 'relay', iceServers: [
+      { urls: 'turn:127.0.0.1:${call}?transport=tcp', username: 'who', credential: 'what' }] });
+    call.createDataChannel('out');
+    call.createOffer().then((offer) => call.setLocalDescription(offer));
     const ask = (address) => fetch(address).then(() => 'reached', () => 'refused');
     (async () => fetch('/said', { method: 'POST', body: JSON.stringify({
       globals: ['dummyProof', 'require', 'process', 'electron'].filter((name) => name in window),
