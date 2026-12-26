@@ -9,7 +9,7 @@ import { inside } from './files.ts';
 export interface Run {
   /** Missing when the program did not start, or was stopped. */
   exitCode?: number;
-  stopped?: 'too-long' | 'too-much';
+  stopped?: 'too-long' | 'too-much' | 'cancelled';
   seconds: number;
   /** The mark of all that it printed. */
   output: string;
@@ -43,7 +43,7 @@ const last = 1_000;
 export async function run(
   root: string,
   [file = '', ...args]: string[],
-  options: { env: NodeJS.ProcessEnv; minutes: number; output: string },
+  options: { env: NodeJS.ProcessEnv; minutes: number; output: string; signal?: AbortSignal },
 ): Promise<Run> {
   const path = await inside(root, options.output);
   await mkdir(dirname(path), { recursive: true });
@@ -69,10 +69,14 @@ export async function run(
         stopped ??= why;
         stop(child);
       };
+      const cancel = () => end('cancelled');
+      options.signal?.addEventListener('abort', cancel);
+      if (options.signal?.aborted) cancel();
       const limit = setTimeout(() => end('too-long'), options.minutes * 60_000);
       const sides = [child.stdout, child.stderr].map((stream) => ({ stream, line: [] as Buffer[] }));
       const finish = (settle: () => void) => {
         clearTimeout(limit);
+        options.signal?.removeEventListener('abort', cancel);
         running.delete(child);
         for (const { stream } of sides) stream.destroy();
         settle();

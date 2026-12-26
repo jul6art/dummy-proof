@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { prove } from '@dummy-proof/engine';
+import { gateOf, prove } from '@dummy-proof/engine';
 import { describe, expect, it, vi } from 'vitest';
 import { file } from './helpers/project.ts';
 import { reasonFor, repository, script } from './helpers/repository.ts';
@@ -97,6 +97,24 @@ describe('a program the engine runs', () => {
       it: { type: 'command', command: script("process.kill(process.pid, 'SIGKILL')"), prints: '.' },
     });
     expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'exit-code', exitCode: 137 });
+  });
+
+  it('leaves its box as it was when nobody waits for it any more', async () => {
+    const project = await repository({
+      it: {
+        type: 'command',
+        command: script("setTimeout(() => console.log('done'), fs.existsSync('out/slow') ? 60_000 : 0)"),
+        prints: 'done',
+      },
+    });
+    expect((await prove(project, stage, 'it')).passed).toBe(true);
+    await mkdir(join(project.root, 'out'));
+    await writeFile(join(project.root, 'out/slow'), '');
+    const cancel = new AbortController();
+    const proof = prove(project, stage, 'it', { signal: cancel.signal });
+    setTimeout(() => cancel.abort(), 200);
+    expect(await proof).toMatchObject({ passed: false, reason: 'cancelled' });
+    expect(await gateOf(project, stage)).toMatchObject({ open: true, boxes: [{ status: 'ticked' }] });
   });
 
   it('waits for the one before it: they could write the same report', async () => {

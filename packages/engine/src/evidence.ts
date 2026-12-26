@@ -17,6 +17,7 @@ export type Reason =
   | 'not-started'
   | 'too-long'
   | 'too-much'
+  | 'cancelled'
   | 'exit-code'
   | 'files-changed'
   | 'report-is-code'
@@ -95,7 +96,7 @@ interface Runnable {
 async function runFor(
   root: string,
   { command, covers, minutes = 15, report }: Runnable,
-  { env, output }: Context,
+  { env, output, signal }: Context,
 ): Promise<{ evidence: Evidence; run?: Run }> {
   const written = report ? [report] : [];
   const covered = async (): Promise<Tree | undefined> => {
@@ -106,7 +107,7 @@ async function runFor(
   if (!before) return { evidence: { reason: 'no-repository' } };
   // It would never be out of date.
   if (covers && before.size === 0) return { evidence: { reason: 'covers-nothing', files: covers } };
-  const done = await run(root, command, { env, minutes, output });
+  const done = await run(root, command, { env, minutes, output, ...(signal ? { signal } : {}) });
   const evidence: Evidence = {
     command,
     seconds: done.seconds,
@@ -128,6 +129,8 @@ async function runFor(
 
 export interface Context {
   env: NodeJS.ProcessEnv;
+  /** Stops the program when nobody waits for it any more. */
+  signal?: AbortSignal;
   /** Where what the program prints is kept. */
   output: string;
   /** How to run the tests of this project, from its identity sheet. */

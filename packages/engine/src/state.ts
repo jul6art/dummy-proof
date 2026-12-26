@@ -1,3 +1,4 @@
+import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { read, write } from './files.ts';
 import type { Project } from './project.ts';
@@ -14,6 +15,14 @@ export interface State {
   /** The batch at work, or the last one that was. */
   batch?: string;
   batches: { id: string; status: BatchStatus }[];
+  /** Since when the agent has been stopping without filling a box. The person is needed. */
+  blocked?: string;
+}
+
+/** The gate at work: the one of the batch during the development, otherwise the one of the stage. */
+export function placeAtWork({ stage, batches }: State): Place {
+  const batch = batches.find(({ status }) => status === 'in-progress' || status === 'gate-ready');
+  return batch ? { batch: batch.id } : { stage };
 }
 
 export const schema = 1;
@@ -32,7 +41,14 @@ export function checkName(value: unknown, most: number = longest): string {
 }
 
 function isState(value: unknown): value is State {
-  const { schema: written, stage, status, batch, batches } = Object(value) as Record<string, unknown>;
+  const {
+    schema: written,
+    stage,
+    status,
+    batch,
+    batches,
+    blocked,
+  } = Object(value) as Record<string, unknown>;
   if (written !== schema || !statuses.includes(status) || !Array.isArray(batches)) return false;
   if (!Number.isInteger(stage) || (stage as number) < 0 || (stage as number) > 7) return false;
   const ids = batches.map((one: unknown) => (Object(one) as Record<string, unknown>).id);
@@ -40,7 +56,8 @@ function isState(value: unknown): value is State {
     ids.every((id) => typeof id === 'string' && id.length <= longest && name.test(id)) &&
     new Set(ids).size === ids.length &&
     batches.every((one: { status?: unknown }) => batchStatuses.includes(one.status)) &&
-    (batch === undefined || ids.includes(batch))
+    (batch === undefined || ids.includes(batch)) &&
+    (blocked === undefined || typeof blocked === 'string')
   );
 }
 

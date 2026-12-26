@@ -1,0 +1,26 @@
+// The program of the server "state": the agent starts it, and talks to it on its standard streams. It opens no port.
+import { engineVersion } from '@dummy-proof/engine';
+import { serve } from './mcp.ts';
+import { findProject } from './project.ts';
+import { call, published } from './tools.ts';
+
+// Told to this program alone. What it runs for a proof can be an app of the same kind.
+delete process.env.ELECTRON_RUN_AS_NODE;
+delete process.env.DUMMY_PROOF_RUNTIME;
+
+const folder = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+await serve(
+  {
+    name: 'state',
+    version: engineVersion,
+    instructions:
+      'The state of the project, as the engine holds it: its stage, its batch, the boxes of its gate. Use "state" ' +
+      'before you start, "prove" to have a box ticked, "ask" when you need the person, "waiver_request" when a box ' +
+      'blocks by mistake. Nothing here signs or waives: only the person does, in the app.',
+    tools: published,
+    // Looked for each time: the project can start during the session.
+    call: (name, given, signal) => call(name, given, { project: () => findProject(folder), signal }),
+  },
+  process.stdin,
+  process.stdout,
+);

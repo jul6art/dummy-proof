@@ -12,10 +12,12 @@ import {
   type Project,
   pathInside,
   planBatches,
+  printedFor,
   prove,
   readProgress,
   readState,
   reopenBatch,
+  requestWaiver,
   startBatch,
   toSign,
 } from '@dummy-proof/engine';
@@ -158,6 +160,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       startBatch: () => startBatch(project, out, next),
       reopenBatch: () => reopenBatch(project, out),
       waive: () => waive(project, stage, out, 'because'),
+      requestWaiver: () => requestWaiver(project, stage, out, 'because'),
+      printedFor: () => printedFor(project, stage, out),
     };
     for (const [name, call] of Object.entries(calls)) {
       await expect(call(), name).rejects.toMatchObject({ code: 'outside' });
@@ -182,11 +186,20 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     // The others take no path and no name. A new one has to choose its side.
     const without = [
       'EngineError',
+      'ask',
       'countTests',
       'engineVersion',
+      'note',
       'openProject',
+      'pendingOf',
+      'placeAtWork',
       'readProgress',
       'readState',
+      // Out of the project, the agent has the permissions of the person: see the tests of the plugin.
+      'refusalToRun',
+      'refusalToStop',
+      'refusalToTouch',
+      'refusalToWrite',
     ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),

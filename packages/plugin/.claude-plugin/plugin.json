@@ -1,0 +1,10 @@
+{
+  "name": "dummy-proof",
+  "version": "0.0.0",
+  "description": "Holds a project to its stages: the agent writes what the stage allows, and a box is ticked by a proof.",
+  "author": { "name": "The Dummy-Proof authors" },
+  "homepage": "https://github.com/jul6art/dummy-proof#readme",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "network": { "hosts": [] },
+  "engines": { "claude-code": ">=2.1.328 <3.0.0" }
+}

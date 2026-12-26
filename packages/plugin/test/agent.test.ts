@@ -1,0 +1,463 @@
+// The plugin in the hands of an agent, without the app: the fake one, which loads it as the real one does.
+import { execFileSync } from 'node:child_process';
+import {
+  access,
+  chmod,
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { gateOf, prove, readState } from '@dummy-proof/engine';
+import { describe, expect, it } from 'vitest';
+import { box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
+
+const place = { stage: 0 };
+
+describe('the hooks', () => {
+  it('refuse to write what the stage does not allow, and say why', async () => {
+    const { root } = await start();
+    const code = join(root, 'code.ts');
+    const notes = join(root, 'docs/notes.md');
+    const said = await play(root, [
+      { use: 'Write', input: { file_path: code, content: '' } },
+      { use: 'Write', input: { file_path: notes, content: 'Notes\n' } },
+      { use: 'Edit', input: { file_path: join(root, 'docs/../code.ts') } },
+      { use: 'NotebookEdit', input: { notebook_path: join(root, 'a.ipynb') } },
+      { use: 'Write', input: { content: '' } },
+    ]);
+    expect(said[0]).toBe(
+      'refused: The project is at the stage 0: only docs/ is written before the stage 4. "code.ts" comes with its ' +
+        'batch, once the person has signed the breakdown. If it cannot wait, ask the person with the tool "ask".',
+    );
+    await expect(access(code)).rejects.toThrow();
+    expect(said[1]).toBe('done');
+    expect(await readFile(notes, 'utf8')).toBe('Notes\n');
+    expect(said[2]).toBe(said[0]);
+    expect(said[3]).toContain('"a.ipynb"');
+    expect(said[4]).toContain('names no file');
+  });
+
+  it('let the code be written once its stage is there, and never the state', async () => {
+    const project = await start();
+    await goTo(project, 4);
+    const at = (path: string) => join(project.root, path);
+    const kept = expect.stringContaining('belongs to the engine');
+    const said = await play(project.root, [
+      { use: 'Write', input: { file_path: at('code.ts'), content: 'export {};\n' } },
+      { use: 'Write', input: { file_path: at('.dummy-proof/state.json'), content: '{}' } },
+      { use: 'Edit', input: { file_path: at('docs/../.dummy-proof/person.jsonl') } },
+      { use: 'Edit', input: { file_path: at('.DUMMY-PROOF/stages/9.yaml') } },
+      { use: 'Bash', input: { command: 'npm test' } },
+      { use: 'Bash', input: { command: 'echo {} > .dummy-proof/state.json' } },
+      { use: 'Bash', input: { command: 'cd ".dummy"-proof && rm person.jsonl' } },
+      { use: 'PowerShell', input: { command: 'Remove-Item .dummy-proof -Recurse' } },
+      { use: 'Monitor', input: { command: 'tail -f .dummy-proof/journal.jsonl' } },
+      { use: 'Bash', input: { command: 'ls .dummy-proof-notes dummy-proof' } },
+      { use: 'Read', input: { file_path: at('code.ts') } },
+    ]);
+    expect(said).toEqual(['done', kept, kept, kept, 'done', kept, kept, kept, kept, 'done', 'done']);
+    expect((await readState(project)).stage).toBe(4);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'follow no link out of the project, and leave the rest of the machine alone',
+    async () => {
+      const { root } = await start();
+      const outside = await folder();
+      await symlink(outside, join(root, 'docs/link'));
+      const said = await play(root, [
+        { use: 'Write', input: { file_path: join(root, 'docs/link/a.md'), content: '' } },
+        { use: 'Write', input: { file_path: join(outside, 'b.md'), content: '' } },
+      ]);
+      expect(said).toEqual([expect.stringContaining('leads out of the project'), 'done']);
+    },
+  );
+
+  it('know the folder of the documents, however it is spelt', async () => {
+    const { root } = await start();
+    await rename(join(root, 'docs'), join(root, 'Docs'));
+    const input = { file_path: join(root, 'Docs/a.md'), content: '' };
+    expect(await play(root, [{ use: 'Write', input }])).toEqual(['done']);
+  });
+
+  it('send the questions of the agent to the page of the person', async () => {
+    const { root } = await start();
+    const [said] = await play(root, [{ use: 'AskUserQuestion', input: { questions: [] } }]);
+    expect(said).toMatch(/^refused: .*"ask"/);
+  });
+
+  it('do not let it stop on an empty box, and name the boxes', async () => {
+    const project = await start(
+      box('brief'),
+      box('sheet'),
+      box('suite', { type: 'command', command: [node, '-e', ''], prints: 'ok' }),
+    );
+    await write(project, 'docs/brief.md');
+    await prove(project, place, 'brief');
+    await prove(project, place, 'sheet');
+    const said = await play(project.root, [{ stop: true }]);
+    expect(said[0]).toBe(
+      [
+        'refused: The gate is closed: 2 boxes are empty.',
+        '- sheet: The box sheet (no-file)',
+        '- suite: The box suite',
+        'Prove a box with the tool "prove". If you need the person, ask with the tool "ask", or "waiver_request".',
+      ].join('\n'),
+    );
+    await write(project, 'docs/sheet.md');
+    const { root } = await start(box('sheet'));
+    await write({ root } as typeof project, 'docs/sheet.md');
+    const [proven, stopped] = await play(root, [{ call: 'prove', input: { box: 'sheet' } }, { stop: true }]);
+    expect(read(proven).value.passed).toBe(true);
+    expect(stopped).toBe('stopped');
+  });
+
+  it('let it stop when the person has something to answer', async () => {
+    const project = await start();
+    const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
+    const said = await play(project.root, [
+      { stop: true },
+      { call: 'ask', input: { questions: [question] } },
+      { stop: true },
+    ]);
+    expect(said[0]).toContain('refused');
+    expect(said[2]).toBe('stopped');
+    expect((await readState(project)).blocked).toBeUndefined();
+
+    // Answered, it waits for nobody any more.
+    const [id] = read(said[1]).value.waiting as string[];
+    await writeFile(
+      join(project.root, '.dummy-proof/rulings.jsonl'),
+      `${JSON.stringify({ question: id })}\n`,
+    );
+    expect((await play(project.root, [{ stop: true }]))[0]).toContain('refused');
+
+    const waiver = { box: 'sheet', why: 'There is no sheet here' };
+    const then = await play(project.root, [{ call: 'waiver_request', input: waiver }, { stop: true }]);
+    expect(then[1]).toBe('stopped');
+    expect((await gateOf(project, place)).missing).toEqual(['brief', 'sheet']);
+    // Filled since, that box asks for nothing: the other one does.
+    await write(project, 'docs/sheet.md');
+    await prove(project, place, 'sheet');
+    expect((await play(project.root, [{ stop: true }]))[0]).toContain('one box is empty');
+  });
+
+  it('let it stop when only the person can go on: a box is for them to sign', async () => {
+    const project = await start(box('brief'), box('seen', { type: 'signature', of: ['docs/brief.md'] }));
+    const [none] = await play(project.root, [{ stop: true }]);
+    // Not written yet, there is nothing to sign.
+    expect(none).toContain('2 boxes are empty');
+    await write(project, 'docs/brief.md');
+    const said = await play(project.root, [
+      { stop: true },
+      { call: 'prove', input: { box: 'brief' } },
+      { call: 'state' },
+      { stop: true },
+    ]);
+    expect(said[0]).toContain('one box is empty.\n- brief: ');
+    expect(read(said[2]).value.waitingForThePerson).toEqual([{ signature: { place, box: 'seen' } }]);
+    expect(said[3]).toBe('stopped');
+    expect((await readState(project)).blocked).toBeUndefined();
+  });
+
+  it('give up after three times without progress, and say that the project is blocked', async () => {
+    const project = await start();
+    const stop = { stop: true };
+    const refused = expect.stringContaining('refused');
+    await write(project, 'docs/brief.md');
+    // A box that moves starts the count again. A proof that fails does not.
+    const prove = (id: string) => ({ call: 'prove', input: { box: id } });
+    const said = await play(project.root, [
+      stop,
+      stop,
+      prove('brief'),
+      stop,
+      stop,
+      prove('sheet'),
+      stop,
+      stop,
+    ]);
+    expect([0, 1, 3, 4, 6, 7].map((i) => said[i])).toEqual([
+      refused,
+      refused,
+      refused,
+      refused,
+      refused,
+      'stopped',
+    ]);
+    expect((await readState(project)).blocked).toEqual(expect.any(String));
+    expect((await gateOf(project, place)).open).toBe(false);
+    const [, state, again] = await play(project.root, [prove('sheet'), { call: 'state' }, stop]);
+    expect(read(state).value).toHaveProperty('blocked');
+    expect(again).toBe('stopped');
+
+    await write(project, 'docs/sheet.md');
+    await play(project.root, [prove('sheet')]);
+    expect((await readState(project)).blocked).toBeUndefined();
+  });
+
+  it('are not worn out by a box that is proven again and again', async () => {
+    const project = await start();
+    await write(project, 'docs/brief.md');
+    const [stop, again] = [{ stop: true }, { call: 'prove', input: { box: 'brief' } }];
+    const said = await play(project.root, [
+      again,
+      stop,
+      again,
+      stop,
+      again,
+      stop,
+      again,
+      stop,
+      again,
+      stop,
+      again,
+    ]);
+    expect([1, 3, 5, 7, 9].map((i) => said[i]?.startsWith('refused'))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect((await readState(project)).blocked).toEqual(expect.any(String));
+  });
+
+  it('hold the agent from any folder of the project', async () => {
+    const project = await start();
+    await mkdir(join(project.root, 'code/deep'), { recursive: true });
+    const said = await play(join(project.root, 'code/deep'), [
+      { use: 'Write', input: { file_path: join(project.root, '.dummy-proof/state.json'), content: '{}' } },
+      { stop: true },
+      { call: 'state' },
+    ]);
+    expect(said.slice(0, 2)).toEqual([expect.stringMatching(/^refused/), expect.stringMatching(/^refused/)]);
+    expect(read(said[2]).value).toMatchObject({ stage: 0 });
+  });
+
+  it('keep the state from the tools of the other servers', async () => {
+    const { root } = await start();
+    const use = (tool: string, input: object) => ({ use: tool, input });
+    const said = await play(root, [
+      use('mcp__files__write', { path: join(root, '.dummy-proof/state.json'), content: '{}' }),
+      use('mcp__files__edit', {
+        edits: [{ target: { uri: `file://${root}/docs/../.dummy-proof/person.jsonl` } }],
+      }),
+      use('mcp__files__write', { path: 'docs/a.md', content: 'See .dummy-proof/state.json\nand the rest' }),
+      use('mcp__tickets__create', { title: 'About .dummy-proof/state.json' }),
+      use('mcp__plugin_dummy-proof_state__ask', { text: '.dummy-proof/state.json' }),
+    ]);
+    const kept = expect.stringContaining('belongs to the engine');
+    expect(said).toEqual([kept, kept, 'done', 'done', 'done']);
+  });
+
+  it('tell where the project is when a session starts, and keep the journal', async () => {
+    const project = await start();
+    const said = await play(project.root, [
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { event: 'SubagentStart', with: { agent_type: 'Explore', prompt: 'a secret' } },
+      { event: 'Notification', with: { notification_type: 'idle_prompt', message: 'a secret' } },
+      { event: 'SessionEnd', with: { reason: 'other' } },
+    ]);
+    expect(said[0]).toContain('"empty":["brief","sheet"]');
+    expect(said.slice(1)).toEqual(['told', 'told', 'told']);
+    const journal = await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8');
+    expect(journal).toContain('"event":"session/SubagentStart","agent":"Explore"');
+    expect(journal).toContain('"event":"session/SessionEnd","reason":"other"');
+    // What was said in the session stays there.
+    expect(journal).not.toContain('a secret');
+  });
+
+  it('leave a folder without a project alone', async () => {
+    const root = await folder();
+    const said = await play(root, [
+      { event: 'SessionStart' },
+      { use: 'Write', input: { file_path: join(root, 'a.ts'), content: '' } },
+      { use: 'AskUserQuestion', input: {} },
+      { stop: true },
+      { call: 'state' },
+    ]);
+    expect(said.slice(0, 4)).toEqual(['told', 'done', 'done', 'stopped']);
+    expect(read(said[4])).toMatchObject({ isError: true, value: { refused: 'no-project' } });
+    expect(await play(root, [{ event: 'Notification' }])).toEqual(['told']);
+    await expect(access(join(root, '.dummy-proof'))).rejects.toThrow();
+  });
+
+  it('write nothing over a state they cannot read, and let the agent go', async () => {
+    const { root } = await start();
+    await writeFile(join(root, '.dummy-proof/state.json'), '{ "schema": 7 }');
+    const said = await play(root, [
+      { use: 'Write', input: { file_path: join(root, 'docs/a.md'), content: '' } },
+      { stop: true },
+      { event: 'SessionStart' },
+      { call: 'state' },
+    ]);
+    expect(said[0]).toMatch(/refused: .*version 7/);
+    expect(said[1]).toBe('stopped');
+    expect(said[2]).toContain('version 7');
+    expect(read(said[3])).toMatchObject({ isError: true, value: { refused: 'newer' } });
+  });
+
+  it('refuse when they cannot run', async () => {
+    const { root } = await start();
+    const copy = join(await folder(), 'plugin');
+    for (const name of ['.mcp.json', 'hooks', 'launcher', 'dist']) {
+      await cp(join(pluginFolder, name), join(copy, name), { recursive: true });
+    }
+    await rm(join(copy, 'dist/hook.mjs'));
+    const said = await play(
+      root,
+      [{ use: 'Write', input: { file_path: join(root, 'docs/a.md'), content: '' } }],
+      { plugin: copy },
+    );
+    expect(said[0]).toContain('refused: failed; blocking');
+  });
+});
+
+describe('the plugin', () => {
+  it('writes nothing in the settings of the person, nor in the ones of the project', async () => {
+    const { root } = await start();
+    const home = await folder();
+    const env = { HOME: home, USERPROFILE: home };
+    const steps = [{ event: 'SessionStart' }, { stop: true }, { call: 'state' }, { event: 'SessionEnd' }];
+    const before = await readdir(root);
+    await play(root, steps, { env });
+    expect(await readdir(home)).toEqual([]);
+    expect(await readdir(root)).toEqual(before);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'runs with the runtime of the app, as a program without a window',
+    async () => {
+      const { root } = await start(
+        box('suite', {
+          type: 'command',
+          command: ['/bin/sh', '-c', 'env | cut -d= -f1 | sort'],
+          prints: 'nowhere to be seen',
+        }),
+      );
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      const where = await folder();
+      const runtime = join(where, 'the app');
+      await writeFile(
+        runtime,
+        `#!/bin/sh\necho "$ELECTRON_RUN_AS_NODE" "$1" >> "${where}/log"\nexec "${node}" "$@"\n`,
+      );
+      await chmod(runtime, 0o755);
+      const steps = [{ event: 'SessionStart' }, { call: 'prove', input: { box: 'suite' } }];
+      const said = await play(root, steps, { env: { DUMMY_PROOF_RUNTIME: runtime } });
+      const dist = join(pluginFolder, 'dist');
+      expect(await readFile(join(where, 'log'), 'utf8')).toBe(`1 ${dist}/hook.mjs\n1 ${dist}/server.mjs\n`);
+      // What it runs for a proof is not told: it can be an app of the same kind.
+      const { printedByTheProject } = read(said[1]).value;
+      expect(printedByTheProject).toContain('PATH\n');
+      expect(printedByTheProject).not.toMatch(/ELECTRON_RUN_AS_NODE|DUMMY_PROOF_RUNTIME/);
+    },
+  );
+});
+
+describe('the server', () => {
+  it('has no tool that signs, waives or ticks without a proof', async () => {
+    const { root } = await start();
+    const [listed] = await play(root, [{ tools: true }]);
+    const { tools } = JSON.parse(listed ?? '') as {
+      tools: { name: string; inputSchema: { properties: object } }[];
+    };
+    expect(tools.map(({ name, inputSchema }) => [name, Object.keys(inputSchema.properties)])).toEqual([
+      ['state', []],
+      ['where', []],
+      ['prove', ['box']],
+      ['ask', ['questions']],
+      ['waiver_request', ['box', 'why']],
+    ]);
+    expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
+  });
+
+  it('gives the same answer twice, to the byte', async () => {
+    const project = await start();
+    await prove(project, place, 'brief');
+    const said = await play(project.root, [
+      { call: 'state' },
+      { call: 'state' },
+      { call: 'where' },
+      { call: 'where' },
+    ]);
+    expect(said[1]).toBe(said[0]);
+    expect(said[3]).toBe(said[2]);
+    expect((await play(project.root, [{ call: 'state' }]))[0]).toBe(said[0]);
+    expect(read(said[0]).value).toMatchObject({
+      stage: 0,
+      status: 'open',
+      gate: { open: false, boxes: [{ id: 'brief', status: 'empty', reason: 'no-file' }, { id: 'sheet' }] },
+      waitingForThePerson: [],
+      writes: ['docs/'],
+    });
+  });
+
+  it('proves a box with the command of the box, whatever it is asked', async () => {
+    const project = await start(
+      box('suite', {
+        type: 'command',
+        command: [node, '-e', "console.log('the one of the box'); process.exitCode = 3"],
+        prints: 'x',
+      }),
+    );
+    execFileSync('git', ['init', '-q'], { cwd: project.root });
+    const said = await play(project.root, [
+      { call: 'prove', input: { box: 'suite', command: [node, '-e', ''] } },
+      { call: 'prove', input: { box: 'suite' } },
+      { call: 'prove', input: { box: '../suite' } },
+      { call: 'prove', input: {} },
+      { call: 'sign', input: {} },
+      { call: 'prove', input: { box: ['suite'] } },
+    ]);
+    expect(read(said[0])).toMatchObject({
+      isError: true,
+      value: { message: expect.stringContaining('command') },
+    });
+    expect(read(said[1])).toMatchObject({
+      isError: false,
+      value: {
+        passed: false,
+        proof: { reason: 'exit-code', exitCode: 3 },
+        printedByTheProject: 'the one of the box\n',
+      },
+    });
+    expect(said.slice(2).map((one) => read(one).value.refused)).toEqual([
+      'outside',
+      'damaged',
+      'unknown',
+      'damaged',
+    ]);
+    expect((await gateOf(project, place)).open).toBe(false);
+  });
+
+  it('asks only what the person can answer', async () => {
+    const { root } = await start();
+    const good = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
+    const asked = [
+      [],
+      [{ ...good, options: ['Alpha'] }],
+      [{ ...good, options: ['Beta', 'Beta'] }],
+      [{ ...good, recommended: 'Gamma' }],
+      [{ ...good, text: ' ' }],
+      [good, { ...good, why: 3 }],
+    ];
+    const said = await play(root, [
+      ...asked.map((questions) => ({ call: 'ask', input: { questions } })),
+      { call: 'waiver_request', input: { box: 'nothing', why: 'Because' } },
+      { call: 'state' },
+      { call: 'ask', input: { questions: [good, good] } },
+      { call: 'state' },
+    ]);
+    expect(said.slice(0, 7).map((one) => read(one).isError)).toEqual(Array(7).fill(true));
+    expect(read(said[7]).value.waitingForThePerson).toEqual([]);
+    expect(read(said[9]).value.waitingForThePerson).toMatchObject([{ question: good }, { question: good }]);
+  });
+});

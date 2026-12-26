@@ -91,6 +91,21 @@ export async function read(root: string, path: string, most: number = longest): 
   }
 }
 
+/** The end of a file that can be long, or nothing when it is not there. */
+export async function endOf(root: string, path: string, most: number): Promise<string | undefined> {
+  try {
+    const any = { flags: constants.O_RDONLY, most: Number.POSITIVE_INFINITY };
+    return await withFile(root, path, any, async (file, size) => {
+      const end = Buffer.alloc(Math.min(size, most));
+      await file.read(end, 0, end.length, size - end.length);
+      return end.toString('utf8');
+    });
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
 /** On Windows, a file cannot be replaced while an antivirus or an indexer looks at it. */
 async function replace(draft: string, file: string): Promise<void> {
   for (let left = 20; ; left--) {

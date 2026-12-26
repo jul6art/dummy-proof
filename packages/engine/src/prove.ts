@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import { isDeepStrictEqual } from 'node:util';
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { stringify } from 'yaml';
 import { type Box, format, type Place, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
-import { alone, inside, write } from './files.ts';
+import { alone, endOf, inside, write } from './files.ts';
 import { boxAtWork, changeBox, lastRunOf, type Proof, proofOf, wordsOf } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { readState } from './state.ts';
@@ -68,7 +68,7 @@ export async function prove(
   project: Project,
   place: Place,
   id: string,
-  { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
+  { env = process.env, signal }: { env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
 ): Promise<Proof> {
   const { root } = project;
   const {
@@ -79,6 +79,7 @@ export async function prove(
     const at = new Date().toISOString();
     const evidence: Evidence = await evidenceOf(root, expected, {
       env,
+      ...(signal ? { signal } : {}),
       output: lastRunOf(place, id).output,
       tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
       floor: () => floorOf(project, place, id),
@@ -88,7 +89,8 @@ export async function prove(
         ),
     });
     const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
-    await record(project, proof);
+    // Stopped on the way, it says nothing of the code: the box stays as it was.
+    if (proof.reason !== 'cancelled') await record(project, proof);
     return proof;
   };
   if (expected.type !== 'tests' && expected.type !== 'command') return work();
@@ -107,4 +109,10 @@ const signatureOf = ({ id, expects }: Box): string[] | undefined => {
 export async function toSign(project: Project, place: Place, id: string): Promise<string> {
   const { box } = await boxAtWork(project, place, id);
   return printToSign(project.root, signatureOf(box));
+}
+
+/** The last words of what a box ran, for the one who has to repair it. They come from the project: they are data. */
+export async function printedFor({ root }: Project, place: Place, id: string): Promise<string | undefined> {
+  const printed = await endOf(root, lastRunOf(place, id).output, 4_000);
+  return printed && stripVTControlCharacters(printed);
 }

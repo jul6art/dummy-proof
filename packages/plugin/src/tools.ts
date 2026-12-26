@@ -1,0 +1,195 @@
+import {
+  ask,
+  EngineError,
+  type Evidence,
+  gateOf,
+  type Project,
+  pendingOf,
+  placeAtWork,
+  printedFor,
+  prove,
+  type Question,
+  readState,
+  requestWaiver,
+} from '@dummy-proof/engine';
+
+interface Tool {
+  title: string;
+  description: string;
+  /** The names of what it takes, and their form. All of them are needed, and there is no other. */
+  takes: Record<string, object>;
+  isReadOnly: boolean;
+  run(project: Project, given: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
+}
+
+async function stateOf(project: Project): Promise<Record<string, unknown>> {
+  const { stage, status, batch, batches, blocked } = await readState(project);
+  const place = placeAtWork({ schema: 1, stage, status, batches });
+  const { open, boxes } = await gateOf(project, place);
+  return {
+    stage,
+    status,
+    ...(blocked ? { blocked } : {}),
+    atWork: place,
+    gate: {
+      open,
+      boxes: boxes.map(({ id, label, expects, status, last, stale }) => ({
+        id,
+        label,
+        expects,
+        status,
+        ...(status === 'empty' && last?.reason ? { reason: last.reason } : {}),
+        ...(stale ? { reason: 'out-of-date' } : {}),
+      })),
+    },
+    waitingForThePerson: await pendingOf(project),
+    writes: stage < 4 ? ['docs/'] : ['the code and the tests of the project', 'docs/'],
+    batches: { ...(batch ? { last: batch } : {}), all: batches },
+  };
+}
+
+const text = (description: string) => ({ type: 'string', minLength: 1, maxLength: 4_000, description });
+
+/** What the agent can ask of the engine. Nothing here signs, waives or ticks a box without a proof. */
+export const tools: Record<string, Tool> = {
+  state: {
+    title: 'Where the project is',
+    description:
+      'Reads the stage, the batch at work, each box of the gate with what it expects, what waits for the person, and ' +
+      'what can be written now. Read it before you start, and after each proof.',
+    takes: {},
+    isReadOnly: true,
+    run: stateOf,
+  },
+  where: {
+    title: 'Where we are',
+    description:
+      'Reads the state again at this instant, to tell the person where the project is. It changes nothing: neither do ' +
+      'you while you answer them.',
+    takes: {},
+    isReadOnly: true,
+    run: stateOf,
+  },
+  prove: {
+    title: 'Prove a box',
+    description:
+      'Proves one box of the gate at work. The engine runs what the box declares, reads the result, and ticks the box ' +
+      'or says why it does not. You choose the box, never the command.',
+    takes: { box: text('The id of the box, as the tool "state" gives it') },
+    isReadOnly: false,
+    run: async (project, { box }, signal) => {
+      const place = placeAtWork(await readState(project));
+      const { passed, expected, ...proof } = await prove(project, place, String(box), { signal });
+      const ran = (proof as Evidence).command && !passed;
+      return {
+        box,
+        passed,
+        proof,
+        ...(ran ? { printedByTheProject: await printedFor(project, place, String(box)) } : {}),
+      };
+    },
+  },
+  ask: {
+    title: 'Ask the person',
+    description:
+      'Puts questions in front of the person, who answers when they can. It returns at once: go on with what does not ' +
+      'depend on the answer, or stop. The answers come as a message.',
+    takes: {
+      questions: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 20,
+        items: {
+          type: 'object',
+          properties: {
+            text: text('The question, in the language of the conversation'),
+            options: {
+              type: 'array',
+              minItems: 2,
+              maxItems: 10,
+              items: text('An answer the person can pick'),
+            },
+            recommended: text('The option you would take, word for word'),
+            why: text('Why you would take it'),
+          },
+          required: ['text', 'options', 'recommended', 'why'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { questions }) => ({ waiting: await ask(project, questions as Question[]) }),
+  },
+  waiver_request: {
+    title: 'Ask for a waiver',
+    description:
+      'Asks the person to let a box go without its proof, when it blocks by mistake. Only they decide, and the box ' +
+      'stays empty until then.',
+    takes: {
+      box: text('The id of the box, as the tool "state" gives it'),
+      why: text('What blocks, and why you think it should not'),
+    },
+    isReadOnly: false,
+    run: async (project, { box, why }) => {
+      const place = placeAtWork(await readState(project));
+      return { waiting: await requestWaiver(project, place, String(box), String(why)) };
+    },
+  },
+};
+
+/** The tools as the protocol publishes them. */
+export const published: object[] = Object.entries(tools).map(
+  ([name, { title, description, takes, isReadOnly }]) => ({
+    name,
+    title,
+    description,
+    inputSchema: {
+      type: 'object',
+      properties: takes,
+      required: Object.keys(takes),
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: isReadOnly, openWorldHint: false },
+  }),
+);
+
+interface Result {
+  content: [{ type: 'text'; text: string }];
+  isError?: true;
+}
+
+const say = (value: unknown): [{ type: 'text'; text: string }] => [
+  { type: 'text', text: JSON.stringify(value, null, 2) },
+];
+
+const typeOf = (value: unknown): string => (Array.isArray(value) ? 'array' : typeof value);
+
+/** Runs a tool. What the engine refuses is an answer too: the agent reads why. */
+export async function call(
+  name: string,
+  given: unknown,
+  { project, signal }: { project(): Promise<Project | undefined>; signal: AbortSignal },
+): Promise<Result> {
+  const refused = (code: string, message: string): Result => ({
+    content: say({ refused: code, message }),
+    isError: true,
+  });
+  const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
+  if (!tool) return refused('unknown', `No tool ${name}`);
+  const values = Object(given ?? {}) as Record<string, unknown>;
+  const wanted = Object.keys(tool.takes);
+  const wrong = [
+    ...wanted.filter((one) => typeOf(values[one]) !== Reflect.get(tool.takes[one] ?? {}, 'type')),
+    ...Object.keys(values).filter((one) => !wanted.includes(one)),
+  ];
+  if (wrong.length > 0)
+    return refused('damaged', `"${name}" takes ${wanted.join(', ') || 'nothing'}: see ${wrong.join(', ')}`);
+  try {
+    const found = await project();
+    if (!found) return refused('no-project', 'There is no project here yet: the person starts it in the app');
+    return { content: say(await tool.run(found, values, signal)) };
+  } catch (error) {
+    if (error instanceof EngineError) return refused(error.code, error.message);
+    throw error;
+  }
+}

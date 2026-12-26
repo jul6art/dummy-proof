@@ -41,11 +41,14 @@ function suite(name: string): Step {
 
 // Before everything that reads the compiled packages: on a fresh clone, there are none yet.
 const types: Step = { name: 'types', run: beside('typescript', 'bin/tsc'), args: ['-b'] };
+/** What the agent loads: made of the compiled packages, and tried as it is by the tests. */
+const plugin: Step = { name: 'plugin files', run: join(root, 'tools', 'plugin.ts'), args: [] };
 
 const stages: Record<string, Step[][]> = {
   check: [
     [{ name: 'format and lint', run: beside('@biomejs/biome', 'bin/biome'), args: ['ci', '.'] }, types],
     [
+      plugin,
       {
         // On its own settings: with those of the specs, the interface would see the types of Node.
         name: 'interface',
@@ -74,6 +77,7 @@ const stages: Record<string, Step[][]> = {
   e2e: [
     [types],
     [
+      plugin,
       { name: 'interface', run: ng, args: ['build'], cwd: app },
       // Electron downloads its binary at its first use: here, not on the clock of the first test.
       { name: 'electron', run: beside('electron', 'install.js', fromApp), args: [] },

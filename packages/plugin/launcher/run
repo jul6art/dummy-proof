@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs a program of the plugin with the runtime of the app. Without the app, with the node of the person.
+if [ -f "$DUMMY_PROOF_RUNTIME" ] && [ -x "$DUMMY_PROOF_RUNTIME" ]; then
+  ELECTRON_RUN_AS_NODE=1 exec "$DUMMY_PROOF_RUNTIME" "$@"
+fi
+exec node "$@"

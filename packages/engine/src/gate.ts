@@ -52,6 +52,12 @@ export async function log({ root }: Project, event: string, about: object = {}):
   await append(root, '.dummy-proof/journal.jsonl', { at: new Date().toISOString(), event, ...about });
 }
 
+/** Writes in the journal what happened in a session, for the app. The names of things only, never what was said. */
+export async function note(project: Project, event: string, about: object = {}): Promise<void> {
+  await readState(project);
+  await log(project, `session/${event}`, about);
+}
+
 /** Where the last run of a box is kept, out of git: what it printed, and why it did not tick the box. */
 export function lastRunOf(place: Place, box: string): { output: string; attempt: string } {
   const folder = 'batch' in place ? `batches/${checkName(place.batch)}` : `stages/${place.stage}`;
@@ -148,7 +154,7 @@ export async function openGate(project: Project, place: Place): Promise<Gate> {
 }
 
 /** Writes in the state whether the gate is ready. The boxes decide, this only says it. */
-async function follow(project: Project, place: Place): Promise<void> {
+async function follow(project: Project, place: Place, moved: boolean): Promise<void> {
   const [{ open }, state] = [await gateOf(project, place), await readState(project)];
   if ('batch' in place) {
     const batch = state.batches.find(({ id }) => id === place.batch);
@@ -156,6 +162,8 @@ async function follow(project: Project, place: Place): Promise<void> {
   } else {
     state.status = open ? 'gate-ready' : 'open';
   }
+  // A box that moved: the agent is not stuck any more. A proof that fails moves nothing.
+  if (moved) delete state.blocked;
   await writeState(project.root, state);
 }
 
@@ -190,10 +198,19 @@ export async function changeBox(
 ): Promise<void> {
   await alone(project.root, async () => {
     const { box, checklist } = await boxAtWork(project, place, id);
+    // Out of date, a ticked box is empty too.
+    const wasEmpty = box.status === 'empty' || (await gateOf(project, place)).missing.includes(id);
     const { event, reason, ...change } = await prepare(box, checklist);
     await writeBox(project, place, checklist, id, change);
-    await follow(project, place);
+    // To prove a full box again is no progress: an agent could go round that way for ever.
+    const isSame = change.status === 'ticked' && !wasEmpty;
+    await follow(project, place, change.status !== 'empty' && !isSame);
     const { proof } = change;
-    await log(project, event, { place, box: id, ...(proof ? { proof } : {}), ...(reason ? { reason } : {}) });
+    await log(project, isSame ? 'ticked-again' : event, {
+      place,
+      box: id,
+      ...(proof ? { proof } : {}),
+      ...(reason ? { reason } : {}),
+    });
   });
 }

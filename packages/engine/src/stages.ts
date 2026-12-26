@@ -25,7 +25,7 @@ export async function advance(project: Project, checklist: BoxTemplate[]): Promi
     state.stage += 1;
     state.status = 'open';
     await writeChecklist(project.root, { stage: state.stage }, boxes);
-    await writeState(project.root, state);
+    await writeState(project.root, moved(state));
     await log(project, 'stage', { stage: state.stage, status: state.status });
   });
 }
@@ -56,6 +56,9 @@ const batchOf = (state: State, id: string) => {
 const atWork = ({ batches }: State) =>
   batches.find(({ status }) => status === 'in-progress' || status === 'gate-ready');
 
+/** Something moved: the agent is not stuck where it was. */
+const moved = ({ blocked: _, ...state }: State): State => state;
+
 /** Adds batches after the ones already planned. */
 export async function planBatches(project: Project, plans: BatchPlan[]): Promise<void> {
   if (!Array.isArray(plans)) throw new EngineError('damaged', 'Not a list of batches');
@@ -77,7 +80,7 @@ export async function planBatches(project: Project, plans: BatchPlan[]): Promise
       state.batches.push({ id, status: 'todo' });
       await write(project.root, fileOf({ batch: id }), stringify({ batch: id, adr, tests }, format));
     }
-    await writeState(project.root, state);
+    await writeState(project.root, moved(state));
     await log(project, 'planned', { batches: plans.map(({ id }) => id) });
   });
 }
@@ -100,7 +103,7 @@ export async function startBatch(project: Project, id: string, checklist: BoxTem
     await write(project.root, fileOf({ batch: id }), plan.toString(format));
     batch.status = 'in-progress';
     state.batch = id;
-    await writeState(project.root, state);
+    await writeState(project.root, moved(state));
     await log(project, 'batch', { batch: id, status: batch.status });
   });
 }
@@ -116,7 +119,7 @@ export async function finishBatch(project: Project): Promise<void> {
     plan.set('finished', new Date().toISOString());
     await write(project.root, fileOf({ batch: batch.id }), plan.toString(format));
     batch.status = 'done';
-    await writeState(project.root, state);
+    await writeState(project.root, moved(state));
     await log(project, 'batch', { batch: batch.id, status: batch.status });
   });
 }
@@ -129,7 +132,7 @@ export async function reopenBatch(project: Project, id: string): Promise<void> {
     const batch = batchOf(state, id);
     if (batch.status !== 'done') throw new EngineError('too-soon', `The batch ${id} is not finished`);
     batch.status = 'reopened';
-    await writeState(project.root, state);
+    await writeState(project.root, moved(state));
     await log(project, 'batch', { batch: id, status: batch.status });
   });
 }

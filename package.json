@@ -14,12 +14,13 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsc -b && npm run build:ui -w @dummy-proof/app",
+    "build": "tsc -b && npm run plugin && npm run build:ui -w @dummy-proof/app",
     "start": "npm run build && npm run start -w @dummy-proof/app",
     "format": "biome check --write .",
     "check": "node tools/gate.ts check",
     "e2e": "node tools/gate.ts e2e",
     "gate": "node tools/gate.ts check e2e",
+    "plugin": "node tools/plugin.ts",
     "brand": "node tools/brand/generate.ts",
     "postinstall": "node tools/pty.ts"
   },
@@ -32,6 +33,7 @@
     "@fontsource/inter": "6.0.0",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },

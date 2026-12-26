@@ -3,12 +3,52 @@
 // DUMMY_PROOF_FAKE_AGENT_SCENARIO names a JSON file, a list of steps played in order:
 //   { "say": "text" }     prints a line
 //   { "expect": "text" }  waits for a line, and fails if it is another one
-import { readFile } from 'node:fs/promises';
+//   and what an agent does with the plugin of its command line, see act()
+import { readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { type Outcome, Plugin } from './plugin.ts';
 
 // What a terminal puts around a paste once it is asked to.
 const pasteStart = '\x1b[200~';
 const pasteEnd = '\x1b[201~';
+
+const flag = process.argv.indexOf('--plugin-dir');
+let loaded: Plugin | undefined;
+/** The plugin of its command line, loaded the first time it is of use. */
+function plugin(): Plugin {
+  if (flag < 0) throw new Error('no plugin on the command line');
+  loaded ??= new Plugin(process.argv[flag + 1] ?? '', process.cwd());
+  return loaded;
+}
+
+const told = ({ refused, context }: Outcome, otherwise: string): string =>
+  refused === undefined ? (context ?? otherwise) : `refused: ${refused}`;
+
+/**
+ * Does one thing the real agent does, and says what came of it:
+ *   { "use": "Write", "input": {…} }       uses one of its own tools, if no hook refuses
+ *   { "stop": true }                       ends its turn, if no hook sends it back
+ *   { "event": "SessionStart", "with": {} } tells the hooks of anything else
+ *   { "tools": true }                      lists the tools of the server
+ *   { "call": "prove", "input": {…} }      calls one of them
+ */
+async function act(step: Record<string, unknown>): Promise<string> {
+  const input = Object(step.input) as Record<string, unknown>;
+  if (typeof step.use === 'string') {
+    const outcome = await plugin().tell('PreToolUse', { tool_name: step.use, tool_input: input }, step.use);
+    if (outcome.refused === undefined && step.use === 'Write') {
+      await writeFile(String(input.file_path), String(input.content));
+    }
+    return told(outcome, 'done');
+  }
+  if (step.stop) return told(await plugin().tell('Stop', { stop_hook_active: false }), 'stopped');
+  if (typeof step.event === 'string') return told(await plugin().tell(step.event, Object(step.with)), 'told');
+  if (step.tools) return JSON.stringify(await plugin().request('tools/list', {}));
+  if (typeof step.call === 'string') {
+    return JSON.stringify(await plugin().request('tools/call', { name: step.call, arguments: input }));
+  }
+  throw new Error(`unknown step ${JSON.stringify(step)}`);
+}
 
 async function play(file: string): Promise<void> {
   const scenario = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>[];
@@ -23,17 +63,19 @@ async function play(file: string): Promise<void> {
         if (line.done) throw new Error(`expected "${step.expect}", the input ended`);
         if (line.value !== step.expect) throw new Error(`expected "${step.expect}", read "${line.value}"`);
       } else {
-        throw new Error(`unknown step ${JSON.stringify(step)}`);
+        console.log(await act(step));
       }
     }
   } finally {
     input.close();
+    loaded?.close();
   }
 }
 
 /**
  * Reads keys the way the real one does: a paste is one block, Enter validates, Escape interrupts, and both
- * together make a new line. It repeats every message it receives, and knows eight:
+ * together make a new line. It repeats every message it receives, and knows nine:
+ *   {"stop":true}  does one thing with its plugin, see act()
  *   where         prints its command line, its folder, the terminal it believes to be in and its process
  *   say "\\u001b"  prints a JSON string as it is, control characters included
  *   slowly ["a"]  prints a list of strings one after the other, with a pause between them
@@ -65,6 +107,8 @@ function talk(): void {
       print(process.env[rest] ? 'has it' : 'has not');
     } else if (word === 'lines') {
       print(Array.from({ length: Number(rest) }, (_, i) => `line ${i + 1}`).join('\r\n'));
+    } else if (message.startsWith('{')) {
+      act(JSON.parse(message)).then(print, (error: Error) => print(`error: ${error.message}`));
     } else if (message === 'work') {
       working = true;
       print('working');
@@ -74,6 +118,7 @@ function talk(): void {
       print('deaf');
     } else if (message === 'bye') {
       print('goodbye');
+      loaded?.close();
       stdin.setRawMode(false).pause();
     } else {
       print(`received ${JSON.stringify(message.split('\r'))}`);

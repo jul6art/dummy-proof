@@ -1,0 +1,103 @@
+{
+  "description": "Every hook runs the same program, which reads the event it is given.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|NotebookEdit|Bash|PowerShell|Monitor|AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
