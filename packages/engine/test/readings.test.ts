@@ -102,11 +102,13 @@ describe('what the agent reads out of the project', () => {
       '.github/ci.yml',
       'src/a.ts',
     ];
-    for (const path of [...paths, 'src/.env.local']) {
+    const keys = ['src/.env.local', '.envs/prod', 'src/client_secret_12.json', 'service_account.json'];
+    const [installed, others] = ['src/node_modules/a.js', ['kubeconfig', 'htpasswd', 'wp-config.php']];
+    for (const path of [...paths, ...keys, ...others, installed]) {
       await mkdir(dirname(join(model, path)), { recursive: true });
       await writeFile(join(model, path), 'x');
     }
-    await writeFile(join(model, '.gitignore'), '# Built\n/built/\n*.log\n');
+    await writeFile(join(model, '.gitignore'), '# Built\n/built/\nnode_modules/\n*.log\n');
     await symlink(project.root, join(model, 'elsewhere'));
     expect(await filesOpened(project)).toEqual([]);
     await openReading(project, model, 'model');
@@ -119,6 +121,17 @@ describe('what the agent reads out of the project', () => {
     const [many] = await filesOpened(project);
     expect(many?.files).toHaveLength(400);
     expect(many?.left).toBe(25);
+    expect(many).not.toHaveProperty('isCut');
+  });
+
+  it('says when a folder has more in it than what was looked into', async () => {
+    const { project } = await beside();
+    const model = await folder();
+    for (let one = 0; one < 5_000; one += 50)
+      await Promise.all(Array.from({ length: 50 }, (_, i) => mkdir(join(model, `f${one + i}`))));
+    await openReading(project, model, 'model');
+    // This folder is one of them.
+    expect((await filesOpened(project))[0]).toMatchObject({ files: [], left: 0, isCut: true });
   });
 
   it('is in the identity sheet, without the name of anybody, until the person closes it', async () => {

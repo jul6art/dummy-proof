@@ -18,7 +18,8 @@ const keepsKeys = [
   /^\.env(\..+)?$|\.env$|^\.envrc$/,
   /\.(pem|key|p12|pfx|jks|keystore|kdbx?|ppk|tfstate|tfstate\.backup|tfvars)$|^id_(rsa|dsa|ecdsa|ed25519)/,
   /^[._](npmrc|netrc|pypirc|pgpass|git-credentials|htpasswd|my\.cnf|terraformrc|vault-token)$/,
-  /^\.?credentials(\.[a-z]+)?$|^(auth|service-account.*)\.json$|^secrets?\.[a-z]+$/,
+  /^\.?credentials(\.[a-z]+)?$|^(auth|service[-_]account.*|client[-_]secrets?.*)\.json$|^secrets?\.[a-z]+$/,
+  /^(kubeconfig|htpasswd)$|\.kubeconfig$|^wp-config\.php$/,
 ];
 
 /** Whether a file is one that keeps keys, by its name. One that shows the form of another keeps none. */
@@ -28,7 +29,7 @@ export function isSecretFile(path: string): boolean {
     .toLowerCase()
     .split(/[\\/]/)
     .map((one) => one.replace(/(?<=[^.])[. ]+$/, ''));
-  if (parts.some((one) => /^\.(ssh|gnupg|aws|azure|kube|docker)$/.test(one))) return true;
+  if (parts.some((one) => /^\.(ssh|gnupg|aws|azure|kube|docker|envs)$/.test(one))) return true;
   const name = parts.at(-1) ?? '';
   if (parts.at(-2) === 'gh' && name === 'hosts.yml') return true;
   return !/\.(example|sample|template|dist)$/.test(name) && keepsKeys.some((form) => form.test(name));

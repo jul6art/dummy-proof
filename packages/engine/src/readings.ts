@@ -59,34 +59,43 @@ async function openedIn(project: Project): Promise<string[]> {
 }
 
 const mostFiles = 400;
+const mostFolders = 5_000;
 
 /** The files under a folder, the nearest first. Not behind a link, nor in what its own git leaves out. */
-async function namesIn(folder: string): Promise<string[]> {
+async function namesIn(folder: string): Promise<{ found: string[]; isCut: boolean }> {
   const ignored = (await readFile(join(folder, '.gitignore'), 'utf8').catch(() => '')).split('\n');
   // Its plain names are enough: what is built, and what is installed.
   const skipped = new Set(['.git', ...ignored.map((one) => one.trim().replace(/^\/|\/$/g, ''))]);
   const [found, folders]: [string[], string[]] = [[], ['']];
+  let isCut = false;
   for (const under of folders) {
     const entries = await readdir(join(folder, under), { withFileTypes: true }).catch(() => []);
     for (const entry of entries.sort((one, other) => (one.name < other.name ? -1 : 1))) {
       const path = under + entry.name;
       if (skipped.has(entry.name) || skipped.has(path)) continue;
-      if (entry.isDirectory() && folders.length < 5_000) folders.push(`${path}/`);
+      if (entry.isDirectory()) {
+        if (folders.length < mostFolders) folders.push(`${path}/`);
+        else isCut = true;
+      }
       if (entry.isFile() && !isSecretFile(path)) found.push(path);
     }
   }
-  return found;
+  return { found, isCut };
 }
 
-/** What the person opened, with the names of its files: a command that looks for them would ask the person each time. */
+/**
+ * What the person opened, with the names of its files: a command that looks for them would ask the person each time.
+ * `left`: how many are not named. `isCut`: there are more folders than the ones that were looked into.
+ */
 export async function filesOpened(
   project: Project,
-): Promise<(Omit<Reading, 'state'> & { files: string[]; left: number })[]> {
+): Promise<(Omit<Reading, 'state'> & { files: string[]; left: number; isCut?: true })[]> {
   const open = (await readingsOf(project)).filter(({ state }) => state === 'open');
   return Promise.all(
     open.map(async ({ path, as }) => {
-      const files = await namesIn(resolve(project.root, path));
-      return { path, as, files: files.slice(0, mostFiles), left: Math.max(0, files.length - mostFiles) };
+      const { found, isCut } = await namesIn(resolve(project.root, path));
+      const left = Math.max(0, found.length - mostFiles);
+      return { path, as, files: found.slice(0, mostFiles), left, ...(isCut ? { isCut } : {}) };
     }),
   );
 }

@@ -129,7 +129,7 @@ describe('the hooks', () => {
       use('Read', { file_path: join(model, 'CLAUDE.md') }),
       use('Glob', { pattern: '**/*.md', path: model }),
       use('Glob', { pattern: `${model}/*.md` }),
-      use('Grep', { pattern: 'a', path: model }),
+      use('Grep', { pattern: 'a', path: join(model, 'CLAUDE.md') }),
       use('Grep', { pattern: 'a', path: join(model, 'CLAUDE.md'), output_mode: 'content' }),
       use('Read', { file_path: join(root, 'docs/a.md') }),
       use('Grep', { pattern: 'a', output_mode: 'content' }),
@@ -141,6 +141,10 @@ describe('the hooks', () => {
       use('Edit', { file_path: join(model, 'CLAUDE.md') }),
       { call: 'state' },
       { call: 'readings' },
+      use('Grep', { pattern: '^PASSWORD=s', path: model }),
+      use('Grep', { pattern: '^PASSWORD=s', path: model, glob: '.env' }),
+      use('Glob', { pattern: join(pluginFolder, '*'), path: model }),
+      use('Glob', { pattern: 'docs/*', path: model }),
     ];
     const said = await play(root, steps, { env: await openTo(project, model) });
     const allowed = 'done, and nobody was asked';
@@ -148,8 +152,10 @@ describe('the hooks', () => {
     // In the project, it is as the person set it.
     expect(said.slice(5, 7)).toEqual(['done', 'done']);
     expect(said[7]).toContain('keeps keys');
-    expect(said[8]).toContain('names the files and does not print their lines');
-    expect(said[9]).toContain('names the files');
+    for (const one of [said[8], said[9], said[15], said[16]]) expect(one).toContain('one file at a time');
+    // Its own folder is not what the person opened, and nobody says yes for them.
+    expect(said[17]).toBe('done');
+    expect(said[18]).toBe(allowed);
     for (const one of said.slice(10, 13)) expect(one).toMatch(/^refused: /);
     expect(read(said[13]).value.readings).toEqual([{ path: relative(root, model), as: 'model' }]);
     expect(read(said[14]).value).toEqual([
@@ -160,7 +166,8 @@ describe('the hooks', () => {
     const [other = '', state] = await play(root, [steps[0] ?? {}, { call: 'state' }]);
     expect(other).toContain('out of the project');
     expect(read(state).value.readings).toEqual([]);
-  });
+    // A program for each of these steps.
+  }, 20_000);
 
   it.skipIf(process.platform === 'win32')('see what a command has written, and close the gate', async () => {
     const project = await start(box('brief', { type: 'file', path: 'docs/history.md' }));

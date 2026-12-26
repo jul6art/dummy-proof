@@ -1022,7 +1022,7 @@ for (const [theme, language] of [
     await reading(join(model, '.env'));
     await expect(screen(window)).toContainText('is a file that keeps keys');
     await act({ use: 'Grep', input: { pattern: 'P', path: model, output_mode: 'content' } });
-    await expect(screen(window)).toContainText('a search names the files');
+    await expect(screen(window)).toContainText('a search looks into one file at a time');
 
     // A file alone, for the question of the agent.
     await pick(app, join(rules, 'rules.md'));

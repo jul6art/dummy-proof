@@ -106,7 +106,10 @@ async function isAskedAlready(project: Project, event: HookInput): Promise<boole
   const input = Object(event.tool_input) as Record<string, unknown>;
   const places = placesOf(tool, input, typeof cwd === 'string' ? cwd : project.root);
   const opened = await Promise.all(places.map((place) => isOpened(project, place)));
-  return opened.some(Boolean);
+  if (!opened.some(Boolean)) return false;
+  // Each of them: the folders the agent is given for itself are not what the person opened.
+  const refused = await Promise.all(places.map((place) => refusalToRead(project, place)));
+  return !refused.some(Boolean);
 }
 
 /** Who plays which role now: read when a tool depends on it. */
@@ -147,10 +150,12 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
       for (const place of placesOf(tool, input, cwd)) {
         const refused = await refusalToRead(project, place, given(event));
         if (refused) return refused;
-        // It would print the lines of all the files there, the ones that keep keys too, or count what matches in them.
-        const { output_mode: mode = 'files_with_matches' } = input;
-        if (tool === 'Grep' && mode !== 'files_with_matches' && (await isOpenedFolder(project, place)))
-          return 'Out of the project, a search names the files and does not print their lines: read the ones you need.';
+        // The files that keep keys are there too. Whether a pattern matches is enough to spell one, a letter at a time.
+        if (tool === 'Grep' && (await isOpenedFolder(project, place)))
+          return (
+            'Out of the project, a search looks into one file at a time. The tool "readings" gives the names of the ones ' +
+            'that are open to you.'
+          );
       }
       return undefined;
     case 'Bash':
