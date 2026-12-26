@@ -58,7 +58,7 @@ import { Workbench } from './workbench';
             <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
             <aside class="work-side">
               <dp-waiting-card [path]="project().path" />
-              <dp-card>
+              <dp-card class="eight">
                 <h2 class="overline">{{ 'project.stages' | t }}</h2>
                 <dp-stage-rail class="rail-down" [current]="progress.stage" />
               </dp-card>

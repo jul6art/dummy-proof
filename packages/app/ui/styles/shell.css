@@ -525,6 +525,10 @@ button.project {
   overflow-wrap: anywhere;
 }
 
+.card.eight {
+  gap: 10px;
+}
+
 .rail-down .rail {
   flex-direction: column;
   gap: 2px;
@@ -622,7 +626,7 @@ button.project {
   background: var(--column);
 }
 
-.gate {
+.card.gate {
   flex: 1;
   gap: 10px;
 }

@@ -110,6 +110,28 @@ const gate = (window: Page) => window.locator('.gate');
 const picture = (window: Page, file: string) =>
   window.screenshot({ path: test.info().outputPath(`${file}.png`), scale: 'css' });
 
+/**
+ * Compares a part of the screen with the same one of its mockup. Drawn on macOS: the other systems shape letters their
+ * own way, which these few pixels cannot tell from a mistake.
+ */
+async function compare(
+  window: Page,
+  name: string,
+  clip: { x: number; y: number; width: number; height: number },
+) {
+  if (process.platform !== 'darwin') return;
+  expect(await window.screenshot({ clip, scale: 'css' })).toMatchSnapshot(`workspace-${name}.png`, {
+    maxDiffPixelRatio: 0.02,
+  });
+}
+
+/** Where a card starts on screen: the window of a mockup is not the one of the app. */
+async function corner(window: Page, card: string): Promise<{ x: number; y: number }> {
+  const box = await window.locator(card).boundingBox();
+  if (!box) throw new Error(`Not on screen: ${card}`);
+  return { x: Math.round(box.x), y: Math.round(box.y) };
+}
+
 for (const theme of ['dark', 'light'] as const) {
   test(`the workspace is the one of the mockups: ${theme}`, async () => {
     const made = await inBatch(mocked);
@@ -117,10 +139,17 @@ for (const theme of ['dark', 'light'] as const) {
     const { app, window } = await open({ settings: { theme, language: 'en' } });
     await expect(window.locator('.header').getByText('Batch 3 of 7')).toBeVisible();
     await picture(window, `session-${theme}`);
+    await compare(window, `head-${theme}`, { x: 251, y: 0, width: 460, height: 60 });
+    const side = { ...(await corner(window, '.work-side .eight')), width: 200, height: 340 };
+    await compare(window, `session-rail-${theme}`, side);
     await tab(window, 'Stages').click();
     await expect(gate(window)).toContainText('Batch 3 · Booking an appointment');
     await expect(gate(window)).toContainText('3 of 7 boxes proven');
     await picture(window, `stages-${theme}`);
+    const rail = { ...(await corner(window, '.gates-stages')), width: 200, height: 340 };
+    await compare(window, `rail-${theme}`, rail);
+    const list = { ...(await corner(window, '.gate')), width: 380, height: 92 };
+    await compare(window, `list-${theme}`, list);
     await window.getByRole('button', { name: 'Passer en français' }).click();
     await expect(gate(window)).toContainText('3 cases prouvées sur 7');
     await gate(window)

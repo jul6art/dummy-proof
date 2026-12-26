@@ -16,7 +16,7 @@ import { Workbench } from './workbench';
   imports: [Box, Button, Card, Chip, ProofSheet, StageRail, T],
   host: { class: 'gates' },
   template: `
-    <dp-card class="gates-stages">
+    <dp-card class="eight gates-stages">
       <h2 class="overline">{{ 'project.stages' | t }}</h2>
       <dp-stage-rail class="rail-down" [current]="stage()" [shown]="picked() ?? stage()" (pick)="choose($event)" />
     </dp-card>
