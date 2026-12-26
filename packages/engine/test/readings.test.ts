@@ -22,7 +22,7 @@ import {
   rulingsOf,
 } from '@dummy-proof/engine';
 import { closeReading, fillIdentity, openReading, rule } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { box, folder, put, text } from './helpers/project.ts';
 
 const sources = { core: fileURLToPath(new URL('../../pack-core', import.meta.url)), packs: '/nowhere' };
@@ -154,6 +154,52 @@ describe('what the agent reads out of the project', () => {
     await expect(openReading(byHand, model, 'rules')).rejects.toMatchObject({ code: 'unknown' });
     await expect(fillIdentity(project, { reads: 'model' })).rejects.toMatchObject({ code: 'damaged' });
     expect(await readingsOf(project)).toEqual([]);
+  });
+
+  it('is not where programs keep what is theirs, but for a document that is chosen alone', async () => {
+    const { project, model } = await beside();
+    const home = join(dirname(model), 'home');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const files = [
+      '.agent/RULES.md',
+      '.agent/projects/talk.jsonl',
+      '.agent.json',
+      '.notes.md',
+      'work/.agent/a.md',
+    ];
+    for (const path of files) {
+      await mkdir(dirname(join(home, path)), { recursive: true });
+      await writeFile(join(home, path), '- One rule.\n');
+    }
+    const open = (path: string) => openReading(project, join(home, path), 'rules');
+    for (const path of [
+      '.agent',
+      '.agent/projects',
+      '.agent/projects/talk.jsonl',
+      '.agent.json',
+      '.notes.md',
+    ]) {
+      await expect(open(path), path).rejects.toMatchObject({ code: 'outside' });
+    }
+    if (process.platform !== 'win32') {
+      await symlink(join(home, '.agent'), join(model, 'agent'));
+      await symlink(model, join(home, '.model'));
+      await expect(openReading(project, join(model, 'agent'), 'rules')).rejects.toMatchObject({
+        code: 'outside',
+      });
+      await expect(open('.model')).rejects.toMatchObject({ code: 'outside' });
+    }
+    expect(await readingsOf(project)).toEqual([]);
+    await open('.agent/RULES.md');
+    expect(await refusalToRead(project, '../home/.agent/RULES.md')).toBeUndefined();
+    expect(await refusalToRead(project, '../home/.agent/projects/talk.jsonl')).toMatch(/out of the project/);
+    // In a project, what is hidden is of the project.
+    await open('work/.agent');
+    expect(await refusalToRead(project, '../home/work/.agent/a.md')).toBeUndefined();
   });
 
   it('leaves the files that keep keys', async () => {

@@ -125,6 +125,20 @@ async function change(project: Project, change: (before: Reading[]) => object[])
 
 const asWritten = ({ path, as }: Pick<Reading, 'path' | 'as'>) => ({ path, as });
 
+/**
+ * Whether it is where programs keep what is theirs, in the home folder of the person: their sign-in, and all that was
+ * said to them about other projects. A document there can be the rules of the person: it is opened alone, by its name.
+ */
+async function isOfPrograms(path: string, isFolder: boolean): Promise<boolean> {
+  const home = await realpath(homedir()).catch(homedir);
+  const name = nameFrom(home, path);
+  const isTheirs =
+    /^\.(?!\.(\/|$))/.test(name) ||
+    /^AppData(\/(?!Local\/Temp\/)|$)/i.test(name) ||
+    /^Library(\/(?!(Mobile Documents|CloudStorage)\/)|$)/.test(name);
+  return isTheirs && (isFolder || !/\/.+\.(md|mdc|markdown|txt)$/i.test(name));
+}
+
 /** Lets the agent read a folder, or a file, that the person chose out of the project. */
 export async function openReading(project: Project, chosen: string, as: ReadingFor): Promise<void> {
   const { root } = project;
@@ -136,6 +150,10 @@ export async function openReading(project: Project, chosen: string, as: ReadingF
   // With all that the person has, there would be their keys, and the sign-in of the agent.
   if (isIn(real, await realpath(homedir()).catch(homedir)))
     throw new EngineError('outside', 'This folder holds everything the person has');
+  // By the name they chose, or by the place it leads to.
+  for (const path of [real, resolve(root, chosen)])
+    if (await isOfPrograms(path, found.isDirectory()))
+      throw new EngineError('outside', 'This is where programs keep what is theirs');
   if (isSecretFile(real)) throw new EngineError('secret', 'This is a file that keeps keys');
   const agreed = await changeAgreement(project, ({ reads, ...rest }) => ({
     ...rest,

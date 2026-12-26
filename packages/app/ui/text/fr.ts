@@ -441,6 +441,7 @@ export const fr: Catalogue = {
   'readings.ask.rules': 'Où sont vos consignes maison ?',
   'readings.refused.inside': "C'est dans le projet : l'agent le lit déjà.",
   'readings.refused.secret': "C'est un fichier qui garde des clés. Il reste fermé.",
-  'readings.refused.all': "Ce dossier contient tous vos fichiers. Choisissez-en un à l'intérieur.",
+  'readings.refused.all':
+    "Il y a là tous vos fichiers, ou ce que vos programmes gardent pour eux. Choisissez le dossier d'un projet, ou un seul document.",
   'kit.file.after': 'repris de {files}',
 };

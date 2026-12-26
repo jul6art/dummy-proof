@@ -433,7 +433,8 @@ export const en = {
   'readings.ask.rules': 'Where are your house rules?',
   'readings.refused.inside': 'This is in the project: the agent reads it already.',
   'readings.refused.secret': 'This is a file that keeps keys. It stays closed.',
-  'readings.refused.all': 'This folder holds all your files. Choose one inside.',
+  'readings.refused.all':
+    'This holds all your files, or what your programs keep for themselves. Choose the folder of a project, or one document.',
   'kit.file.after': 'taken from {files}',
 } as const;
 

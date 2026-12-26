@@ -110,7 +110,10 @@ describe('what the agent reads out of the project, on screen', () => {
   it.each([
     ['exists', 'This is in the project: the agent reads it already.'],
     ['secret', 'This is a file that keeps keys. It stays closed.'],
-    ['outside', 'This folder holds all your files. Choose one inside.'],
+    [
+      'outside',
+      'This holds all your files, or what your programs keep for themselves. Choose the folder of a project, or one document.',
+    ],
     [undefined, undefined],
   ] as const)('says why nothing was opened: %s', async (outcome, words) => {
     const { go, page, press } = await show([], {}, { chooseReading: async () => outcome });
