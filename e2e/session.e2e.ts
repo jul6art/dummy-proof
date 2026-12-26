@@ -1246,6 +1246,7 @@ for (const [theme, language] of [
       `<style>@import "${site}/import";body{margin:0;background:${ground};font:20px sans-serif;color:${color}}` +
       `b{display:block;height:200px;background:${color} url(${site}/ground)}</style><b></b><p>Rivermount clinic</p>` +
       `<img src="${site}/image"><iframe src="${site}/frame"></iframe>` +
+      `<svg width="1" height="1"><script>fetch("${site}/svg")</script><image href="${site}/svg-image" width="1" height="1"/></svg>` +
       `<script>document.body.style.background='#f00';fetch('${site}/fetch');window.open('${site}/open');require('fs')</script>`;
     const titles = [
       said('A banner, then the list', 'Un bandeau, puis la liste'),
@@ -1254,8 +1255,8 @@ for (const [theme, language] of [
     ];
     const colors = ['#0a7d5a', '#2255cc', '#aa5500'];
     const logo = (color: string, more = '') =>
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>fetch("${site}/svg")</script>` +
-      `<image href="${site}/svg-image" width="1" height="1"/><circle cx="12" cy="12" r="11" fill="${color}"/>${more}</svg>`;
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">` +
+      `<circle cx="12" cy="12" r="11" fill="${color}"/>${more}</svg>`;
     for (const [i, title] of titles.entries()) {
       const color = colors[i] ?? '';
       const drawings = [

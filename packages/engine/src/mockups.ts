@@ -178,6 +178,27 @@ const kindOf = (text: string): 'svg' | 'html' | undefined => {
   return /^<(!doctype html|html)[\s>]/i.test(start) ? 'html' : undefined;
 };
 
+/** What a picture of the brand is made of. An image, a style or a script in it is not on this list. */
+const shapes = new RegExp(
+  '^(svg|g|defs|symbol|use|title|desc|path|rect|circle|ellipse|line|polyline|polygon|text|tspan|textPath|stop|' +
+    'linearGradient|radialGradient|clipPath|mask|pattern|marker|filter|fe[a-z]+)$',
+  'i',
+);
+
+/**
+ * True when a picture only draws. Its file is put in the project, and goes from there in the pages of the product: nothing
+ * in it may run, nor come from elsewhere.
+ */
+const onlyDraws = (svg: string): boolean => {
+  // A comment that holds a tag is not one for every reader.
+  const bare = svg.replace(/^\uFEFF?\s*<\?xml[^<>]*\?>/, '').replace(/<!--[^<>]*-->/g, '');
+  const names = [...bare.matchAll(/<\/?([^\s/>]*)/g)].map(([, name = '']) => name);
+  return (
+    names.every((name) => shapes.test(name)) &&
+    !/[\s"'/]on[a-z]+\s*=|href\s*=(?!\s*["']#)|url\((?!\s*["']?#)|xml:base|\\/i.test(bare)
+  );
+};
+
 const isSize = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 16 && (value as number) <= 4096;
 
@@ -219,6 +240,12 @@ async function keep(
     const kind = typeof text === 'string' ? kindOf(text) : undefined;
     if (!kind) throw damaged('A drawing is a whole HTML page, or an SVG picture');
     if (kind === 'html' && isOfBrand(found.id)) throw damaged(`The ${found.id} is an SVG picture`);
+    if (kind === 'svg' && !/\sxmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/.test(text))
+      throw damaged('An SVG picture says xmlns="http://www.w3.org/2000/svg": without it, nothing is seen');
+    if (isOfBrand(found.id) && !onlyDraws(text))
+      throw damaged(
+        `The ${found.id} is made of shapes: no script, no style, no image, and nothing from elsewhere`,
+      );
     if (looksSecret(text)) throw new EngineError('secret', 'This drawing looks like it holds a key');
     if (kind === 'html' && !theme) throw damaged(`A page says its theme: ${themes.join(' or ')}`);
     for (const one of theme ? [theme] : themes) {

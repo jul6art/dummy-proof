@@ -36,9 +36,10 @@ Give each proposal with the tool `mockup_propose`, three for each element at lea
   language, with data that could be true: a full list, a long name, an empty day. Never "Lorem ipsum", nor the name of a real
   person.
 - A logo is an SVG picture, its letters drawn as paths: a font is not the same on another computer. It has to be read at 32
-  pixels, and on both themes; when it is not, draw one for each theme.
+  pixels, and on both themes; when it is not, draw one for each theme. Its file goes in the product, so it is made of shapes and
+  their colors only: a script, a `<style>`, an image or an address in it is refused.
 - Nothing is fetched and no script runs: a font, an image or a style from an address would be missing. Use the fonts of the
-  system, and draw the rest.
+  system, and draw the rest. What moves is seen at its first instant: draw it as it is once it has stopped.
 - `width` and `height` are the ones of the screen it is made for, 1440 by 900 or 390 by 844. What is below is cut.
 - What you draw can be built with the stack of the specs, and be read by everybody: a contrast of 4.5 for the text, and places
   to press of 44 pixels.

@@ -210,6 +210,56 @@ describe('the proposals', () => {
   });
 
   it.each([
+    ['a script', '<script>alert(1)</script>'],
+    ['a script under another name', '<x:script xmlns:x="http://www.w3.org/2000/svg">alert(1)</x:script>'],
+    ['a script in what is a comment for some readers only', '<!--><script>alert(1)</script>-->'],
+    ['something to run on a click', '<path d="M0 0" onclick="alert(1)"/>'],
+    ['something to run, next to a name', '<path d="M0 0"/onload=alert(1) />'],
+    ['a page', '<foreignObject><p>Hello</p></foreignObject>'],
+    ['a link', '<a href="https://example.org"><path d="M0 0"/></a>'],
+    ['an image from elsewhere', '<image href="https://example.org/a.png"/>'],
+    ['a shape from elsewhere', '<use href="https://example.org/a.svg#b"/>'],
+    ['a color from elsewhere', '<path d="M0 0" fill="url(https://example.org/a.svg#b)"/>'],
+    ['a style', '<style>@import "https://example.org/a.css"</style>'],
+    ['a style that spells its address', '<path d="M0 0" style="fill:\\75rl(https://example.org/a.svg#b)"/>'],
+    ['an animation, that can change an address', '<animate attributeName="href" to="javascript:alert(1)"/>'],
+    ['a word that stands for others', '<!DOCTYPE svg [<!ENTITY a "b">]>'],
+  ])('does not keep a logo with %s: its file goes in the pages of the product', async (_, more) => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    const picture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">${more}</svg>`;
+    const given = { ...logo('A cross'), drawings: [{ text: picture }] };
+    await expect(proposeMockup(project, given)).rejects.toThrow('The logo is made of shapes');
+    // A screen is not a file of the product: it is drawn out of reach.
+    const seen = { ...screen('One'), drawings: [{ text: picture }] };
+    await expect(proposeMockup(project, seen)).resolves.toBe('home-page/1');
+  });
+
+  it('keeps a logo with colors that go from one to another, and shapes used twice', async () => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    const inside =
+      '<title>A cross</title><defs><linearGradient id="a"><stop offset="0" stop-color="#0a7"/></linearGradient>' +
+      '<path id="b" d="M0 0h4v4z"/></defs><use href="#b" fill="url(#a)"/><use xlink:href = "#b" style="fill:url(\'#a\')"/>';
+    const start =
+      '<?xml version="1.0"?>\n<!-- drawn for the clinic -->\n<svg xmlns="http://www.w3.org/2000/svg"';
+    const text = `${start} xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 8 8">${inside}</svg>`;
+    await expect(proposeMockup(project, { ...logo('A cross'), drawings: [{ text }] })).resolves.toBe(
+      'logo/1',
+    );
+  });
+
+  it('does not keep a picture that nobody would see', async () => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    const given = {
+      ...logo('A cross'),
+      drawings: [{ text: '<svg viewBox="0 0 8 8"><path d="M0 0"/></svg>' }],
+    };
+    await expect(proposeMockup(project, given)).rejects.toThrow('nothing is seen');
+  });
+
+  it.each([
     ['an element that is not in the list', screen('A', { element: 'email' }), 'unknown'],
     ['no title', screen(' '), 'damaged'],
     ['a title on two lines', screen('A\nB'), 'damaged'],

@@ -609,7 +609,9 @@ async function mocked(): Promise<void> {
       { theme: 'dark', ...page },
     ];
     await proposeMockup(project, { element: 'home-page', title, width: 390, height: 844, drawings });
-    const picture = [{ text: `<svg viewBox="0 0 8 8"><title>${title}</title></svg>` }];
+    const picture = [
+      { text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><title>${title}</title></svg>` },
+    ];
     await proposeMockup(project, { element: 'logo', title, width: 64, height: 64, drawings: picture });
   }
 }
