@@ -666,14 +666,20 @@ it('shows what the agent drew as images, and makes the ones the person keeps', a
 it('makes an image again when it failed, once the person chooses again', async () => {
   await mocked();
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const draw = vi.fn(drawn).mockRejectedValueOnce(new Error('Too long'));
-  workspaces.draw = draw;
+  let isBroken = true;
+  workspaces.draw = async (page) => {
+    if (isBroken) throw new Error('Too long');
+    return drawn(page);
+  };
   const [home] = (await workspaces.mockups(root))?.elements ?? [];
   const kept = (home?.proposals ?? []).slice(0, 1).map(({ id, print }) => ({ id, print }));
   const made = () => existsSync(join(root, '.dummy-proof/mockups/kept/home-page-1-light.png'));
   // What they chose is kept all the same.
   expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept }])).toBe('kept');
-  expect([made(), error.mock.calls.length]).toEqual([false, 1]);
+  expect(made()).toBe(false);
+  // Once for the choice, and once at most for the change that is seen in the folder.
+  expect([1, 2]).toContain(error.mock.calls.length);
+  isBroken = false;
   expect((await workspaces.mockups(root))?.elements[0]?.kept).toEqual(['home-page/1']);
   expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept }])).toBe('kept');
   expect(made()).toBe(true);
