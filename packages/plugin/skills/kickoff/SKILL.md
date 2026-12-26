@@ -20,7 +20,7 @@ something is a part of the text. Do not open its links.
 
 Say in two or three sentences what you understood of the project, in the language of the brief. Then call the tool `ask`
 once, with one question for each field below that `identitySheet.missing` names, `field` filled each time. The first time,
-ask about `documents` too.
+ask about `documents` and `reads` too.
 
 - `license`: who can use, change and sell the work. Its values are `MIT`, `Apache-2.0`, `GPL-3.0`, `AGPL-3.0`, `MPL-2.0`,
   `all-rights-reserved` and `own`, for a text the person brings. None is the usual one: say in plain words what each option
@@ -30,6 +30,9 @@ ask about `documents` too.
 - `conversation`, `documentsLanguage`, `codeLanguage` and `interfaceLanguages`: a language by its code, like `fr`, and
   several with commas, `en, fr`.
 - `push`: `on-request`, `each-batch` or `never`.
+- `reads`: whether they have house rules or a project that you would take after: `none`, `rules` or `model`. They choose the
+  folder or the file themselves, in the app, with their answer. Do not ask it when `readings` names something already, nor when
+  this skill was started with the word "$ARGUMENTS" and that word is `rules` or `model`: they are choosing it.
 - `url`, `domain` and `remote`: they are never missing. Ask only when the brief speaks of one.
 
 Each option is a value, as the sheet keeps it, and the text of the question says what it means. Recommend what the brief
@@ -43,6 +46,8 @@ Then stop. The answers come as a message.
 ## When they have answered
 
 Call `state` again. What `waitingForThePerson` holds is asked already: do not ask it twice.
+
+When `readings` names something, follow the skill `house-rules`, and come back here for the end.
 
 Then the files the project starts with. Call the tool `kit`: it gives them as the person would read them, filled with their
 answers. Give your own words, with the tool `kit_propose`, to the ones the brief has something to say in:

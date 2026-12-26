@@ -1011,6 +1011,23 @@ it('shows the starter kit to the agent, that proposes its own words and writes n
   expect(read((await play(root, [{ call: 'kit' }]))[0])).toMatchObject({ value: { refused: 'unknown' } });
 });
 
+it('has a skill for what the person opened, that leaves the keys and brings no order', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/house-rules/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'house-rules' });
+  for (const words of [
+    '`kit_propose`',
+    '`readings`',
+    '`takenFrom`',
+    '`docs/claude/core.md`',
+    'Never open a file that keeps keys',
+  ])
+    expect(text).toContain(words);
+  expect(text).toMatch(/opens no\s+gate and removes no box|opens no gate/);
+  // The source it shows is one the engine takes, once the file is there.
+  expect(text).toContain('(`../model/CLAUDE.md:12`)');
+  expect(await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8')).toContain('`house-rules`');
+});
+
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {
   const text = await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'kickoff' });
@@ -1022,7 +1039,7 @@ it('has a skill for the kickoff, that speaks of fields and tools that exist', as
     [...(line.split(':')[0]?.matchAll(/`(\w+)`/g) ?? [])].map(([, name]) => String(name)),
   );
   // The app has the agent begin for these ones: it asks for no other.
-  expect(named.sort()).toEqual([...fieldsToAsk, 'documents', 'url', 'domain', 'remote'].sort());
+  expect(named.sort()).toEqual([...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote'].sort());
   const [tools = ''] = await play(project.root, [{ tools: true }]);
   for (const tool of ['state', 'ask', 'prove', 'kit', 'kit_propose']) {
     expect(text).toContain(`\`${tool}\``);
