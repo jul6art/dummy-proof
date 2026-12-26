@@ -1,0 +1,152 @@
+import { TestBed } from '@angular/core/testing';
+import type { BoxSeen, Expected, Reason } from '../../electron/api';
+import { BRIDGE, Preferences } from '../shell/preferences';
+import { summaryOf, whenOf } from './proofs';
+import { Translator } from './translator';
+
+const now = Date.UTC(2026, 11, 26, 12);
+const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+const suite: Expected = { type: 'tests' };
+const print = 'a'.repeat(64);
+
+async function translator(language: 'en' | 'fr' = 'en'): Promise<Translator> {
+  TestBed.resetTestingModule();
+  const readSettings = async () => ({ theme: 'dark', language });
+  TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: { readSettings } }] });
+  await TestBed.inject(Preferences).load();
+  return TestBed.inject(Translator);
+}
+
+type Last = NonNullable<BoxSeen['last']>;
+const box = (more: Partial<BoxSeen>): BoxSeen => ({
+  id: 'it',
+  label: 'It',
+  expects: suite,
+  status: 'empty',
+  ...more,
+});
+const proof = (more: Partial<Last>): Last =>
+  ({ box: 'it', at: ago(4), expected: suite, passed: !more.reason, ...more }) as Last;
+const count = (tests: number, failures = 0, errors = 0, skipped = 0) => ({
+  tests,
+  failures,
+  errors,
+  skipped,
+});
+
+describe('the line under a box', () => {
+  it.each<[string, Partial<BoxSeen>, string, string]>([
+    [
+      'the count of its tests, and when',
+      { status: 'ticked', last: proof({ count: count(12) }) },
+      'ok',
+      '12 tests, 12 passed · 4 min ago',
+    ],
+    [
+      'one test alone, and the ones that were skipped',
+      { status: 'ticked', last: proof({ count: count(3, 0, 0, 2) }) },
+      'ok',
+      '3 tests, 1 passed, 2 skipped · 4 min ago',
+    ],
+    ['what an empty one waits for', {}, 'todo', 'waiting for its tests, all green'],
+    [
+      'how many failed or broke',
+      { last: proof({ reason: 'red-tests', count: count(12, 1, 1) }) },
+      'failed',
+      '12 tests, 10 passed, 2 failed · 4 min ago',
+    ],
+    [
+      'that a proof is out of date',
+      { stale: true, last: proof({ count: count(12) }) },
+      'todo',
+      'its files have changed since its proof',
+    ],
+    [
+      'that the person has something to sign',
+      { expects: { type: 'signature', of: ['LICENSE.md', 'README.md'] } },
+      'current',
+      'waiting for your signature of LICENSE.md, README.md',
+    ],
+    [
+      'that the person has a command to agree to',
+      { last: proof({ reason: 'not-agreed', command: ['npm', 'test'] }) },
+      'current',
+      'waiting for you to agree to its command: npm test',
+    ],
+    [
+      'who let it go, and why',
+      { status: 'waived', waiver: { at: ago(130), by: 'the person', reason: 'No network here' } },
+      'waived',
+      'waived by you: No network here · 2 h ago',
+    ],
+    [
+      'a score under what is expected',
+      {
+        last: proof({
+          reason: 'below',
+          score: 88,
+          expected: { type: 'score', file: 's.json', value: ['total'], atLeast: 90 },
+        }),
+      },
+      'failed',
+      '88, below 90 · 4 min ago',
+    ],
+  ])('says %s', async (_, more, state, text) => {
+    expect(summaryOf(box(more), now, await translator())).toEqual({ state, text });
+  });
+
+  it('has words for each reason, in the two languages, with nothing left to fill', async () => {
+    const reasons: Record<Reason, true> = {
+      'no-command': true,
+      'not-agreed': true,
+      'no-repository': true,
+      'covers-nothing': true,
+      'not-started': true,
+      'too-long': true,
+      'too-much': true,
+      cancelled: true,
+      'exit-code': true,
+      'files-changed': true,
+      'report-is-code': true,
+      'report-is-link': true,
+      'no-report': true,
+      'unreadable-report': true,
+      'no-test': true,
+      'red-tests': true,
+      'fewer-tests': true,
+      'skipped-tests': true,
+      'not-printed': true,
+      'no-file': true,
+      'empty-file': true,
+      'not-in-file': true,
+      'no-number': true,
+      below: true,
+      'not-an-image': true,
+      'wrong-size': true,
+      'not-signed': true,
+    };
+    for (const language of ['en', 'fr'] as const) {
+      const t = await translator(language);
+      const texts = (Object.keys(reasons) as Reason[]).map((reason) => {
+        const last = proof({ reason, count: count(2), files: ['a.md'], exitCode: 1, score: 1, atLeast: 3 });
+        return summaryOf(box({ last }), now, t).text;
+      });
+      for (const text of texts) expect(text).toMatch(/^[^{}]{8,}$/);
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+  });
+
+  it('tells the time the way the person reads it', async () => {
+    const t = await translator('fr');
+    const said = [0, 59, 60, 23 * 60 + 59].map((minutes) => whenOf(ago(minutes), now, t));
+    expect(said).toEqual(["à l'instant", 'il y a 59 min', 'il y a 1 h', 'il y a 23 h']);
+    expect(whenOf(ago(24 * 60), now, t)).toMatch(/^25 déc\. 2026/);
+  });
+
+  it('is made of what the proof kept, not of what the box expects now', async () => {
+    const expected: Expected = { type: 'file', path: 'docs/a.md' };
+    const last = proof({ expected, files: ['docs/a.md'], tree: print });
+    const { text } = summaryOf(box({ status: 'ticked', last }), now, await translator());
+    expect(text).toBe('docs/a.md is there · 4 min ago');
+  });
+});

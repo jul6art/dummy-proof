@@ -4,6 +4,7 @@ import { Button } from '../kit/button';
 import { Card } from '../kit/surfaces';
 import { T } from '../text/translator';
 import { BRIDGE, Preferences } from './preferences';
+import { Workbench } from './workbench';
 
 const lookalike = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
 
@@ -67,7 +68,12 @@ export class WaitingCard {
   private readonly bridge = inject(BRIDGE);
 
   constructor() {
-    effect(() => void this.look(this.path()));
+    const workbench = inject(Workbench);
+    effect(() => {
+      const path = this.path();
+      workbench.changesOf(path);
+      void this.look(path);
+    });
   }
 
   protected async agree({ print }: Waiting): Promise<void> {

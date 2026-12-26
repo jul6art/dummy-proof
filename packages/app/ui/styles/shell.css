@@ -13,6 +13,7 @@ body {
 
 h1,
 h2,
+h3,
 p {
   margin: 0;
 }
@@ -89,6 +90,27 @@ code {
   gap: 10px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--line-soft);
+}
+
+.project-head {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.project-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 44px;
+}
+
+.project-line h1 {
+  max-width: 100%;
+}
+
+.project-connections {
+  margin-inline-start: auto;
 }
 
 .main {
@@ -506,6 +528,18 @@ button.project {
 
 .rail-down .rail {
   flex-direction: column;
+  gap: 2px;
+}
+
+.rail-down .stage {
+  gap: 10px;
+  min-height: 34px;
+  font-size: 14px;
+}
+
+/* Nothing waits for the person: its card leaves no room behind it. */
+.work-side > :empty {
+  display: none;
 }
 
 .session {
@@ -550,4 +584,165 @@ button.project {
 
 .session-search {
   margin-inline-start: auto;
+}
+
+.gates {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 14px;
+  min-height: 0;
+}
+
+.gates-stages {
+  flex: 0 0 230px;
+  overflow-y: auto;
+}
+
+.stage-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.stage-pick:hover {
+  text-decoration: underline;
+}
+
+.stage-shown .stage-pick {
+  background: var(--column);
+}
+
+.gate {
+  flex: 1;
+  gap: 10px;
+}
+
+.gate-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gate-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gate-title h2 {
+  font: 800 20px / 1.15 var(--title);
+  overflow-wrap: anywhere;
+}
+
+.gate-title .overline {
+  font-weight: 600;
+}
+
+.gate-boxes {
+  flex: 1;
+  min-height: 0;
+  margin: -5px -8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* What is out of the screen is not laid out: a long list stays as quick as a short one. */
+.gate-boxes > li {
+  contain-intrinsic-size: auto 50px;
+  content-visibility: auto;
+}
+
+.gate-box {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.gate-box:hover {
+  background: var(--column);
+}
+
+.gate-box:focus-visible {
+  outline-offset: -2px;
+}
+
+.gate-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.gate-why {
+  flex: 1 1 260px;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.gate-strays {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 8px 10px 38px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  overflow-wrap: anywhere;
+}
+
+.sheet-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.sheet-facts dt {
+  color: var(--text-quiet);
+}
+
+.sheet-facts dd {
+  margin: 0;
+}
+
+.sheet-output {
+  max-height: 40vh;
+  margin: 0;
+  overflow: auto;
+  font: 13px / 1.6 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

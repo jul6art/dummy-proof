@@ -1,4 +1,5 @@
-import { booleanAttribute, Component, computed, inject, input } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { booleanAttribute, Component, computed, inject, input, output } from '@angular/core';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
 import { Icon } from './icon';
@@ -17,7 +18,7 @@ export const stages: readonly PlainKey[] = [
 /** Where a project is among the eight stages: their names, or eight segments when `short`. */
 @Component({
   selector: 'dp-stage-rail',
-  imports: [Icon, T],
+  imports: [Icon, NgTemplateOutlet, T],
   template: `
     @if (short()) {
       <span class="segments" role="img" [attr.aria-label]="sentence()">
@@ -36,27 +37,49 @@ export const stages: readonly PlainKey[] = [
             class="stage"
             [class.stage-done]="$index < current()"
             [class.stage-current]="$index === current()"
+            [class.stage-shown]="$index === shown()"
             [attr.aria-current]="$index === current() ? 'step' : null"
           >
-            <span class="stage-dot">
-              @if ($index < current()) {
-                <dp-icon name="check" [size]="12" [stroke]="3.5" />
-                <span class="unseen">{{ 'stage.done' | t }}</span>
-              } @else {
-                {{ $index }}
-              }
-            </span>
-            {{ stage | t }}
+            @if (shown() !== undefined && $index <= current()) {
+              <button
+                type="button"
+                class="stage-pick"
+                [attr.aria-pressed]="$index === shown()"
+                (click)="pick.emit($index)"
+              >
+                <ng-container *ngTemplateOutlet="name; context: { stage, index: $index }" />
+              </button>
+            } @else {
+              <ng-container *ngTemplateOutlet="name; context: { stage, index: $index }" />
+            }
           </li>
         }
       </ol>
     }
+    <ng-template #name let-stage="stage" let-index="index">
+      <span class="stage-dot">
+        @if (index < current()) {
+          <dp-icon name="check" [size]="12" [stroke]="3.5" />
+        } @else {
+          {{ index }}
+        }
+      </span>
+      {{ asKey(stage) | t }}
+      <span class="unseen">{{ word(index) | t }}</span>
+    </ng-template>
   `,
 })
 export class StageRail {
   readonly current = input.required<number>();
   readonly short = input(false, { transform: booleanAttribute });
+  /** The stage whose gate is on screen. With it, the ones that are there can be picked. */
+  readonly shown = input<number>();
+  readonly pick = output<number>();
   protected readonly stages = stages;
+  /** A template does not know the type of what it is given. */
+  protected readonly word = (index: number): PlainKey =>
+    index < this.current() ? 'stage.done' : index === this.current() ? 'stage.current' : 'stage.todo';
+  protected readonly asKey = (stage: PlainKey): PlainKey => stage;
 
   private readonly translator = inject(Translator);
   protected readonly sentence = computed(() => {

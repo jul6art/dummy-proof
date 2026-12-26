@@ -1,26 +1,44 @@
-import { Component, computed, inject, input } from '@angular/core';
-import type { Project } from '../../electron/api';
+import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import type { Connections, Project } from '../../electron/api';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
-import { T } from '../text/translator';
+import { type Tab, Tabs } from '../kit/tabs';
+import { T, Translator } from '../text/translator';
+import { BRIDGE } from './preferences';
 import { SessionPanel } from './session-panel';
 import { Signature } from './signature';
+import { StagesPanel } from './stages-panel';
+import { Terminals } from './terminals';
 import { WaitingCard } from './waiting-card';
 import { Workbench } from './workbench';
 
 /** A project on screen: its agent, where it is, and what its kickoff starts from. */
 @Component({
   selector: 'dp-project-page',
-  imports: [Card, Chip, SessionPanel, Signature, StageRail, T, WaitingCard],
+  imports: [Card, Chip, SessionPanel, Signature, StageRail, StagesPanel, T, Tabs, WaitingCard],
   host: { class: 'content' },
   template: `
-    <header class="header">
-      <h1>{{ project().name }}</h1>
-      @if (project().progress; as progress) {
-        <dp-chip tone="text">{{ 'project.stage' | t: { n: progress.stage, stage: (stage() | t) } }}</dp-chip>
-        @if (progress.batch; as batch) {
-          <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
+    <header class="header project-head">
+      <div class="project-line">
+        <h1>{{ project().name }}</h1>
+        @if (project().progress; as progress) {
+          <dp-chip tone="text">{{ 'project.stage' | t: { n: progress.stage, stage: (stage() | t) } }}</dp-chip>
+          @if (progress.batch; as batch) {
+            <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
+          }
+          @if (connections(); as count) {
+            <dp-chip
+              class="project-connections"
+              [tone]="count.answered === 2 ? 'ok' : 'quiet'"
+              [title]="'project.connections.hint' | t"
+            >
+              {{ 'project.connections' | t: { count: count.answered } }}
+            </dp-chip>
+          }
         }
+      </div>
+      @if (project().progress) {
+        <dp-tabs [label]="'tabs.label' | t" [tabs]="tabs()" [(active)]="active" #bar />
       }
     </header>
     <main class="main">
@@ -28,30 +46,39 @@ import { Workbench } from './workbench';
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
       @if (project().progress; as progress) {
-        <div class="work">
-          <dp-session-panel [path]="project().path" />
-          <aside class="work-side">
-        <dp-waiting-card [path]="project().path" />
-        <dp-card>
-          <h2 class="overline">{{ 'project.stages' | t }}</h2>
-          <dp-stage-rail class="rail-down" [current]="progress.stage" />
-        </dp-card>
-      @if (workbench.start(); as start) {
-        <dp-card>
-          <h2>{{ 'project.brief' | t }}</h2>
-          @if (start.idea) {
-            <p class="said">{{ start.idea }}</p>
-          }
-          @if (start.brief) {
-            <p class="said">{{ start.brief }}</p>
-          }
-          @if (start.shortcut; as shortcut) {
-            <p>{{ shortcut | t }}</p>
-          }
-        </dp-card>
-      }
-          </aside>
-        </div>
+        @if (active() === 'stages') {
+          <dp-stages-panel
+            role="tabpanel"
+            [attr.aria-label]="'tabs.stages' | t"
+            [path]="project().path"
+            [stage]="progress.stage"
+          />
+        } @else {
+          <div class="work" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
+            <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
+            <aside class="work-side">
+              <dp-waiting-card [path]="project().path" />
+              <dp-card>
+                <h2 class="overline">{{ 'project.stages' | t }}</h2>
+                <dp-stage-rail class="rail-down" [current]="progress.stage" />
+              </dp-card>
+              @if (workbench.start(); as start) {
+                <dp-card>
+                  <h2>{{ 'project.brief' | t }}</h2>
+                  @if (start.idea) {
+                    <p class="said">{{ start.idea }}</p>
+                  }
+                  @if (start.brief) {
+                    <p class="said">{{ start.brief }}</p>
+                  }
+                  @if (start.shortcut; as shortcut) {
+                    <p>{{ shortcut | t }}</p>
+                  }
+                </dp-card>
+              }
+            </aside>
+          </div>
+        }
       } @else {
         <p>{{ 'projects.missing' | t }}</p>
       }
@@ -66,4 +93,40 @@ export class ProjectPage {
   readonly project = input.required<Project>();
   protected readonly workbench = inject(Workbench);
   protected readonly stage = computed(() => stages[this.project().progress?.stage ?? 0] ?? 'stage.kickoff');
+  protected readonly active = signal('session');
+  protected readonly bar = viewChild<Tabs>('bar');
+  private readonly translator = inject(Translator);
+  private readonly answered = signal<Connections | undefined>(undefined);
+  /** A tab is there once it does something. */
+  protected readonly tabs = computed<Tab[]>(() => [
+    { id: 'session', label: this.translator.text('tabs.session'), icon: 'terminal' },
+    { id: 'stages', label: this.translator.text('tabs.stages') },
+  ]);
+  /** Of an agent that runs: the plugin of another one says nothing. */
+  protected readonly connections = computed(() => {
+    const parts = this.answered();
+    if (!parts || this.terminals.of(this.project().path).state() !== 'running') return undefined;
+    return { answered: Object.values(parts).filter(Boolean).length };
+  });
+  private readonly terminals = inject(Terminals);
+
+  constructor() {
+    const bridge = inject(BRIDGE);
+    const path = computed(() => this.project().path);
+    effect(() => {
+      // A project opens on its agent.
+      path();
+      this.active.set('session');
+    });
+    effect(() => {
+      const asked = path();
+      this.workbench.changesOf(asked);
+      bridge
+        .connections(asked)
+        .catch(() => undefined)
+        .then((parts) => {
+          if (asked === path()) this.answered.set(parts);
+        });
+    });
+  }
 }

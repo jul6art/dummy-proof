@@ -14,10 +14,16 @@ const house: Waiting = {
   print: 'p1',
 };
 
+let change = () => {};
+
 async function card(waiting: () => Promise<Waiting | undefined>) {
   const bridge = {
     waiting: vi.fn(waiting),
     agree: vi.fn(async () => true),
+    onProject: (listener: (path: string) => void) => {
+      change = () => listener('/work/clinic');
+    },
+    listProjects: async () => [],
     readSettings: async () => ({ theme: 'dark', language: 'fr' }),
     saveSettings: async () => {},
   };
@@ -60,6 +66,14 @@ describe('what a project brings', () => {
     expect(page.querySelector('h2')?.textContent).toBe('This project runs commands on your computer');
     expect(page.querySelector('code')?.textContent).toBe('npm test');
     expect(page.querySelector('button')?.textContent).toContain('Agree to these commands');
+  });
+
+  it('shows what the agent has just added, without being opened again', async () => {
+    let waiting: Waiting = { commands: [['npm', 'test']], print: 'p2' };
+    const { page } = await card(async () => waiting);
+    waiting = { commands: [['npm', 'run', 'lint']], print: 'p3' };
+    change();
+    await vi.waitFor(() => expect(page.querySelector('code')?.textContent).toBe('npm run lint'));
   });
 
   it('says when it runs nothing, and when it cannot be read', async () => {

@@ -1,0 +1,154 @@
+import type { BoxSeen, Expected, Reason } from '../../electron/api';
+import type { BoxState } from '../kit/box';
+import type { PlainKey, TextKey } from './en';
+import type { Translator } from './translator';
+
+export interface Summary {
+  state: BoxState;
+  text: string;
+}
+
+type Proof = NonNullable<BoxSeen['last']>;
+
+export function whenOf(at: string, now: number, translator: Translator): string {
+  const minutes = Math.floor((now - Date.parse(at)) / 60_000);
+  if (minutes < 1) return translator.text('time.now');
+  if (minutes < 60) return translator.text('time.minutes', { n: minutes });
+  if (minutes < 24 * 60) return translator.text('time.hours', { n: Math.floor(minutes / 60) });
+  return translator.date(at);
+}
+
+function testsOf({ tests, failures, errors, skipped }: NonNullable<Proof['count']>, t: Translator): string {
+  const passed = tests - failures - errors - skipped;
+  const text = tests === 1 ? t.text('proof.tests.one', { passed }) : t.text('proof.tests', { tests, passed });
+  return skipped > 0 ? t.text('proof.skipped', { text, skipped }) : text;
+}
+
+/** What a box waits for. */
+function expectedText(expects: Expected, t: Translator): string {
+  switch (expects.type) {
+    case 'tests':
+      if (expects.atLeast === 'last-batch') return t.text('expects.tests.last');
+      return expects.atLeast
+        ? t.text('expects.tests.floor', { count: expects.atLeast })
+        : t.text('expects.tests');
+    case 'command':
+      return t.text('expects.command', { command: expects.command.join(' ') });
+    case 'score':
+      return t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
+    case 'file':
+      return t.text('expects.file', { path: expects.path });
+    case 'capture':
+      return t.text('expects.images');
+    case 'signature':
+      return expects.of?.length
+        ? t.text('expects.signature.of', { files: expects.of.join(', ') })
+        : t.text('expects.signature');
+  }
+}
+
+/** What ticked a box. */
+function provenText({ expected, count, score, files }: Proof, t: Translator): string {
+  switch (expected.type) {
+    case 'tests':
+      return count ? testsOf(count, t) : '';
+    case 'command':
+      return t.text('proof.printed');
+    case 'score':
+      return t.text('proof.score', { score: score ?? 0, atLeast: expected.atLeast });
+    case 'file':
+      return t.text('proof.file', { path: files?.join(', ') ?? expected.path });
+    case 'capture': {
+      const { length } = expected.images;
+      return length === 1 ? t.text('proof.images.one') : t.text('proof.images', { count: length });
+    }
+    case 'signature':
+      return t.text('proof.signed');
+  }
+}
+
+/** The reasons that say it all, and the ones that name a file. */
+const plain = {
+  'no-command': 'reason.no-command',
+  'no-repository': 'reason.no-repository',
+  'covers-nothing': 'reason.covers-nothing',
+  'not-started': 'reason.not-started',
+  'too-long': 'reason.too-long',
+  'too-much': 'reason.too-much',
+  cancelled: 'reason.cancelled',
+  'files-changed': 'reason.files-changed',
+  'report-is-code': 'reason.report-is-code',
+  'report-is-link': 'reason.report-is-link',
+  'no-report': 'reason.no-report',
+  'unreadable-report': 'reason.unreadable-report',
+  'no-test': 'reason.no-test',
+  'not-printed': 'reason.not-printed',
+} as const satisfies Partial<Record<Reason, PlainKey>>;
+const ofFiles = {
+  'no-file': 'reason.no-file',
+  'empty-file': 'reason.empty-file',
+  'not-in-file': 'reason.not-in-file',
+  'no-number': 'reason.no-number',
+  'not-an-image': 'reason.not-an-image',
+  'wrong-size': 'reason.wrong-size',
+} as const satisfies Partial<Record<Reason, TextKey>>;
+
+/** Why the last proof did not tick the box. */
+function refusedText(proof: Proof, t: Translator): string {
+  const { reason, count, atLeast = 0, score = 0, exitCode, files = [], expected } = proof;
+  const text = count ? testsOf(count, t) : '';
+  switch (reason) {
+    case undefined:
+    case 'not-signed':
+      return expectedText(expected, t);
+    case 'not-agreed':
+      return t.text('expects.agreement', { command: proof.command?.join(' ') ?? '' });
+    case 'red-tests':
+      return t.text('reason.red-tests', { text, red: (count?.failures ?? 0) + (count?.errors ?? 0) });
+    case 'fewer-tests':
+      return t.text('reason.fewer-tests', { text, atLeast });
+    case 'skipped-tests':
+      return t.text('reason.skipped-tests', { text });
+    case 'below':
+      return t.text('reason.below', {
+        score,
+        atLeast: expected.type === 'score' ? expected.atLeast : atLeast,
+      });
+    case 'exit-code':
+      return t.text('reason.exit-code', { code: exitCode ?? '?' });
+    case 'no-file':
+    case 'empty-file':
+    case 'not-in-file':
+    case 'no-number':
+    case 'not-an-image':
+    case 'wrong-size':
+      return t.text(ofFiles[reason], { files: files.join(', ') });
+    default:
+      return t.text(plain[reason]);
+  }
+}
+
+/** A box in one line: the proof that ticked it and when, who let it go and why, or what it waits for. */
+export function summaryOf(
+  { status, expects, last, stale, waiver }: BoxSeen,
+  now: number,
+  t: Translator,
+): Summary {
+  const dated = (text: string, at: string) => t.text('proof.when', { text, when: whenOf(at, now, t) });
+  if (status === 'waived' && waiver) {
+    // The engine writes no name: the files of a project can be public.
+    const by = waiver.by === 'the person' ? t.text('proof.person') : waiver.by;
+    return {
+      state: 'waived',
+      text: dated(t.text('proof.waived', { by, reason: waiver.reason }), waiver.at),
+    };
+  }
+  if (status === 'ticked' && last) return { state: 'ok', text: dated(provenText(last, t), last.at) };
+  if (stale) return { state: 'todo', text: t.text('proof.stale') };
+  if (last?.reason === 'not-agreed') return { state: 'current', text: refusedText(last, t) };
+  if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
+    return { state: 'current', text: expectedText(expects, t) };
+  }
+  if (!last) return { state: 'todo', text: expectedText(expects, t) };
+  return { state: 'failed', text: dated(refusedText(last, t), last.at) };
+}

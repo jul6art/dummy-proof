@@ -21,7 +21,7 @@ async function panel(state: SessionState) {
     focus: vi.fn(),
     name: vi.fn(),
     fit: vi.fn(),
-    leave: () => {},
+    leave: (_back: boolean) => {},
     find: vi.fn(() => ({ position: 2, count: 5 })),
     clear: vi.fn(),
     search: () => {},
@@ -34,6 +34,8 @@ async function panel(state: SessionState) {
   });
   const fixture = TestBed.createComponent(SessionPanel);
   fixture.componentRef.setInput('path', '/work/clinic');
+  const back = vi.fn();
+  fixture.componentInstance.back.subscribe(back);
   await fixture.whenStable();
   const page = fixture.nativeElement as HTMLElement;
   document.body.append(page);
@@ -43,7 +45,7 @@ async function panel(state: SessionState) {
     [...page.querySelectorAll('button')].find((button) => button.textContent.trim() === name)?.click();
     await fixture.whenStable();
   };
-  return { session, page, buttons, press, stable: () => fixture.whenStable() };
+  return { back, session, page, buttons, press, stable: () => fixture.whenStable() };
 }
 
 describe('the panel of a session', () => {
@@ -74,9 +76,12 @@ describe('the panel of a session', () => {
     expect(session.start.mock.calls).toEqual([['resume'], ['new'], ['open']]);
   });
 
-  it('leaves the terminal for the first button', async () => {
-    const { session, page } = await panel('running');
-    session.leave();
+  it('leaves the terminal for the first button, or for what is before it', async () => {
+    const { back, session, page } = await panel('running');
+    session.leave(true);
+    expect(back).toHaveBeenCalledOnce();
+    session.leave(false);
+    expect(back).toHaveBeenCalledOnce();
     expect(document.activeElement?.textContent).toContain('Stop');
     expect(page.contains(document.activeElement)).toBe(true);
   });

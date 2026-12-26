@@ -1,0 +1,301 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { devNull } from 'node:os';
+import { join } from 'node:path';
+import {
+  type BoxTemplate,
+  createProject,
+  type Expected,
+  type Project,
+  planBatches,
+  prove,
+  readState,
+  startBatch,
+} from '@dummy-proof/engine';
+import { waive } from '@dummy-proof/engine/person';
+import { expect, type Page, test } from '@playwright/test';
+import { launch, type Options, quit } from './app.ts';
+
+const data = () => test.info().outputPath('data');
+const name = 'Clinic bookings';
+const batch = '0003-booking-an-appointment';
+const box = (id: string, en: string, fr: string, expects: Expected): BoxTemplate => ({
+  id,
+  label: { en, fr },
+  expects,
+});
+/** A suite of so many tests, some of them red. */
+const suite = (id: string, count: number, red = 0): Expected => ({
+  type: 'tests',
+  command: ['node', 'runner.mjs', id, String(count), String(red)],
+  report: `out/${id}.xml`,
+});
+const runner = `
+import { mkdirSync, writeFileSync } from 'node:fs';
+const [id, count, red] = process.argv.slice(2);
+mkdirSync('out', { recursive: true });
+const cases = Array.from({ length: Number(count) }, (_, i) => i < Number(red) ? '<testcase><failure/></testcase>' : '<testcase/>');
+writeFileSync('out/' + id + '.xml', '<testsuite>' + cases.join('') + '</testsuite>');
+console.log('\\u001b[31m' + count + ' tests\\u001b[0m <script>globalThis.injected = true</script>');
+`;
+
+/** A project the app already knows, that agreed to what its boxes run. */
+async function project(checklist: BoxTemplate[]): Promise<Project> {
+  const root = test.info().outputPath('work', name);
+  await mkdir(root, { recursive: true });
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['config', 'core.excludesFile', devNull], { cwd: root });
+  await writeFile(join(root, 'runner.mjs'), runner);
+  await writeFile(join(root, '.gitignore'), 'out/\n');
+  await writeFile(join(root, 'plan.md'), 'The plan\n');
+  await mkdir(data(), { recursive: true });
+  const known = [{ path: root, name, lastOpened: '2026-01-09T00:00:00.000Z' }];
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  const agreements = join(data(), 'agreements.json');
+  const commands = checklist.flatMap(({ expects }) =>
+    'command' in expects && expects.command ? [expects.command] : [],
+  );
+  await writeFile(agreements, JSON.stringify({ [root]: { commands } }));
+  return { ...(await createProject(root, { documents: 'repository', checklist })), agreements };
+}
+
+/** The same one in its third batch of seven, with this checklist. */
+async function inBatch(checklist: BoxTemplate[]): Promise<Project> {
+  const made = await project(checklist);
+  const ids = [
+    '0001-the-base',
+    '0002-the-agenda',
+    batch,
+    '0004-notes',
+    '0005-mails',
+    '0006-bills',
+    '0007-help',
+  ];
+  await planBatches(
+    made,
+    ids.map((id) => ({ id, adr: `docs/adr/${id}.md`, tests: ['It works'] })),
+  );
+  const read = await readState(made);
+  const batches = read.batches.map((one, i) => (i < 2 ? { ...one, status: 'done' } : one));
+  const state = { ...read, stage: 4, batches };
+  await writeFile(join(made.root, '.dummy-proof/state.json'), JSON.stringify(state));
+  await startBatch(made, batch, checklist);
+  return made;
+}
+
+const mocked = [
+  box('acceptance', 'Batch acceptance tests', 'Tests d’acceptation du lot', suite('acceptance', 12)),
+  box('plan', 'The plan is written', 'Le plan est écrit', { type: 'file', path: 'plan.md' }),
+  box('full', 'Full suite re-run', 'Suite complète rejouée', suite('full', 148)),
+  box('review', 'Quality review', 'Relecture qualité', { type: 'signature' }),
+  box('lint', 'Lint and types', 'Lint et types', suite('lint', 30, 2)),
+  box('handoff', 'Handoff up to date', 'Passation à jour', { type: 'signature', of: ['docs/handoff.md'] }),
+  box('captures', 'Screens in both themes', 'Écrans dans les deux thèmes', {
+    type: 'file',
+    path: 'docs/screens.md',
+  }),
+];
+
+async function open(options: Pick<Options, 'settings' | 'env'> = {}) {
+  const app = await launch(data(), options);
+  const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await window.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+  await expect(window.locator('.xterm-rows')).toContainText('ready');
+  return { app, window };
+}
+
+const tab = (window: Page, label: string) => window.getByRole('tab', { name: label });
+const gate = (window: Page) => window.locator('.gate');
+const picture = (window: Page, file: string) =>
+  window.screenshot({ path: test.info().outputPath(`${file}.png`), scale: 'css' });
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the workspace is the one of the mockups: ${theme}`, async () => {
+    const made = await inBatch(mocked);
+    for (const id of ['acceptance', 'plan', 'full', 'lint']) await prove(made, { batch }, id);
+    const { app, window } = await open({ settings: { theme, language: 'en' } });
+    await expect(window.locator('.header').getByText('Batch 3 of 7')).toBeVisible();
+    await picture(window, `session-${theme}`);
+    await tab(window, 'Stages').click();
+    await expect(gate(window)).toContainText('Batch 3 · Booking an appointment');
+    await expect(gate(window)).toContainText('3 of 7 boxes proven');
+    await picture(window, `stages-${theme}`);
+    await window.getByRole('button', { name: 'Passer en français' }).click();
+    await expect(gate(window)).toContainText('3 cases prouvées sur 7');
+    await gate(window)
+      .getByRole('button', { name: /Lint et types/ })
+      .click();
+    await expect(window.locator('.sheet-output')).toBeVisible();
+    await picture(window, `stages-${theme}-fr`);
+    await quit(app);
+  });
+}
+
+const brief = box('brief', 'The brief is kept', 'Le brief est rangé', {
+  type: 'file',
+  path: 'docs/history.md',
+});
+
+async function writeBrief({ root }: Project): Promise<void> {
+  await mkdir(join(root, 'docs'), { recursive: true });
+  await writeFile(join(root, 'docs/history.md'), 'A clinic that takes bookings\n');
+}
+
+test('the name of the project stays in sight in each tab, down to the smallest window', async () => {
+  await inBatch(mocked);
+  const { app, window } = await open();
+  for (const width of [1440, 1024]) {
+    await window.setViewportSize({ width, height: 700 });
+    for (const label of ['Stages', 'Session']) {
+      await tab(window, label).click();
+      const heading = window.getByRole('heading', { name, level: 1 });
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      // Whole, not cut short with an ellipsis.
+      expect(await heading.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+      await expect(tab(window, label)).toHaveAttribute('aria-selected', 'true');
+      expect(await window.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  }
+  await quit(app);
+});
+
+test('a box ticked by another program is ticked on screen within a second', async () => {
+  const made = await project([brief]);
+  const { app, window } = await open();
+  await tab(window, 'Stages').click();
+  const row = gate(window).getByRole('button', { name: /The brief is kept/ });
+  await expect(row).toContainText('waiting for docs/history.md');
+  await expect(row).toContainText('Not proven yet');
+  await writeBrief(made);
+  // The time of this program, which writes, is not the one of the app.
+  await prove(made, { stage: 0 }, 'brief');
+  await expect(row).toContainText('docs/history.md is there · just now', { timeout: 1000 });
+  await expect(row).toContainText('Proven');
+  await expect(gate(window)).toContainText('1 of 1 boxes proven');
+  await quit(app);
+});
+
+test('the person signs an open gate, and the project goes to its next stage', async () => {
+  const made = await project([brief]);
+  const { app, window } = await open();
+  await tab(window, 'Stages').click();
+  const sign = gate(window).getByRole('button', { name: 'Sign and move to stage 1' });
+  await expect(sign).toBeDisabled();
+  await expect(sign).toHaveAccessibleDescription('The gate is closed: one box is missing. The brief is kept');
+  await writeBrief(made);
+  await prove(made, { stage: 0 }, 'brief');
+  await expect(sign).toBeEnabled();
+  await sign.click();
+  await expect(gate(window)).toContainText('Stage 1 · Planning');
+  await expect(window.locator('.header')).toContainText('Stage 1 · Planning');
+  expect(await readState(made)).toMatchObject({ stage: 1, status: 'open' });
+  const said = await readFile(join(made.root, '.dummy-proof/person.jsonl'), 'utf8');
+  expect(said).toMatch(/^\{[^\n]*"by":"the person","act":"sign","place":\{"stage":0\}[^\n]*\n$/);
+
+  // The gate behind can be read again, and not signed again.
+  await window
+    .locator('.gates-stages')
+    .getByRole('button', { name: /Kickoff/ })
+    .click();
+  await expect(gate(window)).toContainText('Stage 0 · Kickoff');
+  await expect(gate(window).getByRole('button', { name: /Sign/ })).toHaveCount(0);
+  await gate(window).getByRole('button', { name: 'Back to the gate at work' }).click();
+  await expect(gate(window)).toContainText('Stage 1 · Planning');
+  await quit(app);
+});
+
+test('what a command printed is read as it is, and does nothing', async () => {
+  const made = await project([box('suite', 'The suite is green', 'La suite est verte', suite('suite', 12))]);
+  await prove(made, { stage: 0 }, 'suite');
+  const { app, window } = await open();
+  await tab(window, 'Stages').click();
+  await gate(window)
+    .getByRole('button', { name: /The suite is green/ })
+    .click();
+  const sheet = window.getByRole('group', { name: 'The proof' });
+  await expect(sheet).toContainText('node runner.mjs suite 12 0');
+  await expect(sheet.locator('.sheet-output')).toHaveText(
+    '␛[31m12 tests␛[0m <script>globalThis.injected = true</script>',
+  );
+  expect(await window.evaluate(() => 'injected' in globalThis)).toBe(false);
+  await quit(app);
+});
+
+test('two hundred boxes scroll without a jolt', async () => {
+  const many = Array.from({ length: 200 }, (_, i) =>
+    box(`box-${i}`, `The box number ${i}`, `La case ${i}`, { type: 'file', path: `docs/${i}.md` }),
+  );
+  await project(many);
+  const { app, window } = await open();
+  await tab(window, 'Stages').click();
+  await expect(gate(window)).toContainText('0 of 200 boxes proven');
+  const slowest = await window.locator('.gate-boxes').evaluate(async (list) => {
+    const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+    let [before, slowest] = [await frame(), 0];
+    for (let top = 0; top < list.scrollHeight - list.clientHeight; top += 120) {
+      list.scrollTop = top;
+      const now = await frame();
+      slowest = Math.max(slowest, now - before);
+      before = now;
+    }
+    return slowest;
+  });
+  test.info().annotations.push({ type: 'slowest frame', description: `${slowest.toFixed(1)} ms` });
+  // Four frames of a screen at 60 Hz: what a loaded machine takes, and nobody sees as a stop.
+  expect(slowest).toBeLessThan(67);
+  await expect(gate(window).getByText('The box number 199', { exact: true })).toBeInViewport();
+  await quit(app);
+});
+
+test('all of it is done from the keyboard, and each state has a word', async () => {
+  const made = await inBatch(mocked);
+  await prove(made, { batch }, 'plan');
+  await prove(made, { batch }, 'lint');
+  await waive(made, { batch }, 'captures', 'Later');
+  const { app, window } = await open();
+  await expect(window.getByRole('textbox', { name: /^Terminal of the agent/ })).toBeFocused();
+  // There, Tab belongs to the agent.
+  await window.keyboard.press('Shift+F6');
+  await expect(tab(window, 'Session')).toBeFocused();
+  await window.keyboard.press('ArrowRight');
+  await expect(tab(window, 'Stages')).toBeFocused();
+  await window.keyboard.press('Enter');
+  await expect(gate(window)).toContainText('Batch checklist');
+  await window.keyboard.press('Tab');
+  await expect(window.locator('.gates-stages').getByRole('button', { name: /Kickoff/ })).toBeFocused();
+  for (let i = 0; i < 5; i++) await window.keyboard.press('Tab');
+  await expect(gate(window).getByRole('button', { name: /Batch acceptance tests/ })).toBeFocused();
+  await window.keyboard.press('Enter');
+  await expect(window.getByRole('group', { name: 'The proof' })).toContainText('Nothing was tried yet');
+  const states = await gate(window).locator('.box .unseen').allTextContents();
+  expect(states).toEqual([
+    'Not proven yet',
+    'Proven',
+    'Not proven yet',
+    'Waiting for you',
+    'Failed',
+    'Waiting for you',
+    'Waived',
+  ]);
+  await quit(app);
+});
+
+test('the header says which parts of the plugin have answered', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  await project([brief]);
+  const { app, window } = await open();
+  const connections = window.locator('.project-connections');
+  await expect(connections).toHaveText('Connections 0 of 2');
+  const tell = async (step: object) => {
+    await window.keyboard.type(JSON.stringify(step));
+    await window.keyboard.press('Enter');
+  };
+  await tell({ event: 'SessionStart', with: { source: 'startup' } });
+  await expect(connections).toHaveText('Connections 1 of 2');
+  await tell({ call: 'state' });
+  await expect(connections).toHaveText('Connections 2 of 2');
+  await expect(connections).toHaveClass(/chip-ok/);
+  await window.getByRole('button', { name: 'Stop' }).click();
+  await quit(app);
+});

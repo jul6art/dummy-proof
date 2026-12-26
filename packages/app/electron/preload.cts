@@ -12,6 +12,13 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
   waiting: (path) => ipcRenderer.invoke('project:waiting', path),
   agree: (path, print) => ipcRenderer.invoke('project:agree', path, print),
+  checklist: (path, stage) => ipcRenderer.invoke('project:checklist', path, stage),
+  output: (path, place, box) => ipcRenderer.invoke('project:output', path, place, box),
+  signStage: (path, print) => ipcRenderer.invoke('project:sign', path, print),
+  connections: (path) => ipcRenderer.invoke('project:connections', path),
+  onProject: (listener) => {
+    ipcRenderer.on('project:changed', (_event, path) => listener(path));
+  },
   startSession: (path, how, size) => ipcRenderer.invoke('session:start', path, how, size),
   resizeSession: (path, size) => ipcRenderer.invoke('session:resize', path, size),
   typeInSession: (path, keys) => ipcRenderer.invoke('session:type', path, keys),

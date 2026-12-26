@@ -1,12 +1,17 @@
 import { Component, type ElementRef, input, model, viewChildren } from '@angular/core';
+import { Icon } from './icon';
+import type { IconName } from './icons';
 
 export interface Tab {
   id: string;
   label: string;
+  icon?: IconName;
 }
 
+/** One stop for the Tab key. The arrows move among the tabs, and Enter opens one: a panel can take the focus. */
 @Component({
   selector: 'dp-tabs',
+  imports: [Icon],
   template: `
     <div class="tabs" role="tablist" [attr.aria-label]="label()">
       @for (tab of tabs(); track tab.id) {
@@ -22,6 +27,9 @@ export interface Tab {
           (keydown.arrowleft)="move($index - 1)"
           #button
         >
+          @if (tab.icon; as icon) {
+            <dp-icon [name]="icon" />
+          }
           {{ tab.label }}
         </button>
       }
@@ -34,12 +42,14 @@ export class Tabs {
   readonly active = model.required<string>();
   private readonly buttons = viewChildren<ElementRef<HTMLButtonElement>>('button');
 
+  /** Goes to the one that is open. */
+  focus(): void {
+    const index = this.tabs().findIndex(({ id }) => id === this.active());
+    this.buttons()[index]?.nativeElement.focus();
+  }
+
   protected move(to: number): void {
     const count = this.tabs().length;
-    const index = (to + count) % count;
-    const tab = this.tabs()[index];
-    if (!tab) return;
-    this.active.set(tab.id);
-    this.buttons()[index]?.nativeElement.focus();
+    this.buttons()[(to + count) % count]?.nativeElement.focus();
   }
 }

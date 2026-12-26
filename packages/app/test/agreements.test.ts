@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject } from '@dummy-proof/engine';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { Agreements } from '../electron/agreements.ts';
+import { Workspaces } from '../electron/workspaces.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 const box = `boxes:\n  - id: audit\n    label: { en: The audit }\n    expects: { type: command, command: [node, audit.mjs], prints: ok }\n`;
 let work: string;
 let root: string;
 const put = (path: string, text: string) => writeFileSync(join(root, '.dummy-proof/pack', path), text);
-const keeper = () => new Agreements(join(work, 'agreements.json'), { core, packs: join(work, 'packs') });
+const keeper = () =>
+  new Workspaces(join(work, 'agreements.json'), { core, packs: join(work, 'packs') }, () => {});
 
 beforeEach(async () => {
   work = realpathSync(mkdtempSync(join(tmpdir(), 'packs-')));

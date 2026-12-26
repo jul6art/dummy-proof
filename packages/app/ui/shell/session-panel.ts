@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -78,6 +79,8 @@ import { Terminals } from './terminals';
 })
 export class SessionPanel {
   readonly path = input.required<string>();
+  /** The person leaves the terminal for what is before it. */
+  readonly back = output<void>();
   protected readonly session = computed(() => this.terminals.of(this.path()));
   protected readonly searching = signal(false);
   protected readonly result = signal<{ position: number; count: number } | undefined>(undefined);
@@ -94,7 +97,7 @@ export class SessionPanel {
       const session = this.session();
       const frame = this.frame().nativeElement;
       watcher.observe(frame);
-      session.leave = () => this.first()?.nativeElement.focus();
+      session.leave = (back) => (back ? this.back.emit() : this.first()?.nativeElement.focus());
       session.search = () => this.searching.set(true);
       // What was searched in another project says nothing here.
       this.searching.set(false);

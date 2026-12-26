@@ -1,7 +1,7 @@
 // What crosses between the main process and the interface. Types only: the interface imports nothing else.
-import type { Progress } from '@dummy-proof/engine';
+import type { BoxSeen, Expected, Gate, Place, Progress, Reason, State } from '@dummy-proof/engine';
 
-export type { Progress };
+export type { BoxSeen, Expected, Place, Progress, Reason };
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 
@@ -26,6 +26,23 @@ export interface Waiting {
   commands: string[][];
   /** The mark of all this, to agree to what was shown and to nothing else. */
   print: string;
+}
+
+/** The gate of a stage, or of a batch, as the engine reads it: a file that says a box is ticked is not believed. */
+export interface Checklist extends Gate {
+  place: Place;
+  stage: number;
+  /** What is behind is shown as it was. */
+  isAtWork: boolean;
+  status: State['status'];
+  /** The batch at work: its name, and where it is among the others. */
+  batch?: { id: string; position: number; count: number };
+}
+
+/** The parts of the plugin that have answered since the agent was started. */
+export interface Connections {
+  hooks: boolean;
+  server: boolean;
 }
 
 /** How a session begins: the one that is running or a first one, the same conversation again, another one. */
@@ -55,6 +72,15 @@ export interface Bridge {
   waiting(path: string): Promise<Waiting | undefined>;
   /** Agrees to what was shown. Says no when it is not the same any more. */
   agree(path: string, print: string): Promise<boolean>;
+  /** The gate at work, or the one of a stage. Nothing when the project has none yet. */
+  checklist(path: string, stage?: number): Promise<Checklist | undefined>;
+  /** What the last run of a box printed, as it is. Nothing when it is not on this machine any more. */
+  output(path: string, place: Place, box: string): Promise<string | undefined>;
+  /** Signs the gate of the stage that was shown, and goes to the next one. Says no when it has changed since. */
+  signStage(path: string, print: string): Promise<boolean>;
+  connections(path: string): Promise<Connections>;
+  /** The state of a project has changed, whoever wrote it. */
+  onProject(listener: (path: string) => void): void;
   /** Says whether there is an agent to start. */
   startSession(path: string, how: Start, size: Size): Promise<boolean>;
   resizeSession(path: string, size: Size): Promise<void>;

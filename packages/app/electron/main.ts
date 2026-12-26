@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
-import { Agreements } from './agreements.ts';
 import type { Language, Project, Settings } from './api.ts';
 import { writeJson } from './files.ts';
 import { leaveOf } from './leave.ts';
@@ -14,6 +13,7 @@ import { origin, scheme, serve } from './page.ts';
 import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
+import { checkPlace, checkStage, Workspaces } from './workspaces.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -47,7 +47,7 @@ function serveSettings(): () => Language {
   return () => settings.language;
 }
 
-function serveProjects(window: BrowserWindow): ProjectList {
+function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: Workspaces } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
@@ -68,21 +68,43 @@ function serveProjects(window: BrowserWindow): ProjectList {
     return path;
   });
   answer('brief:choose', () => pick('openFile'));
+  const tell = (path: string) => {
+    if (!window.isDestroyed()) window.webContents.send('project:changed', path);
+  };
+  const workspaces = new Workspaces(
+    agreementsFile(),
+    {
+      core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
+      packs: join(app.getPath('userData'), 'packs'),
+    },
+    tell,
+  );
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
-  answer('projects:forget', (message) => list.forget(list.check(message)));
-  const agreements = new Agreements(agreementsFile(), {
-    core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
-    packs: join(app.getPath('userData'), 'packs'),
+  answer('projects:forget', (message) => {
+    const path = list.check(message);
+    workspaces.leave(path);
+    list.forget(path);
   });
-  answer('project:waiting', (path) => agreements.waiting(list.check(path)));
-  answer('project:agree', (path, print) => agreements.agree(list.check(path), checkText(print)));
-  return list;
+  answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
+  answer('project:agree', (path, print) => workspaces.agree(list.check(path), checkText(print)));
+  answer('project:checklist', (path, stage) =>
+    workspaces.checklist(list.check(path), stage === undefined ? undefined : checkStage(stage)),
+  );
+  answer('project:output', (path, place, box) =>
+    workspaces.output(list.check(path), checkPlace(place), checkText(box)),
+  );
+  answer('project:sign', (path, print) => workspaces.sign(list.check(path), checkText(print)));
+  answer('project:connections', (path) => workspaces.connections(list.check(path)));
+  return { list, workspaces };
 }
 
 /** What the person agreed to, for each project. The plugin reads it too, to know what a proof can run. */
 const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
-function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
+function serveSessions(
+  window: BrowserWindow,
+  { list, workspaces }: { list: ProjectList; workspaces: Workspaces },
+): Sessions {
   const settings = join(app.getPath('userData'), 'session.json');
   // Above the settings of the project, which came with it: it could turn off the hooks that hold the agent, have them
   // run by another program, or bring agreements of its own.
@@ -106,7 +128,10 @@ function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
     const [path, how, size] = [list.check(project), checkStart(start), checkSize(box)];
     // Looked for once more when it was missing: the person may have installed it since.
     const installed = (await agent) ?? (await locate());
-    if (installed) sessions.start(path, how, size, installed, await foldersOf(path));
+    if (installed) {
+      if (!sessions.open.includes(path)) await workspaces.starting(path);
+      sessions.start(path, how, size, installed, await foldersOf(path));
+    }
     return installed !== undefined;
   });
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));

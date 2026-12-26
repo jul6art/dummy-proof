@@ -1,0 +1,191 @@
+import { TestBed } from '@angular/core/testing';
+import type { Checklist } from '../../electron/api';
+import { BRIDGE } from './preferences';
+import { StagesPanel } from './stages-panel';
+
+const at = new Date().toISOString();
+const passed = {
+  place: { stage: 3 },
+  box: 'suite',
+  at,
+  passed: true,
+  expected: { type: 'tests' },
+  count: { tests: 12, failures: 0, errors: 0, skipped: 0 },
+  command: ['npm', 'test'],
+  seconds: 4,
+  exitCode: 0,
+  output: 'a1',
+};
+const gate = (more: object = {}): Checklist =>
+  ({
+    place: { stage: 3 },
+    stage: 3,
+    isAtWork: true,
+    status: 'open',
+    open: false,
+    missing: ['plan'],
+    strays: [],
+    print: 'p1',
+    boxes: [
+      {
+        id: 'suite',
+        label: { en: 'The suite is green' },
+        status: 'ticked',
+        expects: { type: 'tests' },
+        last: passed,
+      },
+      {
+        id: 'plan',
+        label: 'The plan <b>is</b> there',
+        status: 'empty',
+        expects: { type: 'file', path: 'plan.md' },
+      },
+    ],
+    ...more,
+  }) as unknown as Checklist;
+
+async function panel(first: Checklist | undefined, more: object = {}) {
+  let change = (_path: string) => {};
+  const bridge = {
+    checklist: vi.fn(async (_path: string, _stage?: number) => first),
+    output: vi.fn(async (): Promise<string | undefined> => 'green'),
+    signStage: vi.fn(async () => true),
+    listProjects: async () => [],
+    onProject: (listener: (path: string) => void) => {
+      change = listener;
+    },
+    readSettings: async () => ({ theme: 'dark', language: 'en' }),
+    ...more,
+  };
+  TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
+  const fixture = TestBed.createComponent(StagesPanel);
+  fixture.componentRef.setInput('path', '/work/clinic');
+  fixture.componentRef.setInput('stage', 3);
+  const page = fixture.nativeElement as HTMLElement;
+  await vi.waitFor(() => expect(page.querySelector('.gate')?.textContent?.trim()).toBeTruthy());
+  const button = (name: string) => {
+    const found = [...page.querySelectorAll('button')].find((one) => one.textContent?.includes(name));
+    if (!found) throw new Error(`No button: ${name}`);
+    return found;
+  };
+  const press = async (name: string) => {
+    button(name).click();
+    await fixture.whenStable();
+  };
+  return { bridge, button, change: () => change('/work/clinic'), fixture, page, press };
+}
+
+describe('the gate of a stage', () => {
+  it('counts what is proven, and says what is missing beside a signature that cannot be given', async () => {
+    const { page, button } = await panel(gate());
+    expect(page.textContent).toContain('1 of 2 boxes proven');
+    expect(page.textContent).toContain('12 tests, 12 passed · just now');
+    expect(button('Sign and move to stage 4').disabled).toBe(true);
+    expect(page.querySelector('#gate-why')?.textContent).toContain(
+      'one box is missing. The plan <b>is</b> there',
+    );
+    expect(page.querySelector('.gate b')).toBeNull();
+  });
+
+  it('counts a box that was let go apart from the proven ones', async () => {
+    const waiver = { at, by: 'the person', reason: 'Later' };
+    const [suite, plan] = gate().boxes;
+    const boxes = [suite, { ...plan, status: 'waived', waiver }];
+    const { page, button } = await panel(gate({ open: true, missing: [], boxes }));
+    expect(page.textContent).toContain('1 of 2 boxes proven');
+    expect(page.textContent).toContain('waived by you: Later');
+    expect(button('Sign and move').disabled).toBe(false);
+  });
+
+  it('is signed as it was shown, and says so when it has changed since', async () => {
+    const signStage = vi.fn(async () => false);
+    const { page, press } = await panel(gate({ open: true, missing: [] }), { signStage });
+    await press('Sign and move to stage 4');
+    expect(signStage).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('has changed since it was shown');
+  });
+
+  it('names the files that the stage does not allow', async () => {
+    const { page, button } = await panel(gate({ missing: [], strays: ['src/a.ts'] }));
+    expect(page.querySelector('.gate-strays')?.textContent).toContain('src/a.ts');
+    expect(button('Sign and move').disabled).toBe(true);
+  });
+
+  it('is read again when the project changes, and keeps the proof that is open', async () => {
+    const { bridge, change, page, press } = await panel(gate());
+    await press('The suite is green');
+    await vi.waitFor(() => expect(page.querySelector('.sheet-output')?.textContent).toBe('green'));
+    bridge.checklist.mockResolvedValue(gate({ missing: [], open: true }));
+    change();
+    await vi.waitFor(() => expect(page.textContent).not.toContain('is missing'));
+    expect(page.querySelector('.sheet')).not.toBeNull();
+    expect(bridge.output).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the one of a stage behind, which cannot be signed, and comes back', async () => {
+    const { bridge, page, press } = await panel(gate());
+    bridge.checklist.mockResolvedValue(gate({ stage: 1, place: { stage: 1 }, isAtWork: false }));
+    await press('Planning');
+    expect(bridge.checklist).toHaveBeenLastCalledWith('/work/clinic', 1);
+    await vi.waitFor(() =>
+      expect(page.querySelector('h2:not(.overline)')?.textContent).toContain('Planning'),
+    );
+    expect(page.textContent).not.toContain('Sign and move');
+    // What is ahead cannot be looked at.
+    expect(page.querySelectorAll('.stage-pick')).toHaveLength(4);
+    await press('Back to the gate at work');
+    expect(bridge.checklist).toHaveBeenLastCalledWith('/work/clinic', undefined);
+  });
+
+  it('shows the last answer, not the last one to arrive', async () => {
+    const { bridge, change, page } = await panel(gate());
+    let late = (_gate: Checklist) => {};
+    bridge.checklist.mockReturnValueOnce(new Promise((done) => (late = done)));
+    change();
+    await vi.waitFor(() => expect(bridge.checklist).toHaveBeenCalledTimes(2));
+    bridge.checklist.mockResolvedValue(gate({ missing: ['suite', 'plan'] }));
+    change();
+    await vi.waitFor(() => expect(page.textContent).toContain('2 boxes are missing'));
+    late(gate());
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.textContent).toContain('2 boxes are missing');
+  });
+
+  it('says that there is none, or that it cannot be read', async () => {
+    const none = await panel(undefined);
+    expect(none.page.textContent).toContain('no checklist yet');
+    TestBed.resetTestingModule();
+    const broken = await panel(gate(), { checklist: async () => Promise.reject(new Error('damaged')) });
+    expect(broken.page.querySelector('[role=alert]')?.textContent).toContain('cannot be read');
+  });
+});
+
+describe('the proof of a box', () => {
+  it('draws what a terminal would obey, and never reads it as a page', async () => {
+    const output = vi.fn(async () => '\x1b[31mred\x1b[0m\r\n<script>alert(1)</script>\u202e\tend\r');
+    const { page, press } = await panel(gate(), { output });
+    await press('The suite is green');
+    await vi.waitFor(() => expect(page.querySelector('.sheet-output')).not.toBeNull());
+    expect(output).toHaveBeenCalledWith('/work/clinic', { stage: 3 }, 'suite');
+    const said = page.querySelector('.sheet-output')?.textContent;
+    expect(said).toBe('␛[31mred␛[0m\n<script>alert(1)</script>\ufffd\tend␍');
+    expect(page.querySelector('script')).toBeNull();
+    expect(page.querySelector('.sheet')?.textContent).toContain('npm test');
+  });
+
+  it('says that nothing was printed, that it is gone, or that nothing was tried', async () => {
+    const output = vi.fn(async (): Promise<string | undefined> => '');
+    const { page, press } = await panel(gate(), { output });
+    await press('The suite is green');
+    await vi.waitFor(() => expect(page.querySelector('.sheet')?.textContent).toContain('It printed nothing'));
+    await press('The suite is green');
+    expect(page.querySelector('.sheet')).toBeNull();
+    output.mockResolvedValue(undefined);
+    await press('The suite is green');
+    await vi.waitFor(() =>
+      expect(page.querySelector('.sheet')?.textContent).toContain('not on this computer'),
+    );
+    await press('The plan');
+    expect(page.querySelector('.sheet')?.textContent).toContain('Nothing was tried yet');
+  });
+});

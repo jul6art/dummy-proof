@@ -1,0 +1,195 @@
+import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import type { Checklist } from '../../electron/api';
+import { Box } from '../kit/box';
+import { Button } from '../kit/button';
+import { StageRail, stages } from '../kit/stage-rail';
+import { Card, Chip } from '../kit/surfaces';
+import { summaryOf } from '../text/proofs';
+import { T, Translator } from '../text/translator';
+import { BRIDGE } from './preferences';
+import { ProofSheet } from './proof-sheet';
+import { Workbench } from './workbench';
+
+/** The eight stages, and the gate of one of them: each box with its proof, and the signature that goes on. */
+@Component({
+  selector: 'dp-stages-panel',
+  imports: [Box, Button, Card, Chip, ProofSheet, StageRail, T],
+  host: { class: 'gates' },
+  template: `
+    <dp-card class="gates-stages">
+      <h2 class="overline">{{ 'project.stages' | t }}</h2>
+      <dp-stage-rail class="rail-down" [current]="stage()" [shown]="picked() ?? stage()" (pick)="choose($event)" />
+    </dp-card>
+    <dp-card class="gate">
+      @if (failed()) {
+        <p class="failed" role="alert">{{ 'checklist.failed' | t }}</p>
+      } @else if (checklist(); as gate) {
+        <div class="gate-head">
+          <div class="gate-title">
+            <span class="overline">{{ (gate.batch ? 'checklist.batch' : 'checklist.stage') | t }}</span>
+            <h2>{{ title() }}</h2>
+          </div>
+          <dp-chip>{{ 'checklist.proven' | t: { proven: proven(), count: gate.boxes.length } }}</dp-chip>
+        </div>
+        <ul class="gate-boxes">
+          @for (box of boxes(); track box.id) {
+            <li>
+              <button
+                type="button"
+                class="gate-box"
+                [attr.aria-expanded]="open() === box.id"
+                (click)="open.set(open() === box.id ? undefined : box.id)"
+              >
+                <dp-box [state]="box.state" [title]="box.title" [proof]="box.text" />
+              </button>
+              @if (open() === box.id) {
+                <dp-proof-sheet [path]="path()" [place]="gate.place" [box]="box.seen" />
+              }
+            </li>
+          }
+        </ul>
+        @if (!gate.isAtWork) {
+          <div class="gate-foot">
+            <button dpButton (click)="choose(stage())">{{ 'checklist.back' | t }}</button>
+          </div>
+        } @else {
+          <div class="gate-foot">
+            @if (!gate.batch) {
+              <button
+                dpButton="primary"
+                aria-describedby="gate-why"
+                [disabled]="!gate.open || signing() || isOver()"
+                (click)="sign(gate)"
+              >
+                @if (gate.stage < 7) {
+                  {{ 'stage.sign' | t: { n: gate.stage + 1 } }}
+                } @else {
+                  {{ 'stage.sign.last' | t }}
+                }
+              </button>
+            }
+            <div id="gate-why" class="gate-why">
+              @if (refused()) {
+                <p class="failed" role="alert">{{ 'stage.sign.failed' | t }}</p>
+              }
+              @if (isOver()) {
+                <p>{{ 'stage.signed' | t }}</p>
+              }
+              @if (missing().length === 1) {
+                <p>{{ 'gate.missing.one' | t }} {{ missing()[0] }}</p>
+              } @else if (missing().length > 1) {
+                <p>{{ 'gate.missing' | t: { count: missing().length } }} {{ missing().join(' · ') }}</p>
+              }
+              @if (gate.strays.length > 0) {
+                <p>{{ 'gate.strays' | t }}</p>
+                <ul class="gate-strays">
+                  @for (file of gate.strays; track file) {
+                    <li><code>{{ file }}</code></li>
+                  }
+                </ul>
+              }
+            </div>
+          </div>
+        }
+      } @else if (checklist() === null) {
+        <p>{{ 'checklist.none' | t }}</p>
+      }
+    </dp-card>
+  `,
+})
+export class StagesPanel {
+  readonly path = input.required<string>();
+  /** Where the project is. */
+  readonly stage = input.required<number>();
+  /** Undefined while it is read, null when there is none. */
+  protected readonly checklist = signal<Checklist | null | undefined>(undefined);
+  protected readonly failed = signal(false);
+  /** A stage behind, when the person looks at one. */
+  protected readonly picked = signal<number | undefined>(undefined);
+  protected readonly open = signal<string | undefined>(undefined);
+  protected readonly signing = signal(false);
+  /** The gate had changed when the person signed it. */
+  protected readonly refused = signal(false);
+  private readonly now = signal(Date.now());
+  private reads = 0;
+  private readonly translator = inject(Translator);
+  private readonly bridge = inject(BRIDGE);
+  private readonly workbench = inject(Workbench);
+
+  protected readonly boxes = computed(() =>
+    (this.checklist()?.boxes ?? []).map((seen) => ({
+      id: seen.id,
+      title: this.translator.own(seen.label),
+      seen,
+      ...summaryOf(seen, this.now(), this.translator),
+    })),
+  );
+  protected readonly proven = computed(() => this.boxes().filter(({ state }) => state === 'ok').length);
+  protected readonly missing = computed(() => {
+    const ids = new Set(this.checklist()?.missing);
+    return this.boxes().flatMap(({ id, title }) => (ids.has(id) ? [title] : []));
+  });
+  protected readonly isOver = computed(() => {
+    const gate = this.checklist();
+    return gate?.stage === 7 && gate.status === 'signed';
+  });
+  protected readonly title = computed(() => {
+    const gate = this.checklist();
+    if (!gate) return '';
+    if (!gate.batch) {
+      const stage = this.translator.text(stages[gate.stage] ?? 'stage.kickoff');
+      return this.translator.text('project.stage', { n: gate.stage, stage });
+    }
+    // Its number is said already: `0003-booking-an-appointment` is "Booking an appointment".
+    const words = gate.batch.id.replace(/^\d+-/, '').replaceAll('-', ' ');
+    const name = words.charAt(0).toLocaleUpperCase() + words.slice(1);
+    return this.translator.text('checklist.batch.title', { position: gate.batch.position, name });
+  });
+
+  constructor() {
+    const clock = setInterval(() => this.now.set(Date.now()), 30_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
+    effect(() => {
+      // Another project: what was open was of the one before.
+      this.path();
+      this.picked.set(undefined);
+      this.open.set(undefined);
+      this.checklist.set(undefined);
+    });
+    effect(() => {
+      const [path, picked] = [this.path(), this.picked()];
+      this.workbench.changesOf(path);
+      untracked(() => this.read(path, picked));
+    });
+  }
+
+  protected choose(stage: number): void {
+    this.picked.set(stage === this.stage() ? undefined : stage);
+    this.open.set(undefined);
+    this.refused.set(false);
+  }
+
+  protected async sign({ print }: Checklist): Promise<void> {
+    const path = this.path();
+    this.signing.set(true);
+    this.refused.set(false);
+    // It goes on by itself: what is written is told to the interface.
+    const isSigned = await this.bridge.signStage(path, print).catch(() => false);
+    this.signing.set(false);
+    this.refused.set(!isSigned);
+    await this.read(path, this.picked());
+  }
+
+  private async read(path: string, picked: number | undefined): Promise<void> {
+    const read = ++this.reads;
+    const found = await this.bridge.checklist(path, picked).then(
+      (checklist) => ({ checklist: checklist ?? null, failed: false }),
+      () => ({ checklist: null, failed: true }),
+    );
+    // Asked again since, the last answer is the one to show.
+    if (read !== this.reads) return;
+    this.now.set(Date.now());
+    this.checklist.set(found.checklist);
+    this.failed.set(found.failed);
+  }
+}

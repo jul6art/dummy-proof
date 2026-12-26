@@ -57,8 +57,8 @@ function palette(): ITheme {
 export class SessionTerminal {
   readonly host = document.createElement('div');
   readonly state = signal<SessionState>('starting');
-  /** Called when the person asks to leave the terminal, where Tab belongs to the agent. */
-  leave = () => {};
+  /** Called when the person asks to leave the terminal, where Tab belongs to the agent: for what is after, or before. */
+  leave = (_back: boolean) => {};
   /** Called when the person asks to search in it. */
   search = () => {};
 
@@ -213,7 +213,7 @@ export class SessionTerminal {
   private takes(event: KeyboardEvent): boolean {
     const pressed = event.type === 'keydown';
     if (event.key === 'F6') {
-      if (pressed) this.leave();
+      if (pressed) this.leave(event.shiftKey);
       return false;
     }
     // Ctrl and F alone is a key of the agent.

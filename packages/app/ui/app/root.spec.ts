@@ -40,6 +40,8 @@ async function open(
           readSettings: async () => settings,
           saveSettings,
           waiting: async () => undefined,
+          onProject: () => {},
+          connections: async () => ({ hooks: false, server: false }),
           listProjects: async () => [],
           detectAgent: async () => ({ found: false }),
           ...bridge,

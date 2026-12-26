@@ -64,7 +64,7 @@ describe('a chip, a badge and a card', () => {
 describe('a box', () => {
   it.each([
     ['ok', 'Proven'],
-    ['current', 'In progress'],
+    ['current', 'Waiting for you'],
     ['failed', 'Failed'],
     ['todo', 'Not proven yet'],
   ] as [BoxState, string][])('says its state in words too: %s', (state, words) => {
@@ -185,13 +185,15 @@ describe('tabs', () => {
       await settle();
     };
     await press(sounds, 'ArrowLeft');
-    expect(host.active()).toBe('b');
-    expect(costs?.getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(costs);
-    await press(costs, 'ArrowRight');
+    // Its panel can take the focus: it opens when it is asked for, not on the way to another tab.
     expect(host.active()).toBe('a');
     costs?.click();
+    await settle();
     expect(host.active()).toBe('b');
+    expect(costs?.getAttribute('aria-selected')).toBe('true');
+    await press(costs, 'ArrowRight');
+    expect(document.activeElement).toBe(sounds);
   });
 });
 

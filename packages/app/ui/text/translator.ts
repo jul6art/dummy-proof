@@ -14,6 +14,17 @@ export class Translator {
     return this.catalogue()[key].replace(/\{(\w+)\}/g, (_, name: string) => String(given[name]));
   }
 
+  /** A text of the project, in the language of the person when it is there. */
+  own(text: string | Readonly<Record<string, string>>): string {
+    if (typeof text === 'string') return text;
+    return text[this.preferences.language()] ?? text.en ?? Object.values(text)[0] ?? '';
+  }
+
+  date(at: string): string {
+    const how = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    return new Intl.DateTimeFormat(this.preferences.language(), how).format(new Date(at));
+  }
+
   /** 60% in English, 60 % in French. */
   percent(value: number): string {
     return new Intl.NumberFormat(this.preferences.language(), { style: 'percent' }).format(value / 100);

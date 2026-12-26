@@ -6,6 +6,7 @@ type Shape =
 /** Drawn on a grid of 24, with a stroke of 2 and no fill. A string is the data of a path. */
 const drawings = {
   plus: ['M12 5v14M5 12h14'],
+  minus: ['M5 12h14'],
   check: ['m5 12 5 5 9-10'],
   cross: ['M6 6l12 12M18 6 6 18'],
   'arrow-up': ['M12 19V5M6 11l6-6 6 6'],

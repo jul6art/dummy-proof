@@ -16,6 +16,7 @@ export class Workbench {
   private readonly bridge = inject(BRIDGE);
   private readonly path = signal<string | undefined>(undefined);
   private readonly starts = signal<Readonly<Record<string, Start>>>({});
+  private readonly changes = signal<Readonly<Record<string, number>>>({});
 
   /** Not read yet when undefined. */
   readonly projects = signal<readonly Project[] | undefined>(undefined);
@@ -29,6 +30,15 @@ export class Workbench {
   constructor() {
     // The person may come back from a terminal: the projects moved, the agent was installed.
     addEventListener('focus', () => this.refresh());
+    this.bridge.onProject((path) => {
+      this.changes.update((changes) => ({ ...changes, [path]: (changes[path] ?? 0) + 1 }));
+      this.bridge.listProjects().then((list) => this.projects.set(list), console.error);
+    });
+  }
+
+  /** How many times the state of a project has changed: what reads it in an effect reads it again. */
+  changesOf(path: string): number {
+    return this.changes()[path] ?? 0;
   }
 
   async refresh(): Promise<void> {
