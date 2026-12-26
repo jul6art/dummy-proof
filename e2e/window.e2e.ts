@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -76,11 +76,20 @@ async function copyApp(folder: string, parts: string[]): Promise<string> {
 
 test('an app that cannot show its interface says so and ends', async () => {
   const broken = await copyApp('app', ['dist/electron']);
-  const { code, stderr } = await new Promise<{ code: unknown; stderr: string }>((done) => {
-    const args = [broken, `--user-data-dir=${test.info().outputPath('data')}`];
-    execFile(electronPath, args, { env: environment(), timeout: 8_000 }, (error, _, stderr) =>
-      done({ code: error?.code ?? 0, stderr }),
-    );
+  const args = [broken, `--user-data-dir=${test.info().outputPath('data')}`];
+  // In a group of its own: when it does not end, nothing of what it started stays.
+  const child = spawn(electronPath, args, { env: environment(), detached: process.platform !== 'win32' });
+  let stderr = '';
+  child.stderr.on('data', (data) => (stderr += data));
+  const code = await new Promise((done) => {
+    const late = setTimeout(() => {
+      if (process.platform === 'win32') child.kill();
+      else if (child.pid) process.kill(-child.pid, 'SIGKILL');
+    }, 10_000);
+    child.on('close', (code) => {
+      clearTimeout(late);
+      done(code);
+    });
   });
   expect(stderr).toContain('index.html');
   expect(code).toBe(1);
