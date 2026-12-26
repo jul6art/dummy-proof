@@ -417,8 +417,19 @@ describe('the hooks', () => {
         ran('git status && touch more'),
         ran('git diff --output=more'),
         ran('git -c core.pager=touch status'),
+        // The shell takes these marks out, and git reads the option.
+        ran('git diff --\\output=more'),
+        ran('git log -1 --""output=more'),
+        ran("git show --ou''tput=more"),
+        ran('git show --ext-diff'),
+        ran('git diff -omore'),
+        { use: 'Bash', input: { command: 'tail -f ready.md', run_in_background: true } },
         ran('ls\ntouch more'),
         ...['Edit', 'NotebookEdit', 'PowerShell', 'Monitor', 'Agent', 'AskUserQuestion'].map((use) => ({
+          use,
+          input: {},
+        })),
+        ...['EnterWorktree', 'CronCreate', 'TaskStop', 'Skill', 'SendMessage'].map((use) => ({
           use,
           input: {},
         })),
@@ -426,20 +437,54 @@ describe('the hooks', () => {
         { use: 'Read', input: { file_path: join(root, 'ready.md') } },
         ran('git status --short'),
         ran('ls'),
-        ...tools([`${state}where`, `${state}state`]),
+        ...tools([`${state}where`, `${state}state`, 'ToolSearch']),
         // It is not sent back to its boxes. The turn is over, and the next one is a turn like the others.
         { stop: true },
         { event: 'UserPromptSubmit', with: { prompt: 'Go on: /? was a question' } },
         { stop: true },
       ]);
       const refused = said.map((one) => one.startsWith('refused: This is a question, not a go-ahead'));
-      expect(refused, prompt).toEqual([false, ...Array(15).fill(true), ...Array(8).fill(false)]);
+      expect(refused, prompt).toEqual([false, ...Array(26).fill(true), ...Array(9).fill(false)]);
       expect(said.at(-3), prompt).toBe('stopped');
       expect(said.at(-1), prompt).toContain('The gate is closed');
     }
     await expect(access(join(root, 'more'))).rejects.toThrow();
     const [written] = await play(root, [{ use: 'Write', input: story }]);
     expect(written).toBe('done');
+  });
+
+  it('hold it as still when it takes the skill by itself, for a question in other words', async () => {
+    const project = await start();
+    const { root } = project;
+    const story = { use: 'Write', input: { file_path: join(root, 'docs/history.md'), content: 'Once\n' } };
+    const said = await play(root, [
+      { event: 'UserPromptSubmit', with: { prompt: 'Wo stehen wir?' } },
+      { use: 'Skill', input: { skill: 'other:where', args: 'dummy-proof:where are we' } },
+      story,
+      { use: 'Skill', input: { skill: 'dummy-proof:where' } },
+      story,
+      { stop: true },
+      { event: 'UserPromptSubmit', with: { prompt: 'Weiter' } },
+      story,
+    ]);
+    const refused = said.map((one) => one.startsWith('refused: This is a question'));
+    expect(refused).toEqual([false, false, false, false, true, false, false, false]);
+    expect(said[5]).toBe('stopped');
+  });
+
+  it('hold it until the end of the answer, past a permission the person gave', async () => {
+    const { root } = await start();
+    const story = { use: 'Write', input: { file_path: join(root, 'docs/history.md'), content: 'Once\n' } };
+    const said = await play(root, [
+      { event: 'UserPromptSubmit', with: { prompt: '/dummy-proof:where' } },
+      { event: 'PermissionRequest' },
+      { event: 'PostToolBatch', with: { tool_calls: [] } },
+      story,
+      { stop: true },
+      story,
+    ]);
+    expect(said[3]).toMatch(/^refused: This is a question/);
+    expect(said[5]).not.toMatch(/^refused/);
   });
 
   it('say that the agent is at work again once its permission is answered', async () => {

@@ -15,19 +15,6 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|NotebookEdit|Read|Glob|Grep|Bash|PowerShell|Monitor|Agent|AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/dist/hook.mjs"],
-            "timeout": 30,
-            "onFailure": "block"
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__.*",
         "hooks": [
           {
             "type": "command",

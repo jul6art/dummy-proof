@@ -21,7 +21,7 @@ import {
   untold,
   writableNow,
 } from '@dummy-proof/engine';
-import { isWhere, refusalWhileAnswering } from './answering.ts';
+import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
 import { findProject } from './project.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
@@ -89,6 +89,10 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
   const tool = event.tool_name;
   const input = Object(event.tool_input) as Record<string, unknown>;
   const cwd = typeof event.cwd === 'string' ? event.cwd : project.root;
+  if (tool === 'Skill' && isWhereSkill(textsOf(input))) {
+    await note(project, 'Question');
+    return undefined;
+  }
   if ((await turnOf(project))?.isQuestion) {
     const refused = refusalWhileAnswering(String(tool), input, ours);
     if (refused) return refused;
