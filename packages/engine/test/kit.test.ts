@@ -519,9 +519,23 @@ describe('the first commit', () => {
       'git -c user.name=a -C . --no-pager commit',
       'git --git-dir .git commit --allow-empty -m a',
       'GIT_EDITOR=true git   commit',
+      '/usr/bin/git commit',
+      'cd docs; (git commit)',
+      'if true; then git commit; fi',
+      'sh -c "git commit -m a"',
+      "bash -lc 'git commit'",
+      'true\ngit commit',
     ];
     for (const command of commits) expect(await refusalToRun(project, command), command).toContain('license');
-    for (const command of ['git status', 'git log --grep commit', 'git commit-graph write', 'echo commit']) {
+    const others = [
+      'git status',
+      'git log --grep commit',
+      'git commit-graph write',
+      'echo commit',
+      'grep -r "git commit" README.md',
+      'echo run git commit later',
+    ];
+    for (const command of others) {
       expect(await refusalToRun(project, command), command).toBeUndefined();
     }
     await approve(project, ['LICENSE']);

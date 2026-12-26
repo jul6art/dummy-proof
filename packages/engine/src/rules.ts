@@ -196,8 +196,15 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
   return (await isAgreements(project, path)) ? theirs : undefined;
 }
 
-/** A commit, whatever options git is given before it. */
-const commits = /\bgit(\.exe)?(\s+(-c|--git-dir|--work-tree|--namespace)\s+\S+|\s+-\S+)*\s+commit(?![\w-])/i;
+/** Where a command starts, and not in the words that another one is given. */
+const starts =
+  /(?:^|[;&|({`\n]|\b(?:sudo|env|exec|command|time|then|do|else|xargs)\s|\b(?:ba|z|da)?sh\s+-\w*c\s)\s*/;
+/** A commit, whatever is set for git, its folder, and the options it is given before. */
+const commits = new RegExp(
+  `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]*\\/)?git(?:\\.exe)?` +
+    '(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+commit(?![\\w-])',
+  'i',
+);
 const unlicensed =
   'The first commit of a project holds its license, and no license is staged. At the kickoff, the person makes this ' +
   'commit from the app, with the starter kit they approve. If they ask you for it, stage the file of the license first, ' +
