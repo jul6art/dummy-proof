@@ -152,7 +152,19 @@ describe('the page of the starter kit', () => {
     expect([box('README.md').checked, box('notes.md').checked]).toEqual([true, false]);
     const files = ready.files.map((one) => ({ ...one, text: `${one.text}More\n` }));
     await change({ ...ready, files, print: 'print-3' });
-    expect([box('README.md').checked, box('notes.md').checked]).toEqual([false, true]);
+    // The one they left out stays out: other words do not bring it back.
+    expect([box('README.md').checked, box('notes.md').checked]).toEqual([false, false]);
+  });
+
+  it('leaves to the person what programs read by themselves, when the agent proposes it', async () => {
+    const hidden = ['.mcp.json', '.github/workflows/ci.yml', 'docs/.gitattributes'];
+    const files = [...hidden.map((path) => file(path, { from: 'agent' })), file('.gitignore')];
+    const { box, page, tick } = await show({ ...ready, files });
+    expect(hidden.map((path) => box(path).checked)).toEqual([false, false, false]);
+    expect(box('.gitignore').checked).toBe(true);
+    expect(page.textContent?.split('a file that programs read by themselves')).toHaveLength(4);
+    await tick('.mcp.json');
+    expect(box('.mcp.json').checked).toBe(true);
   });
 
   it('says why nothing can be approved, or committed', async () => {

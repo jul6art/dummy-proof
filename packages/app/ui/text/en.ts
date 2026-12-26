@@ -168,6 +168,7 @@ export const en = {
   'kit.file.same': 'already there, as it is',
   'kit.file.taken': 'something else is in its place: it is not written',
   'kit.file.agent': 'in the words of the agent',
+  'kit.file.hidden': 'a file that programs read by themselves: tick it once you have read it',
   'kit.skipped': '… lines that do not change: {count}',
   'kit.holder': 'Who holds the rights',
   'kit.holder.hint': 'The license names them. This name goes in its file, and nowhere else.',

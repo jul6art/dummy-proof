@@ -173,6 +173,7 @@ export const fr: Catalogue = {
   'kit.file.same': 'déjà là, tel quel',
   'kit.file.taken': "autre chose est à sa place : il n'est pas écrit",
   'kit.file.agent': "avec les mots de l'agent",
+  'kit.file.hidden': "un fichier que des programmes lisent d'eux-mêmes : cochez-le après l'avoir lu",
   'kit.skipped': '… lignes qui ne changent pas : {count}',
   'kit.holder': 'Titulaire des droits',
   'kit.holder.hint': 'La licence le nomme. Ce nom va dans son fichier, et nulle part ailleurs.',

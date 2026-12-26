@@ -33,6 +33,9 @@ const states: Record<KitFile['state'], PlainKey> = {
 /** What the person reads of a file. In other words, it is another one, and what they ticked was not for it. */
 const markOf = ({ path, text, before }: KitFile): string => JSON.stringify([path, text, before]);
 
+/** A file of the agent that programs read by themselves, like the ones of git: the person ticks it when they have read it. */
+const isHidden = ({ from, path }: KitFile): boolean => from === 'agent' && /(^|\/)\./.test(path);
+
 /** The files the project would start with. The person reads each one, and approves the ones they tick. */
 @Component({
   selector: 'dp-kit-page',
@@ -66,6 +69,9 @@ const markOf = ({ path, text, before }: KitFile): string => JSON.stringify([path
                   <code>{{ drawn(file.path) }}</code>
                   @if (file.state !== 'new') {
                     <span class="hint">{{ states[file.state] | t }}</span>
+                  }
+                  @if (isHidden(file)) {
+                    <span class="hint">{{ 'kit.file.hidden' | t }}</span>
                   }
                 </button>
               </li>
@@ -170,7 +176,10 @@ export class KitPage {
   protected readonly states = states;
   protected readonly signs = { same: ' ', added: '+', removed: '-' };
   protected readonly drawn = drawn;
+  protected readonly isHidden = isHidden;
   private readonly ticks = signal<Readonly<Record<string, boolean>>>({});
+  /** The files they do not want, by their paths. */
+  private readonly left = signal<readonly string[]>([]);
   private readonly bridge = inject(BRIDGE);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private reads = 0;
@@ -225,13 +234,18 @@ export class KitPage {
     this.failed.set(found.failed || !found.kit);
   }
 
-  /** Each file, unless it would change one of theirs: they tick that one themselves. */
+  /** Each file, unless it is for them to tick. The one they left out stays out, in other words too. */
   protected isTicked(file: KitFile): boolean {
     if (file.state === 'taken') return false;
-    return this.ticks()[markOf(file)] ?? file.state !== 'changed';
+    const isUsual = file.state !== 'changed' && !isHidden(file) && !this.left().includes(file.path);
+    return this.ticks()[markOf(file)] ?? isUsual;
   }
 
   protected tick(file: KitFile, isTicked: boolean): void {
+    this.left.update((left) => [
+      ...left.filter((path) => path !== file.path),
+      ...(isTicked ? [] : [file.path]),
+    ]);
     this.ticks.update((ticks) => ({ ...ticks, [markOf(file)]: isTicked }));
     this.picked.set(file.path);
   }
