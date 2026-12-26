@@ -120,6 +120,18 @@ describe('the page of the questions', () => {
     expect(banner?.textContent).toContain('Waiting for you: 3 questions');
   });
 
+  it('draws what a terminal would obey, or what turns a text around', async () => {
+    const hostile = 'Yes\u202e?\u001b[2J';
+    const { banner, page } = await show([
+      question('q1', { text: hostile, options: [hostile, 'No'], recommended: hostile, why: hostile }),
+    ]);
+    for (const one of ['legend', '.choice', '.hint']) {
+      expect(page.querySelector(`.ask ${one}`)?.textContent, one).toContain('Yes');
+    }
+    expect(banner?.textContent).toContain('Yes');
+    for (const one of ['\u202e', '\u001b']) expect(page.textContent).not.toContain(one);
+  });
+
   it('records what was answered in one time, in the words of the person', async () => {
     const { bridge, button, page, pick, press, write } = await show([
       question('q1'),
