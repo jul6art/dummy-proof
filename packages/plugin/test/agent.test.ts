@@ -797,6 +797,7 @@ describe('the server', () => {
       ['template', ['path']],
       ['kit', []],
       ['kit_propose', ['files']],
+      ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
@@ -916,6 +917,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'ask',
     'kit',
     'kit_propose',
+    'mockup_propose',
     'prove',
     'state',
     'template',
@@ -1077,7 +1079,75 @@ it('has a skill for the planning, that asks for the fields of the stack and prov
     expect(text).toContain(`\`${tool}\``);
     expect(said[6]).toContain(`"name":"${tool}"`);
   }
-  expect(said[6]).toContain('"enum":["stack"]');
+  expect(said[6]).toContain('"enum":["stack","mockups"]');
+});
+
+it('has a skill for the mockups, that asks for the list and the themes, and proposes what the app draws', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/mockups/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'mockups' });
+  expect(text).toContain('three for each element at least');
+  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const project = await start(...(stages[2] ?? []));
+  await goTo(project, 2);
+  const page = '<!doctype html><p>Two columns</p>';
+  const home = { element: 'home-page', title: 'Two columns', width: 390, height: 844 };
+  const drawings = [{ theme: 'light', text: page }];
+  const asked = {
+    text: 'What is drawn?',
+    options: ['home page', 'logo, home page'],
+    recommended: 'home page',
+    why: 'It is what comes first',
+    about: 'mockups',
+  };
+  const said = await play(project.root, [
+    { event: 'SessionStart', with: { source: 'startup' } },
+    { call: 'mockup_propose', input: { ...home, drawings } },
+    {
+      call: 'ask',
+      input: {
+        questions: [
+          asked,
+          { ...asked, about: undefined, field: 'themes', options: ['light', 'dark'], recommended: 'light' },
+        ],
+      },
+    },
+    { use: 'Write', input: { file_path: join(project.root, 'mockup.html'), content: page } },
+    {
+      use: 'Write',
+      input: { file_path: join(project.root, '.dummy-proof/mockups/kept/a.png'), content: '' },
+    },
+    { tools: true },
+  ]);
+  expect(said[0]).toContain('"dummy-proof:mockups" leads this stage');
+  expect(read(said[1])).toMatchObject({ isError: true, value: { refused: 'unknown' } });
+  const { waiting } = read(said[2]).value as { waiting: string[] };
+  for (const one of said.slice(3, 5)) expect(one).toContain('refused: ');
+  for (const tool of ['state', 'ask', 'prove', 'mockup_propose']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(said[5]).toContain(`"name":"${tool}"`);
+  }
+  const ruling = { id: 'R-1', at: new Date().toISOString(), by: 'the person', question: waiting[0] };
+  const line = `${JSON.stringify({ ...ruling, text: asked.text, answer: 'home page', about: 'mockups' })}\n`;
+  await appendFile(join(project.root, '.dummy-proof/rulings.jsonl'), line);
+  await appendFile(join(project.root, '.dummy-proof/project.yaml'), 'themes: [light]\n');
+  const drawn = await play(project.root, [
+    { call: 'mockup_propose', input: { ...home, drawings } },
+    { call: 'mockup_propose', input: { ...home, width: '390', drawings } },
+    { call: 'state' },
+  ]);
+  expect(read(drawn[0]).value).toEqual({ proposed: 'home-page/1' });
+  expect(read(drawn[1])).toMatchObject({ isError: true, value: { refused: 'damaged' } });
+  expect(read(drawn[2]).value.mockups).toEqual({
+    themes: ['light'],
+    elements: [
+      {
+        id: 'home-page',
+        name: 'home page',
+        proposals: [{ id: 'home-page/1', title: 'Two columns' }],
+        kept: [],
+      },
+    ],
+  });
 });
 
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {

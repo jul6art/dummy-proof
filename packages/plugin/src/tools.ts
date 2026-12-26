@@ -6,12 +6,14 @@ import {
   gateOf,
   identityOf,
   kitOf,
+  mockupsOf,
   type PackSources,
   type Project,
   pendingOf,
   placeAtWork,
   printedFor,
   proposeKit,
+  proposeMockup,
   prove,
   type Question,
   readingsOf,
@@ -63,6 +65,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     // The fields that nobody has filled: ask for these, and for no other.
     ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
+    ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
       id,
       text,
@@ -82,6 +85,21 @@ async function stackIn(project: Project): Promise<Record<string, unknown>> {
       fieldsOfStack.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
     ),
     missing: fieldsOfStack.filter((name) => values[name] === undefined),
+  };
+}
+
+/** What is to be drawn, what was, and what the person said of it. Without a theme, the field waits for its question. */
+async function drawnIn(project: Project): Promise<Record<string, unknown>> {
+  const { elements, themes } = await mockupsOf(project);
+  return {
+    themes,
+    elements: elements.map(({ id, name, proposals, kept, remark }) => ({
+      id,
+      name,
+      proposals: proposals.map(({ id, title }) => ({ id, title })),
+      kept,
+      ...(remark ? { remark } : {}),
+    })),
   };
 }
 
@@ -199,9 +217,10 @@ export const tools: Record<string, Tool> = {
             ),
             about: {
               type: 'string',
-              enum: ['stack'],
+              enum: ['stack', 'mockups'],
               description:
-                'Only for a choice of the stack, at the planning: its gate looks for each of these rulings',
+                '"stack", only for a choice of the stack, at the planning. "mockups", only for the list of what is drawn, at ' +
+                'the stage 2: each option is then a whole list of short names with commas, like "logo, home page, booking page"',
             },
           },
           required: ['text', 'options', 'recommended', 'why'],
@@ -266,6 +285,49 @@ export const tools: Record<string, Tool> = {
       written: false,
     }),
   },
+  mockup_propose: {
+    title: 'Propose a mockup',
+    description:
+      'Gives one proposal for an element of the list that the person decided. The app draws it and shows it to them, ' +
+      'beside the other ones: they keep the ones they want. Each element has three proposals or more. A proposal is not ' +
+      'changed: draw another one. Only at the stage 2.',
+    takes: {
+      element: text('The id of the element, as the tool "state" gives it', 60),
+      title: text('What makes this one different, in a few words, in the language of the person', 120),
+      width: { type: 'integer', minimum: 16, maximum: 4096, description: 'The width it is drawn at' },
+      height: {
+        type: 'integer',
+        minimum: 16,
+        maximum: 4096,
+        description: 'The height it is drawn at: what is below is not seen',
+      },
+      drawings: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 2,
+        items: {
+          type: 'object',
+          properties: {
+            theme: {
+              type: 'string',
+              enum: ['light', 'dark'],
+              description: 'The theme it is drawn for. An SVG without it is for each theme of the product',
+            },
+            text: text(
+              'A whole HTML page with its style in it, or an SVG picture. No script runs, and nothing is fetched: no ' +
+                'address, no font of the web, and an image only as "data:"',
+              200_000,
+            ),
+          },
+          required: ['text'],
+          additionalProperties: false,
+        },
+        description: 'One for each theme of the product',
+      },
+    },
+    isReadOnly: false,
+    run: async (project, given) => ({ proposed: await proposeMockup(project, given) }),
+  },
   waiver_request: {
     title: 'Ask for a waiver',
     description:
@@ -311,6 +373,7 @@ const say = (value: unknown): [{ type: 'text'; text: string }] => [
   { type: 'text', text: JSON.stringify(value, null, 2) },
 ];
 
+const jsonTypeOf = (type: unknown) => (type === 'integer' ? 'number' : type);
 const typeOf = (value: unknown): string => (Array.isArray(value) ? 'array' : typeof value);
 
 /** Runs a tool. What the engine refuses is an answer too: the agent reads why. */
@@ -328,7 +391,7 @@ export async function call(
   const values = Object(given ?? {}) as Record<string, unknown>;
   const wanted = Object.keys(tool.takes);
   const wrong = [
-    ...wanted.filter((one) => typeOf(values[one]) !== Reflect.get(tool.takes[one] ?? {}, 'type')),
+    ...wanted.filter((one) => typeOf(values[one]) !== jsonTypeOf(Reflect.get(tool.takes[one] ?? {}, 'type'))),
     ...Object.keys(values).filter((one) => !wanted.includes(one)),
   ];
   if (wrong.length > 0)

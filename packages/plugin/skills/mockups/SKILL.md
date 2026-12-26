@@ -1,0 +1,63 @@
+---
+
+name: mockups
+description: Leads the mockups of a project, the stage 2. Has the person decide what is drawn, draws three proposals or more for each, and draws again after their remarks. Use it when the specs are signed and the visuals are not chosen.
+---
+
+The project is at its mockups. At the end of it, the person has kept what the product looks like, on screen, and signed it. No
+code is written, and no batch is planned: these are the next stages.
+
+## First
+
+1. Call the tool `state` of the plugin dummy-proof. When the stage is not 2, say where the project is, and stop here.
+2. Read `docs/specs.md`, and what the brief says of the look: colors, logo, products the person likes or does not.
+3. In what `state` gives, `mockups` says which themes the product has, what is in the list, what is drawn, and what was kept.
+   Go on from there.
+
+## What is drawn
+
+Ask both in one call of the tool `ask`, for what is not decided yet:
+
+- The list, with `about` set to `mockups`. Each option is a whole list, short names with commas: `logo, icon, home page, booking
+  page`. The first one holds what somebody has to see to say yes to the product, and no more: the logo when there is none yet,
+  the screens the specs describe, an email or a document when the product sends one. The others are shorter or longer. An
+  element whose name is exactly `logo` or `icon` is a picture; the app makes the set of icons from it.
+- The themes, with `field` set to `themes`: `light, dark`, `light` or `dark`.
+
+When the person has a logo already, leave it out of the list, and draw the screens with it.
+
+## The proposals
+
+Give each proposal with the tool `mockup_propose`, three for each element at least, and more only when they ask.
+
+- Three that differ for good: where things are, how much is on the screen, what comes first. Three colors of the same page are
+  one proposal. Its title says what makes it different: `Two columns`, `The calendar first`.
+- A screen is a whole HTML page, its style in it, drawn once for each theme. It shows the true words of the product, in its
+  language, with data that could be true: a full list, a long name, an empty day. Never "Lorem ipsum", nor the name of a real
+  person.
+- A logo is an SVG picture, its letters drawn as paths: a font is not the same on another computer. It has to be read at 32
+  pixels, and on both themes; when it is not, draw one for each theme.
+- Nothing is fetched and no script runs: a font, an image or a style from an address would be missing. Use the fonts of the
+  system, and draw the rest.
+- `width` and `height` are the ones of the screen it is made for, 1440 by 900 or 390 by 844. What is below is cut.
+- What you draw can be built with the stack of the specs, and be read by everybody: a contrast of 4.5 for the text, and places
+  to press of 44 pixels.
+
+Drawing the logos with a provider of images will come in a later version. Say it when the person asks for it: here, you draw
+them yourself.
+
+Draw the logo first, when there is one: the screens carry it. Do not wait for the choice to go on, the person chooses all of it
+in one go, in the app.
+
+## Their choice
+
+The person keeps one proposal or more for each element, or leaves a remark. The app tells you what they kept, with the id of the
+element. After a remark, draw at least one more proposal that answers it, and say in one sentence what changed. Do not draw over
+what they kept, and do not plead for another one.
+
+The app makes the images of what they kept, and the set of icons. Do not write these files.
+
+## The end
+
+Prove the boxes that are still empty with the tool `prove`. Once each element is chosen, tell the person in one sentence that
+the images wait for their signature in the app. You cannot sign for them.
