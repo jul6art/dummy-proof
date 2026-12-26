@@ -74,7 +74,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
   const banner = page.querySelector<HTMLElement>('.banner');
   const button = (name: string, from: ParentNode | null = page) => {
     const found = [...(from?.querySelectorAll('button') ?? [])].find(
-      (one) => one.textContent?.trim() === name,
+      (one) => one.textContent?.trim().replace(/\s+/g, ' ') === name,
     );
     if (!found) throw new Error(`No button: ${name}`);
     return found;
@@ -224,8 +224,8 @@ describe('the line of what waits', () => {
     expect(banner?.querySelector('strong')?.textContent).toBe(
       'Waiting for you: <b>q1</b> without an account?',
     );
-    // The recommended one stands out, wherever it is.
-    expect(button('No', banner).classList).toContain('button-primary');
+    // The recommended one stands out, wherever it is, and by a word too.
+    expect(button('No Recommended', banner).classList).toContain('button-primary');
     expect(button('Yes', banner).classList).not.toContain('button-primary');
     await press('Yes', banner);
     expect(bridge.rule).toHaveBeenCalledExactlyOnceWith('/work/clinic', [{ id: 'q1', answer: 'Yes' }]);

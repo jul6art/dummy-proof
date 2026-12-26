@@ -23,6 +23,9 @@ import { isClosed, Requests } from './requests';
           @for (option of one.question.options; track option) {
             <button [dpButton]="option === one.question.recommended ? 'primary' : ''" (click)="answer(one.id, option)">
               {{ drawn(option) }}
+              @if (option === one.question.recommended) {
+                <span class="hint">{{ 'choices.recommended' | t }}</span>
+              }
             </button>
           }
           <button dpButton (click)="open.emit()">{{ 'ask.more' | t }}</button>
