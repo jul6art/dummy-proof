@@ -41,7 +41,7 @@ const deny = (reason: string) => ({
 });
 
 /** The skills that lead a stage, in the order of the stages. */
-const leads = ['kickoff', 'planning', 'mockups'];
+const leads = ['kickoff', 'planning', 'mockups', 'breakdown'];
 
 /** Its permission is not asked again. The rules of the person that refuse it, or ask for it, still hold. */
 const allow = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };

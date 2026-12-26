@@ -1,5 +1,6 @@
 import {
   ask,
+  breakdownOf,
   EngineError,
   type Evidence,
   fieldsOfStack,
@@ -18,8 +19,10 @@ import {
   type Question,
   readingsOf,
   readState,
+  recordsOf,
   requestWaiver,
   rulingsOf,
+  setBreakdown,
   templateOf,
   whereOf,
   writableNow,
@@ -66,6 +69,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
     ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
+    ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
       id,
       text,
@@ -85,6 +89,19 @@ async function stackIn(project: Project): Promise<Record<string, unknown>> {
       fieldsOfStack.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
     ),
     missing: fieldsOfStack.filter((name) => values[name] === undefined),
+  };
+}
+
+/** Where the acceptance tests go, or nothing before it is asked, the batches as they are planned, and their records. */
+async function plannedIn(project: Project): Promise<Record<string, unknown>> {
+  const { values } = await identityOf(project);
+  const records = await recordsOf(project);
+  return {
+    acceptance: values.acceptance ?? null,
+    testCommand: values.testCommand ?? null,
+    testReport: values.testReport ?? null,
+    batches: await breakdownOf(project),
+    records: records.map(({ path, title, status }) => ({ path, title, status })),
   };
 }
 
@@ -235,7 +252,8 @@ export const tools: Record<string, Tool> = {
     title: 'The form of a document',
     description:
       'Reads the form of a document you are about to write, in the language of the documents of the project: its ' +
-      'titles, and what goes under each one. At the planning, "docs/specs.md".',
+      'titles, and what goes under each one. At the planning, "docs/specs.md". At the breakdown, "docs/adr/NNNN-title.md" ' +
+      'for every decision record.',
     takes: { path: text('The path of the document, from the root of the project', 200) },
     isReadOnly: true,
     run: async (project, { path }) => ({ path, text: await templateOf(project, packsHere(), String(path)) }),
@@ -327,6 +345,37 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, given) => ({ proposed: await proposeMockup(project, given) }),
+  },
+  breakdown_set: {
+    title: 'Plan the batches',
+    description:
+      'Plans all the batches of the project, in the order they are done, over what was planned before. The first one is the ' +
+      'foundation: what runs on this computer, the command that tests it, and something to show. A batch comes after the ' +
+      'ones it needs, and its decision record is written first. Only at the stage 3.',
+    takes: {
+      batches: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 200,
+        items: {
+          type: 'object',
+          properties: {
+            id: text('Its name, short, in small letters, digits and dashes, like "booking"', 60),
+            record: text('Its decision record, like "docs/adr/0003-booking.md"', 200),
+            needs: {
+              type: 'array',
+              maxItems: 50,
+              items: text('The id of a batch that is done before it', 60),
+            },
+            isFoundation: { type: 'boolean', description: 'True for the first one, and for no other' },
+          },
+          required: ['id', 'record', 'needs', 'isFoundation'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { batches }) => ({ planned: await setBreakdown(project, batches) }),
   },
   waiver_request: {
     title: 'Ask for a waiver',

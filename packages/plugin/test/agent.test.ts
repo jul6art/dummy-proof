@@ -798,6 +798,7 @@ describe('the server', () => {
       ['kit', []],
       ['kit_propose', ['files']],
       ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
+      ['breakdown_set', ['batches']],
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
@@ -915,6 +916,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
   const names = (known as { name: string }[]).map(({ name }) => name);
   expect(names.sort()).toEqual([
     'ask',
+    'breakdown_set',
     'kit',
     'kit_propose',
     'mockup_propose',
@@ -1147,6 +1149,63 @@ it('has a skill for the mockups, that asks for the list and the themes, and prop
         kept: [],
       },
     ],
+  });
+});
+
+it('has a skill for the breakdown, that plans the batches, and leaves the records for the person to accept', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/breakdown/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'breakdown' });
+  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const boxes = stages[3] ?? [];
+  const project = await start(...boxes);
+  await goTo(project, 3);
+  for (const { id, expects } of boxes)
+    if (expects.type !== 'breakdown' || expects.holds !== 'accepted') expect(text, id).toContain(`\`${id}\``);
+  const write = (path: string, content: string) => ({
+    use: 'Write',
+    input: { file_path: join(project.root, path), content },
+  });
+  const base = { id: 'base', record: 'docs/adr/0001-base.md', needs: [], isFoundation: true };
+  const said = await play(
+    project.root,
+    [
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { call: 'template', input: { path: 'docs/adr/NNNN-title.md' } },
+      { call: 'state' },
+      { call: 'breakdown_set', input: { batches: [base] } },
+      write('tests/acceptance/base/opens.js', ''),
+      write('docs/adr/0001-base.md', '# ADR-0001 — The base\n\n- **Status**: Proposed\n'),
+      { tools: true },
+    ],
+    { env: packs },
+  );
+  expect(said[0]).toContain('"dummy-proof:breakdown" leads this stage');
+  expect(read(said[1]).value.text).toContain('- **Status**: Proposed');
+  expect(read(said[2]).value.breakdown).toMatchObject({ acceptance: null, batches: [], records: [] });
+  // Nobody has said where the tests go: neither are they written, nor the batches planned.
+  expect(read(said[3])).toMatchObject({ isError: true, value: { refused: 'too-soon' } });
+  expect(said[4]).toContain('refused: ');
+  expect(said[5]).toBe('done');
+  for (const tool of ['state', 'ask', 'prove', 'template', 'breakdown_set']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(said[6]).toContain(`"name":"${tool}"`);
+  }
+  await mkdir(join(project.root, 'tests/acceptance/base'), { recursive: true });
+  const sheet = 'tests: { acceptance: "tests/acceptance/{batch}/" }\n';
+  await appendFile(join(project.root, '.dummy-proof/project.yaml'), sheet);
+  const planned = await play(project.root, [
+    { call: 'breakdown_set', input: { batches: [base] } },
+    { call: 'breakdown_set', input: { batches: [{ ...base, isFoundation: false }] } },
+    write('tests/acceptance/base/opens.js', ''),
+    { call: 'state' },
+  ]);
+  expect(read(planned[0]).value).toEqual({ planned: ['base'] });
+  expect(read(planned[1])).toMatchObject({ isError: true, value: { refused: 'damaged' } });
+  expect(planned[2]).toBe('done');
+  expect(read(planned[3]).value.breakdown).toMatchObject({
+    acceptance: 'tests/acceptance/{batch}/',
+    batches: [{ id: 'base', isFoundation: true, status: 'todo' }],
+    records: [{ path: 'docs/adr/0001-base.md', title: 'The base', status: 'proposed' }],
   });
 });
 
