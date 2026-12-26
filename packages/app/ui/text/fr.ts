@@ -162,7 +162,8 @@ export const fr: Catalogue = {
   'identity.kit.waits':
     "Les fichiers de départ de votre projet sont prêts à lire. Rien n'est écrit avant votre accord.",
   'identity.kit.approved': "Le kit de départ est écrit. Il n'est pas encore commité.",
-  'identity.kit.committed': 'Le kit de départ est dans le dépôt.',
+  'identity.kit.committed':
+    'Le kit de départ est dans le dépôt. Ce que le moteur écrit ensuite va dans votre prochain commit.',
   'identity.kit.open': 'Lire le kit de départ',
   'kit.title': 'Le kit de départ',
   'kit.failed': "Le kit de départ n'a pas pu être lu.",
@@ -193,7 +194,7 @@ export const fr: Catalogue = {
   'kit.asked': "Envoyé à l'agent. Ce qu'il propose s'affiche ici.",
   'refused.closed': 'Le premier commit contient la licence : cochez son fichier.',
   'refused.git':
-    "Les fichiers sont écrits, mais git n'a pas fait de commit. Il ne connaît peut-être pas encore votre nom et votre adresse (git config user.name, git config user.email), ou un autre programme utilise le dépôt.",
+    "Les fichiers sont écrits, mais git n'a pas fait de commit. Il ne connaît peut-être pas encore votre nom et votre adresse (git config user.name, git config user.email), être réglé pour les ignorer (.gitignore), ou un autre programme utilise le dépôt.",
   'license.texts': 'Une phrase ne remplace pas le texte. Les textes entiers :',
   'value.all-rights-reserved': 'Tous droits réservés',
   'value.own': 'Mon propre texte',

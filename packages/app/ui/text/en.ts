@@ -157,7 +157,8 @@ export const en = {
   'identity.kit.waits':
     'The files your project starts with are ready to read. Nothing is written before you approve it.',
   'identity.kit.approved': 'The starter kit is written. It is not committed yet.',
-  'identity.kit.committed': 'The starter kit is in the repository.',
+  'identity.kit.committed':
+    'The starter kit is in the repository. What the engine writes after it goes in your next commit.',
   'identity.kit.open': 'Read the starter kit',
   'kit.title': 'The starter kit',
   'kit.failed': 'The starter kit could not be read.',
@@ -188,7 +189,7 @@ export const en = {
   'kit.asked': 'Sent to the agent. What it proposes shows here.',
   'refused.closed': 'The first commit holds the license: tick its file.',
   'refused.git':
-    'The files are written, but git made no commit. It may not know your name and address yet (git config user.name, git config user.email), or another program is using the repository.',
+    'The files are written, but git made no commit. It may not know your name and address yet (git config user.name, git config user.email), be told to leave these files out (.gitignore), or another program is using the repository.',
   'license.texts': 'One sentence does not replace the text. The whole ones:',
   'value.all-rights-reserved': 'All rights reserved',
   'value.own': 'My own text',

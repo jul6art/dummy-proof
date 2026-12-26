@@ -104,6 +104,10 @@ export async function commitKit(project: Project, sources: PackSources, message:
     if ((await lacksLicense(root)) && !names.some(isLicense)) {
       throw new EngineError('closed', 'The first commit holds the license');
     }
+    // Without a name, git would commit all that the person has staged.
+    if (!approved.some((path) => names.includes(path))) {
+      throw new EngineError('git', 'Git is told to leave out all the files that are approved');
+    }
     const added = await git(root, '--literal-pathspecs', 'add', '--', ...names);
     const commit = ['commit', '-q', '--cleanup=verbatim', '-m', message, '--', ...names];
     if (added === undefined || (await git(root, '--literal-pathspecs', ...commit)) === undefined) {

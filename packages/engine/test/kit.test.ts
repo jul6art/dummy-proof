@@ -448,6 +448,18 @@ describe('the first commit', () => {
     expect(() => git(project, 'rev-parse', '--verify', '-q', 'HEAD')).toThrow();
   });
 
+  it('is not the one of what the person staged, when git keeps none of what they approved', async () => {
+    const project = await kickedOff({ documents: 'local' });
+    await approve(project);
+    await commitKit(project, sources, 'Start');
+    await approve(project, ['docs/handoff.md']);
+    await writeFile(join(project.root, 'mine.txt'), 'Mine\n');
+    git(project, 'add', 'mine.txt');
+    await expect(commitKit(project, sources, 'Again')).rejects.toMatchObject({ code: 'git' });
+    expect(git(project, 'log', '--format=%s').trim()).toBe('Start');
+    expect(git(project, 'diff', '--cached', '--name-only').trim()).toBe('mine.txt');
+  });
+
   it('says when git did not make it', async () => {
     const project = await kickedOff();
     await approve(project);
