@@ -2,6 +2,7 @@ import {
   ask,
   EngineError,
   type Evidence,
+  fieldsOfStack,
   gateOf,
   identityOf,
   kitOf,
@@ -17,6 +18,7 @@ import {
   readState,
   requestWaiver,
   rulingsOf,
+  templateOf,
   whereOf,
   writableNow,
 } from '@dummy-proof/engine';
@@ -60,9 +62,26 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ),
     // The fields that nobody has filled: ask for these, and for no other.
     ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
-    rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer }) => ({ id, text, answer })),
+    ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
+    rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
+      id,
+      text,
+      answer,
+      ...(about ? { about } : {}),
+    })),
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
+  };
+}
+
+/** What the stack decided, and what it has still to say. */
+async function stackIn(project: Project): Promise<Record<string, unknown>> {
+  const { values } = await identityOf(project);
+  return {
+    values: Object.fromEntries(
+      fieldsOfStack.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
+    ),
+    missing: fieldsOfStack.filter((name) => values[name] === undefined),
   };
 }
 
@@ -84,7 +103,7 @@ async function whereWeAre(project: Project): Promise<Record<string, unknown>> {
 
 function packsHere(): PackSources {
   if (packSources) return packSources;
-  throw new EngineError('unknown', 'The starter kit comes with the app, and there is none here');
+  throw new EngineError('unknown', 'The packs come with the app, and there is none here');
 }
 
 /** The files as the person would read them. The license is theirs, and long: its name is enough. */
@@ -178,6 +197,12 @@ export const tools: Record<string, Tool> = {
                 'it. Each option is then a value as the sheet keeps it, like "private" or "en, fr", and the text says ' +
                 'what it means',
             ),
+            about: {
+              type: 'string',
+              enum: ['stack'],
+              description:
+                'Only for a choice of the stack, at the planning: its gate looks for each of these rulings',
+            },
           },
           required: ['text', 'options', 'recommended', 'why'],
           additionalProperties: false,
@@ -186,6 +211,15 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { questions }) => ({ waiting: await ask(project, questions as Question[]) }),
+  },
+  template: {
+    title: 'The form of a document',
+    description:
+      'Reads the form of a document you are about to write, in the language of the documents of the project: its ' +
+      'titles, and what goes under each one. At the planning, "docs/specs.md".',
+    takes: { path: text('The path of the document, from the root of the project', 200) },
+    isReadOnly: true,
+    run: async (project, { path }) => ({ path, text: await templateOf(project, packsHere(), String(path)) }),
   },
   kit: {
     title: 'The starter kit',

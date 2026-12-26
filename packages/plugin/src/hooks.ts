@@ -40,6 +40,9 @@ const deny = (reason: string) => ({
   },
 });
 
+/** The skills that lead a stage, in the order of the stages. */
+const leads = ['kickoff', 'planning'];
+
 /** Its permission is not asked again. The rules of the person that refuse it, or ask for it, still hold. */
 const allow = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
 
@@ -197,7 +200,7 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
     'Start with the tool "state" of the plugin dummy-proof. ' +
-    (state.stage === 0 ? 'The skill "dummy-proof:kickoff" leads this stage. ' : '') +
+    (leads[state.stage] ? `The skill "dummy-proof:${leads[state.stage]}" leads this stage. ` : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
   return { words, told };
 }

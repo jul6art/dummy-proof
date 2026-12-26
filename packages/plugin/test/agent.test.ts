@@ -17,6 +17,7 @@ import { join, relative } from 'node:path';
 import {
   ask,
   connectionsOf,
+  fieldsOfStack,
   fieldsToAsk,
   gateOf,
   isAtRest,
@@ -24,6 +25,7 @@ import {
   note,
   pendingOf,
   prove,
+  readPack,
   readState,
   turnOf,
   untold,
@@ -792,6 +794,7 @@ describe('the server', () => {
       ['where', []],
       ['prove', ['box']],
       ['ask', ['questions']],
+      ['template', ['path']],
       ['kit', []],
       ['kit_propose', ['files']],
       ['waiver_request', ['box', 'why']],
@@ -909,7 +912,16 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     );
   const [{ tools: known }] = (await play(project.root, [{ tools: true }])).map((said) => JSON.parse(said));
   const names = (known as { name: string }[]).map(({ name }) => name);
-  expect(names.sort()).toEqual(['ask', 'kit', 'kit_propose', 'prove', 'state', 'waiver_request', 'where']);
+  expect(names.sort()).toEqual([
+    'ask',
+    'kit',
+    'kit_propose',
+    'prove',
+    'state',
+    'template',
+    'waiver_request',
+    'where',
+  ]);
   const waiver = { box: 'brief', why: 'There is no brief', reason: 'Fine', waive: true };
   await play(project.root, [
     { call: 'ask', input: { questions: [question] } },
@@ -1028,6 +1040,44 @@ it('has a skill for what the person opened, that leaves the keys and brings no o
   // The source it shows is one the engine takes, once the file is there.
   expect(text).toContain('(`../model/CLAUDE.md:12`)');
   expect(await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8')).toContain('`house-rules`');
+});
+
+it('has a skill for the planning, that asks for the fields of the stack and proves the boxes of its gate', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/planning/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'planning' });
+  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const boxes = stages[1] ?? [];
+  const isTheirs = (type: string) => type === 'signature';
+  for (const { id, expects } of boxes.filter((one) => !isTheirs(one.expects.type)))
+    expect(text, `${id}: ${expects.type}`).toContain(`\`${id}\``);
+  for (const field of fieldsOfStack) expect(text).toContain(`- \`${field}\`: `);
+  const project = await start(...boxes);
+  await goTo(project, 1);
+  const said = await play(
+    project.root,
+    [
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { call: 'template', input: { path: 'docs/specs.md' } },
+      { call: 'state' },
+      { use: 'Write', input: { file_path: join(project.root, 'docs/specs.md'), content: 'The specs\n' } },
+      { use: 'Write', input: { file_path: join(project.root, 'src/a.ts'), content: '' } },
+      { use: 'Write', input: { file_path: join(project.root, 'docs/history.md'), content: '' } },
+      { tools: true },
+    ],
+    { env: packs },
+  );
+  expect(said[0]).toContain('"dummy-proof:planning" leads this stage');
+  expect(read(said[1]).value.text).toContain('## The stack');
+  expect(read(said[2]).value.identitySheet).toEqual({ values: {}, missing: [...fieldsOfStack] });
+  // The specs, and nothing else.
+  expect(said[3]).toBe('done');
+  expect(said[4]).toContain('refused: "src/a.ts" is not written now');
+  expect(said[5]).toContain('refused: ');
+  for (const tool of ['state', 'ask', 'prove', 'template']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(said[6]).toContain(`"name":"${tool}"`);
+  }
+  expect(said[6]).toContain('"enum":["stack"]');
 });
 
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {
