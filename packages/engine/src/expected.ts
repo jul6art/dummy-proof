@@ -65,6 +65,8 @@ export type Expected =
    * is around the code, and can be written before: without it, nothing runs the tests.
    */
   | { type: 'acceptance'; holds: 'red' | 'green'; installs?: string[]; minutes?: number }
+  /** The code as it is was reviewed, and nothing that the review found is open. */
+  | { type: 'review' }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -137,6 +139,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { holds: (value) => value === 'red' || value === 'green' },
     { installs: texts, minutes: time },
   ],
+  review: [{}, {}],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],

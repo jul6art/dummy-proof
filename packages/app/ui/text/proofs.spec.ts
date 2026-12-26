@@ -246,6 +246,21 @@ describe('the line under a box', () => {
     expect(await said('green', { at: hour(14, 19) })).toBe('tests: 3, green at 2:19 PM');
   });
 
+  it('says what the review found, and what is still open', async () => {
+    const said = async (more: Partial<Last>, status: 'ticked' | 'empty' = 'ticked') => {
+      const last = proof({ expected: { type: 'review' }, ...more });
+      const { text } = summaryOf(box({ status, last }), now, await translator('en'));
+      TestBed.resetTestingModule();
+      return text;
+    };
+    expect(await said({ findings: [] })).toContain('reviewed, nothing found');
+    expect(await said({ findings: ['F-1'] })).toContain('reviewed, 1 finding, closed');
+    expect(await said({ findings: ['F-1', 'F-2'] })).toContain('reviewed, 2 findings, all closed');
+    const open: Partial<Last> = { reason: 'open-findings', findings: ['F-1', 'F-4'] };
+    expect(await said(open, 'empty')).toContain('2 findings are open: F-1, F-4');
+    expect(await said({ reason: 'not-reviewed' }, 'empty')).toContain('not reviewed as it is now');
+  });
+
   it('has words for each reason, in the two languages, with nothing left to fill', async () => {
     const reasons: Record<Reason, true> = {
       'no-command': true,
@@ -291,6 +306,8 @@ describe('the line under a box', () => {
       'not-seen': true,
       'green-tests': true,
       'not-accepted': true,
+      'not-reviewed': true,
+      'open-findings': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

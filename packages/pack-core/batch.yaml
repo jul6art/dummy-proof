@@ -21,9 +21,9 @@ boxes:
     expects: { type: acceptance, holds: green }
   - id: quality
     label:
-      en: The quality review left no open finding
-      fr: La relecture qualité ne laisse aucun manquement ouvert
-    expects: { type: signature }
+      en: The quality review left no open finding, and each file of code the batch changed has a test
+      fr: La relecture qualité ne laisse aucun manquement ouvert, et chaque fichier de code changé par le lot a un test
+    expects: { type: review }
   - id: full-suite
     label:
       en: The whole suite is green, with no fewer tests than the batch before

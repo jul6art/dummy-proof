@@ -127,7 +127,10 @@ export class QuestionsPage {
       ...optionsFor(question).map((option, i) => ({
         value: String(i),
         label: optionText(question, option, this.translator),
-        about: aboutOf(question.field, option, this.translator),
+        about:
+          option === question.findings?.leave
+            ? this.translator.text('ask.leaves', { ids: question.findings.ids.join(', ') })
+            : aboutOf(question.field, option, this.translator),
         recommended: option === question.recommended,
       })),
       ...(takesOwnWords(question) ? [{ value: 'own', label: this.translator.text('ask.own') }] : []),

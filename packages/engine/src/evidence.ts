@@ -7,6 +7,7 @@ import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from '.
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
+import { findingsOf, printOfCode } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
 import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
@@ -77,6 +78,10 @@ const reasons = [
   'not-seen',
   /** These batches have tests that pass before their code is there. */
   'green-tests',
+  /** The review has not read the code as it is. */
+  'not-reviewed',
+  /** What the review found is not closed. */
+  'open-findings',
   /** The person has not accepted these decision records as they are. */
   'not-accepted',
   /** These fields of the identity sheet wait for the person. */
@@ -113,6 +118,8 @@ export interface Evidence {
   elements?: string[];
   /** The batches that are planned, or the ones the reason speaks of. */
   batches?: string[];
+  /** What the review found and that is closed, or what is not. */
+  findings?: string[];
   /** When the tests that are green were seen red. */
   redAt?: string;
   /** How many questions wait. */
@@ -147,6 +154,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   batches: isTexts,
   sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
   questions: isNumber,
+  findings: isTexts,
   redAt: isText,
   report: isText,
   output: isText,
@@ -571,6 +579,15 @@ const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], 
   return { reason: 'no-section', files: short.map(({ path }) => path), sections: missing };
 };
 
+const review: Read<'review'> = async (root, _, { batch }) => {
+  if (!batch) return { reason: 'not-planned' };
+  const [{ findings, reviews }, tree] = [await findingsOf({ root }, batch), await printOfCode(root)];
+  const left = findings.filter(({ status }) => status !== 'closed').map(({ id }) => id);
+  if (left.length > 0) return { reason: 'open-findings', findings: left, batches: [batch] };
+  if (!tree || reviews.at(-1)?.tree !== tree) return { reason: 'not-reviewed', batches: [batch] };
+  return { findings: findings.map(({ id }) => id), tree, batches: [batch] };
+};
+
 const questions: Read<'questions'> = async (root) => {
   const count = await questionsLeft(root);
   return { questions: count, ...(count > 0 ? { reason: 'not-answered' as const } : {}) };
@@ -607,6 +624,7 @@ const readers = {
   brand,
   breakdown,
   acceptance,
+  review,
   questions,
   kit,
   license,
@@ -642,6 +660,10 @@ async function hasChanged(
   if (expected.type === 'acceptance' && expected.holds === 'red') {
     const some = (await breakdownOf({ root })).filter(({ id }) => batches.includes(id));
     return some.length === 0 || tree !== (await printOfTests(root, some));
+  }
+  if (expected.type === 'review') {
+    const [batch = ''] = batches;
+    return 'reason' in (await review(root, expected, { batch } as Context));
   }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));

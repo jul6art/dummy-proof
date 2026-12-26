@@ -5,6 +5,7 @@ import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
 import { log, openGate } from './gate.ts';
 import type { Project } from './project.ts';
+import { keepStart } from './review.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
 import { personFile } from './words.ts';
@@ -116,6 +117,7 @@ export async function startBatch(project: Project, id: string, checklist: BoxTem
     plan.delete('finished');
     plan.set('boxes', plan.createNode(boxes));
     await write(project.root, fileOf({ batch: id }), plan.toString(format));
+    await keepStart(project, id);
     batch.status = 'in-progress';
     state.batch = id;
     await writeState(project.root, moved(state));

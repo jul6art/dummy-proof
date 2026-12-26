@@ -769,6 +769,28 @@ describe('the plugin', () => {
   );
 });
 
+it('has who develops and who reviews keep to their part, by what the session says of them', async () => {
+  const { root } = await start();
+  const story = { use: 'Write', input: { file_path: join(root, 'docs/history.md'), content: 'Once.' } };
+  const about = { agent_type: 'dummy-proof:quality', agent_id: 'a-1' };
+  const starting = { use: 'mcp__plugin_dummy-proof_state__review_start', input: {} };
+  const said = await play(root, [
+    { ...story, about },
+    story,
+    starting,
+    { ...starting, about },
+    { call: 'review_start' },
+    { call: 'finding_open', input: { rule: { from: 'a', words: 'b' }, proof: {}, expected: 'c' } },
+  ]);
+  expect(said[0]).toContain('The review reads, and changes nothing');
+  expect(said[1]).not.toContain('refused');
+  expect(said[2]).toContain('Only the agent "dummy-proof:quality" reviews');
+  expect(said[3]).not.toContain('refused');
+  // No batch is at work.
+  for (const one of said.slice(4))
+    expect(read(one)).toMatchObject({ isError: true, value: { refused: 'not-at-work' } });
+});
+
 describe('the server', () => {
   it('is told by its file where the agreements and the packs are, and what runs it', async () => {
     const { mcpServers } = JSON.parse(await readFile(join(pluginFolder, '.mcp.json'), 'utf8'));
@@ -799,6 +821,12 @@ describe('the server', () => {
       ['kit_propose', ['files']],
       ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
       ['breakdown_set', ['batches']],
+      ['review_start', []],
+      ['finding_open', ['rule', 'proof', 'expected']],
+      ['finding_confirm', ['finding', 'isFixed', 'why']],
+      ['review_end', []],
+      ['finding_resolve', ['finding', 'change', 'proof']],
+      ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'leave']],
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
@@ -917,10 +945,16 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
   expect(names.sort()).toEqual([
     'ask',
     'breakdown_set',
+    'finding_ask',
+    'finding_confirm',
+    'finding_open',
+    'finding_resolve',
     'kit',
     'kit_propose',
     'mockup_propose',
     'prove',
+    'review_end',
+    'review_start',
     'state',
     'template',
     'waiver_request',

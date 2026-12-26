@@ -25,6 +25,7 @@ import {
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
 import { findProject } from './project.ts';
+import { refusalByRole } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
 const ours = 'mcp__plugin_dummy-proof_';
@@ -110,6 +111,8 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
   const tool = event.tool_name;
   const input = Object(event.tool_input) as Record<string, unknown>;
   const cwd = typeof event.cwd === 'string' ? event.cwd : project.root;
+  const notTheirs = refusalByRole(String(tool), event.agent_type, ours);
+  if (notTheirs) return notTheirs;
   if (tool === 'Skill' && isWhereSkill(textsOf(input))) {
     await note(project, 'Question');
     return undefined;

@@ -83,6 +83,8 @@ function expectedText(expects: Expected, t: Translator): string {
               .join(', '),
           })
         : t.text('expects.identity');
+    case 'review':
+      return t.text('expects.review');
     case 'questions':
       return t.text('expects.questions');
     case 'kit':
@@ -94,7 +96,18 @@ function expectedText(expects: Expected, t: Translator): string {
 
 /** What ticked a box. */
 function provenText(
-  { expected, at, redAt, count, score, files, rulings = [], elements = [], batches = [] }: Proof,
+  {
+    expected,
+    at,
+    redAt,
+    count,
+    score,
+    files,
+    rulings = [],
+    elements = [],
+    batches = [],
+    findings = [],
+  }: Proof,
   t: Translator,
 ): string {
   switch (expected.type) {
@@ -136,6 +149,11 @@ function provenText(
       return t.text('proof.signed');
     case 'identity':
       return expected.of ? t.text('proof.identity.of') : t.text('proof.identity');
+    case 'review': {
+      const { length } = findings;
+      if (length === 0) return t.text('proof.review.none');
+      return length === 1 ? t.text('proof.review.one') : t.text('proof.review', { count: length });
+    }
     case 'questions':
       return t.text('proof.questions');
     case 'kit':
@@ -236,6 +254,14 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'not-seen':
     case 'green-tests':
       return t.text(ofBatches[reason], { batches: proof.batches?.join(', ') ?? '' });
+    case 'not-reviewed':
+      return t.text('reason.not-reviewed');
+    case 'open-findings': {
+      const { findings = [] } = proof;
+      return findings.length === 1
+        ? t.text('reason.open-findings.one', { ids: findings.join(', ') })
+        : t.text('reason.open-findings', { count: findings.length, ids: findings.join(', ') });
+    }
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'field-missing': {

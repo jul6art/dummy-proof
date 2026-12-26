@@ -27,6 +27,8 @@ export interface Question {
   field?: IdentityField;
   /** It decides this: a box can ask for it. */
   about?: Topic;
+  /** What the review found, for the person to decide. `leave`: the option that lets these go. */
+  findings?: { batch: string; ids: string[]; leave: string };
 }
 
 /**
@@ -68,7 +70,7 @@ const mostFiles = 50;
 export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= longest;
 
-function checkQuestion(value: unknown): Question {
+export function checkQuestion(value: unknown): Question {
   const { text, options, recommended, why, field, about } = Object(value) as Record<string, unknown>;
   if (!isText(text) || !isText(why)) throw new EngineError('damaged', 'A question has a text, and a why');
   if (!Array.isArray(options) || options.length < 2 || options.length > 10 || !options.every(isText)) {
@@ -93,7 +95,7 @@ function checkQuestion(value: unknown): Question {
   return { ...question, field: field as IdentityField };
 }
 
-async function add(project: Project, entries: object[]): Promise<string[]> {
+export async function addQuestions(project: Project, entries: object[]): Promise<string[]> {
   const at = new Date().toISOString();
   const ids: string[] = [];
   for (const entry of entries) {
@@ -113,7 +115,7 @@ export async function ask(project: Project, questions: Question[]): Promise<stri
   const entries = questions.map((question) => ({ question: checkQuestion(question) }));
   return alone(project.root, async () => {
     await readState(project);
-    return add(project, entries);
+    return addQuestions(project, entries);
   });
 }
 
@@ -134,7 +136,7 @@ export async function requestWaiver(
       throw new EngineError('damaged', why);
     }
     const about = files.length > 0 ? { file: what, files: Object.fromEntries(files) } : { box: what };
-    const [id = ''] = await add(project, [{ waiver: { place, ...about, why } }]);
+    const [id = ''] = await addQuestions(project, [{ waiver: { place, ...about, why } }]);
     return id;
   });
 }

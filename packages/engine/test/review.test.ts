@@ -1,0 +1,247 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  askAboutFindings,
+  confirmFinding,
+  endReview,
+  findingsOf,
+  finishBatch,
+  gateOf,
+  mostReviews,
+  openFinding,
+  type Project,
+  pendingOf,
+  prove,
+  readPack,
+  refusalToStop,
+  resolveFinding,
+  setBreakdown,
+  startBatch,
+  startReview,
+} from '@dummy-proof/engine';
+import { fillIdentity, rule, waive } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { put, text } from './helpers/project.ts';
+import { git, repository } from './helpers/repository.ts';
+
+const { batch: boxes } = await readPack(fileURLToPath(new URL('../../pack-core', import.meta.url)));
+const place = { batch: 'slots' };
+const record = 'docs/adr/0001-slots.md';
+
+async function write(project: Project, path: string, words: string): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), words);
+}
+
+/** A project whose batch has its code, and its acceptance tests green. */
+async function developed(): Promise<Project> {
+  const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+  const at = async (stage: number) =>
+    put(
+      project,
+      'state.json',
+      (await text(project, 'state.json')).replace(/"stage": \d/, `"stage": ${stage}`),
+    );
+  await write(project, record, '# Slots\n\n- [ ] A slot **never** starts in\n  the past.\n');
+  await write(project, 'src/old.js', 'one\ntwo\n');
+  await write(project, 'src/gone.js', 'gone\n');
+  await write(project, '.env', 'KEY=of-before\n');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'Before');
+  await fillIdentity(project, { acceptance: 'tests/acceptance/{batch}/' });
+  await at(3);
+  await setBreakdown(project, [{ id: 'slots', record, needs: [], isFoundation: true }]);
+  await at(4);
+  await startBatch(project, 'slots', boxes);
+  await write(project, 'src/slots.js', 'export const open = (day) => day;\n');
+  await write(project, 'src/old.js', 'one\nthree\n');
+  git(project, 'rm', '-q', 'src/gone.js');
+  return project;
+}
+
+/** Its acceptance tests are green: the review can start. */
+async function ready(): Promise<Project> {
+  const project = await developed();
+  await waive(project, place, 'acceptance-tests', 'Not what is tried here');
+  return project;
+}
+
+const past = {
+  rule: { from: record, words: 'A slot never starts in the past.' },
+  proof: { file: 'src/slots.js', line: 1 },
+  expected: 'A day before today is refused.',
+};
+const corrected = (finding: string) => ({
+  finding,
+  change: 'It looks at the day',
+  proof: 'tests/slots.js:4',
+});
+const box = async (project: Project) =>
+  (await gateOf(project, place)).boxes.find(({ id }) => id === 'quality');
+const statusOf = async (project: Project, id = 'F-1') =>
+  (await findingsOf(project, 'slots')).findings.find((one) => one.id === id)?.status;
+
+/** One review that opens a finding, or that does not see its correction. */
+async function round(project: Project, id = 'F-1'): Promise<void> {
+  await startReview(project);
+  if ((await statusOf(project, id)) === 'to-confirm')
+    await confirmFinding(project, { finding: id, isFixed: false, why: 'The day is not looked at' });
+  else await openFinding(project, past);
+  await endReview(project);
+}
+
+describe('the review of a batch', () => {
+  it('comes once its acceptance tests are green, and is told what changed since its start', async () => {
+    const project = await developed();
+    await expect(startReview(project)).rejects.toMatchObject({ code: 'too-soon' });
+    await expect(openFinding(project, past)).rejects.toMatchObject({ code: 'too-soon' });
+    await write(project, '.env', 'KEY=of-somebody\n');
+    await waive(project, place, 'acceptance-tests', 'Not what is tried here');
+    const given = await startReview(project);
+    expect(given).toMatchObject({ batch: 'slots', record, depth: 'standard', toConfirm: [], open: [] });
+    expect(given.changed).toEqual(['.env', 'src/gone.js', 'src/old.js', 'src/slots.js']);
+    expect(given.diff).toContain('-two\n+three');
+    expect(given.diff).toContain('-gone');
+    expect(given.diff).not.toContain('KEY');
+  });
+
+  it('ticks its box when nothing is found, for the code as it was read', async () => {
+    const project = await ready();
+    expect(await prove(project, place, 'quality')).toMatchObject({ passed: false, reason: 'not-reviewed' });
+    await startReview(project);
+    // Started is not done.
+    expect(await prove(project, place, 'quality')).toMatchObject({ passed: false, reason: 'not-reviewed' });
+    expect(await endReview(project)).toBe(0);
+    expect(await prove(project, place, 'quality')).toMatchObject({ passed: true, findings: [] });
+    // The documents that end a batch are not its code.
+    await write(project, 'docs/handoff.md', 'Next.\n');
+    expect(await box(project)).toMatchObject({ status: 'ticked' });
+    await write(project, 'src/slots.js', 'export const open = () => true;\n');
+    expect(await box(project)).toMatchObject({ status: 'empty', stale: true });
+    expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'not-reviewed' });
+  });
+
+  it('does not speak of what changed while it was reading', async () => {
+    const project = await ready();
+    await startReview(project);
+    await write(project, 'src/slots.js', 'export const open = () => true;\n');
+    await endReview(project);
+    expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'not-reviewed' });
+  });
+
+  it.each([
+    ['no rule', { rule: undefined }],
+    ['words that are nowhere', { rule: { from: record, words: 'The code is easy to read.' } }],
+    ['too few words to be a rule', { rule: { from: record, words: 'slot' } }],
+    ['a document that is not there', { rule: { from: 'docs/none.md', words: past.rule.words } }],
+    ['a document of somewhere else', { rule: { from: '../../etc/hosts', words: 'localhost' } }],
+    ['no proof', { proof: undefined }],
+    ['a file that is not there', { proof: { file: 'src/none.js', line: 1 } }],
+    ['a line that is not there', { proof: { file: 'src/slots.js', line: 40 } }],
+    ['a command that printed nothing', { proof: { command: 'npm test' } }],
+    ['nothing that is expected', { expected: ' ' }],
+  ])('opens no finding with %s', async (_, wrong) => {
+    const project = await ready();
+    await startReview(project);
+    await expect(openFinding(project, { ...past, ...wrong })).rejects.toThrow();
+    expect((await findingsOf(project, 'slots')).findings).toEqual([]);
+  });
+
+  it('can quote a box of the gate, and show a command', async () => {
+    const project = await ready();
+    await startReview(project);
+    const rule = { from: 'quality', words: 'each file of code the batch changed has a test' };
+    const proof = { command: 'npm test', printed: '1 failed' };
+    expect(await openFinding(project, { ...past, rule, proof })).toBe('F-1');
+  });
+
+  it('keeps its box empty until it confirms the correction itself', async () => {
+    const project = await ready();
+    await round(project);
+    expect(await prove(project, place, 'quality')).toMatchObject({
+      reason: 'open-findings',
+      findings: ['F-1'],
+    });
+    await expect(resolveFinding(project, { ...corrected('F-1'), proof: '' })).rejects.toThrow();
+    await resolveFinding(project, corrected('F-1'));
+    expect(await statusOf(project)).toBe('to-confirm');
+    expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'open-findings' });
+
+    expect((await startReview(project)).toConfirm).toMatchObject([{ id: 'F-1' }]);
+    // It has to look at it.
+    await expect(endReview(project)).rejects.toMatchObject({ code: 'too-soon' });
+    await confirmFinding(project, { finding: 'F-1', isFixed: true, why: 'src/slots.js:1 looks at the day' });
+    expect(await endReview(project)).toBe(0);
+    expect(await prove(project, place, 'quality')).toMatchObject({ passed: true, findings: ['F-1'] });
+    // All of it stays with the batch.
+    const kept = await text(project, 'batches/slots/findings.yaml');
+    for (const words of [past.rule.words, 'src/slots.js', 'It looks at the day', 'status: closed'])
+      expect(kept).toContain(words);
+  });
+
+  it('confirms nothing without a review at work', async () => {
+    const project = await ready();
+    await round(project);
+    await resolveFinding(project, corrected('F-1'));
+    const yes = { finding: 'F-1', isFixed: true, why: 'Seen' };
+    await expect(confirmFinding(project, yes)).rejects.toMatchObject({ code: 'too-soon' });
+    await expect(endReview(project)).rejects.toMatchObject({ code: 'too-soon' });
+  });
+
+  it('goes to the person after so many rounds, with all that is open', async () => {
+    const project = await ready();
+    for (let i = 0; i < mostReviews; i++) {
+      await round(project);
+      if (i < mostReviews - 1) await resolveFinding(project, corrected('F-1'));
+    }
+    for (const again of [() => resolveFinding(project, corrected('F-1')), () => startReview(project)])
+      await expect(again()).rejects.toThrow(/the person decides now.*finding_ask.*F-1/);
+    const question = {
+      text: 'And now?',
+      options: ['Again', 'Let go'],
+      recommended: 'Again',
+      why: 'It matters',
+    };
+    await expect(askAboutFindings(project, ['F-1'], question, 'Nothing')).rejects.toThrow();
+    const id = await askAboutFindings(project, ['F-1'], question, 'Let go');
+    const asked = (await pendingOf(project)).find((one) => 'id' in one && one.id === id);
+    expect(asked).toMatchObject({
+      question: { findings: { batch: 'slots', ids: ['F-1'], leave: 'Let go' } },
+    });
+    // It waits for them, and does not go on by itself.
+    expect(await refusalToStop(project)).toBeUndefined();
+    await expect(resolveFinding(project, corrected('F-1'))).rejects.toMatchObject({ code: 'changed' });
+    expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'open-findings' });
+
+    await rule(project, [{ id, answer: 'Again, with the time zone' }]);
+    expect(await statusOf(project)).toBe('open');
+    // They decided: there are rounds again.
+    await resolveFinding(project, corrected('F-1'));
+  });
+
+  it('is told by the person that a contested finding goes', async () => {
+    const project = await ready();
+    await round(project);
+    const text = 'The review says that a slot can start in the past. The clinic asked for it.';
+    const question = {
+      text,
+      options: ['Correct it', 'Leave it'],
+      recommended: 'Leave it',
+      why: 'It was asked',
+    };
+    const id = await askAboutFindings(project, ['F-1'], question, 'Leave it');
+    await rule(project, [{ id, answer: 'Leave it' }]);
+    expect((await findingsOf(project, 'slots')).findings).toMatchObject([
+      { status: 'closed', turns: [{ by: 'person', said: 'Leave it' }] },
+    ]);
+  });
+
+  it('has its box in the gate, however deep it goes', async () => {
+    const project = await ready();
+    await put(project, 'project.yaml', `${await text(project, 'project.yaml')}\nquality: { depth: light }\n`);
+    expect(await startReview(project)).toMatchObject({ depth: 'light' });
+    expect(await box(project)).toMatchObject({ status: 'empty', expects: { type: 'review' } });
+    await expect(finishBatch(project)).rejects.toThrow();
+  });
+});

@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { changeAgreement } from './agreements.ts';
 import type { Place } from './checklist.ts';
+import { decide } from './decision.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
 import { changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
@@ -11,7 +12,7 @@ import { elementsFrom } from './mockups.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import type { Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
-import { type FilesToWaive, isText, pendingOf, stillThere } from './questions.ts';
+import { type FilesToWaive, isText, pendingOf, type Question, stillThere } from './questions.ts';
 import { readingsOf } from './readings.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
@@ -150,12 +151,14 @@ export async function rule(project: Project, answers: { id: string; answer: stri
     const waiting = await pendingOf(project);
     const fields: Identity = {};
     const commands: string[][] = [];
+    const decisions: [NonNullable<Question['findings']>, string][] = [];
     let isToRead = false;
     const given = answers.map(({ id, answer }) => {
       const asked = waiting.find((one) => 'question' in one && one.id === id);
       if (!asked || !('question' in asked)) throw new EngineError('changed', `Nothing is asked under ${id}`);
       if (!isText(answer)) throw new EngineError('damaged', 'An answer has a text');
-      const { text, field, about } = asked.question;
+      const { text, field, about, findings } = asked.question;
+      if (findings) decisions.push([findings, answer]);
       const value = field && valueFrom(field, answer);
       if (field === 'reads') isToRead = value !== 'none';
       else if (field) fields[field] = value;
@@ -177,6 +180,7 @@ export async function rule(project: Project, answers: { id: string; answer: stri
     if (Object.keys(fields).length > 0) await fillIn(project, fields);
     // They have just read these commands, and chosen them: they are not asked again before the first run.
     if (commands.length > 0) await agreeTo(project, commands);
+    for (const [findings, answer] of decisions) await decide(project, findings, answer);
     const last = Math.max(0, ...(await rulingsOf(project)).map(({ id }) => Number(id.slice(2))));
     const at = new Date().toISOString();
     const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));

@@ -125,6 +125,15 @@ describe('the page of the questions', () => {
     expect(banner?.textContent).toContain('Waiting for you: 3 questions');
   });
 
+  it('says which option lets the findings of the review go, in its own words', async () => {
+    const options = ['Correct it', 'All is well'];
+    const findings = { batch: 'slots', ids: ['F-1', 'F-3'], leave: options[1] };
+    const { page } = await show([question('q1', { options, recommended: options[0], findings })]);
+    const shown = [...page.querySelectorAll('.choice')].map((one) => one.textContent);
+    expect(shown[1]).toContain('Lets go, without a correction: F-1, F-3');
+    expect(shown.filter((one) => one?.includes('Lets go'))).toHaveLength(1);
+  });
+
   it('writes out a letter that looks like another one in a command, which choosing it agrees to', async () => {
     const options = ['npm run "test all"', 'n\u0440m test'];
     const about = { options, recommended: options[0], field: 'testCommand' };

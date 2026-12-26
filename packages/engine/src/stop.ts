@@ -23,6 +23,7 @@ const progress = [
   'stage',
   'batch',
   'planned',
+  'finding',
 ];
 
 /** The app makes these, once the person has chosen: the agent has nothing to do for them. */

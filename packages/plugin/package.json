@@ -16,6 +16,10 @@
       "types": "./dist/answering.d.ts",
       "default": "./dist/answering.js"
     },
+    "./reviewing": {
+      "types": "./dist/reviewing.d.ts",
+      "default": "./dist/reviewing.js"
+    },
     "./mcp": {
       "types": "./dist/mcp.d.ts",
       "default": "./dist/mcp.js"

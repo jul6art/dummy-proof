@@ -1,13 +1,18 @@
 import {
   ask,
+  askAboutFindings,
   breakdownOf,
+  confirmFinding,
   EngineError,
   type Evidence,
+  endReview,
   fieldsOfStack,
+  findingsOf,
   gateOf,
   identityOf,
   kitOf,
   mockupsOf,
+  openFinding,
   type PackSources,
   type Project,
   pendingOf,
@@ -21,8 +26,10 @@ import {
   readState,
   recordsOf,
   requestWaiver,
+  resolveFinding,
   rulingsOf,
   setBreakdown,
+  startReview,
   templateOf,
   whereOf,
   writableNow,
@@ -70,6 +77,14 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
     ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
+    // What the review found in the batch at work, and that is not closed.
+    ...('batch' in place
+      ? {
+          findings: (await findingsOf(project, place.batch)).findings.filter(
+            ({ status }) => status !== 'closed',
+          ),
+        }
+      : {}),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
       id,
       text,
@@ -161,6 +176,30 @@ const text = (description: string, maxLength = 4_000) => ({
   maxLength,
   description,
 });
+
+const findingId = text('The id of the finding, like "F-3"', 20);
+const ruleOfFinding = {
+  type: 'object',
+  properties: {
+    from: text(
+      'Where it is written: the path of a document of the project, or the id of a box of the batch',
+      200,
+    ),
+    words: text('Its words, as they are written there', 2_000),
+  },
+  required: ['from', 'words'],
+  additionalProperties: false,
+};
+const proofOfFinding = {
+  type: 'object',
+  properties: {
+    file: text('The file, from the root of the project', 400),
+    line: { type: 'integer', minimum: 1, description: 'The line, in this file' },
+    command: text('Or a command that was run', 2_000),
+    printed: text('And what it printed, the lines that show it', 2_000),
+  },
+  additionalProperties: false,
+};
 
 /** What the agent can ask of the engine. Nothing here signs, waives or ticks a box without a proof. */
 export const tools: Record<string, Tool> = {
@@ -376,6 +415,96 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { batches }) => ({ planned: await setBreakdown(project, batches) }),
+  },
+  review_start: {
+    title: 'Start the review of a batch',
+    description:
+      'Only for the agent "dummy-proof:quality". Gives what there is to review: the decision record of the batch, its tests, ' +
+      'its boxes, what it changed, what waits to be confirmed, and how deep to go. The code that is there now is the one ' +
+      'that is reviewed: changed since, it is reviewed again.',
+    takes: {},
+    isReadOnly: false,
+    run: (project) => startReview(project),
+  },
+  finding_open: {
+    title: 'Open a finding',
+    description:
+      'Only for the agent "dummy-proof:quality". Says where the batch does not follow a rule that the project wrote down. ' +
+      'Refused without the words of this rule, or without what shows it.',
+    takes: {
+      rule: ruleOfFinding,
+      proof: proofOfFinding,
+      expected: text('What would be right, in one or two sentences', 2_000),
+    },
+    isReadOnly: false,
+    run: async (project, given) => ({ opened: await openFinding(project, given) }),
+  },
+  finding_confirm: {
+    title: 'Confirm a correction',
+    description:
+      'Only for the agent "dummy-proof:quality". Closes a finding that was corrected, or opens it again. Read the code ' +
+      'first: what is said of the correction is not a proof.',
+    takes: {
+      finding: findingId,
+      isFixed: { type: 'boolean', description: 'Whether the code follows the rule now' },
+      why: text('What you saw, with the file and the line', 2_000),
+    },
+    isReadOnly: false,
+    run: async (project, given) => {
+      await confirmFinding(project, given);
+      return { finding: given.finding, status: given.isFixed ? 'closed' : 'open' };
+    },
+  },
+  review_end: {
+    title: 'End the review',
+    description:
+      'Only for the agent "dummy-proof:quality". Ends the review, once each correction was looked at. Until then it does ' +
+      'not count.',
+    takes: {},
+    isReadOnly: false,
+    run: async (project) => ({ left: await endReview(project) }),
+  },
+  finding_resolve: {
+    title: 'Say that a finding is corrected',
+    description:
+      'Says what you changed for a finding of the review, and what shows it. It is not closed: the agent ' +
+      '"dummy-proof:quality" looks at it at its next review. You think the rule does not apply? Change nothing, and use ' +
+      '"finding_ask".',
+    takes: {
+      finding: findingId,
+      change: text('What you changed, and where', 2_000),
+      proof: text('The test that shows it, or the command and what it printed', 2_000),
+    },
+    isReadOnly: false,
+    run: async (project, given) => {
+      await resolveFinding(project, given);
+      return { finding: given.finding, status: 'to-confirm' };
+    },
+  },
+  finding_ask: {
+    title: 'Ask the person about findings',
+    description:
+      'Asks the person to decide about findings: one that you contest, with what each side says, or all the ones that are ' +
+      'still open when the engine says that it went back and forth enough. They are asked once, about all of them.',
+    takes: {
+      findings: { type: 'array', minItems: 1, maxItems: 50, items: findingId },
+      text: text(
+        'The question, with what the review says and what you say, in the language the person writes in',
+      ),
+      options: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 10,
+        items: text('An answer the person can pick: correct again, let them go, cut the batch otherwise'),
+      },
+      recommended: text('The option you would take, word for word'),
+      why: text('Why you would take it'),
+      leave: text('The option that lets these findings go, word for word: the app says so under it'),
+    },
+    isReadOnly: false,
+    run: async (project, { findings, leave, ...question }) => ({
+      waiting: await askAboutFindings(project, findings, question as unknown as Question, leave),
+    }),
   },
   waiver_request: {
     title: 'Ask for a waiver',

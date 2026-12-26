@@ -234,6 +234,15 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'rangeOf',
       'recordsOf',
       'setBreakdown',
+      // They take no name but the one of a finding, and the paths that a finding quotes: see review.test.ts.
+      'askAboutFindings',
+      'confirmFinding',
+      'endReview',
+      'findingsOf',
+      'mostReviews',
+      'openFinding',
+      'resolveFinding',
+      'startReview',
       // What they are given names an element or an image: see mockups.test.ts.
       'mockupsOf',
       'proposeMockup',
