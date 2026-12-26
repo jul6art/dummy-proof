@@ -760,6 +760,156 @@ button.project {
   padding: 8px 6px 12px;
 }
 
+/* What the person signs: the text on one side, their word on the other. */
+.signing {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  min-height: 0;
+}
+
+.signing-files {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.signing-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.signing-file {
+  min-width: 0;
+  overflow: auto;
+}
+
+.signing-name {
+  color: var(--text-quiet);
+}
+
+.signing-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (width < 1000px) {
+  .signing {
+    grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .signing-two {
+    grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .signing-file {
+    max-height: 60vh;
+  }
+}
+
+.signing-list {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.signing-list button {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.signing-list [aria-current="true"] {
+  background: var(--selected);
+}
+
+.document {
+  display: block;
+  max-width: 76ch;
+  overflow-wrap: break-word;
+}
+
+.document p,
+.document ul,
+.document ol,
+.document pre,
+.document blockquote,
+.document-table {
+  margin: 0 0 12px;
+}
+
+.document p {
+  white-space: pre-line;
+}
+
+.document-title {
+  margin-top: 20px;
+  font-weight: 700;
+}
+
+.document-1 {
+  margin-top: 0;
+  font-size: 20px;
+}
+
+.document-2 {
+  font-size: 16px;
+}
+
+.document pre,
+.signing-file > pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.document blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--line);
+}
+
+.document-table {
+  overflow-x: auto;
+}
+
+.document table {
+  border-collapse: collapse;
+}
+
+.document th,
+.document td {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.document li p {
+  margin-bottom: 4px;
+}
+
+.document-address {
+  color: var(--text-quiet);
+}
+
 .readings {
   display: flex;
   flex-direction: column;

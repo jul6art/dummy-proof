@@ -27,6 +27,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   approveKit: (path, approval) => ipcRenderer.invoke('project:approve-kit', path, approval),
   commitKit: (path, message) => ipcRenderer.invoke('project:commit-kit', path, message),
   chooseLicense: (path) => ipcRenderer.invoke('project:choose-license', path),
+  toSign: (path, place, box) => ipcRenderer.invoke('project:to-sign', path, place, box),
+  signBox: (path, place, box, print) => ipcRenderer.invoke('project:sign-box', path, place, box, print),
   readings: (path) => ipcRenderer.invoke('project:readings', path),
   chooseReading: (path, as, what) => ipcRenderer.invoke('project:choose-reading', path, as, what),
   closeReading: (path, name) => ipcRenderer.invoke('project:close-reading', path, name),

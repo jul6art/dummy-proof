@@ -138,6 +138,12 @@ function serveProjects(
     const picked = await pick('openFile');
     return picked && workspaces.bringLicense(path, await contentOf(picked));
   });
+  answer('project:to-sign', (path, place, box) =>
+    workspaces.toSign(list.check(path), checkPlace(place), checkText(box)),
+  );
+  answer('project:sign-box', (path, place, box, print) =>
+    workspaces.signBox(list.check(path), checkPlace(place), checkText(box), checkText(print)),
+  );
   answer('project:readings', (path) => workspaces.readings(list.check(path)));
   answer('project:choose-reading', async (message, as, what) => {
     const [path, use] = [list.check(message), checkAs(as)];
@@ -193,6 +199,7 @@ function serveSessions(
     if (!sessions.open.includes(path)) return false;
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
+    if ('skill' in message) return sessions.send(path, `/dummy-proof:${message.skill}`);
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };
   let agent: Promise<Installed | undefined> | undefined;

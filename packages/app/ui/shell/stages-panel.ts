@@ -1,5 +1,15 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
-import type { Checklist } from '../../electron/api';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import type { Checklist, Place } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { StageRail, stages } from '../kit/stage-rail';
@@ -51,6 +61,13 @@ import { Workbench } from './workbench';
               </button>
               @if (open() === box.id) {
                 <dp-proof-sheet [path]="path()" [place]="gate.place" [box]="box.seen" />
+                @if (box.seen.expects.type === 'signature') {
+                  <div class="ask-acts">
+                    <button dpButton (click)="read.emit({ place: gate.place, box: box.id })">
+                      {{ (gate.isAtWork && box.seen.status === 'empty' ? 'sign.open' : 'sign.read') | t }}
+                    </button>
+                  </div>
+                }
               }
             </li>
           }
@@ -113,6 +130,8 @@ export class StagesPanel {
   readonly path = input.required<string>();
   /** Where the project is. */
   readonly stage = input.required<number>();
+  /** The person wants to read what a box asks them to sign. */
+  readonly read = output<{ place: Place; box: string }>();
   /** Undefined while it is read, null when there is none. */
   protected readonly checklist = signal<Checklist | null | undefined>(undefined);
   protected readonly failed = signal(false);
@@ -171,7 +190,7 @@ export class StagesPanel {
     effect(() => {
       const [path, picked] = [this.path(), this.picked()];
       this.workbench.changesOf(path);
-      untracked(() => this.read(path, picked));
+      untracked(() => this.load(path, picked));
     });
   }
 
@@ -192,10 +211,10 @@ export class StagesPanel {
     );
     this.signing.set(false);
     this.refused.set(why);
-    await this.read(path, this.picked());
+    await this.load(path, this.picked());
   }
 
-  private async read(path: string, picked: number | undefined): Promise<void> {
+  private async load(path: string, picked: number | undefined): Promise<void> {
     const read = ++this.reads;
     const found = await this.bridge.checklist(path, picked).then(
       (checklist) => ({ checklist: checklist ?? null, failed: false }),

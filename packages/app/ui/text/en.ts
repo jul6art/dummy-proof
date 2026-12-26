@@ -447,6 +447,21 @@ export const en = {
   'reason.no-ruling': 'You have decided nothing about it yet',
   'reason.not-answered.one': '1 question waits for you',
   'reason.not-answered': '{count} questions wait for you',
+  'ask.signatures.one': '1 signature',
+  'ask.signatures': '{count} signatures',
+  'sign.page': 'What you sign',
+  'sign.box': 'Your signature ticks this box',
+  'sign.back': 'Back',
+  'sign.open': 'Read and sign',
+  'sign.read': 'Read it',
+  'sign.act': 'I have read it, and I sign',
+  'sign.hint':
+    'You sign the text as it is on screen. When it changes, your signature falls, and you are asked again.',
+  'sign.hint.word': 'There is no file to read here: you give your word.',
+  'sign.done': 'Signed: {when}',
+  'sign.changed': 'It has changed since you opened it. Here it is as it is now: read it again.',
+  'sign.failed': 'What you sign could not be read.',
+  'sign.no-text': 'This file is not a text, or it is too long to be shown here.',
   'kit.file.after': 'taken from {files}',
 } as const;
 

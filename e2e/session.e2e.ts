@@ -18,6 +18,9 @@ import {
   createProject,
   type Project as EngineProject,
   gateOf,
+  openProject,
+  readPack,
+  readState,
   rulingsOf,
   turnOf,
   untold,
@@ -68,6 +71,25 @@ async function kickoff(name: string): Promise<EngineProject> {
     documents: 'repository',
     checklist: [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }],
   });
+}
+
+/** One the app knows, at the stage of its specs, with the checklist of the pack and the brief of the person. */
+async function planning(root: string): Promise<void> {
+  const { stages } = await readPack(join(appFolder, '../pack-core'));
+  await mkdir(join(root, 'docs'), { recursive: true });
+  await mkdir(data(), { recursive: true });
+  const known = [{ path: root, name: 'clinic', lastOpened: '2026-01-09T00:00:00.000Z' }];
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  await writeFile(
+    join(root, 'docs/history.md'),
+    '# The brief\n\nA booking tool for clinics, without a phone.\n',
+  );
+  await createProject(root, { documents: 'repository', checklist: stages[1] ?? [] });
+  const file = (name: string) => join(root, '.dummy-proof', name);
+  const move = async (from: string, to: string, before: string, after: string) =>
+    writeFile(file(to), (await readFile(file(from), 'utf8')).replace(before, after));
+  await move('stages/0.yaml', 'stages/1.yaml', 'stage: 0', 'stage: 1');
+  await move('state.json', 'state.json', '"stage": 0', '"stage": 1');
 }
 
 const screen = (window: Page) => window.locator('.xterm-rows');
@@ -994,6 +1016,139 @@ for (const [theme, language] of [
     expect(await sheet()).not.toContain('../model');
     await reading(join(model, 'CLAUDE.md'));
     await expect(screen(window)).toContainText('CLAUDE.md" is out of the project');
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the specs are written, read and signed, and then they hold: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const isFrench = language === 'fr';
+    const said = (english: string, french: string) => (isFrench ? french : english);
+    const root = test.info().outputPath('clinic');
+    await planning(root);
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    // The agent goes on by itself: something is left for it to do.
+    await expect(screen(window)).toContainText('begins with "/dummy-proof:planning"');
+    const act = async (step: object) => {
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await expect(screen(window)).toContainText('leads this stage');
+    await act({ use: 'Write', input: { file_path: join(root, 'app.js'), content: 'Too early' } });
+    await expect(screen(window)).toContainText('"app.js" is not written now');
+    expect(existsSync(join(root, 'app.js'))).toBe(false);
+
+    // The stack, by the person.
+    const about = (text: string, options: string[], more: object) => ({
+      text,
+      options,
+      recommended: options[0],
+      why: said('It fits what the brief asks', 'Cela convient à ce que demande le brief'),
+      ...more,
+    });
+    const questions = [
+      about(said('Which database?', 'Quelle base de données ?'), ['SQLite', 'PostgreSQL'], {
+        about: 'stack',
+      }),
+      about(said('Where does the code go?', 'Où va le code ?'), ['src, package.json', 'app'], {
+        field: 'code',
+      }),
+      about(said('What runs the tests?', 'Qui lance les tests ?'), ['npm test', 'make test'], {
+        field: 'testCommand',
+      }),
+      about(said('Where is their report?', 'Où est leur rapport ?'), ['junit.xml', 'var/junit.xml'], {
+        field: 'testReport',
+      }),
+      about(said('What starts it here?', 'Qui le lance ici ?'), ['npm start', 'make up'], {
+        field: 'localStack',
+      }),
+    ];
+    await act({ call: 'ask', input: { questions } });
+    const banner = window.locator('.banner');
+    await banner.getByRole('button', { name: said('Answer', 'Répondre') }).click();
+    const asked = window.locator('dp-questions-page');
+    for (const { options } of questions)
+      await asked.getByRole('radio', { name: new RegExp(`^${options[0]}`) }).check();
+    await window.screenshot({
+      path: test.info().outputPath(`planning-questions-${theme}.png`),
+      scale: 'css',
+    });
+    await asked
+      .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
+      .click();
+    await expect(asked).toBeHidden();
+    const [first] = await rulingsOf({ root });
+    expect(await readFile(join(root, '.dummy-proof/project.yaml'), 'utf8')).toContain('- npm\n');
+
+    // The specs, from the form of the pack, with something that would run in another reader.
+    const form = await readFile(join(appFolder, `../pack-core/documents/specs.${language}.md`), 'utf8');
+    const filled = said('Patients book by themselves.', 'Les patients réservent seuls.');
+    const specs = (more = '') =>
+      `${form.replace('{{name}}', 'clinic').replace(/<!--[\s\S]*?-->/g, `${filled}\n\n- SQLite (${first?.id})`)}\n<img src=x onerror="document.title='ran'">\n${more}`;
+    const write = async (content: string) =>
+      act({ use: 'Write', input: { file_path: join(root, 'docs/specs.md'), content } });
+    await write(specs());
+    await expect.poll(() => existsSync(join(root, 'docs/specs.md'))).toBe(true);
+    // Not proven yet, nobody is called to read it.
+    await expect(banner).toBeHidden();
+    for (const box of ['specs-written', 'stack', 'stack-fields', 'no-open-question']) {
+      await act({ call: 'prove', input: { box } });
+    }
+    await expect(banner).toContainText(said('Waiting for you: 2 signatures', 'Vous attend : 2 signatures'));
+
+    await banner.getByRole('button', { name: said('Read and sign', 'Lire et signer') }).click();
+    const page = window.locator('dp-sign-page');
+    const files = page.locator('.signing-file');
+    await expect(files).toHaveCount(2);
+    await expect(files.nth(1)).toContainText('<img src=x onerror=');
+    await expect(files.nth(1).getByRole('heading', { name: said('The stack', 'La stack') })).toBeVisible();
+    await expect(page.locator('img, a, script')).toHaveCount(0);
+    await window.screenshot({ path: test.info().outputPath(`sign-two-${theme}.png`), scale: 'css' });
+    const sign = page.getByRole('button', {
+      name: said('I have read it, and I sign', "J'ai lu, et je signe"),
+    });
+    await sign.click();
+    // The next one, without going back.
+    await expect(files).toHaveCount(1);
+    // The agent changes it while they read: it is on screen as it is, and an old mark is not signed.
+    await writeFile(join(root, 'docs/specs.md'), specs('One more thing\n'));
+    await sign.click();
+    await expect(page.getByRole('alert')).toContainText(said('It has changed', 'Il a changé'));
+    await expect(files.first()).toContainText('One more thing');
+    await window.screenshot({ path: test.info().outputPath(`sign-one-${theme}.png`), scale: 'css' });
+    expect((await gateOf(await openProject(root), { stage: 1 })).open).toBe(false);
+    await writeFile(join(root, 'docs/specs.md'), specs());
+    await sign.click();
+    await expect(files.first()).not.toContainText('One more thing');
+    await sign.click();
+    await expect(page).toBeHidden();
+    await expect(banner).toBeHidden();
+
+    // All is signed: the gate is open, and the specs do not change under it.
+    await expect(window.getByRole('tab', { name: said('Stages', 'Étapes') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await window.screenshot({ path: test.info().outputPath(`planning-signed-${theme}.png`), scale: 'css' });
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await write('Something else');
+    await expect(screen(window)).toContainText('The person signed "docs/specs.md"');
+    expect(await readFile(join(root, 'docs/specs.md'), 'utf8')).toBe(specs());
+
+    // The person signs the gate, and the agent goes to the next stage.
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await window
+      .getByRole('button', { name: said('Sign and move to stage 2', "Signer et passer à l'étape 2") })
+      .click();
+    await expect.poll(async () => (await readState(await openProject(root))).stage).toBe(2);
     await quit(app);
   });
 }

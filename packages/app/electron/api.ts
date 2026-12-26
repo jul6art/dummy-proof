@@ -16,6 +16,7 @@ import type {
   Reason,
   Sheet,
   State,
+  ToRead,
   Where,
 } from '@dummy-proof/engine';
 
@@ -89,6 +90,16 @@ export interface Asked {
   waiting: Request[];
   /** The person answered, and the agent is in the middle of a turn: it is told when it ends. */
   isHeld: boolean;
+  /** The boxes that are ready for their signature, in the gate at work. */
+  toSign: { place: Place; box: string }[];
+}
+
+/** What a box asks the person to sign, for them to read it first. */
+export interface ToSign extends ToRead {
+  /** When they signed it as it is here. */
+  signed?: string;
+  /** Whether it can be signed: the gate is the one at work, and they have not yet. */
+  isToSign: boolean;
 }
 
 /** What the picker of the system takes: no system but macOS has one for both. */
@@ -211,6 +222,10 @@ export interface Bridge {
   commitKit(path: string, message: string): Promise<Outcome>;
   /** Opens the picker of the system, for the license the person brings. Nothing comes back when they close it. */
   chooseLicense(path: string): Promise<Outcome | undefined>;
+  /** The files a box asks the person to sign, as they are now. Nothing without a project there. */
+  toSign(path: string, place: Place, box: string): Promise<ToSign | undefined>;
+  /** Signs a box for the files they had in front of them. `print`: their mark. */
+  signBox(path: string, place: Place, box: string, print: string): Promise<Outcome>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */
   readings(path: string): Promise<Reading[]>;
   /** Opens the picker of the system, for what the agent can read. Nothing comes back when they close it. */

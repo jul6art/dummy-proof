@@ -1,0 +1,125 @@
+import { TestBed } from '@angular/core/testing';
+import type { Outcome, ToSign } from '../../electron/api';
+import { BRIDGE, Preferences } from './preferences';
+import { SignPage } from './sign-page';
+
+const brief = { path: 'docs/history.md', text: '# The brief\n\nBookings.\n' };
+const specs = {
+  path: 'docs/specs.md',
+  text: '# The specs\n\n<script>window.ran = true</script>\n\n[site](javascript:alert(1)) ![](https://example.com/a.png)\n\n| One |\n|---|\n| **Two** |\n',
+};
+const about = (more: Partial<ToSign> = {}): ToSign => ({
+  label: { en: 'Each idea has its <b>place</b>', fr: 'Chaque idée a sa place' },
+  files: [brief, specs],
+  print: 'print-1',
+  isToSign: true,
+  ...more,
+});
+
+async function show(first: ToSign | undefined, more: object = {}) {
+  let now = first;
+  let tell = (_path: string) => {};
+  const bridge = {
+    toSign: vi.fn(async (..._: unknown[]) => now),
+    signBox: vi.fn(async (..._: unknown[]): Promise<Outcome> => 'kept'),
+    listProjects: async () => [],
+    onProject: (listener: (path: string) => void) => {
+      tell = listener;
+    },
+    readSettings: async () => ({ theme: 'dark', language: 'en' }),
+    ...more,
+  };
+  TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
+  await TestBed.inject(Preferences).load();
+  const fixture = TestBed.createComponent(SignPage);
+  const signed = vi.fn();
+  fixture.componentInstance.signed.subscribe(signed);
+  const inputs = { path: '/work/clinic', place: { stage: 1 }, box: 'inventory' };
+  for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+  const page = fixture.nativeElement as HTMLElement;
+  document.body.append(page);
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      await fixture.whenStable();
+      await new Promise((done) => setTimeout(done));
+    }
+  };
+  await settle();
+  const button = (name: string) =>
+    [...page.querySelectorAll('button')].find((one) => one.textContent?.trim() === name);
+  const press = async (name: string) => {
+    button(name)?.click();
+    await settle();
+  };
+  const change = async (next: ToSign | undefined) => {
+    now = next;
+    tell('/work/clinic');
+    await settle();
+  };
+  return { bridge, button, change, fixture, page, press, settle, signed };
+}
+const act = 'I have read it, and I sign';
+
+afterEach(() => document.body.replaceChildren());
+
+describe('what the person signs', () => {
+  it('is read whole beside the brief, and nothing in it is followed, loaded or run', async () => {
+    const { page } = await show(about());
+    const files = [...page.querySelectorAll('.signing-file')];
+    expect(files.map((one) => one.getAttribute('aria-label'))).toEqual(['docs/history.md', 'docs/specs.md']);
+    expect(files[1]?.textContent).toContain('<script>window.ran = true</script>');
+    expect(files[1]?.textContent).toContain('javascript:alert(1)');
+    expect(files[1]?.textContent).toContain('https://example.com/a.png');
+    expect(page.querySelectorAll('script, a, img, iframe, b')).toHaveLength(0);
+    expect(Reflect.get(window, 'ran')).toBeUndefined();
+    expect(files[1]?.querySelector('td strong')?.textContent).toBe('Two');
+    expect(page.querySelector('[role=heading][aria-level="3"]')?.textContent?.trim()).toBe('The brief');
+    expect(document.activeElement?.textContent).toBe('What you sign');
+  });
+
+  it('is signed as it is on screen, and is read again when it has changed', async () => {
+    const signBox = vi.fn(async (..._: unknown[]): Promise<Outcome> => 'changed');
+    const { change, page, press, signed } = await show(about(), { signBox });
+    await press(act);
+    expect(signBox).toHaveBeenCalledExactlyOnceWith('/work/clinic', { stage: 1 }, 'inventory', 'print-1');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('It has changed since you opened it');
+    expect(signed).not.toHaveBeenCalled();
+    // The agent writes there: what they have in front of them is what they sign.
+    await change(about({ print: 'print-2' }));
+    signBox.mockResolvedValueOnce('kept');
+    await press(act);
+    expect(signBox).toHaveBeenLastCalledWith('/work/clinic', { stage: 1 }, 'inventory', 'print-2');
+    expect(signed).toHaveBeenCalledOnce();
+  });
+
+  it('is there to read again once it is signed, or behind', async () => {
+    const { button, change, page } = await show(
+      about({ isToSign: false, signed: '2026-12-26T10:00:00.000Z' }),
+    );
+    expect(button(act)).toBeUndefined();
+    expect(page.querySelector('[role=status]')?.textContent).toContain('Signed: ');
+    await change(about({ isToSign: false }));
+    expect(button(act)).toBeUndefined();
+    expect(page.querySelector('[role=status]')).toBeNull();
+  });
+
+  it('shows more than two files one at a time, a text as it is, and the name of the others', async () => {
+    const files = [brief, { path: 'docs/a.txt', text: '# not a title\u202e' }, { path: 'docs/logo.png' }];
+    const { page, press } = await show(about({ files }));
+    const names = () =>
+      [...page.querySelectorAll('.signing-file')].map((one) => one.getAttribute('aria-label'));
+    expect(names()).toEqual(['docs/history.md']);
+    await press('docs/a.txt');
+    expect(names()).toEqual(['docs/a.txt']);
+    expect(page.querySelector('.signing-file pre')?.textContent).toBe('# not a title\ufffd');
+    await press('docs/logo.png');
+    expect(page.querySelector('.signing-file')?.textContent).toContain('This file is not a text');
+  });
+
+  it('is the word of the person when there is no file, and says when it cannot be read', async () => {
+    const { change, page } = await show(about({ files: [] }));
+    expect(page.textContent).toContain('you give your word');
+    await change(undefined);
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be read');
+  });
+});

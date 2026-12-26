@@ -226,3 +226,34 @@ describe('the proof of a box', () => {
     expect(page.querySelector('.sheet')?.textContent).toContain('Nothing was tried yet');
   });
 });
+
+describe('a box to sign', () => {
+  const signature = (status: string, isAtWork = true) => {
+    const box = {
+      id: 'specs',
+      label: 'The specs',
+      status,
+      expects: { type: 'signature', of: ['docs/specs.md'] },
+    };
+    return gate({ boxes: [box], missing: status === 'empty' ? ['specs'] : [], isAtWork });
+  };
+
+  it.each([
+    ['empty', true, 'Read and sign'],
+    ['ticked', true, 'Read it'],
+    ['empty', false, 'Read it'],
+  ])('leads to what is signed, %s and at work: %s', async (status, isAtWork, name) => {
+    const { fixture, press } = await panel(signature(status, isAtWork));
+    const read = vi.fn();
+    fixture.componentInstance.read.subscribe(read);
+    await press('The specs');
+    await press(name);
+    expect(read).toHaveBeenCalledExactlyOnceWith({ place: { stage: 3 }, box: 'specs' });
+  });
+
+  it('is the only one that leads there', async () => {
+    const { button, press } = await panel(gate());
+    await press('The suite is green');
+    expect(() => button('Read')).toThrow();
+  });
+});

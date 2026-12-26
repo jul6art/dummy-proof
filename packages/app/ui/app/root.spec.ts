@@ -42,7 +42,7 @@ async function open(
           waiting: async () => undefined,
           onProject: () => {},
           where: async () => undefined,
-          asked: async () => ({ waiting: [], isHeld: false }),
+          asked: async () => ({ waiting: [], isHeld: false, toSign: [] }),
           buttons: async () => ({ doing: 'reading' }),
           connections: async () => ({ hooks: false, server: false }),
           readings: async () => [],

@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ask,
+  type BoxTemplate,
   createProject,
   note,
   noteTold,
@@ -107,6 +108,54 @@ it('signs what the person was shown, and opens the next stage with its own check
     isAtWork: false,
     boxes: [{ id: 'brief', status: 'ticked' }],
   });
+});
+
+it('calls the person to sign once the rest is there, and signs what they had on screen', async () => {
+  const label = 'The brief is yours';
+  const boxes: BoxTemplate[] = [
+    { id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } },
+    { id: 'signed', label, expects: { type: 'signature', of: ['docs/history.md'] } },
+  ];
+  const place = { stage: 0 };
+  root = join(work, 'dentist');
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'docs/history.md'), 'Not finished');
+  project = await createProject(root, { documents: 'repository', checklist: boxes });
+  // Still changing: it can be read, and nobody is called.
+  expect((await workspaces.asked(root)).toSign).toEqual([]);
+  await prove(project, place, 'brief');
+  expect((await workspaces.asked(root)).toSign).toEqual([{ place, box: 'signed' }]);
+  const shown = await workspaces.toSign(root, place, 'signed');
+  expect(shown).toMatchObject({ label, files: [{ text: 'Not finished' }], isToSign: true });
+  await proveBrief();
+  expect(await workspaces.signBox(root, place, 'signed', shown?.print ?? '')).toBe('changed');
+  expect(readFileSync(join(root, '.dummy-proof/person.jsonl'), 'utf8')).toBe('');
+  const now = await workspaces.toSign(root, place, 'signed');
+  expect(await workspaces.signBox(root, place, 'signed', now?.print ?? '')).toBe('kept');
+  expect((await workspaces.asked(root)).toSign).toEqual([]);
+  expect(await workspaces.toSign(root, place, 'signed')).toMatchObject({
+    files: [{ text: 'A clinic' }],
+    signed: expect.stringMatching(/^2/),
+    isToSign: false,
+  });
+  // Changed since, it is not signed any more.
+  writeFileSync(join(root, 'docs/history.md'), 'Another one');
+  expect(await workspaces.toSign(root, place, 'signed')).toMatchObject({ isToSign: true });
+  await expect(workspaces.toSign(root, place, 'none')).rejects.toMatchObject({ code: 'unknown' });
+  expect(await workspaces.toSign(work, place, 'signed')).toBeUndefined();
+});
+
+it('sends the agent on once the person signed a stage, when it reads a message', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  const signIt = async () => workspaces.sign(root, (await workspaces.checklist(root))?.print ?? '');
+  await proveBrief();
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  expect(await signIt()).toBe(true);
+  expect(say).toHaveBeenCalledOnce();
+  expect(say.mock.calls[0]?.[1]).toEqual({ skill: 'planning' });
 });
 
 it('takes no signature when the next stage cannot be opened', async () => {
@@ -414,7 +463,7 @@ it('checks what the page sends for the starter kit', () => {
   expect(() => checkWords('a'.repeat(10_001))).toThrow();
 });
 
-it('has the agent begin by itself only for what it has to ask, and at the kickoff', async () => {
+it('has the agent begin by itself only for what it has to ask, or to write', async () => {
   for (const field of ['conversation', 'documentsLanguage', 'codeLanguage', 'interfaceLanguages']) {
     expect(await workspaces.fill(root, field, 'en')).toBe('kept');
   }
@@ -425,6 +474,10 @@ it('has the agent begin by itself only for what it has to ask, and at the kickof
   const before = readFileSync(state, 'utf8');
   writeFileSync(state, before.replace('"stage": 0', '"stage": 1'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/1.yaml'));
+  // Something is left for it to do there.
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:planning');
+  writeFileSync(state, before.replace('"stage": 0', '"stage": 2'));
+  copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/2.yaml'));
   expect(await workspaces.firstWords(root)).toBeUndefined();
   writeFileSync(state, before);
   expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');

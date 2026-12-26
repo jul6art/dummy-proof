@@ -37,7 +37,7 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
 /** What the person reads when nothing was written. */
 export const refusalOf = (outcome: Outcome): PlainKey | undefined => refusals[outcome];
 
-const none: Asked = { waiting: [], isHeld: false };
+const none: Asked = { waiting: [], isHeld: false, toSign: [] };
 
 /** What the agent of the project on screen asks. What the person has begun to answer is kept when they look elsewhere. */
 @Injectable({ providedIn: 'root' })
@@ -101,17 +101,22 @@ export class Requests {
     );
   }
 
-  private async act(path: string, act: () => Promise<Outcome>): Promise<void> {
-    this.failure.set(undefined);
-    const why = await act().then(refusalOf, (): PlainKey => 'ask.broken');
-    this.failure.set(why);
+  /** Reads again, until nothing newer is on its way. */
+  async settle(path: string): Promise<void> {
     void this.read(path);
-    // Read again meanwhile, what they pressed stays on screen until the last one is there.
     let last: Promise<void>;
     do {
       last = this.last;
       await last;
     } while (last !== this.last);
+  }
+
+  private async act(path: string, act: () => Promise<Outcome>): Promise<void> {
+    this.failure.set(undefined);
+    const why = await act().then(refusalOf, (): PlainKey => 'ask.broken');
+    this.failure.set(why);
+    // Read again meanwhile, what they pressed stays on screen until the last one is there.
+    await this.settle(path);
     this.terminals.resume(path);
   }
 }

@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import type { Connections, Project, ReadingFor } from '../../electron/api';
+import type { Connections, Place, Project, ReadingFor } from '../../electron/api';
 import { Button } from '../kit/button';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
@@ -12,6 +12,7 @@ import { QuestionsPage } from './questions-page';
 import { Readings } from './readings';
 import { Requests } from './requests';
 import { SessionPanel } from './session-panel';
+import { SignPage } from './sign-page';
 import { Signature } from './signature';
 import { StagesPanel } from './stages-panel';
 import { Terminals } from './terminals';
@@ -33,6 +34,7 @@ import { afterOf, Workbench } from './workbench';
     Readings,
     SessionPanel,
     Signature,
+    SignPage,
     StageRail,
     StagesPanel,
     T,
@@ -80,12 +82,23 @@ import { afterOf, Workbench } from './workbench';
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
       @if (project().progress; as progress) {
-        @if (active() === 'stages') {
+        @if (toSign(); as one) {
+          <dp-sign-page
+            role="tabpanel"
+            [attr.aria-label]="(active() === 'stages' ? 'tabs.stages' : 'tabs.session') | t"
+            [path]="project().path"
+            [place]="one.place"
+            [box]="one.box"
+            (back)="toSign.set(undefined)"
+            (signed)="next()"
+          />
+        } @else if (active() === 'stages') {
           <dp-stages-panel
             role="tabpanel"
             [attr.aria-label]="'tabs.stages' | t"
             [path]="project().path"
             [stage]="progress.stage"
+            (read)="toSign.set($event)"
           />
         } @else if (isAsking()) {
           <dp-questions-page
@@ -105,7 +118,7 @@ import { afterOf, Workbench } from './workbench';
           <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
             }
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
@@ -185,6 +198,8 @@ export class ProjectPage {
   protected readonly active = signal('session');
   /** The person answers the agent, in the place of its terminal. */
   protected readonly isAsking = signal(false);
+  /** They read what a box asks them to sign, in the place of either tab. */
+  protected readonly toSign = signal<{ place: Place; box: string } | undefined>(undefined);
   /** They read the files the project starts with, in its place too. */
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
@@ -213,11 +228,24 @@ export class ProjectPage {
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {
-    const isHere = this.active() === 'session' && !this.isAsking() && !this.isKit();
+    const isHere = this.active() === 'session' && !this.isAsking() && !this.isKit() && !this.toSign();
     this.isWhere.update((is) => !(is && isHere));
     this.active.set('session');
     this.isAsking.set(false);
     this.isKit.set(false);
+    this.toSign.set(undefined);
+  }
+
+  /** What waits for their signature, one after the other. Once all is signed, the gate itself is left to sign. */
+  protected async next(): Promise<void> {
+    const { path } = this.project();
+    const from = this.toSign();
+    await this.requests.settle(path);
+    // They went elsewhere meanwhile.
+    if (this.project().path !== path || this.toSign() !== from) return;
+    const [one] = this.requests.asked().toSign;
+    this.toSign.set(one);
+    if (!one) this.active.set('stages');
   }
 
   /** Back to the agent, that goes on. */
@@ -235,6 +263,7 @@ export class ProjectPage {
       this.active.set('session');
       this.isAsking.set(false);
       this.isKit.set(false);
+      this.toSign.set(undefined);
       this.isOpened.set(false);
       this.requests.clear();
     });

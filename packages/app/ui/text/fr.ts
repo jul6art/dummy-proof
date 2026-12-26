@@ -455,5 +455,21 @@ export const fr: Catalogue = {
   'reason.no-ruling': "Vous n'avez encore rien tranché à ce sujet",
   'reason.not-answered.one': '1 question vous attend',
   'reason.not-answered': '{count} questions vous attendent',
+  'ask.signatures.one': '1 signature',
+  'ask.signatures': '{count} signatures',
+  'sign.page': 'Ce que vous signez',
+  'sign.box': 'Votre signature coche cette case',
+  'sign.back': 'Retour',
+  'sign.open': 'Lire et signer',
+  'sign.read': 'Le lire',
+  'sign.act': "J'ai lu, et je signe",
+  'sign.hint':
+    "Vous signez le texte tel qu'il est à l'écran. S'il change, votre signature tombe, et on vous la redemande.",
+  'sign.hint.word': "Il n'y a pas de fichier à lire ici : vous donnez votre parole.",
+  'sign.done': 'Signé : {when}',
+  'sign.changed':
+    "Il a changé depuis que vous l'avez ouvert. Le voici tel qu'il est maintenant : relisez-le.",
+  'sign.failed': "Ce que vous signez n'a pas pu être lu.",
+  'sign.no-text': "Ce fichier n'est pas un texte, ou il est trop long pour être affiché ici.",
   'kit.file.after': 'repris de {files}',
 };

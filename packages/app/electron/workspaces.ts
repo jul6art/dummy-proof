@@ -12,6 +12,7 @@ import {
   type Doing,
   doingOf,
   fieldsToAsk,
+  filesToSign,
   gateOf,
   identityOf,
   type Kit,
@@ -56,6 +57,7 @@ import {
   type Piece,
   rule,
   sign,
+  signBox,
   valueFrom,
 } from '@dummy-proof/engine/person';
 import type {
@@ -69,6 +71,7 @@ import type {
   Outcome,
   Quick,
   Request,
+  ToSign,
   Waiting,
 } from './api.ts';
 import { foldersOf } from './projects.ts';
@@ -165,7 +168,10 @@ async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
  * the agent took it.
  */
 export type Say = (path: string, message: Message, conversation?: Conversation) => boolean;
-type Message = Answer[] | Quick | { kit: string };
+type Message = Answer[] | Quick | { kit: string } | { skill: string };
+
+/** The skills that lead the stages, in their order. */
+const leads = ['kickoff', 'planning'];
 
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
@@ -254,6 +260,9 @@ export class Workspaces {
     if (!gate.open || gate.print !== print || leftIn(state) > 0) return false;
     await sign(project, print);
     if (next) await advance(project, next);
+    // An agent that reads a message goes on with the next stage. Another one learns of it when its session starts.
+    const skill = leads[stage + 1];
+    if (skill) await this.inOrder(path, () => this.type(path, project, { skill }));
     return true;
   }
 
@@ -285,9 +294,10 @@ export class Workspaces {
   /** What the agent asked, and that waits for the person, each waiver with what failed. */
   async asked(path: string): Promise<Asked> {
     const project = await this.open(path);
-    if (!project) return { waiting: [], isHeld: false };
+    if (!project) return { waiting: [], isHeld: false, toSign: [] };
     const waiting: Request[] = [];
-    for (const one of await pendingOf(project)) {
+    const pending = await pendingOf(project);
+    for (const one of pending) {
       if ('question' in one) waiting.push({ id: one.id, question: one.question });
       if (!('waiver' in one)) continue;
       const { place, why, ...what } = one.waiver;
@@ -298,7 +308,29 @@ export class Workspaces {
       const box = (await gateOf(project, place)).boxes.find(({ id }) => id === what.box);
       if (box) waiting.push({ id: one.id, waiver: { place, why, box } });
     }
-    return { waiting, isHeld: (await untold(project)).length > 0 };
+    const toSign = pending.flatMap((one) =>
+      'signature' in one && !one.signature.early
+        ? [{ place: one.signature.place, box: one.signature.box }]
+        : [],
+    );
+    return { waiting, isHeld: (await untold(project)).length > 0, toSign };
+  }
+
+  /** What a box asks the person to sign. Behind, and once it is signed, they can still read it. */
+  async toSign(path: string, place: Place, box: string): Promise<ToSign | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const files = await filesToSign(project, place, box);
+    const seen = (await gateOf(project, place)).boxes.find(({ id }) => id === box);
+    const isAtWork = isDeepStrictEqual(place, placeAtWork(await readState(project)));
+    const signed = seen?.status === 'ticked' ? seen.last?.at : undefined;
+    return { ...files, isToSign: isAtWork && !signed, ...(signed ? { signed } : {}) };
+  }
+
+  signBox(path: string, place: Place, box: string, print: string): Promise<Outcome> {
+    return this.act(path, async (project) => {
+      await signBox(project, place, box, print);
+    });
   }
 
   async rule(path: string, answers: Given[]): Promise<Outcome> {
@@ -470,13 +502,20 @@ export class Workspaces {
     if (project) await note(project, 'start');
   }
 
-  /** What a first conversation starts with, when the agent has something to ask: the skill of the kickoff. */
+  /** What a first conversation starts with, when the agent has something to ask: the skill of the stage. */
   async firstWords(path: string): Promise<string | undefined> {
     const project = await this.open(path).catch(() => undefined);
-    if (!project || (await readState(project)).stage !== 0) return undefined;
+    const stage = project && (await readState(project)).stage;
+    const lead = stage === undefined ? undefined : leads[stage];
+    if (!project || stage === undefined || !lead) return undefined;
     const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
     // Asked already, it is for the person to answer.
     const isAsked = waiting.some((one) => 'question' in one);
+    if (stage > 0) {
+      const { boxes } = await gateOf(project, { stage });
+      const isLeft = boxes.some(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
+      return isLeft && !isAsked ? `/dummy-proof:${lead}` : undefined;
+    }
     const isToAsk = missing.some((field) => fieldsToAsk.includes(field));
     // The person said it on the launch screen: they are choosing it, and are not asked.
     const after = this.after.get(path);

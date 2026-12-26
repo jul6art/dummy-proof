@@ -23,7 +23,7 @@ async function show(where: object, waiting: object[] = [], language = 'en', isHe
   const now = { ...calm, strays: [], pending: [], isToSign: false, ...where } as unknown as Where;
   const bridge = {
     where: vi.fn(async (): Promise<Where | undefined> => now),
-    asked: async () => ({ waiting, isHeld }) as unknown as Asked,
+    asked: async () => ({ waiting, isHeld, toSign: [] }) as unknown as Asked,
     rule: vi.fn(async () => 'kept'),
     onProject: () => {},
     listProjects: async () => [],
