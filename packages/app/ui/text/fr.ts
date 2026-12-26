@@ -95,9 +95,13 @@ export const fr: Catalogue = {
   'stage.sign': "Signer et passer à l'étape {n}",
   'stage.sign.last': 'Signer et terminer le projet',
   'stage.sign.failed': 'La porte a changé depuis son affichage. Relisez-la avant de signer.',
+  'stage.sign.broken':
+    "L'étape suivante ne peut pas s'ouvrir : quelque chose dont elle a besoin est illisible.",
   'stage.signed': 'Vous avez signé cette porte.',
   'gate.missing.one': 'La porte est fermée : il manque une case.',
   'gate.missing': 'La porte est fermée : il manque {count} cases.',
+  'gate.batches.one': "Un lot n'est pas encore fini.",
+  'gate.batches': '{count} lots ne sont pas encore finis.',
   'gate.strays': 'Ces fichiers ont changé, et cette étape ne le permet pas :',
   'box.waived': 'Levée',
   'proof.tests.one': '1 test, {passed} vert',

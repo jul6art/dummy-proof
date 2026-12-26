@@ -35,6 +35,8 @@ export interface Checklist extends Gate {
   /** What is behind is shown as it was. */
   isAtWork: boolean;
   status: State['status'];
+  /** The batches that are not done, when their stage is the one to sign. */
+  batchesLeft: number;
   /** The batch at work: its name, and where it is among the others. */
   batch?: { id: string; position: number; count: number };
 }
@@ -76,7 +78,10 @@ export interface Bridge {
   checklist(path: string, stage?: number): Promise<Checklist | undefined>;
   /** What the last run of a box printed, as it is. Nothing when it is not on this machine any more. */
   output(path: string, place: Place, box: string): Promise<string | undefined>;
-  /** Signs the gate of the stage that was shown, and goes to the next one. Says no when it has changed since. */
+  /**
+   * Signs the gate of the stage that was shown, and goes to the next one. Says no when it has changed since, and fails
+   * without a signature when the next stage cannot be opened.
+   */
   signStage(path: string, print: string): Promise<boolean>;
   connections(path: string): Promise<Connections>;
   /** The state of a project has changed, whoever wrote it. */

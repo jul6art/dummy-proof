@@ -25,6 +25,7 @@ const gate = (more: object = {}): Checklist =>
     open: false,
     missing: ['plan'],
     strays: [],
+    batchesLeft: 0,
     print: 'p1',
     boxes: [
       {
@@ -103,6 +104,25 @@ describe('the gate of a stage', () => {
     await press('Sign and move to stage 4');
     expect(signStage).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
     expect(page.querySelector('[role=alert]')?.textContent).toContain('has changed since it was shown');
+  });
+
+  it('says when the next stage cannot be opened, which reading the gate again would not change', async () => {
+    const signStage = vi.fn(async () => Promise.reject(new Error('No pack here')));
+    const { page, press } = await panel(gate({ open: true, missing: [] }), { signStage });
+    await press('Sign and move to stage 4');
+    const said = page.querySelector('[role=alert]')?.textContent;
+    expect(said).toContain('The next stage cannot be opened');
+    expect(said).not.toContain('has changed');
+  });
+
+  it('is not signed while there are batches to do, and says how many', async () => {
+    const all = { open: true, missing: [], stage: 4, place: { stage: 4 } };
+    const { bridge, button, change, page } = await panel(gate({ ...all, batchesLeft: 2 }));
+    expect(button('Sign and move to stage 5').disabled).toBe(true);
+    expect(page.querySelector('#gate-why')?.textContent).toContain('2 batches are not done yet');
+    bridge.checklist.mockResolvedValue(gate({ ...all, batchesLeft: 1 }));
+    change();
+    await vi.waitFor(() => expect(page.textContent).toContain('One batch is not done yet'));
   });
 
   it('names the files that the stage does not allow', async () => {

@@ -13,6 +13,7 @@ import {
   packsOf,
   placeAtWork,
   readState,
+  type State,
   waitingIn,
 } from '@dummy-proof/engine';
 import { agree, sign } from '@dummy-proof/engine/person';
@@ -30,6 +31,10 @@ export function checkStage(message: unknown): number {
   }
   return message as number;
 }
+
+/** The batches that keep the stage of the development open. */
+const leftIn = ({ stage, batches }: State): number =>
+  stage === 4 ? batches.filter(({ status }) => status !== 'done').length : 0;
 
 /** What the engine writes while a program runs, and nobody reads on screen. */
 const passing = /^proofs[\\/]raw[\\/]|\.tmp$|(^|[\\/])lock(\.break)?$/;
@@ -89,6 +94,7 @@ export class Workspaces {
       stage: 'stage' in place ? place.stage : state.stage,
       isAtWork: place === now,
       status: state.status,
+      batchesLeft: 'stage' in place && place === now ? leftIn(state) : 0,
       ...(batch ? { batch: { id: batch, position, count: state.batches.length } } : {}),
     };
   }
@@ -102,11 +108,12 @@ export class Workspaces {
   async sign(path: string, print: string): Promise<boolean> {
     const project = await this.open(path);
     if (!project) return false;
-    const { stage } = await readState(project);
+    const state = await readState(project);
+    const { stage } = state;
     // Read before the signature: a pack that cannot be read would leave the project between two stages.
     const next = stage < 7 ? (await packsOf(project, this.packs)).stages[stage + 1] : undefined;
     const gate = await gateOf(project, { stage });
-    if (!gate.open || gate.print !== print) return false;
+    if (!gate.open || gate.print !== print || leftIn(state) > 0) return false;
     await sign(project, print);
     if (next) await advance(project, next);
     return true;

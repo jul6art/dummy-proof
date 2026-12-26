@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject, type Project, planBatches, prove, readState, startBatch } from '@dummy-proof/engine';
-import { sign } from '@dummy-proof/engine/person';
+import { sign, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { checkPlace, checkStage, Workspaces } from '../electron/workspaces.ts';
 
@@ -76,6 +76,16 @@ it('signs what the person was shown, and opens the next stage with its own check
   });
 });
 
+it('takes no signature when the next stage cannot be opened', async () => {
+  await proveBrief();
+  const sheet = join(root, '.dummy-proof/project.yaml');
+  writeFileSync(sheet, 'documents: repository\npacks: [missing]\n');
+  const print = (await workspaces.checklist(root))?.print ?? '';
+  await expect(workspaces.sign(root, print)).rejects.toMatchObject({ code: 'unknown' });
+  expect(readFileSync(join(root, '.dummy-proof/person.jsonl'), 'utf8')).toBe('');
+  expect(await readState(project)).toMatchObject({ stage: 0, status: 'gate-ready' });
+});
+
 it('goes on from a signature that was given and not followed', async () => {
   await proveBrief();
   const print = (await workspaces.checklist(root))?.print ?? '';
@@ -92,13 +102,19 @@ it('shows the batch at work in its stage, and where it is among the others', asy
   const state = await readState(project);
   writeFileSync(
     file('stages/4.yaml'),
-    'boxes:\n  - id: batches\n    label: Done\n    expects: { type: signature }\n    status: empty\n',
+    'since: 2026-01-09T00:00:00.000Z\nboxes:\n  - id: batches\n    label: Done\n    expects: { type: signature }\n    status: empty\n',
   );
   writeFileSync(file('state.json'), JSON.stringify({ ...state, stage: 4 }));
   await planBatches(project, [
     { id: '0001-dates', adr: 'docs/adr/0001.md', tests: ['test/dates.test.ts'] },
     { id: '0002-notes', adr: 'docs/adr/0002.md', tests: ['test/notes.test.ts'] },
   ]);
+  // Its own box is waived, and yet nothing is signed: there are batches to do.
+  await waive(project, { stage: 4 }, 'batches', 'Seen');
+  const early = await workspaces.checklist(root);
+  expect(early).toMatchObject({ place: { stage: 4 }, open: true, batchesLeft: 2 });
+  expect(await workspaces.sign(root, early?.print ?? '')).toBe(false);
+  expect((await readState(project)).stage).toBe(4);
   await startBatch(project, '0001-dates', [
     { id: 'suite', label: 'Green', expects: { type: 'file', path: 'suite.md' } },
   ]);
@@ -108,6 +124,7 @@ it('shows the batch at work in its stage, and where it is among the others', asy
     isAtWork: true,
     batch: { id: '0001-dates', position: 1, count: 2 },
     missing: ['suite'],
+    batchesLeft: 0,
   });
   // A stage behind has no batch, and the one of the batches is where the work is.
   expect((await workspaces.checklist(root, 0))?.batch).toBeUndefined();
@@ -125,7 +142,7 @@ it('says that a project has changed, whoever changed it, and not when it is only
   await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root));
   // Several files for one box, and a few words for them.
   await new Promise((done) => setTimeout(done, 300));
-  expect(changed.mock.calls.length).toBeLessThan(5);
+  expect(changed.mock.calls.length).toBeLessThanOrEqual(3);
 });
 
 it('knows which parts of the plugin have answered since it started the agent', async () => {

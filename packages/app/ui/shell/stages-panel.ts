@@ -4,6 +4,7 @@ import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
+import type { PlainKey } from '../text/en';
 import { summaryOf } from '../text/proofs';
 import { T, Translator } from '../text/translator';
 import { BRIDGE } from './preferences';
@@ -58,7 +59,7 @@ import { Workbench } from './workbench';
               <button
                 dpButton="primary"
                 aria-describedby="gate-why"
-                [disabled]="!gate.open || signing() || isOver()"
+                [disabled]="!gate.open || gate.batchesLeft > 0 || signing() || isOver()"
                 (click)="sign(gate)"
               >
                 @if (gate.stage < 7) {
@@ -69,8 +70,8 @@ import { Workbench } from './workbench';
               </button>
             }
             <div id="gate-why" class="gate-why">
-              @if (refused()) {
-                <p class="failed" role="alert">{{ 'stage.sign.failed' | t }}</p>
+              @if (refused(); as why) {
+                <p class="failed" role="alert">{{ why | t }}</p>
               }
               @if (isOver()) {
                 <p>{{ 'stage.signed' | t }}</p>
@@ -79,6 +80,11 @@ import { Workbench } from './workbench';
                 <p>{{ 'gate.missing.one' | t }} {{ missing()[0] }}</p>
               } @else if (missing().length > 1) {
                 <p>{{ 'gate.missing' | t: { count: missing().length } }} {{ missing().join(' · ') }}</p>
+              }
+              @if (gate.batchesLeft === 1) {
+                <p>{{ 'gate.batches.one' | t }}</p>
+              } @else if (gate.batchesLeft > 1) {
+                <p>{{ 'gate.batches' | t: { count: gate.batchesLeft } }}</p>
               }
               @if (gate.strays.length > 0) {
                 <p>{{ 'gate.strays' | t }}</p>
@@ -108,8 +114,8 @@ export class StagesPanel {
   protected readonly picked = signal<number | undefined>(undefined);
   protected readonly open = signal<string | undefined>(undefined);
   protected readonly signing = signal(false);
-  /** The gate had changed when the person signed it. */
-  protected readonly refused = signal(false);
+  /** Why their signature was not taken: the gate had changed, or the next stage cannot be opened. */
+  protected readonly refused = signal<PlainKey | undefined>(undefined);
   private readonly now = signal(Date.now());
   private reads = 0;
   private readonly translator = inject(Translator);
@@ -166,17 +172,20 @@ export class StagesPanel {
   protected choose(stage: number): void {
     this.picked.set(stage === this.stage() ? undefined : stage);
     this.open.set(undefined);
-    this.refused.set(false);
+    this.refused.set(undefined);
   }
 
   protected async sign({ print }: Checklist): Promise<void> {
     const path = this.path();
     this.signing.set(true);
-    this.refused.set(false);
+    this.refused.set(undefined);
     // It goes on by itself: what is written is told to the interface.
-    const isSigned = await this.bridge.signStage(path, print).catch(() => false);
+    const why = await this.bridge.signStage(path, print).then(
+      (isSigned): PlainKey | undefined => (isSigned ? undefined : 'stage.sign.failed'),
+      (): PlainKey => 'stage.sign.broken',
+    );
     this.signing.set(false);
-    this.refused.set(!isSigned);
+    this.refused.set(why);
     await this.read(path, this.picked());
   }
 
