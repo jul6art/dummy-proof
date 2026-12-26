@@ -20,9 +20,12 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const state = await readState(project);
     const place = placeAtWork(state);
     const pending = await pendingOf(project);
-    if (pending.some((one) => !('signature' in one))) return undefined;
+    if (pending.some((one) => 'id' in one)) return undefined;
     // What only the person can fill is not for the agent.
-    const theirs = pending.flatMap((one) => ('signature' in one ? [one.signature.box] : []));
+    const theirs = pending.flatMap((one) => {
+      if ('signature' in one) return [one.signature.box];
+      return 'agreement' in one ? [one.agreement.box] : [];
+    });
     const { boxes, strays } = await gateOf(project, place);
     const missing = boxes.filter(({ id, status }) => status === 'empty' && !theirs.includes(id));
     if (missing.length === 0 && strays.length === 0) return undefined;

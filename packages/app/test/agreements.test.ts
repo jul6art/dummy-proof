@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject } from '@dummy-proof/engine';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { PackKeeper } from '../electron/packs.ts';
+import { Agreements } from '../electron/agreements.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 const box = `boxes:\n  - id: audit\n    label: { en: The audit }\n    expects: { type: command, command: [node, audit.mjs], prints: ok }\n`;
 let work: string;
 let root: string;
 const put = (path: string, text: string) => writeFileSync(join(root, '.dummy-proof/pack', path), text);
-const keeper = () => new PackKeeper(join(work, 'packs.json'), { core, packs: join(work, 'packs') });
+const keeper = () => new Agreements(join(work, 'agreements.json'), { core, packs: join(work, 'packs') });
 
 beforeEach(async () => {
   work = realpathSync(mkdtempSync(join(tmpdir(), 'packs-')));
@@ -31,9 +31,7 @@ it('shows the pack of a project with its commands until it is taken, as it was s
   const packs = keeper();
   const shown = await packs.waiting(root);
   expect(shown).toEqual({
-    name: 'house',
-    version: '2',
-    description: { en: 'Ours' },
+    pack: { name: 'house', version: '2', description: { en: 'Ours' } },
     commands: [['node', 'audit.mjs']],
     print: expect.any(String),
   });
@@ -41,12 +39,14 @@ it('shows the pack of a project with its commands until it is taken, as it was s
 
   // Changed between what was shown and the click.
   put('batch.yaml', box.replace('audit.mjs', 'other.mjs'));
-  expect(await packs.take(root, print)).toBe(false);
+  expect(await packs.agree(root, print)).toBe(false);
   put('batch.yaml', box);
-  expect(await packs.take(root, print)).toBe(true);
+  expect(await packs.agree(root, print)).toBe(true);
   expect(await packs.waiting(root)).toBeUndefined();
   // Kept by the app, not by the project: a clone does not bring its own agreement.
-  expect(JSON.parse(readFileSync(join(work, 'packs.json'), 'utf8'))).toEqual({ [root]: print });
+  expect(JSON.parse(readFileSync(join(work, 'agreements.json'), 'utf8'))).toEqual({
+    [root]: { pack: expect.any(String), commands: [['node', 'audit.mjs']] },
+  });
   expect(await keeper().waiting(root)).toBeUndefined();
 
   put('batch.yaml', box.replace('audit.mjs', 'other.mjs'));
@@ -58,4 +58,5 @@ it('says that a pack cannot be read, and nothing of a folder that is no project'
   put('pack.yaml', 'format: 1\n');
   await expect(keeper().waiting(root)).rejects.toThrow();
   expect(await keeper().waiting(work)).toBeUndefined();
+  expect(await keeper().agree(work, 'p1')).toBe(false);
 });

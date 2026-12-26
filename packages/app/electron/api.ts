@@ -20,14 +20,11 @@ export interface Project {
   progress?: Progress;
 }
 
-/** A pack that came with a project, and that adds nothing until the person takes it. */
-export interface WaitingPack {
-  name: string;
-  version: string;
-  description: Record<string, string>;
-  /** All the programs it would have run, each with its arguments. */
+/** What came with a project, and that waits for the person: the pack it carries, and what it would have run here. */
+export interface Waiting {
+  pack?: { name: string; version: string; description: Record<string, string> };
   commands: string[][];
-  /** The mark of what is shown. */
+  /** The mark of all this, to agree to what was shown and to nothing else. */
   print: string;
 }
 
@@ -54,10 +51,10 @@ export interface Bridge {
   /** Opens a folder the person chose, now or before. */
   openProject(path: string): Promise<Project>;
   forgetProject(path: string): Promise<void>;
-  /** The pack this project brings, when the person has not taken it. */
-  waitingPack(path: string): Promise<WaitingPack | undefined>;
-  /** Takes the pack that was shown. Says no when it is not the same any more. */
-  takePack(path: string, print: string): Promise<boolean>;
+  /** What this project brings and would have run, that the person has not agreed to. */
+  waiting(path: string): Promise<Waiting | undefined>;
+  /** Agrees to what was shown. Says no when it is not the same any more. */
+  agree(path: string, print: string): Promise<boolean>;
   /** Says whether there is an agent to start. */
   startSession(path: string, how: Start, size: Size): Promise<boolean>;
   resizeSession(path: string, size: Size): Promise<void>;

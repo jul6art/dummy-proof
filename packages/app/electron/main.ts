@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
+import { Agreements } from './agreements.ts';
 import type { Language, Project, Settings } from './api.ts';
 import { writeJson } from './files.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
-import { PackKeeper } from './packs.ts';
 import { origin, scheme, serve } from './page.ts';
 import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
@@ -70,22 +70,30 @@ function serveProjects(window: BrowserWindow): ProjectList {
   answer('brief:choose', () => pick('openFile'));
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
   answer('projects:forget', (message) => list.forget(list.check(message)));
-  const packs = new PackKeeper(join(app.getPath('userData'), 'packs.json'), {
+  const agreements = new Agreements(agreementsFile(), {
     core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
     packs: join(app.getPath('userData'), 'packs'),
   });
-  answer('packs:waiting', (path) => packs.waiting(list.check(path)));
-  answer('packs:take', (path, print) => packs.take(list.check(path), checkText(print)));
+  answer('project:waiting', (path) => agreements.waiting(list.check(path)));
+  answer('project:agree', (path, print) => agreements.agree(list.check(path), checkText(print)));
   return list;
 }
 
+/** What the person agreed to, for each project. The plugin reads it too, to know what a proof can run. */
+const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
+
 function serveSessions(window: BrowserWindow, list: ProjectList): Sessions {
   const settings = join(app.getPath('userData'), 'session.json');
-  // Above the settings of the project, which the agent can write: it could turn off the hooks that hold it, or have
-  // them run by another program.
-  writeJson(settings, { disableAllHooks: false, env: { DUMMY_PROOF_RUNTIME: process.execPath } });
+  // Above the settings of the project, which came with it: it could turn off the hooks that hold the agent, have them
+  // run by another program, or bring agreements of its own.
+  const env = {
+    // The hooks and the server of the plugin run with this program: nothing else has to be installed.
+    DUMMY_PROOF_RUNTIME: process.execPath,
+    DUMMY_PROOF_AGREEMENTS: agreementsFile(),
+  };
+  writeJson(settings, { disableAllHooks: false, env });
   const plugin = app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
-  const sessions = new Sessions({ plugin, settings }, (event) => {
+  const sessions = new Sessions({ plugin, settings, env }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
   let agent: Promise<Installed | undefined> | undefined;

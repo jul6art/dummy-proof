@@ -7,6 +7,7 @@ import { call, published } from './tools.ts';
 // Told to this program alone. What it runs for a proof can be an app of the same kind.
 delete process.env.ELECTRON_RUN_AS_NODE;
 delete process.env.DUMMY_PROOF_RUNTIME;
+delete process.env.DUMMY_PROOF_AGREEMENTS;
 
 const folder = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 await serve(

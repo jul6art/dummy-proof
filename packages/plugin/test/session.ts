@@ -41,6 +41,13 @@ export async function goTo(project: Project, stage: number): Promise<void> {
   await writeFile(file('state.json'), JSON.stringify({ ...state, stage }));
 }
 
+/** Has the person agree to what a project would have run, and tells the plugin where, the way the app does. */
+export async function agreeTo({ root }: Project, ...commands: string[][]): Promise<Record<string, string>> {
+  const file = join(await folder(), 'agreements.json');
+  await writeFile(file, JSON.stringify({ [root]: { commands } }));
+  return { DUMMY_PROOF_AGREEMENTS: file };
+}
+
 export const write = async (project: Project, path: string, content = 'Written\n'): Promise<void> => {
   await mkdir(join(project.root, path, '..'), { recursive: true });
   await writeFile(join(project.root, path), content);
@@ -55,7 +62,7 @@ export async function play(
   const scenario = join(await folder(), 'scenario.json');
   const between = '\u001e';
   await writeFile(scenario, JSON.stringify(steps.flatMap((step) => [step, { say: between }])));
-  const { DUMMY_PROOF_RUNTIME: _, ...own } = process.env;
+  const { DUMMY_PROOF_RUNTIME: _, DUMMY_PROOF_AGREEMENTS: __, ...own } = process.env;
   const result: SpawnSyncReturns<string> = spawnSync(node, [agent, '--plugin-dir', plugin], {
     cwd: where,
     encoding: 'utf8',

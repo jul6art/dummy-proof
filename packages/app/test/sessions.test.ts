@@ -89,8 +89,9 @@ describe('the sessions', () => {
   beforeEach(() => {
     folders = ['one', 'two'].map((name) => realpathSync(mkdtempSync(join(tmpdir(), `${name}-`))));
     events = [];
-    sessions = new Sessions({ plugin: '/app/plugin', settings: '/data/session.json' }, (event) =>
-      events.push(event),
+    sessions = new Sessions(
+      { plugin: '/app/plugin', settings: '/data/session.json', env: { DUMMY_PROOF_RUNTIME: '/app' } },
+      (event) => events.push(event),
     );
   });
   afterEach(async () => {

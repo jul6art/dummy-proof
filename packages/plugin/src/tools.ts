@@ -77,7 +77,8 @@ export const tools: Record<string, Tool> = {
     title: 'Prove a box',
     description:
       'Proves one box of the gate at work. The engine runs what the box declares, reads the result, and ticks the box ' +
-      'or says why it does not. You choose the box, never the command.',
+      'or says why it does not. You choose the box, never the command. "not-agreed": the person has not yet agreed in the app ' +
+      'that this project runs this command.',
     takes: { box: text('The id of the box, as the tool "state" gives it') },
     isReadOnly: false,
     run: async (project, { box }, signal) => {

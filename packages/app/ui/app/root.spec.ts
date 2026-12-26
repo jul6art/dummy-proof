@@ -39,7 +39,7 @@ async function open(
         useValue: {
           readSettings: async () => settings,
           saveSettings,
-          waitingPack: async () => undefined,
+          waiting: async () => undefined,
           listProjects: async () => [],
           detectAgent: async () => ({ found: false }),
           ...bridge,

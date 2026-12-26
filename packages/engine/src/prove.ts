@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { stringify } from 'yaml';
+import { isAgreed } from './agreements.ts';
 import { type Box, format, type Place, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
@@ -83,6 +84,7 @@ export async function prove(
       output: lastRunOf(place, id).output,
       tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
       floor: () => floorOf(project, place, id),
+      isAgreed: (command) => isAgreed(project, command),
       isSigned: async (print) =>
         (await wordsOf(root, place, checklist)).some(
           ({ act, box, files }) => act === 'sign' && box === id && files === print,

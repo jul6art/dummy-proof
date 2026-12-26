@@ -1,6 +1,9 @@
 import { dirname } from 'node:path';
 import { EngineError, openProject, type Project } from '@dummy-proof/engine';
 
+/** Where the app keeps what the person agreed to. By hand, there is no app, and no agreement. */
+const agreements = process.env.DUMMY_PROOF_AGREEMENTS;
+
 /**
  * The project of the session, from its folder or from one above it: the agent can be started anywhere inside. Nothing
  * when there is none: the plugin then leaves the agent alone.
@@ -8,7 +11,7 @@ import { EngineError, openProject, type Project } from '@dummy-proof/engine';
 export async function findProject(folder: string): Promise<Project | undefined> {
   for (let at = folder; ; at = dirname(at)) {
     try {
-      return await openProject(at);
+      return await openProject(at, agreements ? { agreements } : {});
     } catch (error) {
       if (!(error instanceof EngineError) || error.code !== 'no-project') throw error;
     }

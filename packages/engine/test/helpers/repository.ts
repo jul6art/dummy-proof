@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BoxTemplate, type Expected, gateOf, type Project, prove } from '@dummy-proof/engine';
 import { expect } from 'vitest';
-import { box, start } from './project.ts';
+import { box, folder, start } from './project.ts';
 
 export const node: string = process.execPath;
 export const script = (code: string, ...args: string[]): string[] => [node, '-e', code, ...args];
@@ -20,18 +21,30 @@ export const tests = (counts: number[], more: object = {}): Expected => ({
 export const git = (project: Project, ...args: string[]): string =>
   execFileSync('git', args, { cwd: project.root, encoding: 'utf8' });
 
-/** A project in a repository, with some code, and one box by expectation. */
+/** Has the person agree to all that a project would have run, the way the app keeps it. */
+export async function agreeTo(project: Project, ...commands: string[][]): Promise<Project> {
+  const agreements = project.agreements ?? join(await folder(), 'agreements.json');
+  await writeFile(agreements, JSON.stringify({ [project.root]: { commands } }));
+  return { ...project, agreements };
+}
+
+/** A project in a repository, with some code, and one box by expectation. The person agreed to what they have run. */
 export async function repository(expected: Record<string, Expected>): Promise<Project> {
   const project = await start(
     'repository',
     Object.entries(expected).map(([id, one]): BoxTemplate => box(id, one)),
   );
   git(project, 'init', '-q');
+  // Not what the person of this machine leaves out of all their repositories.
+  git(project, 'config', 'core.excludesFile', devNull);
   await copyFile(fileURLToPath(new URL('./runner.mjs', import.meta.url)), join(project.root, 'runner.mjs'));
   await mkdir(join(project.root, 'code'));
   await writeFile(join(project.root, 'code/a.ts'), 'export {};\n');
   await writeFile(join(project.root, '.gitignore'), 'report.xml\nout/\n');
-  return project;
+  const commands = Object.values(expected).flatMap((one) =>
+    'command' in one && one.command ? [one.command] : [],
+  );
+  return agreeTo(project, ...commands);
 }
 
 /** What the engine says of one expectation. */

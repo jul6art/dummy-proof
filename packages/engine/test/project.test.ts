@@ -25,6 +25,7 @@ import * as person from '@dummy-proof/engine/person';
 import { sign, signBox, waive, waiveStray } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, file, folder, put, start, text } from './helpers/project.ts';
+import { agreeTo } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
 /** The person signs what they have in front of them. */
@@ -175,8 +176,9 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       box('signed', { type: 'signature', of: [out] }),
       box('report', { type: 'tests', command: ['node'], report: `${out}.xml` }),
     ]);
+    const agreed = await agreeTo(leaving, ['node']);
     for (const id of ['file', 'score', 'image', 'signed', 'report']) {
-      await expect(prove(leaving, stage, id), id).rejects.toMatchObject({ code: 'outside' });
+      await expect(prove(agreed, stage, id), id).rejects.toMatchObject({ code: 'outside' });
     }
     await expect(waive(project, { batch: out }, 'one', 'because')).rejects.toMatchObject({ code: 'outside' });
     await expect(gateOf(project, { stage: out as never })).rejects.toMatchObject({ code: 'outside' });
@@ -203,6 +205,9 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'openFolder',
       'refusalToRead',
       'refusalToRun',
+      // The agreements are kept out of the project: see agreements.test.ts.
+      'agree',
+      'waitingIn',
       // A pack has its own folder: see packs.test.ts.
       'commandsOf',
       'compose',

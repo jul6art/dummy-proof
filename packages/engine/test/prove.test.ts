@@ -16,7 +16,7 @@ import {
 import { sign, signBox, waive } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, file, put, start, text } from './helpers/project.ts';
-import { git, node, reasonFor, repository, script, tests } from './helpers/repository.ts';
+import { agreeTo, git, node, reasonFor, repository, script, tests } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
 describe('a proof by tests', () => {
@@ -118,7 +118,12 @@ describe('a proof by tests', () => {
   });
 
   it('runs the command of the identity sheet when the box has none', async () => {
-    const project = await repository({ it: { type: 'tests' } });
+    const project = await agreeTo(await repository({ it: { type: 'tests' } }), [
+      node,
+      'runner.mjs',
+      'report.xml',
+      '5',
+    ]);
     const sheet = await text(project, 'project.yaml');
     await put(
       project,
@@ -131,7 +136,12 @@ describe('a proof by tests', () => {
   });
 
   it('has no fewer tests than the last batch', async () => {
-    const project = await repository({ one: { type: 'file', path: 'ready.md' } });
+    const commands = [1, 3, 8, 9, 10, 11, 12].map((count) => [node, 'runner.mjs', 'report.xml', `${count}`]);
+    const project = await agreeTo(
+      await repository({ one: { type: 'file', path: 'ready.md' } }),
+      ...commands,
+      [node, 'runner.mjs', 'report.xml', '10', '1'],
+    );
     await put(project, 'state.json', (await text(project, 'state.json')).replace('"stage": 0', '"stage": 4'));
     const ids = ['a', 'b', 'c', 'd', 'e'];
     await planBatches(
@@ -403,7 +413,8 @@ describe('a proof that is out of date', () => {
 
 describe('a project in no repository', () => {
   it('cannot prove its tests, and says so', async () => {
-    const project = await start('repository', [box('it', tests([12]))]);
+    const command = [node, 'runner.mjs', 'report.xml', '12'];
+    const project = await agreeTo(await start('repository', [box('it', tests([12]))]), command);
     await writeFile(join(project.root, 'report.xml'), 'kept');
     expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'no-repository' });
     expect(await readFile(join(project.root, 'report.xml'), 'utf8')).toBe('kept');

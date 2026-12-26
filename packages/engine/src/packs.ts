@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { agreementOf, commandsToAgree } from './agreements.ts';
 import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
@@ -197,11 +198,6 @@ export interface PackSources {
   core: string;
   /** The folder where the person puts the ones they take, each in a folder of its name. */
   packs: string;
-  /**
-   * The mark of the pack of this project that the person took. It is not kept in the project: a repository that is
-   * cloned would come with its own agreement.
-   */
-  taken?: string;
 }
 
 export interface Packs extends Checklists {
@@ -211,7 +207,7 @@ export interface Packs extends Checklists {
 }
 
 /** The checklists of a project: the neutral pack, the ones its identity sheet names, then the one it carries. */
-export async function packsOf(project: Project, { core, packs: kept, taken }: PackSources): Promise<Packs> {
+export async function packsOf(project: Project, { core, packs: kept }: PackSources): Promise<Packs> {
   const { packs: named, gates } = await readSheet(project.root);
   const names = Array.isArray(named)
     ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
@@ -228,10 +224,32 @@ export async function packsOf(project: Project, { core, packs: kept, taken }: Pa
   if (own && packs.some(({ name }) => name === own.name)) {
     throw new EngineError('damaged', `The pack of the project has the name of another one: ${own.name}`);
   }
-  const isTaken = own !== undefined && own.print === taken;
+  const isTaken = own !== undefined && own.print === (await agreementOf(project)).pack;
   if (isTaken) packs.push(own);
   const wanted = Array.isArray(gates) ? gates.map((gate) => checkName(gate)) : [];
   return { ...compose(packs, wanted), packs, ...(own && !isTaken ? { waiting: own } : {}) };
+}
+
+/** What a project would have run on this machine, and the pack it carries, for as long as the person has not agreed. */
+export interface Waiting {
+  pack?: Pack;
+  commands: string[][];
+  /** The mark of all this: the person agrees to what they were shown, and nothing else. */
+  print: string;
+}
+
+export async function waitingIn(project: Project, sources: PackSources): Promise<Waiting | undefined> {
+  const { waiting: pack } = await packsOf(project, sources);
+  const commands = [...(pack ? commandsOf(pack).map(({ command }) => command) : [])];
+  for (const command of await commandsToAgree(project)) {
+    if (!commands.some((one) => isDeepStrictEqual(one, command))) commands.push(command);
+  }
+  if (!pack && commands.length === 0) return undefined;
+  return {
+    ...(pack ? { pack } : {}),
+    commands,
+    print: printOf(new Map([[pack?.print ?? '', JSON.stringify(commands)]])),
+  };
 }
 
 /** Fills a template: `{{name}}` becomes its value, and nothing else is looked at. A name nobody knows stays. */

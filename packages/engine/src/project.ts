@@ -14,6 +14,11 @@ export interface Project {
   /** Its folder, links followed. Every path is held inside. */
   readonly root: string;
   readonly documents: Documents;
+  /**
+   * The file where the app keeps what the person agreed to, out of every project: a repository that is cloned would
+   * come with its own agreement. Without it, no command of the project runs.
+   */
+  readonly agreements?: string;
 }
 
 const sheet = '.dummy-proof/project.yaml';
@@ -96,7 +101,10 @@ export async function readSheet(root: string): Promise<Record<string, unknown>> 
   }
 }
 
-export async function openProject(folder: string): Promise<Project> {
+export async function openProject(
+  folder: string,
+  { agreements }: Pick<Project, 'agreements'> = {},
+): Promise<Project> {
   const root = await rootOf(folder);
   if (!(await findState(root))) throw new EngineError('no-project', `No project in this folder: ${root}`);
   const { documents: kept } = await readSheet(root);
@@ -106,7 +114,7 @@ export async function openProject(folder: string): Promise<Project> {
       `The identity sheet does not say where the documents are kept: ${sheet}`,
     );
   }
-  return { root, documents: kept };
+  return { root, documents: kept, ...(agreements ? { agreements } : {}) };
 }
 
 /** Where a path of the project really leads, its links followed. Refused when it leaves the project. */

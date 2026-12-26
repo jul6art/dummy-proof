@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import type { WaitingPack } from '../../electron/api';
+import type { Waiting } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Card } from '../kit/surfaces';
 import { T } from '../text/translator';
@@ -19,19 +19,23 @@ const written = (one: string): string =>
         (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`,
       );
 
-/** The pack a project brings, until the person takes it: what it would have run on this machine is all there. */
+/** What a project brings and would have run on this machine, until the person agrees to it. All of it is shown. */
 @Component({
-  selector: 'dp-pack-card',
+  selector: 'dp-waiting-card',
   imports: [Button, Card, T],
   template: `
     @if (failed()) {
       <dp-card><p class="failed" role="alert">{{ 'pack.failed' | t }}</p></dp-card>
-    } @else if (pack(); as pack) {
+    } @else if (waiting(); as waiting) {
       <dp-card>
-        <h2>{{ 'pack.title' | t }}</h2>
-        <p><strong>{{ pack.name }} {{ pack.version }}</strong> · {{ description() }}</p>
+        @if (waiting.pack; as pack) {
+          <h2>{{ 'pack.title' | t }}</h2>
+          <p><strong>{{ pack.name }} {{ pack.version }}</strong> · {{ description() }}</p>
+        } @else {
+          <h2>{{ 'commands.title' | t }}</h2>
+        }
         @if (commands().length > 0) {
-          <p>{{ 'pack.commands' | t }}</p>
+          <p>{{ 'commands.list' | t }}</p>
           <ul class="commands">
             @for (command of commands(); track $index) {
               <li><code>{{ command }}</code></li>
@@ -40,21 +44,23 @@ const written = (one: string): string =>
         } @else {
           <p>{{ 'pack.commands.none' | t }}</p>
         }
-        <p>{{ 'pack.waits' | t }}</p>
-        <button dpButton="primary" (click)="take(pack)">{{ 'pack.take' | t }}</button>
+        <p>{{ (waiting.pack ? 'pack.waits' : 'commands.waits') | t }}</p>
+        <button dpButton="primary" (click)="agree(waiting)">
+          {{ (waiting.pack ? 'pack.take' : 'commands.agree') | t }}
+        </button>
       </dp-card>
     }
   `,
 })
-export class PackCard {
+export class WaitingCard {
   readonly path = input.required<string>();
-  protected readonly pack = signal<WaitingPack | undefined>(undefined);
+  protected readonly waiting = signal<Waiting | undefined>(undefined);
   protected readonly failed = signal(false);
   protected readonly commands = computed(() => [
-    ...new Set(this.pack()?.commands.map((command) => command.map(written).join(' '))),
+    ...new Set(this.waiting()?.commands.map((command) => command.map(written).join(' '))),
   ]);
   protected readonly description = computed(() => {
-    const said = this.pack()?.description;
+    const said = this.waiting()?.pack?.description;
     return said?.[this.preferences.language()] ?? said?.en;
   });
   private readonly preferences = inject(Preferences);
@@ -64,21 +70,21 @@ export class PackCard {
     effect(() => void this.look(this.path()));
   }
 
-  protected async take({ print }: WaitingPack): Promise<void> {
+  protected async agree({ print }: Waiting): Promise<void> {
     const path = this.path();
-    // Changed since it was shown, it is not taken: what it is now is shown in its place.
-    await this.bridge.takePack(path, print).catch(() => false);
+    // Changed since it was shown, nothing is agreed to: what it is now is shown in its place.
+    await this.bridge.agree(path, print).catch(() => false);
     await this.look(path);
   }
 
   private async look(path: string): Promise<void> {
-    const found = await this.bridge.waitingPack(path).then(
-      (pack) => ({ pack, failed: false }),
-      () => ({ pack: undefined, failed: true }),
+    const found = await this.bridge.waiting(path).then(
+      (waiting) => ({ waiting, failed: false }),
+      () => ({ waiting: undefined, failed: true }),
     );
     // The person may be on another project by now.
     if (path !== this.path()) return;
-    this.pack.set(found.pack);
+    this.waiting.set(found.waiting);
     this.failed.set(found.failed);
   }
 }

@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { agreementOf, commandFor } from './agreements.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log } from './gate.ts';
-import type { Project } from './project.ts';
+import { type Project, readSheet } from './project.ts';
 import { placeAtWork, readState } from './state.ts';
 import { filesAt, isUnder } from './tree.ts';
 
@@ -16,10 +18,11 @@ export interface Question {
   why: string;
 }
 
-/** What waits for the person: an answer, a waiver or a signature. Only they give one, in the app. */
+/** What waits for the person: an answer, a waiver, their agreement or a signature. Only they give one, in the app. */
 export type Pending =
   | { id: string; at: string; question: Question }
   | { id: string; at: string; waiver: { place: Place; why: string } & ({ box: string } | { file: string }) }
+  | { agreement: { place: Place; box: string; command: string[] } }
   | { signature: { place: Place; box: string } };
 
 const file = '.dummy-proof/questions.jsonl';
@@ -90,7 +93,8 @@ export async function requestWaiver(
 }
 
 /**
- * What waits for the person: what they were asked, the oldest first, then the boxes they can sign. A waiver of a box
+ * What waits for the person: what they were asked, the oldest first, then the commands they have not agreed to, and the
+ * boxes they can sign. A waiver of a box
  * that is not empty any more waits for nobody.
  */
 export async function pendingOf(project: Project): Promise<Pending[]> {
@@ -101,7 +105,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const answered = new Set(
     (await readLines(root, '.dummy-proof/rulings.jsonl')).map(({ question }) => question),
   );
-  const asked = (await readLines(root, file)) as unknown as Exclude<Pending, { signature: unknown }>[];
+  const asked = (await readLines(root, file)) as unknown as Extract<Pending, { id: string }>[];
   const waits = (one: (typeof asked)[number]) => {
     if (!('waiver' in one)) return true;
     const { waiver } = one;
@@ -113,6 +117,13 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     );
   };
   const left = asked.filter((one) => typeof one.id === 'string' && !answered.has(one.id) && waits(one));
+  const { commands } = await agreementOf(project);
+  const sheet = await readSheet(root);
+  const toAgree = empty.flatMap(({ id: box, expects }): Pending[] => {
+    const command = commandFor(expects, sheet);
+    if (!command || commands.some((one) => isDeepStrictEqual(one, command))) return [];
+    return [{ agreement: { place, box, command } }];
+  });
   const toSign: Pending[] = [];
   for (const { id: box, expects } of empty) {
     if (expects.type !== 'signature') continue;
@@ -120,5 +131,5 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     // Without its files, there is nothing to sign yet: they are for the agent to write.
     if (files.every((some) => some.length > 0)) toSign.push({ signature: { place, box } });
   }
-  return [...left, ...toSign];
+  return [...left, ...toAgree, ...toSign];
 }

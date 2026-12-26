@@ -3,15 +3,15 @@ import type { Project } from '../../electron/api';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { T } from '../text/translator';
-import { PackCard } from './pack-card';
 import { SessionPanel } from './session-panel';
 import { Signature } from './signature';
+import { WaitingCard } from './waiting-card';
 import { Workbench } from './workbench';
 
 /** A project on screen: its agent, where it is, and what its kickoff starts from. */
 @Component({
   selector: 'dp-project-page',
-  imports: [Card, Chip, PackCard, SessionPanel, Signature, StageRail, T],
+  imports: [Card, Chip, SessionPanel, Signature, StageRail, T, WaitingCard],
   host: { class: 'content' },
   template: `
     <header class="header">
@@ -31,7 +31,7 @@ import { Workbench } from './workbench';
         <div class="work">
           <dp-session-panel [path]="project().path" />
           <aside class="work-side">
-        <dp-pack-card [path]="project().path" />
+        <dp-waiting-card [path]="project().path" />
         <dp-card>
           <h2 class="overline">{{ 'project.stages' | t }}</h2>
           <dp-stage-rail class="rail-down" [current]="progress.stage" />

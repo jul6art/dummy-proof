@@ -1,8 +1,12 @@
 // What only the person does. The app is the only program that uses these: neither the plugin nor its server can.
+import { basename, dirname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { agreementOf, agreementsIn } from './agreements.ts';
 import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append } from './files.ts';
+import { alone, append, write as writeFile } from './files.ts';
 import { changeBox, follow, lastRunOf, log, openGate, type Proof, personFile, proofIn } from './gate.ts';
+import { type PackSources, waitingIn } from './packs.ts';
 import { changeFolders, type Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
@@ -84,3 +88,17 @@ export const openFolder = (project: Project, folder: string): Promise<void> =>
 
 export const closeFolder = (project: Project, folder: string): Promise<void> =>
   changeFolders(project, folder, false);
+
+/** Keeps the agreement of the person to what they were shown. Says no when it is something else by now. */
+export async function agree(project: Project, sources: PackSources, print: string): Promise<boolean> {
+  const { root, agreements: file } = project;
+  const waiting = await waitingIn(project, sources);
+  if (!file || waiting?.print !== print) return false;
+  const { pack, commands } = await agreementOf(project);
+  const others = commands.filter((one) => !waiting.commands.some((other) => isDeepStrictEqual(one, other)));
+  const taken = waiting.pack?.print ?? pack;
+  const agreement = { ...(taken ? { pack: taken } : {}), commands: [...others, ...waiting.commands] };
+  const all = { ...(await agreementsIn(file)), [root]: agreement };
+  await writeFile(dirname(file), basename(file), `${JSON.stringify(all, null, 2)}\n`);
+  return true;
+}

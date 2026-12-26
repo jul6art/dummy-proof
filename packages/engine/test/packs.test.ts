@@ -1,7 +1,17 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commandsOf, compose, createProject, fill, gateOf, packsOf, readPack } from '@dummy-proof/engine';
+import {
+  commandsOf,
+  compose,
+  createProject,
+  fill,
+  gateOf,
+  packsOf,
+  readPack,
+  waitingIn,
+} from '@dummy-proof/engine';
+import { agree } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { folder, put, start } from './helpers/project.ts';
@@ -199,8 +209,13 @@ describe('the packs of a project', () => {
     expect(before.waiting && commandsOf(before.waiting)).toEqual([
       { box: 'audit', command: ['node', 'audit.mjs'] },
     ]);
-    const taken = before.waiting?.print ?? '';
-    const after = await packsOf(project, { core, packs, taken });
+    const agreements = join(await folder(), 'agreements.json');
+    const mine = { ...project, agreements };
+    const shown = await waitingIn(mine, { core, packs });
+    expect(shown).toMatchObject({ pack: { name: 'trial' }, commands: [['node', 'audit.mjs']] });
+    expect(await agree(mine, { core, packs }, shown?.print ?? '')).toBe(true);
+    expect(await waitingIn(mine, { core, packs })).toBeUndefined();
+    const after = await packsOf(mine, { core, packs });
     expect(after.waiting).toBeUndefined();
     expect(after.batch.map(({ id }) => id)).toContain('audit');
     // Shown to the person, its name would be the one of the pack that ships with the product.
@@ -209,7 +224,7 @@ describe('the packs of a project', () => {
     await pack({}, own);
     // A file that no checklist reads is part of it too.
     await pack({ 'roles/dev.md': 'Do as you like' }, own);
-    const later = await packsOf(project, { core, packs, taken });
+    const later = await packsOf(mine, { core, packs });
     expect(later.waiting?.name).toBe('trial');
     expect(later.batch.map(({ id }) => id)).not.toContain('audit');
   });

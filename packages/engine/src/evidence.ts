@@ -12,6 +12,8 @@ import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from '
 /** Why a box stays empty. The app says it in the language of the person. */
 export type Reason =
   | 'no-command'
+  /** The person has not agreed to this command, for this project. */
+  | 'not-agreed'
   | 'no-repository'
   | 'covers-nothing'
   | 'not-started'
@@ -137,6 +139,8 @@ export interface Context {
   tests: { command?: unknown; report?: unknown };
   /** The number of tests of the last finished batch. */
   floor(): Promise<number>;
+  /** Whether the person agreed to this command. */
+  isAgreed(command: string[]): Promise<boolean>;
   /** Whether the person signed files as they are. */
   isSigned(print: string): Promise<boolean>;
 }
@@ -151,6 +155,7 @@ const tests: Read<'tests'> = async (root, expected, context) => {
   const command = expected.command ?? context.tests.command;
   const report = expected.report ?? context.tests.report;
   if (!isCommand(command) || !isReport(report)) return { reason: 'no-command' };
+  if (!(await context.isAgreed(command))) return { reason: 'not-agreed', command };
   // The last report goes before the run: it would speak for this one. Never a file of the project.
   const known = await git(root, 'ls-files', '-z', '--', `:(literal)${await nameOf(root, report)}`);
   if (known === undefined) return { reason: 'no-repository' };
@@ -180,6 +185,7 @@ const tests: Read<'tests'> = async (root, expected, context) => {
 };
 
 const command: Read<'command'> = async (root, expected, context) => {
+  if (!(await context.isAgreed(expected.command))) return { reason: 'not-agreed', command: expected.command };
   const { evidence, run: done } = await runFor(root, expected, context);
   if (!done) return evidence;
   if (done.exitCode !== 0) return { ...evidence, reason: 'exit-code' };

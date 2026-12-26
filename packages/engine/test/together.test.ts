@@ -11,7 +11,7 @@ const here = (name: string) => fileURLToPath(new URL(`./helpers/${name}`, import
 const stage = { stage: 0 };
 
 async function rival(project: Project): Promise<ChildProcess> {
-  const child = fork(here('rival.ts'), [project.root], { stdio: 'inherit' });
+  const child = fork(here('rival.ts'), [project.root, project.agreements ?? ''], { stdio: 'inherit' });
   onTestFinished(() => void child.kill());
   expect((await once(child, 'message'))[0]).toBe('ready');
   return child;
@@ -56,7 +56,7 @@ it('a program killed while it writes leaves the file as it was, and stops nobody
   // Killed at the worst moment: the new text is written beside, and not in place yet.
   const child = spawn(
     process.execPath,
-    ['--import', here('killed.ts'), here('once.ts'), project.root, 'one'],
+    ['--import', here('killed.ts'), here('once.ts'), project.root, 'one', project.agreements ?? ''],
     {
       stdio: 'inherit',
     },
@@ -77,7 +77,7 @@ it.skipIf(process.platform === 'win32')(
     // It stops by itself once its proof is written, before the box.
     const child = spawn(
       process.execPath,
-      ['--import', here('asleep.ts'), here('once.ts'), project.root, 'one'],
+      ['--import', here('asleep.ts'), here('once.ts'), project.root, 'one', project.agreements ?? ''],
       {
         stdio: ['ignore', 'inherit', 'pipe'],
       },
@@ -103,7 +103,7 @@ it.skipIf(process.platform === 'win32')(
 it('a program killed at any moment leaves files that can be read', async () => {
   const project = await start();
   for (let round = 0; round < 25; round++) {
-    const child = fork(here('rival.ts'), [project.root], { stdio: 'inherit' });
+    const child = fork(here('rival.ts'), [project.root, project.agreements ?? ''], { stdio: 'inherit' });
     await once(child, 'message');
     child.send('one');
     child.send('two');

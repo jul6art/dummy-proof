@@ -8,6 +8,8 @@ interface Files {
   plugin: string;
   /** The settings of the session, in the data of the app. */
   settings: string;
+  /** What the app tells the plugin. It is in the settings too, above the ones of the project. */
+  env: Record<string, string>;
 }
 
 /**
@@ -15,7 +17,7 @@ interface Files {
  * the ones of the person.
  */
 export function argumentsOf(
-  { plugin, settings }: Files,
+  { plugin, settings }: Pick<Files, 'plugin' | 'settings'>,
   id: string,
   resumed: boolean,
   folders: string[] = [],
@@ -64,13 +66,12 @@ export function checkStart(message: unknown): Start {
 const ofOthers =
   /^(TMUX|STY$|ITERM_|TERM_SESSION_ID$|LC_TERMINAL|__CFBundleIdentifier$|TERMINAL_EMULATOR$|WT_|KITTY_|WEZTERM_|ALACRITTY_|KONSOLE_|VTE_VERSION$|VSCODE_)/;
 
-function environmentOf(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function environmentOf(env: NodeJS.ProcessEnv, told: Record<string, string>): NodeJS.ProcessEnv {
   const own = Object.entries(env).filter(([name]) => !ofOthers.test(name));
   return {
     ...Object.fromEntries(own),
     COLORTERM: 'truecolor',
-    // The hooks and the server of the plugin run with this program: nothing else has to be installed.
-    DUMMY_PROOF_RUNTIME: process.execPath,
+    ...told,
     TERM_PROGRAM: 'Dummy-Proof',
     TERM_PROGRAM_VERSION: '',
   };
@@ -136,7 +137,7 @@ export class Sessions {
       cwd: path,
       cols: size.columns,
       rows: size.rows,
-      env: environmentOf(agent.env),
+      env: environmentOf(agent.env, this.files.env),
     });
     session.terminal = terminal;
     this.sessions.set(path, session);

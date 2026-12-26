@@ -97,7 +97,7 @@ test('opening a project starts the agent in its folder, with three options and n
   ]);
   expect(JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'))).toEqual({
     disableAllHooks: false,
-    env: { DUMMY_PROOF_RUNTIME: electronPath },
+    env: { DUMMY_PROOF_RUNTIME: electronPath, DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json') },
   });
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
   await expect(window.getByText('Stage 4 · Development')).toBeVisible();

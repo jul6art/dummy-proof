@@ -15,7 +15,7 @@ import {
 import { join } from 'node:path';
 import { gateOf, prove, readState } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
-import { box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
+import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
 
 const place = { stage: 0 };
 
@@ -180,7 +180,8 @@ describe('the hooks', () => {
     await write(project, 'docs/brief.md');
     await prove(project, place, 'brief');
     await prove(project, place, 'sheet');
-    const said = await play(project.root, [{ stop: true }]);
+    const env = await agreeTo(project, [node, '-e', '']);
+    const said = await play(project.root, [{ stop: true }], { env });
     expect(said[0]).toBe(
       [
         'refused: The gate is closed: 2 boxes are empty.',
@@ -415,13 +416,9 @@ describe('the plugin', () => {
   it.skipIf(process.platform === 'win32')(
     'runs with the runtime of the app, as a program without a window',
     async () => {
-      const { root } = await start(
-        box('suite', {
-          type: 'command',
-          command: ['/bin/sh', '-c', 'env | cut -d= -f1 | sort'],
-          prints: 'nowhere to be seen',
-        }),
-      );
+      const command = ['/bin/sh', '-c', 'env | cut -d= -f1 | sort'];
+      const project = await start(box('suite', { type: 'command', command, prints: 'nowhere to be seen' }));
+      const { root } = project;
       execFileSync('git', ['init', '-q'], { cwd: root });
       const where = await folder();
       const runtime = join(where, 'the app');
@@ -431,13 +428,15 @@ describe('the plugin', () => {
       );
       await chmod(runtime, 0o755);
       const steps = [{ event: 'SessionStart' }, { call: 'prove', input: { box: 'suite' } }];
-      const said = await play(root, steps, { env: { DUMMY_PROOF_RUNTIME: runtime } });
+      const said = await play(root, steps, {
+        env: { DUMMY_PROOF_RUNTIME: runtime, ...(await agreeTo(project, command)) },
+      });
       const dist = join(pluginFolder, 'dist');
       expect(await readFile(join(where, 'log'), 'utf8')).toBe(`1 ${dist}/hook.mjs\n1 ${dist}/server.mjs\n`);
       // What it runs for a proof is not told: it can be an app of the same kind.
       const { printedByTheProject } = read(said[1]).value;
       expect(printedByTheProject).toContain('PATH\n');
-      expect(printedByTheProject).not.toMatch(/ELECTRON_RUN_AS_NODE|DUMMY_PROOF_RUNTIME/);
+      expect(printedByTheProject).not.toMatch(/ELECTRON_RUN_AS_NODE|DUMMY_PROOF_(RUNTIME|AGREEMENTS)/);
     },
   );
 });
@@ -481,22 +480,34 @@ describe('the server', () => {
   });
 
   it('proves a box with the command of the box, whatever it is asked', async () => {
-    const project = await start(
-      box('suite', {
-        type: 'command',
-        command: [node, '-e', "console.log('the one of the box'); process.exitCode = 3"],
-        prints: 'x',
-      }),
-    );
+    const command = [node, '-e', "console.log('the one of the box'); process.exitCode = 3"];
+    const project = await start(box('suite', { type: 'command', command, prints: 'x' }), box('brief'));
     execFileSync('git', ['init', '-q'], { cwd: project.root });
-    const said = await play(project.root, [
+    await write(project, 'docs/brief.md');
+    // By hand, without the app, the plugin knows no agreement: the box says so, and the agent can stop there.
+    const alone = await play(project.root, [
+      { call: 'prove', input: { box: 'suite' } },
+      { call: 'prove', input: { box: 'brief' } },
+      { call: 'state' },
+      { stop: true },
+    ]);
+    expect(read(alone[0]).value).toMatchObject({ passed: false, proof: { reason: 'not-agreed', command } });
+    expect(read(alone[1]).value.passed).toBe(true);
+    expect(read(alone[2]).value.waitingForThePerson).toEqual([
+      { agreement: { place, box: 'suite', command } },
+    ]);
+    expect(alone[3]).toBe('stopped');
+
+    const env = await agreeTo(project, command);
+    const steps = [
       { call: 'prove', input: { box: 'suite', command: [node, '-e', ''] } },
       { call: 'prove', input: { box: 'suite' } },
       { call: 'prove', input: { box: '../suite' } },
       { call: 'prove', input: {} },
       { call: 'sign', input: {} },
       { call: 'prove', input: { box: ['suite'] } },
-    ]);
+    ];
+    const said = await play(project.root, steps, { env });
     expect(read(said[0])).toMatchObject({
       isError: true,
       value: { message: expect.stringContaining('command') },

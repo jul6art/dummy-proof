@@ -69,6 +69,7 @@ test('the interface has no access to the system', async () => {
   expect(seen).toEqual({
     globals: [],
     bridge: [
+      'agree',
       'chooseBrief',
       'chooseFolder',
       'detectAgent',
@@ -82,9 +83,8 @@ test('the interface has no access to the system', async () => {
       'sendToSession',
       'startSession',
       'stopSession',
-      'takePack',
       'typeInSession',
-      'waitingPack',
+      'waiting',
     ],
   });
   const preferences = await app.evaluate(({ BrowserWindow }) => {

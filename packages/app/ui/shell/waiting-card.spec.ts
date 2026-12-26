@@ -1,12 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import type { WaitingPack } from '../../electron/api';
-import { PackCard } from './pack-card';
+import type { Waiting } from '../../electron/api';
 import { BRIDGE, Preferences } from './preferences';
+import { WaitingCard } from './waiting-card';
 
-const house: WaitingPack = {
-  name: 'house',
-  version: '2',
-  description: { en: 'Ours', fr: 'Le nôtre' },
+const house: Waiting = {
+  pack: { name: 'house', version: '2', description: { en: 'Ours', fr: 'Le nôtre' } },
   commands: [
     ['node', 'audit.mjs', '--all'],
     ['node', 'audit.mjs', '--all'],
@@ -16,15 +14,15 @@ const house: WaitingPack = {
   print: 'p1',
 };
 
-async function card(waitingPack: () => Promise<WaitingPack | undefined>) {
+async function card(waiting: () => Promise<Waiting | undefined>) {
   const bridge = {
-    waitingPack: vi.fn(waitingPack),
-    takePack: vi.fn(async () => true),
+    waiting: vi.fn(waiting),
+    agree: vi.fn(async () => true),
     readSettings: async () => ({ theme: 'dark', language: 'fr' }),
     saveSettings: async () => {},
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
-  const fixture = TestBed.createComponent(PackCard);
+  const fixture = TestBed.createComponent(WaitingCard);
   fixture.componentRef.setInput('path', '/work/clinic');
   const page = fixture.nativeElement as HTMLElement;
   // The app answers later.
@@ -32,7 +30,7 @@ async function card(waitingPack: () => Promise<WaitingPack | undefined>) {
   return { bridge, fixture, page };
 }
 
-describe('the pack a project brings', () => {
+describe('what a project brings', () => {
   it('shows every command as it would run, in the language of the person', async () => {
     const { page, fixture } = await card(async () => house);
     const commands = [...page.querySelectorAll('code')].map(({ textContent }) => textContent);
@@ -49,12 +47,19 @@ describe('the pack a project brings', () => {
   });
 
   it('is taken as it was shown, then is not asked about', async () => {
-    let waiting: WaitingPack | undefined = house;
+    let waiting: Waiting | undefined = house;
     const { bridge, page } = await card(async () => waiting);
     waiting = undefined;
     page.querySelector('button')?.click();
     await vi.waitFor(() => expect(page.textContent?.trim()).toBe(''));
-    expect(bridge.takePack).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
+    expect(bridge.agree).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
+  });
+
+  it('asks about commands alone, when there is no pack', async () => {
+    const { page } = await card(async () => ({ commands: [['npm', 'test']], print: 'p2' }));
+    expect(page.querySelector('h2')?.textContent).toBe('This project runs commands on your computer');
+    expect(page.querySelector('code')?.textContent).toBe('npm test');
+    expect(page.querySelector('button')?.textContent).toContain('Agree to these commands');
   });
 
   it('says when it runs nothing, and when it cannot be read', async () => {

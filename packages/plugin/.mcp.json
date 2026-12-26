@@ -3,7 +3,10 @@
     "state": {
       "command": "${CLAUDE_PLUGIN_ROOT}/launcher/run",
       "args": ["${CLAUDE_PLUGIN_ROOT}/dist/server.mjs"],
-      "env": { "DUMMY_PROOF_RUNTIME": "${DUMMY_PROOF_RUNTIME:-}" }
+      "env": {
+        "DUMMY_PROOF_AGREEMENTS": "${DUMMY_PROOF_AGREEMENTS:-}",
+        "DUMMY_PROOF_RUNTIME": "${DUMMY_PROOF_RUNTIME:-}"
+      }
     }
   }
 }

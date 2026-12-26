@@ -19,6 +19,8 @@ export {
   type Packs,
   packsOf,
   readPack,
+  type Waiting,
+  waitingIn,
 } from './packs.ts';
 export { type Progress, readProgress } from './progress.ts';
 export { createProject, type Documents, openProject, type Project, pathInside } from './project.ts';
