@@ -227,6 +227,7 @@ describe('the acceptance tests of the batches', () => {
     ['the end of a file, without its batch', ['opens.js'], convention, false],
     ['Windows', ['C:\\work\\tests\\acceptance\\booking\\opens.js'], convention, true],
     ['one file for a batch', ['tests/acceptance/booking.test.ts'], 'tests/acceptance/{batch}.test.ts', true],
+    ['the same end under another folder', ['other/acceptance/booking/a.test.ts'], convention, false],
     ['nothing', [], convention, false],
   ])('are known by what the report says of them: %s', (_, labels, where, is) => {
     const place = where.replace(/\/$/, '').replace('{batch}', 'booking');

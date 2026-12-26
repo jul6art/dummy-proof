@@ -255,7 +255,11 @@ export function isOfBatch(labels: string[], place: string, files: string[]): boo
   if (!own) return false;
   return labels.some((label) => {
     const parts = partsOf(label);
-    if (parts.some((part, i) => i > 0 && part === own && parts[i - 1] === before)) return true;
+    // As far back as it says: the same names under another folder are another suite.
+    const isIn = (i: number) =>
+      parts[i - 1] === before &&
+      folder.toReversed().every((part, back) => i - 1 - back < 0 || parts[i - 1 - back] === part);
+    if (parts.some((part, i) => i > 0 && part === own && isIn(i))) return true;
     return files.some((file) => {
       const all = partsOf(file);
       const isLong = parts.length >= all.length - folder.length;
