@@ -8,6 +8,8 @@ import { call, published } from './tools.ts';
 delete process.env.ELECTRON_RUN_AS_NODE;
 delete process.env.DUMMY_PROOF_RUNTIME;
 delete process.env.DUMMY_PROOF_AGREEMENTS;
+delete process.env.DUMMY_PROOF_CORE;
+delete process.env.DUMMY_PROOF_PACKS;
 
 const folder = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 // For the app to show that it is there. Nothing here depends on it.
@@ -22,7 +24,7 @@ await serve(
     instructions:
       'The state of the project, as the engine holds it: its stage, its batch, the boxes of its gate. Use "state" ' +
       'before you start, "prove" to have a box ticked, "ask" when you need the person, "waiver_request" when a box ' +
-      'blocks by mistake. Nothing here signs or waives: only the person does, in the app.',
+      'blocks by mistake. Nothing here signs, approves or waives: only the person does, in the app.',
     tools: published,
     greet: () => void greet().catch(() => {}),
     // Looked for each time: the project can start during the session.

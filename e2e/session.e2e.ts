@@ -146,6 +146,8 @@ test('opening a project starts the agent in its folder, with three options and n
     env: {
       DUMMY_PROOF_RUNTIME: electronPath,
       DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
+      DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
+      DUMMY_PROOF_PACKS: join(data(), 'packs'),
     },
   });
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();

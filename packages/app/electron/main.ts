@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readProgress } from '@dummy-proof/engine';
+import { type PackSources, readProgress } from '@dummy-proof/engine';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
 import { messageOf } from './answers.ts';
@@ -83,14 +83,7 @@ function serveProjects(
   const tell = (path: string) => {
     if (!window.isDestroyed()) window.webContents.send('project:changed', path);
   };
-  const workspaces = new Workspaces(
-    agreementsFile(),
-    {
-      core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
-      packs: join(app.getPath('userData'), 'packs'),
-    },
-    tell,
-  );
+  const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   answer('projects:begin', async (message, idea, brief): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
@@ -137,6 +130,12 @@ function serveProjects(
   return { list, workspaces };
 }
 
+/** Where the packs are: the one that comes with the app, and the ones the person added. */
+const packSources = (): PackSources => ({
+  core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
+  packs: join(app.getPath('userData'), 'packs'),
+});
+
 /** What the person agreed to, for each project. The plugin reads it too, to know what a proof can run. */
 const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
@@ -152,6 +151,9 @@ function serveSessions(
     // The hooks and the server of the plugin run with this program: nothing else has to be installed.
     DUMMY_PROOF_RUNTIME: process.execPath,
     DUMMY_PROOF_AGREEMENTS: agreementsFile(),
+    // The starter kit is read there, for the agent to propose its own words.
+    DUMMY_PROOF_CORE: packSources().core,
+    DUMMY_PROOF_PACKS: packSources().packs,
   };
   writeJson(settings, { disableAllHooks: false, env });
   const plugin = app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');

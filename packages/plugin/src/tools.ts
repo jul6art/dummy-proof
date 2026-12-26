@@ -4,10 +4,12 @@ import {
   type Evidence,
   gateOf,
   identityOf,
+  kitOf,
   type Project,
   pendingOf,
   placeAtWork,
   printedFor,
+  proposeKit,
   prove,
   type Question,
   readState,
@@ -16,6 +18,7 @@ import {
   whereOf,
   writableNow,
 } from '@dummy-proof/engine';
+import { packSources } from './project.ts';
 
 interface Tool {
   title: string;
@@ -73,7 +76,28 @@ async function whereWeAre(project: Project): Promise<Record<string, unknown>> {
   };
 }
 
-const text = (description: string) => ({ type: 'string', minLength: 1, maxLength: 4_000, description });
+/** The files as the person would read them. The license is theirs, and long: its name is enough. */
+async function kitShown(project: Project): Promise<Record<string, unknown>> {
+  if (!packSources)
+    throw new EngineError('unknown', 'The starter kit comes with the app, and there is none here');
+  const kit = await kitOf(project, packSources, { isDraft: true });
+  if (!kit) return { files: [], waitsFor: (await identityOf(project)).missing };
+  return {
+    files: kit.files.map(({ path, text, from, state, before }) => ({
+      path,
+      from,
+      state,
+      ...(from === 'license' ? {} : { text, ...(before === undefined ? {} : { inPlaceNow: before }) }),
+    })),
+  };
+}
+
+const text = (description: string, maxLength = 4_000) => ({
+  type: 'string',
+  minLength: 1,
+  maxLength,
+  description,
+});
 
 /** What the agent can ask of the engine. Nothing here signs, waives or ticks a box without a proof. */
 export const tools: Record<string, Tool> = {
@@ -152,6 +176,43 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { questions }) => ({ waiting: await ask(project, questions as Question[]) }),
+  },
+  kit: {
+    title: 'The starter kit',
+    description:
+      'Reads the files the project would start with, as the person reads them in the app: the ones of the pack, with ' +
+      'what you proposed over them, and what is there in their place. Only at the kickoff.',
+    takes: {},
+    isReadOnly: true,
+    run: kitShown,
+  },
+  kit_propose: {
+    title: 'Propose files for the starter kit',
+    description:
+      'Proposes files the project would start with: other words for the ones of the tool "kit", or new ones. Nothing is ' +
+      'written: the person reads each file in the app, against the one that is there, and approves it or not. Propose a ' +
+      'file again to change your words. The license is not yours to propose. Only at the kickoff.',
+    takes: {
+      files: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 60,
+        items: {
+          type: 'object',
+          properties: {
+            path: text('Its path from the root of the project, like "docs/claude/core.md"', 200),
+            text: text('The whole file, as it would be written', 100_000),
+          },
+          required: ['path', 'text'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { files }) => ({
+      proposed: await proposeKit(project, files as { path: string; text: string }[]),
+      written: false,
+    }),
   },
   waiver_request: {
     title: 'Ask for a waiver',

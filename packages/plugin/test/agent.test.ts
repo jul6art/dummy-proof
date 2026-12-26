@@ -20,6 +20,7 @@ import {
   fieldsToAsk,
   gateOf,
   isAtRest,
+  licenses,
   note,
   pendingOf,
   prove,
@@ -32,6 +33,8 @@ import { parse } from 'yaml';
 import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
 
 const place = { stage: 0 };
+/** What the app tells the plugin of the packs. */
+const packs = { DUMMY_PROOF_CORE: join(pluginFolder, '../pack-core'), DUMMY_PROOF_PACKS: '/nowhere' };
 const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
 
 describe('the hooks', () => {
@@ -698,24 +701,31 @@ describe('the plugin', () => {
       await chmod(runtime, 0o755);
       const steps = [{ event: 'SessionStart' }, { call: 'prove', input: { box: 'suite' } }];
       const said = await play(root, steps, {
-        env: { DUMMY_PROOF_RUNTIME: runtime, ...(await agreeTo(project, command)) },
+        env: { DUMMY_PROOF_RUNTIME: runtime, ...packs, ...(await agreeTo(project, command)) },
       });
       const dist = join(pluginFolder, 'dist');
       expect(await readFile(join(where, 'log'), 'utf8')).toBe(`1 ${dist}/hook.mjs\n1 ${dist}/server.mjs\n`);
       // What it runs for a proof is not told: it can be an app of the same kind.
       const { printedByTheProject } = read(said[1]).value;
       expect(printedByTheProject).toContain('PATH\n');
-      expect(printedByTheProject).not.toMatch(/ELECTRON_RUN_AS_NODE|DUMMY_PROOF_(RUNTIME|AGREEMENTS)/);
+      expect(printedByTheProject).not.toMatch(
+        /ELECTRON_RUN_AS_NODE|DUMMY_PROOF_(RUNTIME|AGREEMENTS|CORE|PACKS)/,
+      );
     },
   );
 });
 
 describe('the server', () => {
-  it('is told by its file where the agreements are, and what runs it', async () => {
+  it('is told by its file where the agreements and the packs are, and what runs it', async () => {
     const { mcpServers } = JSON.parse(await readFile(join(pluginFolder, '.mcp.json'), 'utf8'));
     // The agent can keep its environment from the servers: what they need is named there.
     const { env } = mcpServers.state;
-    expect(Object.keys(env)).toEqual(['DUMMY_PROOF_AGREEMENTS', 'DUMMY_PROOF_RUNTIME']);
+    expect(Object.keys(env)).toEqual([
+      'DUMMY_PROOF_AGREEMENTS',
+      'DUMMY_PROOF_CORE',
+      'DUMMY_PROOF_PACKS',
+      'DUMMY_PROOF_RUNTIME',
+    ]);
     for (const [name, value] of Object.entries(env)) expect(value).toBe(`\${${name}:-}`);
   });
 
@@ -730,6 +740,8 @@ describe('the server', () => {
       ['where', []],
       ['prove', ['box']],
       ['ask', ['questions']],
+      ['kit', []],
+      ['kit_propose', ['files']],
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
@@ -845,7 +857,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     );
   const [{ tools: known }] = (await play(project.root, [{ tools: true }])).map((said) => JSON.parse(said));
   const names = (known as { name: string }[]).map(({ name }) => name);
-  expect(names.sort()).toEqual(['ask', 'prove', 'state', 'waiver_request', 'where']);
+  expect(names.sort()).toEqual(['ask', 'kit', 'kit_propose', 'prove', 'state', 'waiver_request', 'where']);
   const waiver = { box: 'brief', why: 'There is no brief', reason: 'Fine', waive: true };
   await play(project.root, [
     { call: 'ask', input: { questions: [question] } },
@@ -872,6 +884,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     const code = await readFile(join(pluginFolder, `dist/${program}.mjs`), 'utf8');
     expect(code, program).not.toContain('"the person"');
     expect(code, program).not.toContain('answerWaiver');
+    expect(code, program).not.toContain('approveKit');
   }
 });
 
@@ -902,18 +915,66 @@ it('has the command that the hooks know, and it takes no tool that writes', asyn
   expect(`/${name}:${head.name}`).toBe('/dummy-proof:where');
 });
 
+it('shows the starter kit to the agent, that proposes its own words and writes nothing', async () => {
+  const project = await start();
+  const { root } = project;
+  const files = [
+    { path: 'README.md', text: '# Clinic\n' },
+    { path: 'notes.md', text: 'Notes\n' },
+  ];
+  const before = [{ call: 'kit' }, { call: 'kit_propose', input: { files } }];
+  const [waits, proposed] = await play(root, before, { env: packs });
+  expect(read(waits).value).toMatchObject({ files: [], waitsFor: expect.arrayContaining(['license']) });
+  expect(read(proposed).value).toEqual({ proposed: ['README.md', 'notes.md'], written: false });
+  await write(project, 'notes.md', 'Mine\n');
+  const sheet = join(root, '.dummy-proof/project.yaml');
+  await appendFile(sheet, 'license: MIT\n');
+  const said = await play(
+    root,
+    [
+      { call: 'kit' },
+      ...['../elsewhere', '.git/hooks/pre-commit', 'LICENSE'].map((path) => ({
+        call: 'kit_propose',
+        input: { files: [{ path, text: 'Text\n' }] },
+      })),
+      { event: 'UserPromptSubmit', with: { prompt: '/dummy-proof:where' } },
+      { use: 'mcp__plugin_dummy-proof_state__kit', input: {} },
+      { use: 'mcp__plugin_dummy-proof_state__kit_propose', input: { files } },
+    ],
+    { env: packs },
+  );
+  // Before the rest of the sheet is filled: the agent has its words ready when the person comes to it.
+  const shown = read(said[0]).value.files as Record<string, unknown>[];
+  const fileOf = (path: string) => shown.find((one) => one.path === path);
+  expect(fileOf('README.md')).toEqual({ path: 'README.md', from: 'agent', state: 'new', text: '# Clinic\n' });
+  expect(fileOf('notes.md')).toMatchObject({ state: 'changed', text: 'Notes\n', inPlaceNow: 'Mine\n' });
+  expect(fileOf('LICENSE')).toEqual({ path: 'LICENSE', from: 'license', state: 'new' });
+  expect(fileOf('CLAUDE.md')?.text).toContain('docs/claude/core.md');
+  for (const one of said.slice(1, 4)) {
+    expect(read(one)).toMatchObject({ isError: true, value: { refused: 'outside' } });
+  }
+  expect(said[5]).toBe('done');
+  expect(said[6]).toContain('This is a question, not a go-ahead');
+  await expect(access(join(root, 'README.md'))).rejects.toThrow();
+  expect(await readFile(join(root, 'notes.md'), 'utf8')).toBe('Mine\n');
+  // Without the app, there is no pack to start from.
+  expect(read((await play(root, [{ call: 'kit' }]))[0])).toMatchObject({ value: { refused: 'unknown' } });
+});
+
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {
   const text = await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'kickoff' });
   const project = await start();
-  const lines = text.split('\n').filter((line) => line.startsWith('- '));
+  // Of the round of questions: the other list names files.
+  const lines = (text.split('## When they')[0] ?? '').split('\n').filter((line) => line.startsWith('- '));
+  for (const license of licenses) expect(text).toContain(`\`${license}\``);
   const named = lines.flatMap((line) =>
     [...(line.split(':')[0]?.matchAll(/`(\w+)`/g) ?? [])].map(([, name]) => String(name)),
   );
   // The app has the agent begin for these ones: it asks for no other.
   expect(named.sort()).toEqual([...fieldsToAsk, 'documents', 'url', 'domain', 'remote'].sort());
   const [tools = ''] = await play(project.root, [{ tools: true }]);
-  for (const tool of ['state', 'ask', 'prove']) {
+  for (const tool of ['state', 'ask', 'prove', 'kit', 'kit_propose']) {
     expect(text).toContain(`\`${tool}\``);
     expect(tools).toContain(`"name":"${tool}"`);
   }

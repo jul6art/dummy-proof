@@ -22,7 +22,9 @@ Say in two or three sentences what you understood of the project, in the languag
 once, with one question for each field below that `identitySheet.missing` names, `field` filled each time. The first time,
 ask about `documents` too.
 
-- `license`: who can use, change and sell the work. No license is the usual one: say in plain words what each option means.
+- `license`: who can use, change and sell the work. Its values are `MIT`, `Apache-2.0`, `GPL-3.0`, `AGPL-3.0`, `MPL-2.0`,
+  `all-rights-reserved` and `own`, for a text the person brings. None is the usual one: say in plain words what each option
+  allows, and recommend the one the brief leads to, without a promise about the law.
 - `visibility`: whether the repository is private or public.
 - `documents`: whether the specs and the decisions go in the repository, `repository`, or stay on this computer, `local`.
 - `conversation`, `documentsLanguage`, `codeLanguage` and `interfaceLanguages`: a language by its code, like `fr`, and
@@ -40,8 +42,21 @@ Then stop. The answers come as a message.
 
 ## When they have answered
 
-Call `state` again. What `waitingForThePerson` holds is asked already: do not ask it twice. When nothing is missing, prove
-the boxes `brief` and `identity-sheet` with the tool `prove`, say in one sentence what the gate still waits for, and stop.
+Call `state` again. What `waitingForThePerson` holds is asked already: do not ask it twice.
 
-You write nothing at this stage: not the sheet, which the app fills, and not the brief. You do not make the repository
-either, nor a commit: the person does it from the panel.
+Then the files the project starts with. Call the tool `kit`: it gives them as the person would read them, filled with their
+answers. Give your own words, with the tool `kit_propose`, to the ones the brief has something to say in:
+
+- `README.md`: its name, what it is in a sentence or two, and that it is being planned. Keep the lines about the license.
+- `CLAUDE.md`: keep all its lines, and add under them what the brief says that each session has to know.
+
+Write them in the language of the documents of the project, from the brief alone: no feature, date or number it does not
+have, and nothing that praises. Leave the other files as they are, unless the person asks for a change. A file that is there
+already is theirs: propose to change it only for a reason you can say in one sentence.
+
+When nothing is missing, prove the boxes `brief` and `identity-sheet` with the tool `prove`. Say in one or two sentences
+that the starter kit waits for them in the app, beside the session, and that nothing is written before they approve it; then
+stop. When they ask for a change in a file, propose it again.
+
+You write nothing at this stage: not the sheet, which the app fills, not the brief, and not the files of the kit. You do not
+make the repository either, nor a commit: the person does it from the app, with a message of their own.

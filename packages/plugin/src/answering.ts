@@ -44,7 +44,7 @@ export function refusalWhileAnswering(
   ours: string,
 ): string | undefined {
   if (looks.has(tool) || (tool === 'Bash' && onlyLooks(input))) return undefined;
-  if (tool.startsWith(ours) && /__(state|where)$/.test(tool)) return undefined;
+  if (tool.startsWith(ours) && /__(kit|state|where)$/.test(tool)) return undefined;
   return (
     'This is a question, not a go-ahead: the person asked where the project is. Until you have answered, nothing is ' +
     'written, committed or started. You can read, use the tool "where", and run one command that only looks, such as ' +
