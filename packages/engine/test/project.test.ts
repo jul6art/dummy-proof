@@ -434,6 +434,33 @@ describe('what the engine does not trust', () => {
     expect(await text(project, 'state.json')).toBe('{ "schema": 7, "stage": 2 }');
   });
 
+  it('takes a proof that has not its form for none, and the other boxes stay', async () => {
+    const project = await start();
+    await prove(project, stage, 'one');
+    await prove(project, stage, 'two');
+    const { boxes } = await gateOf(project, stage);
+    const path = `proofs/${boxes[0]?.proof}.yaml`;
+    const real = await text(project, path);
+    for (const [right, wrong] of [
+      ['files:\n  - ready.md', 'files: ready.md'],
+      ['passed: true', 'passed: true\nreason: whatever'],
+      ['passed: true', 'passed: true\ncommand: npm test'],
+      ['passed: true', 'passed: true\ncount: { tests: 12 }'],
+      ['passed: true', 'passed: true\noutput: 12'],
+    ] as const) {
+      expect(real).toContain(right);
+      await put(project, path, real.replace(right, wrong));
+      const seen = (await gateOf(project, stage)).boxes;
+      expect(
+        seen.map(({ status, last }) => [status, last?.passed]),
+        wrong[1],
+      ).toEqual([
+        ['empty', undefined],
+        ['ticked', true],
+      ]);
+    }
+  });
+
   it('is not fooled by a box ticked by hand', async () => {
     const project = await start();
     const written = await text(project, 'stages/0.yaml');

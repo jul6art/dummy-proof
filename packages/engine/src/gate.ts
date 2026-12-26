@@ -12,7 +12,7 @@ import {
   writeBox,
 } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { type Evidence, isStale } from './evidence.ts';
+import { type Evidence, isEvidence, isStale } from './evidence.ts';
 import type { Expected } from './expected.ts';
 import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
@@ -98,7 +98,7 @@ export function lastRunOf(place: Place, box: string): { output: string; attempt:
   return { output: `${path}.txt`, attempt: `${path}.yaml` };
 }
 
-/** A proof taken for this box, as it is now. Written by hand, for another one, or before this checklist: nothing. */
+/** A proof taken for this box, as it is now. Of another form, for another box, or before this checklist: nothing. */
 export async function proofIn(
   root: string,
   path: string,
@@ -110,7 +110,12 @@ export async function proofIn(
     const proof = Object(parse((await read(root, path)) ?? '')) as Proof;
     const isIts =
       proof.box === id && samePlace(place, proof.place) && isDeepStrictEqual(proof.expected, expects);
-    return isIts && Date.parse(proof.at) >= Date.parse(since) ? proof : undefined;
+    return isIts &&
+      typeof proof.at === 'string' &&
+      isEvidence(proof) &&
+      Date.parse(proof.at) >= Date.parse(since)
+      ? proof
+      : undefined;
   } catch {
     return undefined;
   }

@@ -9,36 +9,38 @@ import { type Count, countTests } from './junit.ts';
 import { type Run, run } from './run.ts';
 import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 
-/** Why a box stays empty. The app says it in the language of the person. */
-export type Reason =
-  | 'no-command'
+/** Why a box stays empty. The app says each of them in the language of the person. */
+const reasons = [
+  'no-command',
   /** The person has not agreed to this command, for this project. */
-  | 'not-agreed'
-  | 'no-repository'
-  | 'covers-nothing'
-  | 'not-started'
-  | 'too-long'
-  | 'too-much'
-  | 'cancelled'
-  | 'exit-code'
-  | 'files-changed'
-  | 'report-is-code'
-  | 'report-is-link'
-  | 'no-report'
-  | 'unreadable-report'
-  | 'no-test'
-  | 'red-tests'
-  | 'fewer-tests'
-  | 'skipped-tests'
-  | 'not-printed'
-  | 'no-file'
-  | 'empty-file'
-  | 'not-in-file'
-  | 'no-number'
-  | 'below'
-  | 'not-an-image'
-  | 'wrong-size'
-  | 'not-signed';
+  'not-agreed',
+  'no-repository',
+  'covers-nothing',
+  'not-started',
+  'too-long',
+  'too-much',
+  'cancelled',
+  'exit-code',
+  'files-changed',
+  'report-is-code',
+  'report-is-link',
+  'no-report',
+  'unreadable-report',
+  'no-test',
+  'red-tests',
+  'fewer-tests',
+  'skipped-tests',
+  'not-printed',
+  'no-file',
+  'empty-file',
+  'not-in-file',
+  'no-number',
+  'below',
+  'not-an-image',
+  'wrong-size',
+  'not-signed',
+] as const;
+export type Reason = (typeof reasons)[number];
 
 /** What the engine read. The nature of the proof decides what is there. */
 export interface Evidence {
@@ -60,6 +62,34 @@ export interface Evidence {
   output?: string;
   tree?: string;
 }
+
+const isText = (value: unknown) => typeof value === 'string';
+const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
+const isNumber = (value: unknown) => Number.isFinite(value);
+const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
+  reason: (value) => reasons.includes(value as Reason),
+  command: isCommand,
+  seconds: isNumber,
+  exitCode: isNumber,
+  count: (value) => {
+    const { tests, failures, errors, skipped } = Object(value) as Record<string, unknown>;
+    return [tests, failures, errors, skipped].every(isNumber);
+  },
+  atLeast: isNumber,
+  score: isNumber,
+  files: isTexts,
+  reports: isTexts,
+  report: isText,
+  output: isText,
+  tree: isText,
+};
+
+/** Whether what a file holds has the form of an evidence. It can come from anywhere: a clone brings its proofs. */
+export const isEvidence = (value: object): boolean =>
+  Object.entries(forms).every(([name, check]) => {
+    const one = Reflect.get(value, name);
+    return one === undefined || check(one);
+  });
 
 /** Bigger than any report or page. */
 const longest = 64 * 1024 * 1024;
