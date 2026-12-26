@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   access,
+  appendFile,
   chmod,
   cp,
   mkdir,
@@ -13,11 +14,12 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { connectionsOf, gateOf, note, prove, readState } from '@dummy-proof/engine';
+import { ask, connectionsOf, gateOf, isAtRest, note, pendingOf, prove, readState } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
 
 const place = { stage: 0 };
+const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
 
 describe('the hooks', () => {
   it('refuse to write what the stage does not allow, and say why', async () => {
@@ -201,7 +203,6 @@ describe('the hooks', () => {
 
   it('let it stop when the person has something to answer', async () => {
     const project = await start();
-    const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
     const said = await play(project.root, [
       { stop: true },
       { call: 'ask', input: { questions: [question] } },
@@ -356,9 +357,63 @@ describe('the hooks', () => {
     expect(said.slice(1)).toEqual(['told', 'told', 'told']);
     const journal = await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8');
     expect(journal).toContain('"event":"session/SubagentStart","agent":"Explore"');
+    expect(journal).toContain('"event":"session/SessionStart","source":"startup"');
     expect(journal).toContain('"event":"session/SessionEnd","reason":"other"');
     // What was said in the session stays there.
     expect(journal).not.toContain('a secret');
+  });
+
+  it('say where the agent is in its turn, and not a word of what is said', async () => {
+    const project = await start();
+    await note(project, 'start');
+    const turn = async (...steps: object[]) => {
+      await play(project.root, steps);
+      return isAtRest(project);
+    };
+    expect(await turn({ event: 'SessionStart', with: { source: 'startup' } })).toBe(true);
+    expect(await turn({ event: 'UserPromptSubmit', with: { prompt: 'a secret' } })).toBe(false);
+    // Sent back to its boxes, it goes on.
+    expect(await turn({ stop: true })).toBe(false);
+    const tool = { tool_name: 'Bash', tool_input: { command: 'a secret' } };
+    expect(await turn({ event: 'PermissionRequest', with: tool })).toBe(false);
+    expect(await turn({ event: 'Interrupt', with: { source: 'user', reason: 'stop' } })).toBe(true);
+    await turn({ event: 'UserPromptSubmit' });
+    await ask(project, [question]);
+    expect(await turn({ stop: true })).toBe(true);
+    expect(await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8')).not.toContain(
+      'a secret',
+    );
+  });
+
+  it('tell the answers of the person to a session that starts, once', async () => {
+    const project = await start();
+    const starts = async () =>
+      (await play(project.root, [{ event: 'SessionStart', with: { source: 'resume' } }]))[0];
+    const [id = ''] = await ask(project, [question]);
+    expect(await starts()).not.toContain('They answered');
+    // The way the app writes it: nothing here can.
+    const ruling = { at: '2026-01-09', by: 'the person', text: 'Which name?' };
+    const rule = (more: object) =>
+      appendFile(
+        join(project.root, '.dummy-proof/rulings.jsonl'),
+        `${JSON.stringify({ ...ruling, ...more })}\n`,
+      );
+    await rule({ id: 'R-1', question: id, answer: 'Beta, in capitals' });
+    const said = await starts();
+    expect(said).toContain('They answered since: ');
+    expect(said).toContain('"id":"R-1"');
+    expect(said).toContain('"answer":"Beta, in capitals"');
+    expect(await starts()).not.toContain('They answered');
+    const [state] = await play(project.root, [{ call: 'state' }]);
+    expect(read(state).value.rulings).toEqual([
+      { id: 'R-1', text: 'Which name?', answer: 'Beta, in capitals' },
+    ]);
+    // Too long for these words, they are read with the tool.
+    const [other = ''] = await ask(project, [question]);
+    await rule({ id: 'R-2', question: other, answer: 'a'.repeat(4_000) });
+    const long = await starts();
+    expect(long).toContain('read their rulings with the tool');
+    expect(long?.length).toBeLessThan(3_000);
   });
 
   it('and the server say that they are there, since the app started the agent', async () => {
@@ -580,4 +635,44 @@ describe('the server', () => {
     expect(read(said[7]).value.waitingForThePerson).toEqual([]);
     expect(read(said[9]).value.waitingForThePerson).toMatchObject([{ question: good }, { question: good }]);
   });
+});
+
+it('gives the agent no way to answer, to sign or to waive in the place of the person', async () => {
+  const project = await start(box('brief'), box('seen', { type: 'signature' }));
+  const words = async () =>
+    Promise.all(
+      ['person', 'rulings'].map((name) =>
+        readFile(join(project.root, `.dummy-proof/${name}.jsonl`), 'utf8').catch(() => 'gone'),
+      ),
+    );
+  const [{ tools: known }] = (await play(project.root, [{ tools: true }])).map((said) => JSON.parse(said));
+  const names = (known as { name: string }[]).map(({ name }) => name);
+  expect(names.sort()).toEqual(['ask', 'prove', 'state', 'waiver_request', 'where']);
+  const waiver = { box: 'brief', why: 'There is no brief', reason: 'Fine', waive: true };
+  await play(project.root, [
+    { call: 'ask', input: { questions: [question] } },
+    { call: 'waiver_request', input: { box: 'brief', why: 'There is no brief' } },
+  ]);
+  const [first, second] = await pendingOf(project);
+  const events = JSON.parse(await readFile(join(pluginFolder, 'hooks/hooks.json'), 'utf8')).hooks;
+  const all = { ...waiver, id: 'id' in (second ?? {}) ? Reflect.get(second ?? {}, 'id') : '' };
+  await play(project.root, [
+    ...names.flatMap((call) => [
+      { call, input: all },
+      { call, input: { box: 'seen' } },
+    ]),
+    // What it answers in its own words is not an answer.
+    {
+      call: 'ask',
+      input: { questions: [{ ...question, answer: 'Beta', id: Reflect.get(first ?? {}, 'id') }] },
+    },
+    ...Object.keys(events).map((event) => ({ event, with: { ...all, answers: [all], act: 'waive' } })),
+  ]);
+  expect(await words()).toEqual(['', '']);
+  expect((await gateOf(project, place)).missing).toEqual(['brief', 'seen']);
+  for (const program of ['hook', 'server']) {
+    const code = await readFile(join(pluginFolder, `dist/${program}.mjs`), 'utf8');
+    expect(code, program).not.toContain('"the person"');
+    expect(code, program).not.toContain('answerWaiver');
+  }
 });

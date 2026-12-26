@@ -11,6 +11,7 @@ import {
   type Question,
   readState,
   requestWaiver,
+  rulingsOf,
   writableNow,
 } from '@dummy-proof/engine';
 
@@ -46,6 +47,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
+    rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer }) => ({ id, text, answer })),
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
   };
@@ -58,8 +60,8 @@ export const tools: Record<string, Tool> = {
   state: {
     title: 'Where the project is',
     description:
-      'Reads the stage, the batch at work, each box of the gate with what it expects, what waits for the person, and ' +
-      'what can be written now. Read it before you start, and after each proof.',
+      'Reads the stage, the batch at work, each box of the gate with what it expects, what waits for the person, the ' +
+      'last rulings they gave, and what can be written now. Read it before you start, and after each proof.',
     takes: {},
     isReadOnly: true,
     run: stateOf,
@@ -97,7 +99,8 @@ export const tools: Record<string, Tool> = {
     title: 'Ask the person',
     description:
       'Puts questions in front of the person, who answers when they can. It returns at once: go on with what does not ' +
-      'depend on the answer, or stop. The answers come as a message.',
+      'depend on the answer, or stop. The answers come as a message. Each one is a ruling, with an id like R-12: write ' +
+      'it down where it applies, in the specs or in a decision record that is still proposed, with its id.',
     takes: {
       questions: {
         type: 'array',
