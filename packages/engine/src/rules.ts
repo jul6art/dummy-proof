@@ -1,4 +1,5 @@
 import { matchesGlob, resolve } from 'node:path';
+import { agreementsFile } from './agreements.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
 import { type Project, readSheet } from './project.ts';
@@ -98,6 +99,17 @@ const isOfGit = (name: string) => name.toLowerCase().split('/').includes('.git')
 const kept = '.dummy-proof/ belongs to the engine: neither a tool nor a command of yours touches it.';
 const instead = 'Read the state with the tool "state", and prove a box with the tool "prove".';
 
+const theirs =
+  'What the person agreed to have run is kept by the app: only the person agrees to more, there.';
+
+/** Whether a path leads to what the person agreed to. It is out of the project, and the app tells where to its plugin. */
+async function isAgreements(project: Project, path: unknown): Promise<boolean> {
+  const file = await agreementsFile(project).catch(() => undefined);
+  if (!file || typeof path !== 'string' || path.includes('\0')) return false;
+  const real = await follow(resolve(project.root, path)).catch(() => undefined);
+  return real !== undefined && folded(real) === folded(file);
+}
+
 /** The words of a decision that was taken, in English and in French, from their start. */
 const decided = /^(accept|done|fait|supersed|remplac|reject|rejet|refus|deprecat|obsol)/;
 
@@ -115,6 +127,7 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
   const { root } = project;
   const [{ stage }, sheet] = [await readState(project), await readSheet(root)];
   const allowed = allowedAt(stage, sheet);
+  if (await isAgreements(project, path)) return refusal(theirs, stage, allowed, askFor);
   let name: string;
   try {
     name = await nameOf(root, path);
@@ -178,7 +191,8 @@ export async function refusalToRead(
 
 /** Why a tool nobody knows cannot be given this path, or nothing when it can. */
 export async function refusalToTouch(project: Project, path: string): Promise<string | undefined> {
-  return (await nameOf(project.root, path).then(isKept, () => false)) ? kept : undefined;
+  if (await nameOf(project.root, path).then(isKept, () => false)) return kept;
+  return (await isAgreements(project, path)) ? theirs : undefined;
 }
 
 /**
@@ -186,7 +200,12 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
  * mistake, not somebody who hides one: the gates do not depend on it.
  */
 export async function refusalToRun(project: Project, command: string): Promise<string | undefined> {
-  if (!/\.dummy-proof(?![\w-])/i.test(command.replace(/["'\\]/g, ''))) return undefined;
+  const said = folded(command.replace(/["'\\]/g, ''));
+  const names = [project.agreements, await agreementsFile(project).catch(() => undefined)];
+  const isTheirs =
+    /DUMMY_PROOF_AGREEMENTS/i.test(said) || names.some((name) => name && said.includes(folded(name)));
+  if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);
-  return refusal(kept, stage, allowedAt(stage, await readSheet(project.root)), instead);
+  const allowed = allowedAt(stage, await readSheet(project.root));
+  return isTheirs ? refusal(theirs, stage, allowed, askFor) : refusal(kept, stage, allowed, instead);
 }

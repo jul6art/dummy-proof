@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -82,6 +82,46 @@ it('reads no agreement that is in the project, or that was given for another one
       reason: 'not-agreed',
     });
   }
+});
+
+it('finds the agreements of an app whose folder is behind a link', async () => {
+  const [real, home, packs] = [await folder(), await folder(), await folder()];
+  await symlink(real, join(home, 'config'));
+  const project = { ...(await cloned()), agreements: join(home, 'config/agreements.json') };
+  const sources = { core, packs };
+  expect(await prove(project, stage, 'lint')).toMatchObject({ reason: 'not-agreed' });
+  expect(await refusalToStop(project)).toContain('brief');
+  expect(await agree(project, sources, (await waitingIn(project, sources))?.print ?? '')).toBe(true);
+  expect(Object.keys(JSON.parse(await readFile(join(real, 'agreements.json'), 'utf8')))).toEqual([
+    project.root,
+  ]);
+  expect((await prove(project, stage, 'lint')).passed).toBe(true);
+});
+
+it.each(['linked.json', 'lost.json', 'folder.json', 'file/agreements.json'])(
+  'takes agreements it cannot read for none, and never the ones of the project by another way: %s',
+  async (name) => {
+    const home = await folder();
+    const project = { ...(await cloned()), agreements: join(home, name) };
+    await put(project, 'agreements.json', JSON.stringify({ [project.root]: { commands: [leaves] } }));
+    await symlink(join(project.root, '.dummy-proof/agreements.json'), join(home, 'linked.json'));
+    await symlink(join(home, 'nowhere'), join(home, 'lost.json'));
+    await mkdir(join(home, 'folder.json'));
+    await writeFile(join(home, 'file'), '');
+    expect(await prove(project, stage, 'lint')).toMatchObject({ reason: 'not-agreed' });
+    // The agent is still held to what it can do.
+    expect(await refusalToStop(project)).toContain('brief');
+    const sources = { core, packs: await folder() };
+    const print = (await waitingIn(project, sources))?.print ?? '';
+    expect(await agree(project, sources, print).catch(() => false)).toBe(false);
+  },
+);
+
+it('touches nothing for a command nobody agreed to', async () => {
+  const project = await cloned();
+  await writeFile(join(project.root, 'report.xml'), 'Of the run before');
+  expect(await prove(project, stage, 'suite')).toMatchObject({ reason: 'not-agreed' });
+  expect(await readFile(join(project.root, 'report.xml'), 'utf8')).toBe('Of the run before');
 });
 
 it('shows all that would run, and keeps the agreement to that alone', async () => {

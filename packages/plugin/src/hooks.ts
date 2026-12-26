@@ -46,7 +46,7 @@ function* textsOf(value: unknown): Generator<string> {
 async function refusalToOther(project: Project, input: unknown): Promise<string | undefined> {
   for (const text of textsOf(input)) {
     const path = text.replace(/^file:\/\//, '');
-    if (/\.dummy-proof/i.test(path) && path.length < 4_096 && !/[\r\n]/.test(path)) {
+    if (/\.dummy-proof|agreements\.json$/i.test(path) && path.length < 4_096 && !/[\r\n]/.test(path)) {
       const refused = await refusalToTouch(project, path);
       if (refused) return refused;
     }

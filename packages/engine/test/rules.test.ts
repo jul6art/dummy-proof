@@ -24,7 +24,9 @@ import {
   prove,
   readState,
   refusalToRead,
+  refusalToRun,
   refusalToStop,
+  refusalToTouch,
   refusalToWrite,
   requestWaiver,
   startBatch,
@@ -134,6 +136,26 @@ describe('what the agent writes', () => {
     expect(await refusalToWrite(project, 'conf/other.json')).toBeUndefined();
     await write(project, 'conf/settings.json', '{}');
     expect(await noteStrays(project)).toContain('conf/settings.json');
+  });
+
+  it('is never what the person agreed to have run', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    const file = project.agreements ?? '';
+    await goTo(project, 4);
+    const theirs = 'only the person agrees to more';
+    expect(await refusalToWrite(project, file)).toContain(theirs);
+    expect(await refusalToTouch(project, file)).toContain(theirs);
+    for (const command of [
+      `echo '{}' > "${file}"`,
+      'node -e "write(process.env.DUMMY_PROOF_AGREEMENTS)"',
+      'cat $DUMMY_PROOF_AGREEMENTS',
+    ]) {
+      expect(await refusalToRun(project, command), command).toContain(theirs);
+    }
+    // Another file out of the project is the business of the person.
+    expect(await refusalToWrite(project, `${file}.txt`)).toBeUndefined();
+    expect(await refusalToTouch(project, `${file}.txt`)).toBeUndefined();
+    expect(await refusalToRun(project, 'npm test')).toBeUndefined();
   });
 
   it('names the stage of what it refuses', async () => {

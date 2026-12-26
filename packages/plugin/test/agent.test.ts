@@ -322,10 +322,12 @@ describe('the hooks', () => {
     expect(read(said[2]).value).toMatchObject({ stage: 0 });
   });
 
-  it('keep the state from the tools of the other servers', async () => {
-    const { root } = await start();
+  it('keep the state, and what the person agreed to, from the tools of the other servers', async () => {
+    const project = await start();
+    const { root } = project;
+    const env = await agreeTo(project);
     const use = (tool: string, input: object) => ({ use: tool, input });
-    const said = await play(root, [
+    const steps = [
       use('mcp__files__write', { path: join(root, '.dummy-proof/state.json'), content: '{}' }),
       use('mcp__files__edit', {
         edits: [{ target: { uri: `file://${root}/docs/../.dummy-proof/person.jsonl` } }],
@@ -333,9 +335,13 @@ describe('the hooks', () => {
       use('mcp__files__write', { path: 'docs/a.md', content: 'See .dummy-proof/state.json\nand the rest' }),
       use('mcp__tickets__create', { title: 'About .dummy-proof/state.json' }),
       use('mcp__plugin_dummy-proof_state__ask', { text: '.dummy-proof/state.json' }),
-    ]);
+      use('mcp__files__write', { path: env.DUMMY_PROOF_AGREEMENTS, content: '{}' }),
+      use('Write', { file_path: env.DUMMY_PROOF_AGREEMENTS, content: '{}' }),
+    ];
+    const said = await play(root, steps, { env });
     const kept = expect.stringContaining('belongs to the engine');
-    expect(said).toEqual([kept, kept, 'done', 'done', 'done']);
+    const theirs = expect.stringContaining('only the person agrees to more');
+    expect(said).toEqual([kept, kept, 'done', 'done', 'done', theirs, theirs]);
   });
 
   it('tell where the project is when a session starts, and keep the journal', async () => {
@@ -457,6 +463,14 @@ describe('the plugin', () => {
 });
 
 describe('the server', () => {
+  it('is told by its file where the agreements are, and what runs it', async () => {
+    const { mcpServers } = JSON.parse(await readFile(join(pluginFolder, '.mcp.json'), 'utf8'));
+    // The agent can keep its environment from the servers: what they need is named there.
+    const { env } = mcpServers.state;
+    expect(Object.keys(env)).toEqual(['DUMMY_PROOF_AGREEMENTS', 'DUMMY_PROOF_RUNTIME']);
+    for (const [name, value] of Object.entries(env)) expect(value).toBe(`\${${name}:-}`);
+  });
+
   it('has no tool that signs, waives or ticks without a proof', async () => {
     const { root } = await start();
     const [listed] = await play(root, [{ tools: true }]);

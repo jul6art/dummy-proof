@@ -50,6 +50,21 @@ it('shows the pack of a project with its commands until it is taken, as it was s
   });
   expect(await keeper().waiting(root)).toBeUndefined();
 
+  // A command that comes later is asked about alone, and the pack stays taken.
+  const stage = join(root, '.dummy-proof/stages/0.yaml');
+  const before = readFileSync(stage, 'utf8');
+  writeFileSync(
+    stage,
+    before.replace(
+      /type: file\n\s*path: .*/,
+      'type: command\n      command: [node, lint.mjs]\n      prints: ok',
+    ),
+  );
+  const later = await packs.waiting(root);
+  expect(later).toEqual({ commands: [['node', 'lint.mjs']], print: expect.any(String) });
+  expect(await packs.agree(root, later?.print ?? '')).toBe(true);
+  expect(await keeper().waiting(root)).toBeUndefined();
+
   put('batch.yaml', box.replace('audit.mjs', 'other.mjs'));
   expect(await keeper().waiting(root)).toMatchObject({ commands: [['node', 'other.mjs']] });
 });

@@ -1,8 +1,8 @@
-import { basename, dirname } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { type Expected, isCommand } from './expected.ts';
-import { isIn, read } from './files.ts';
+import { follow, isIn, read } from './files.ts';
 import { type Project, readSheet } from './project.ts';
 import { filesAt } from './tree.ts';
 
@@ -22,14 +22,24 @@ function readAll(text: string | undefined): Record<string, unknown> {
   }
 }
 
+/**
+ * Where the agreements really are: the folder of the app can be behind a link of the person. In the project, they would
+ * be some that a repository gives itself: there are none.
+ */
+export async function agreementsFile({ root, agreements }: Project): Promise<string | undefined> {
+  const file = agreements && (await follow(resolve(agreements)));
+  return file && !isIn(root, file) ? file : undefined;
+}
+
 /** All the agreements of the person, by the folder of each project. */
 export const agreementsIn = async (file: string): Promise<Record<string, unknown>> =>
   readAll(await read(dirname(file), basename(file)));
 
-/** Without a place to look, there is no agreement. In the project, it would be one that a repository gives itself. */
-export async function agreementOf({ root, agreements }: Project): Promise<Agreement> {
-  if (!agreements || isIn(root, agreements)) return { commands: [] };
-  const all = await agreementsIn(agreements);
+/** Without a place to look, or when it cannot be read, there is no agreement. */
+export async function agreementOf(project: Project): Promise<Agreement> {
+  const { root } = project;
+  const file = await agreementsFile(project).catch(() => undefined);
+  const all = file ? await agreementsIn(file).catch((): Record<string, unknown> => ({})) : {};
   const { pack, commands } = Object(Object.hasOwn(all, root) ? all[root] : {}) as Record<string, unknown>;
   return {
     ...(typeof pack === 'string' ? { pack } : {}),
