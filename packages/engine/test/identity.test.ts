@@ -160,7 +160,14 @@ describe('the identity sheet', () => {
       `AKIA${'A1B2'.repeat(4)}`,
       `sk-${'a1B2'.repeat(8)}`,
       'https://me:word@example.com/clinic.git',
-      'https://token@example.com/clinic.git',
+      `https://${'a1B2'.repeat(8)}@example.com/clinic.git`,
+      'https://:word@example.com/clinic.git',
+      `hf${'_'}${'aBcD'.repeat(9)}`,
+      `SG${'.'}${'a1B2'.repeat(5)}.${'a1B2'.repeat(5)}`,
+      `dop${'_'}v1_${'a1b2'.repeat(16)}`,
+      `pypi${'-'}${'a1B2'.repeat(12)}`,
+      `ya29${'.'}${'a1B2'.repeat(8)}`,
+      `123456789${':'}${'a1B2'.repeat(8)}abc`,
       '-----BEGIN RSA PRIVATE KEY-----',
     ]) {
       const refused = fillIdentity(project, { remote: secret });
@@ -186,6 +193,8 @@ describe('the identity sheet', () => {
       });
     }
     expect(await text(project, 'project.yaml')).toBe(before);
+    // A name before the address is the usual form of this one.
+    await fillIdentity(project, { remote: 'https://clinic@dev.example.com/clinic/_git/app' });
   });
 
   it('does not count a value that somebody broke by hand', async () => {
@@ -246,7 +255,10 @@ describe('where the documents are kept', () => {
   it('can change at the kickoff, one way and back', async () => {
     const project = await start();
     git(project, 'init', '-q');
-    await keepBrief(project, [{ from: 'Typed', text: 'A clinic' }]);
+    await keepBrief(project, [
+      { from: 'Typed', text: 'A clinic' },
+      { from: 'My brief é (1).pdf', text: Uint8Array.of(0x25, 0x50, 0xff) },
+    ]);
     expect(seen(project)).toContain('docs/history.md');
     await fillIdentity(project, { documents: 'local' });
     expect(seen(project)).toEqual(['ready.md', '']);
@@ -263,6 +275,10 @@ describe('where the documents are kept', () => {
     await writeFile(join(project.root, 'docs/specs.md'), 'Mine\n');
     await expect(fillIdentity(project, { documents: 'local' })).rejects.toMatchObject({ code: 'exists' });
     await rm(join(project.root, 'docs/specs.md'));
+    await mkdir(join(project.root, 'docs/brief'));
+    await writeFile(join(project.root, 'docs/brief/mine.txt'), 'Mine\n');
+    await expect(fillIdentity(project, { documents: 'local' })).rejects.toMatchObject({ code: 'exists' });
+    await rm(join(project.root, 'docs/brief'), { recursive: true });
     git(project, 'add', '.dummy-proof');
     await expect(fillIdentity(project, { documents: 'local' })).rejects.toMatchObject({ code: 'exists' });
     expect(await text(project, 'project.yaml')).toBe(sheet);

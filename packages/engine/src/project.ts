@@ -81,6 +81,11 @@ export async function keepDocuments({ root }: Project, kept: Documents): Promise
     }
     const later = ours.filter((path) => path !== 'docs/history.md' && path !== 'docs/brief/');
     const theirs = isHidden ? [] : await filesAt(root, [hidden.path, ...later], { withLinks: true });
+    // The history of the project names the files that came with the brief. Any other one is of the person.
+    const told = (await read(root, 'docs/history.md')) ?? '';
+    for (const file of isHidden ? [] : await filesAt(root, ['docs/brief'], { withLinks: true })) {
+      if (!told.includes(`](${encodeURI(file.slice('docs/'.length))})`)) theirs.push(file);
+    }
     if (theirs.length > 0) {
       throw new EngineError('exists', `The documents cannot stay out of git: ${theirs.join(', ')}`);
     }

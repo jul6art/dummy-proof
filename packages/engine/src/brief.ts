@@ -21,7 +21,9 @@ const nameFor = (from: string): string =>
   from
     .replace(/[^\p{L}\p{N}._ -]/gu, '-')
     .replace(/^[. ]+|[. ]+$/g, '')
-    .slice(-100) || 'brief';
+    .slice(-100)
+    // Names of devices, on Windows.
+    .replace(/^(con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i, '_$1') || 'brief';
 
 async function keepBeside(root: string, path: string, content: Uint8Array): Promise<void> {
   const file = await inside(root, path);
@@ -36,9 +38,7 @@ async function keepBeside(root: string, path: string, content: Uint8Array): Prom
 
 const history = 'docs/history.md';
 const isPiece = (text: unknown): boolean =>
-  typeof text === 'string'
-    ? text.trim() !== '' && !/[\0\ufffd]/.test(text)
-    : (text as Uint8Array)?.length > 0;
+  typeof text === 'string' ? text.trim() !== '' && !text.includes('\0') : (text as Uint8Array)?.length > 0;
 const isLine = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= 300 && !/\p{Cc}/u.test(value);
 

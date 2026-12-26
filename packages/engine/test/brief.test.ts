@@ -68,6 +68,17 @@ describe('the brief', () => {
     expect(await history(project)).toBe(kept);
   });
 
+  it('is kept to the last sign, even one that says that something was lost before', async () => {
+    const project = await start();
+    await keepBrief(project, [
+      { from: 'an export', text: 'A clinic \ufffd bookings' },
+      { from: 'CON.pdf', text: Uint8Array.of(0x25, 0x50) },
+    ]);
+    expect(await history(project)).toContain('A clinic \ufffd bookings');
+    // A name that no file can have on Windows.
+    expect(await history(project)).toContain('[CON.pdf](brief/_CON.pdf)');
+  });
+
   it('is a text, at the kickoff', async () => {
     const project = await start();
     for (const wrong of [
