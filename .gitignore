@@ -1,0 +1,42 @@
+# Dependencies and build output
+node_modules/
+dist/
+out/
+release/
+coverage/
+.angular/
+*.tsbuildinfo
+*.tgz
+
+# Test output
+test-results/
+playwright-report/
+blob-report/
+
+# Secrets and local configuration: nothing of the kind is ever committed
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+*.keystore
+*.provisionprofile
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Working documents of the maintainers (specifications, decision records, mockups) and the
+# files of their coding agents: they live on the maintainers' machines, not in the repository.
+/docs/
+/CLAUDE.md
+/CLAUDE.local.md
+/AGENTS.md
+/.claude/
+/.codex/
+/.dummy-proof/
