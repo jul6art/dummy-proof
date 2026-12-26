@@ -157,8 +157,8 @@ export interface Bridge {
   fillField(path: string, field: IdentityField, words: string): Promise<Outcome>;
   /** Takes what is usual for all the fields that wait. */
   keepUsual(path: string): Promise<Outcome>;
-  /** Makes the folder a repository. Nothing is committed. */
-  makeRepository(path: string): Promise<Outcome>;
+  /** Makes the folder a repository, with the address they were shown. Nothing is committed. */
+  makeRepository(path: string, remote?: string): Promise<Outcome>;
   /**
    * Lets a box or a file go for a reason, or refuses to without one. `seen` is when the last proof on screen was
    * taken. Says no when it is not the same any more.

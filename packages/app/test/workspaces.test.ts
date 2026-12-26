@@ -291,7 +291,10 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.fill(root, 'visibility', 'for my friends')).toBe('damaged');
   expect(await workspaces.fill(root, 'constructor', 'x')).toBe('damaged');
   expect(await workspaces.fill(root, 'url', `sk-ant-${'a1B2'.repeat(12)}`)).toBe('secret');
-  expect(await workspaces.repository(root)).toBe('kept');
+  const address = 'https://example.com/clinic.git';
+  expect(await workspaces.fill(root, 'remote', address)).toBe('kept');
+  expect(await workspaces.repository(root, 'https://example.com/other.git')).toBe('changed');
+  expect(await workspaces.repository(root, address)).toBe('kept');
   expect(await workspaces.repository(root)).toBe('exists');
   expect(await workspaces.usual(root)).toBe('kept');
   expect(await workspaces.identity(root)).toMatchObject({

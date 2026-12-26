@@ -115,6 +115,7 @@ export const fr: Catalogue = {
   'identity.repository.none':
     "Ce dossier n'est pas encore un dépôt git. Sans dépôt, aucun test ne peut être prouvé.",
   'identity.repository.make': 'En faire un dépôt',
+  'identity.repository.address': 'Son adresse sera {address}, celle de cette fiche.',
   'identity.repository.above': "Ce dossier fait partie d'un dépôt plus grand. Il est utilisé tel quel.",
   'identity.public': 'Le dépôt sera public et vos documents y sont : votre brief sera public aussi.',
   'identity.local': "S'ils restent hors du dépôt :",
@@ -167,6 +168,7 @@ export const fr: Catalogue = {
   'ask.more': 'Voir plus',
   'ask.held': "Vos réponses sont enregistrées. L'agent les recevra dès qu'il pourra les lire.",
   'ask.page': "Ce que l'agent vous demande",
+  'ask.fills': "Votre réponse s'écrit dans la fiche d'identité, sous « {field} ».",
   'ask.why': 'Pourquoi cette option est recommandée : {why}',
   'ask.own': 'Une autre réponse',
   'ask.own.field': 'Votre réponse',

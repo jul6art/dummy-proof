@@ -1,7 +1,7 @@
 import type { IdentityField, Question } from '../../electron/api';
 import type { PlainKey } from './en';
 import type { Translator } from './translator';
-import { drawn } from './written';
+import { commandLine, drawn } from './written';
 
 const labels: Record<IdentityField, PlainKey> = {
   name: 'field.name',
@@ -68,6 +68,8 @@ export function valueText(field: IdentityField, value: unknown, t: Translator): 
   const words = wordsOf(value);
   const read = Object.hasOwn(known[field] ?? {}, words) ? known[field]?.[words] : undefined;
   if (read) return t.text(read);
+  // A letter that looks like another one leads elsewhere.
+  if (words && ['remote', 'url', 'domain'].includes(field)) return commandLine([words]);
   if (!languages.includes(field)) return drawn(words);
   return words
     .split(',')

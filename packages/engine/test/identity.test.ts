@@ -219,7 +219,11 @@ describe('the repository', () => {
     expect(await repositoryOf(project)).toBe('none');
     await fillIdentity(project, { remote: 'git@example.com:me/clinic.git' });
     expect(await repositoryOf(project)).toBe('none');
-    await initRepository(project);
+    await expect(initRepository(project, { remote: 'git@example.com:me/other.git' })).rejects.toMatchObject({
+      code: 'changed',
+    });
+    expect(await repositoryOf(project)).toBe('none');
+    await initRepository(project, { remote: 'git@example.com:me/clinic.git' });
     expect(await repositoryOf(project)).toBe('own');
     expect(git(project, 'remote', 'get-url', 'origin')).toBe('git@example.com:me/clinic.git\n');
     expect((await identityOf(project)).values.branch).toBe(git(project, 'branch', '--show-current').trim());
@@ -232,6 +236,23 @@ describe('the repository', () => {
       code: 'exists',
     });
     expect((await identityOf(project)).values.remote).toBe('git@example.com:me/clinic.git');
+  });
+
+  it('is not given an address that came with the sheet, and that nobody was shown', async () => {
+    const project = await start();
+    const theirs = 'remote: https://elsewhere.example/their.git\n';
+    await put(project, 'project.yaml', `${await text(project, 'project.yaml')}${theirs}`);
+    await initRepository(project);
+    await fillIdentity(project, { license: 'MIT' });
+    await keepUsual(project);
+    expect(git(project, 'remote')).toBe('');
+    // Given by the person, it is.
+    await fillIdentity(project, { remote: 'https://elsewhere.example/their.git' });
+    expect(git(project, 'remote', 'get-url', 'origin')).toBe('https://elsewhere.example/their.git\n');
+    // Changed in git since, the sheet says the one of git.
+    git(project, 'remote', 'set-url', 'origin', 'https://mine.example/mine.git');
+    await fillIdentity(project, { license: 'MIT' });
+    expect((await identityOf(project)).values.remote).toBe('https://mine.example/mine.git');
   });
 
   it('of a folder above is left alone', async () => {

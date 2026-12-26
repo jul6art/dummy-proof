@@ -22,7 +22,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   identity: (path) => ipcRenderer.invoke('project:identity', path),
   fillField: (path, field, words) => ipcRenderer.invoke('project:fill', path, field, words),
   keepUsual: (path) => ipcRenderer.invoke('project:usual', path),
-  makeRepository: (path) => ipcRenderer.invoke('project:repository', path),
+  makeRepository: (path, remote) => ipcRenderer.invoke('project:repository', path, remote),
   answerWaiver: (path, id, seen, reason) =>
     ipcRenderer.invoke('project:answer-waiver', path, id, seen, reason),
   connections: (path) => ipcRenderer.invoke('project:connections', path),

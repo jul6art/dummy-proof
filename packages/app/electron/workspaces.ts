@@ -273,8 +273,8 @@ export class Workspaces {
     return this.act(path, keepUsual);
   }
 
-  repository(path: string): Promise<Outcome> {
-    return this.act(path, initRepository);
+  repository(path: string, remote?: string): Promise<Outcome> {
+    return this.act(path, (project) => initRepository(project, remote === undefined ? {} : { remote }));
   }
 
   private async act(path: string, act: (project: Project) => Promise<void>): Promise<Outcome> {

@@ -37,16 +37,24 @@ async function link(root: string, address: unknown): Promise<void> {
   }
 }
 
-/** Makes the folder a repository, when the person agrees to it. One that is there, or above, is left as it is. */
-export async function initRepository(project: Project): Promise<void> {
+/**
+ * Makes the folder a repository, when the person agrees to it. One that is there, or above, is left as it is. `remote` is
+ * the address of the sheet when they were shown it: the sheet can have come with the folder, from somebody else.
+ */
+export async function initRepository(project: Project, { remote }: { remote?: string } = {}): Promise<void> {
   const { root } = project;
   await alone(root, async () => {
+    if (remote !== undefined && remote !== (await identityOf(project)).values.remote)
+      throw new EngineError('changed', 'The address of the repository has changed since it was read');
     if ((await repositoryOf(project)) !== 'none')
       throw new EngineError('exists', 'There is a repository already');
     if ((await git(root, 'init', '-q')) === undefined)
       throw new EngineError('damaged', 'Git made no repository');
     const { branch } = await fromGit(root);
-    await fillIn(project, branch === undefined ? {} : { branch });
+    await fillIn(project, {
+      ...(branch === undefined ? {} : { branch }),
+      ...(remote === undefined ? {} : { remote }),
+    });
     // Nothing could be compared before.
     await takeReference(project);
   });
@@ -86,11 +94,13 @@ export async function fillIn(project: Project, given: Identity): Promise<void> {
     throw new EngineError('exists', 'The repository of the project has another address already');
   }
   if (documents !== undefined && documents !== values.documents) await move(project, documents as Documents);
-  const whole: Identity = { ...(await fromGit(root)), ...values, ...given };
+  // What git says of the address is what is true, whatever the sheet came with.
+  const { remote: said, ...known } = await fromGit(root);
+  const whole: Identity = { ...known, ...values, ...(said === undefined ? {} : { remote: said }), ...given };
   for (const [name] of all) {
     if (whole[name] !== undefined && whole[name] !== values[name]) document.set(name, whole[name]);
   }
   await write(root, sheet, document.toString({ lineWidth: 0 }));
-  await link(root, whole.remote);
+  await link(root, remote);
   await log(project, 'identity', { fields: Object.keys(given) });
 }

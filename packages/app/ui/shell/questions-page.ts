@@ -13,7 +13,7 @@ import { Button } from '../kit/button';
 import { type Choice, Choices, Writing } from '../kit/inputs';
 import { Meter } from '../kit/meter';
 import { Card } from '../kit/surfaces';
-import { optionText } from '../text/identity';
+import { labelOf, optionText } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { Outside } from './outside';
@@ -48,6 +48,9 @@ import { WaiverCard } from './waiver-card';
               <dp-outside />
             }
             <p class="hint">{{ 'ask.why' | t: { why: drawn(one.question.why) } }}</p>
+            @if (one.question.field; as field) {
+              <p class="hint">{{ 'ask.fills' | t: { field: labelOf(field, translator) } }}</p>
+            }
           </dp-card>
         } @else {
           <dp-waiver-card [path]="path()" [request]="one" />
@@ -78,7 +81,8 @@ export class QuestionsPage {
   readonly back = output<void>();
   protected readonly requests = inject(Requests);
   protected readonly drawn = drawn;
-  private readonly translator = inject(Translator);
+  protected readonly translator = inject(Translator);
+  protected readonly labelOf = labelOf;
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly questions = computed(() =>

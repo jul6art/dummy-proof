@@ -145,13 +145,22 @@ describe('the identity sheet on screen', () => {
     expect(bridge.makeRepository).not.toHaveBeenCalled();
     set({ ...started, repository: 'own' });
     await press('Make it a repository');
-    expect(bridge.makeRepository).toHaveBeenCalledExactlyOnceWith('/work/clinic');
+    expect(bridge.makeRepository).toHaveBeenCalledExactlyOnceWith('/work/clinic', undefined);
     expect(page.textContent).not.toContain('not a git repository yet');
     set({ ...started, missing: ['license'], usual: {}, repository: 'own' });
     await press('Take what is usual for the rest');
     expect(bridge.keepUsual).toHaveBeenCalledExactlyOnceWith('/work/clinic');
     expect(page.textContent).not.toContain('Take what is usual');
     expect(page.textContent).not.toContain('Every field is filled.');
+  });
+
+  it('shows the address that the repository would have, whoever wrote it in the sheet', async () => {
+    // The third letter is not the one it looks like.
+    const remote = 'https://ex\u0430mple.com/clinic.git';
+    const { bridge, page, press } = await show({ ...started, values: { ...started.values, remote } });
+    expect(page.textContent).toContain('Its address will be "https://ex\\u{430}mple.com/clinic.git"');
+    await press('Make it a repository');
+    expect(bridge.makeRepository).toHaveBeenCalledExactlyOnceWith('/work/clinic', remote);
   });
 
   it('says when it is complete, and when it cannot be read', async () => {

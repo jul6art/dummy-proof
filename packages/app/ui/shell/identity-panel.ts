@@ -38,6 +38,9 @@ import { Workbench } from './workbench';
       @if (sheet(); as sheet) {
         @if (sheet.repository === 'none') {
           <p class="hint">{{ 'identity.repository.none' | t }}</p>
+          @if (address(); as address) {
+            <p class="hint">{{ 'identity.repository.address' | t: { address: shown('remote', address) } }}</p>
+          }
           <button dpButton (click)="make()">{{ 'identity.repository.make' | t }}</button>
         } @else if (sheet.repository === 'above') {
           <p class="hint">{{ 'identity.repository.above' | t }}</p>
@@ -135,6 +138,11 @@ export class IdentityPanel {
     const field = this.editing();
     return field && hintOf(field);
   });
+  /** The one of the sheet, that git does not know: the person reads it before it is given to git. */
+  protected readonly address = computed(() => {
+    const remote = this.sheet()?.values.remote;
+    return typeof remote === 'string' ? remote : undefined;
+  });
   protected readonly hasUsual = computed(() => Object.keys(this.sheet()?.usual ?? {}).length > 0);
   protected readonly isPublic = computed(() => {
     const { visibility, documents } = this.sheet()?.values ?? {};
@@ -200,8 +208,15 @@ export class IdentityPanel {
     void this.act((path) => this.bridge.keepUsual(path)).then(() => this.focus('.identity-row'));
   }
 
+  protected shown(field: IdentityField, value: string): string {
+    return valueText(field, value, this.translator);
+  }
+
   protected make(): void {
-    void this.act((path) => this.bridge.makeRepository(path)).then(() => this.focus('.identity-row'));
+    const address = this.address();
+    void this.act((path) => this.bridge.makeRepository(path, address)).then(() =>
+      this.focus('.identity-row'),
+    );
   }
 
   /** Says whether it was written. What was refused stays where it is, for the person to change it. */

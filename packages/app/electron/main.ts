@@ -121,7 +121,9 @@ function serveProjects(
     workspaces.fill(list.check(path), checkText(field), checkText(words)),
   );
   answer('project:usual', (path) => workspaces.usual(list.check(path)));
-  answer('project:repository', (path) => workspaces.repository(list.check(path)));
+  answer('project:repository', (path, remote) =>
+    workspaces.repository(list.check(path), remote === undefined ? undefined : checkText(remote)),
+  );
   answer('project:answer-waiver', (path, id, seen, reason) =>
     workspaces.answerWaiver(
       list.check(path),

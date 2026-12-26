@@ -134,6 +134,8 @@ describe('the page of the questions', () => {
       expect(languages).not.toContain(said);
     }
     expect(languages).toContain('English, Brazilian Portuguese');
+    // Whatever the agent says that it asks for.
+    expect(languages).toContain('under "Languages of the interface"');
     // The engine is given the value, not its words.
     await pick(1);
     bridge.rule.mockResolvedValueOnce('exists');
