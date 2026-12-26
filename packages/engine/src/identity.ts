@@ -241,7 +241,8 @@ export function valueFrom(name: string, words: string): unknown {
   const isRun = name === 'testCommand' || name === 'localStack';
   const parts = () =>
     words
-      .split(',')
+      // A pattern has its own, between braces.
+      .split(/,(?![^{}]*\})/)
       .map((one) => one.trim())
       .filter(Boolean);
   const value = isRun ? commandFrom(words) : isList(name) ? parts() : words.trim();

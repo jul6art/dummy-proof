@@ -160,7 +160,7 @@ describe('the stack', () => {
     });
     const fields: [string, string, string][] = [
       ['code', 'src, tests, package.json', 'src'],
-      ['testFiles', 'tests, src/**/*.test.ts', 'tests'],
+      ['testFiles', 'tests, src/**/*.test.{ts,tsx}', 'tests'],
       ['testCommand', 'npm test -- --outputFile "var/my report.xml"', 'npm test'],
       ['testReport', 'var/junit.xml', 'junit.xml'],
       ['localStack', "docker compose up '--wait'", 'npm start'],
@@ -174,7 +174,7 @@ describe('the stack', () => {
       tests: {
         command: ['npm', 'test', '--', '--outputFile', 'var/my report.xml'],
         report: 'var/junit.xml',
-        files: ['tests', 'src/**/*.test.ts'],
+        files: ['tests', 'src/**/*.test.{ts,tsx}'],
       },
       stack: { command: ['docker', 'compose', 'up', '--wait'] },
     });
