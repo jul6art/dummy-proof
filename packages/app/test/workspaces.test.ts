@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -182,11 +190,28 @@ it('records the answers of the person, and tells the agent once, when it reads a
   await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false));
   await note(project, 'Stop');
   await new Promise((done) => setTimeout(done, 300));
-  expect(say).toHaveBeenCalledExactlyOnceWith(root, [
-    { id, ruling: expect.objectContaining({ id: 'R-1', answer: 'Neither, "Gamma"' }) },
-  ]);
+  expect(say).toHaveBeenCalledExactlyOnceWith(
+    root,
+    [{ id, ruling: expect.objectContaining({ id: 'R-1', answer: 'Neither, "Gamma"' }) }],
+    undefined,
+  );
   // Answered already, nothing is recorded over it.
   expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe(false);
+});
+
+it('says which language the conversation of the project is in', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  appendFileSync(join(root, '.dummy-proof/project.yaml'), 'conversation: de\n');
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  const [id = ''] = await ask(project, [question]);
+  await workspaces.rule(root, [{ id, answer: 'Größer, bitte' }]);
+  expect(say).toHaveBeenCalledExactlyOnceWith(
+    root,
+    [{ id, ruling: expect.objectContaining({ answer: 'Größer, bitte' }) }],
+    { language: 'de', name: 'German' },
+  );
 });
 
 it('keeps what the agent did not take for the next time', async () => {

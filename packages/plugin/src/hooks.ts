@@ -1,6 +1,7 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import {
   type Answer,
+  conversationOf,
   EngineError,
   gateOf,
   note,
@@ -134,6 +135,16 @@ function fitting(answers: Answer[]): Answer[] {
   return answers.slice(0, count);
 }
 
+/** Everybody is answered in the language they write in, whatever the one of these tools and of the app. */
+async function languageOf(project: Project): Promise<string> {
+  const said = await conversationOf(project);
+  return (
+    `Speak to the person in the language they write to you in${said ? `: ${said.name}, says this project` : ''}. ` +
+    'Your answers and your questions are all in that language. What the hooks, the tools and the app say can be in ' +
+    'another one, and so can the messages the app types for the person: that changes nothing. '
+  );
+}
+
 /** What a session has to know when it starts, and the answers that are told by it. */
 async function welcome(project: Project): Promise<{ words: string; told: Answer[] }> {
   const state = await readState(project);
@@ -158,6 +169,7 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
   const words =
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
     'engine reads, never by what you say, and only the person signs. ' +
+    (await languageOf(project)) +
     'Start with the tool "state" of the plugin dummy-proof. ' +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
   return { words, told };

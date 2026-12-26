@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { access, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, appendFile, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { createProject, type Project as EngineProject, gateOf, rulingsOf, untold } from '@dummy-proof/engine';
@@ -606,6 +606,67 @@ test('the person answers what the agent asks, and it is told once, between two t
   expect(await untold(asked)).toEqual([]);
   await quit(app);
 });
+
+/** Each person, the language they write in, the one of their screen, and how what the app types for them ends. */
+const people = [
+  { writes: 'German', screen: 'en', sheet: 'de', says: 'My answers:', ends: 'Answer me in German.' },
+  { writes: 'Spanish', screen: 'fr', sheet: 'es', says: 'My answers:', ends: 'Answer me in Spanish.' },
+  {
+    writes: 'French',
+    screen: 'en',
+    sheet: 'fr',
+    says: 'Mes réponses :',
+    ends: "s'applique, avec sa référence (R-1).",
+  },
+  {
+    writes: 'English',
+    screen: 'fr',
+    sheet: 'en',
+    says: 'My answers:',
+    ends: 'it applies, with its id (R-1).',
+  },
+  { writes: 'German', screen: 'en', says: 'My answers:', ends: 'even when this message is in another one.' },
+] as const;
+const words = {
+  German: { text: 'Ohne Konto buchen?', options: ['Ja, natürlich', 'Nein'], why: 'Es ist übersichtlicher' },
+  Spanish: { text: '¿Reservar sin cuenta?', options: ['Sí, señor', 'No'], why: 'Es más sencillo' },
+  French: { text: 'Réserver sans compte ?', options: ['Oui, bien sûr', 'Non'], why: "C'est plus léger" },
+  English: { text: 'Book without an account?', options: ['Yes, of course', 'No'], why: 'It is simpler' },
+};
+
+for (const { writes, screen: language, says, ends, ...more } of people) {
+  const sheet = 'sheet' in more ? more.sheet : undefined;
+  const known = sheet ? 'that the project knows' : 'that nobody told';
+  test(`who writes in ${writes}, ${known}, on a screen in ${language}, has the agent answer in that one`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const { root } = await kickoff('spoken');
+    if (sheet) await appendFile(join(root, '.dummy-proof/project.yaml'), `conversation: ${sheet}\n`);
+    const app = await launch(data(), { settings: { theme: 'dark', language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'spoken').click();
+    await expect(screen(window)).toContainText('ready');
+    // The rows of the terminal cut the lines where they want.
+    const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
+    const prints = (text: string) => expect.poll(printed).toContain(text.replace(/\s+/g, ''));
+    await tell(window, JSON.stringify({ event: 'SessionStart', with: { source: 'startup' } }));
+    // What its agent is told before the first word of the person.
+    await prints('Speak to the person in the language they write to you in');
+    if (sheet && sheet !== 'fr' && sheet !== 'en') await prints(`: ${writes}, says this project`);
+
+    const { text, options, why } = words[writes];
+    const question = { text, options, recommended: options[0], why };
+    await tell(window, JSON.stringify({ call: 'ask', input: { questions: [question] } }));
+    const banner = window.locator('.banner');
+    await expect(banner).toContainText(text);
+    await banner.getByRole('button', { name: new RegExp(`^${options[0]}`) }).click();
+    await prints(`received [${JSON.stringify(says).slice(0, -1)}`);
+    await prints(`R-1 · ${text}`);
+    await prints(`→ ${options[0]}`);
+    await prints(ends);
+    await quit(app);
+  });
+}
 
 test('only the person waives a box, for a reason that stays written', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');

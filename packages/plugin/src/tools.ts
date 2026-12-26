@@ -127,7 +127,7 @@ export const tools: Record<string, Tool> = {
         items: {
           type: 'object',
           properties: {
-            text: text('The question, in the language of the conversation'),
+            text: text('The question, in the language the person writes in, like the options and the why'),
             options: {
               type: 'array',
               minItems: 2,

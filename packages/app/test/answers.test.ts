@@ -2,6 +2,8 @@ import type { Answer } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
 import { messageOf } from '../electron/answers.ts';
 
+const en = { language: 'en', answer: '' } as const;
+const fr = { language: 'fr', answer: 'Réponds en français.' } as const;
 const ruling = (id: string, text: string, answer: string): Answer => ({
   id: `q-${id}`,
   ruling: { id, at: '2026-01-09', by: 'the person', question: `q-${id}`, text, answer },
@@ -14,7 +16,7 @@ it('is one message, with the words of the person as they are', () => {
     { id: 'q-3', waiver: { box: 'lint', reason: 'The tool is broken' } },
     { id: 'q-4', waiver: { file: 'src/a.ts' } },
   ];
-  expect(messageOf('en', answers)).toBe(
+  expect(messageOf(en, answers)).toBe(
     `My answers:
 
 R-1 · Without an account?
@@ -30,11 +32,13 @@ I do not let "src/a.ts" go. It is still expected.
 
 Write each ruling down where it applies, with its id (R-1, R-2).`,
   );
-  expect(messageOf('fr', answers)).toContain('Mes réponses :\n\nR-1 · Without an account?');
-  expect(messageOf('fr', answers)).toContain('(R-1, R-2)');
+  const french = messageOf(fr, answers);
+  expect(french).toContain('Mes réponses :\n\nR-1 · Without an account?');
+  // The last words are the ones about the language of the answer.
+  expect(french).toMatch(/\(R-1, R-2\)\.\n\nRéponds en français\.$/);
 });
 
 it('says nothing of rulings when there is none', () => {
   const kept: Answer[] = [{ id: 'q-4', waiver: { box: 'lint' } }];
-  expect(messageOf('en', kept)).toBe('I do not let "lint" go. It is still expected.');
+  expect(messageOf(en, kept)).toBe('I do not let "lint" go. It is still expected.');
 });

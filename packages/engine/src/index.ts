@@ -4,6 +4,7 @@ import manifest from '../package.json' with { type: 'json' };
 export const engineVersion: string = manifest.version;
 
 export type { Box, BoxTemplate, Place } from './checklist.ts';
+export { type Conversation, conversationOf } from './conversation.ts';
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
 export type { Expected, ProofType } from './expected.ts';

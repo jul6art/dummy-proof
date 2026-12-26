@@ -1,5 +1,5 @@
 import type { Answer } from '@dummy-proof/engine';
-import type { Language } from './api.ts';
+import type { Speech } from './speech.ts';
 
 const texts = {
   en: {
@@ -17,7 +17,7 @@ const texts = {
 };
 
 /** What the person answered, as the message they would have typed. The words of the answers are theirs. */
-export function messageOf(language: Language, answers: Answer[]): string {
+export function messageOf({ language, answer }: Speech, answers: Answer[]): string {
   const text = texts[language];
   const rulings = answers.flatMap((one) => ('ruling' in one ? [one.ruling] : []));
   const parts = [
@@ -30,6 +30,7 @@ export function messageOf(language: Language, answers: Answer[]): string {
       return [reason === undefined ? text.kept(what) : text.waived(what, reason)];
     }),
     ...(rulings.length > 0 ? [text.write(rulings.map(({ id }) => id).join(', '))] : []),
+    ...(answer ? [answer] : []),
   ];
   return parts.join('\n\n');
 }

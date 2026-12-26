@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import {
   type Answer,
   advance,
+  type Conversation,
   connectionsOf,
+  conversationOf,
   gateOf,
   isAtRest,
   note,
@@ -67,7 +69,7 @@ async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
 }
 
 /** Types a message in the session of a project. Says whether the agent took it. */
-export type Say = (path: string, answers: Answer[]) => boolean;
+export type Say = (path: string, answers: Answer[], conversation?: Conversation) => boolean;
 
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
@@ -226,7 +228,7 @@ export class Workspaces {
         const project = await this.open(path);
         const answers = project ? await untold(project) : [];
         if (!project || answers.length === 0 || !(await isAtRest(project))) return;
-        if (this.say(path, answers)) await noteTold(project, answers);
+        if (this.say(path, answers, await conversationOf(project))) await noteTold(project, answers);
       });
     this.telling.set(path, next);
     return next;

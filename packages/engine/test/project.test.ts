@@ -208,6 +208,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'openFolders',
       'openProject',
       'connectionsOf',
+      'conversationOf',
       'pendingOf',
       'placeAtWork',
       'readProgress',

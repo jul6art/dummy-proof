@@ -14,6 +14,7 @@ import { origin, scheme, serve } from './page.ts';
 import { foldersOf, type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
+import { speechOf } from './speech.ts';
 import { checkAnswers, checkPlace, checkStage, Workspaces } from './workspaces.ts';
 
 const beside = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -132,8 +133,9 @@ function serveSessions(
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
   workspaces.hasAgent = (path) => sessions.open.includes(path);
-  workspaces.say = (path, answers) =>
-    sessions.open.includes(path) && sessions.send(path, messageOf(language(), answers));
+  workspaces.say = (path, answers, conversation) =>
+    sessions.open.includes(path) &&
+    sessions.send(path, messageOf(speechOf(conversation, language()), answers));
   let agent: Promise<Installed | undefined> | undefined;
   const locate = () => {
     agent = locateAgent();

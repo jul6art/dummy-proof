@@ -18,7 +18,7 @@ Look again at what can have moved. What you say comes from what you have just re
 
 ## Your answer
 
-In the language of the conversation, a few lines for each heading, in this order. Leave out a heading that has nothing to
+In the language the person writes in, a few lines for each heading, in this order. Leave out a heading that has nothing to
 say, except "Waiting on you".
 
 1. **Status**, in one sentence: working (on what, at which stage), waiting (for what, since when), blocked (by what), or
