@@ -80,7 +80,10 @@ export const isAgreed = async (project: Project, command: string[]): Promise<boo
 /** What a box has run, if it runs something: its own command, or the one of the identity sheet. */
 export function commandFor(expected: Expected, sheet: Record<string, unknown>): string[] | undefined {
   const own = 'command' in expected ? expected.command : undefined;
-  const command = own ?? (expected.type === 'tests' ? Object(sheet.tests).command : undefined);
+  // The tests of the batches run at the breakdown too, to see them red.
+  const isOfTests =
+    expected.type === 'tests' || (expected.type === 'breakdown' && expected.holds === 'tests');
+  const command = own ?? (isOfTests ? Object(sheet.tests).command : undefined);
   return isCommand(command) ? command : undefined;
 }
 

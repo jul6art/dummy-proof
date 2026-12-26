@@ -1,14 +1,33 @@
 boxes:
+  - id: batches
+    label:
+      en: The product is cut into batches, and the first one is the foundation
+      fr: Le produit est découpé en lots, et le premier est le socle
+    expects: { type: breakdown, holds: batches }
+  - id: records
+    label:
+      en: Each batch has its decision record, with each of its sections
+      fr: Chaque lot a son ADR, avec chacune de ses parties
+    expects:
+      type: breakdown
+      holds: records
+      # The titles of documents/record.en.md and documents/record.fr.md.
+      sections:
+        - { en: Context, fr: Contexte }
+        - { en: Decision, fr: Décision }
+        - { en: Out of scope, fr: Hors périmètre }
+        - { en: Acceptance tests, fr: Tests d'acceptation }
+        - { en: Consequences, fr: Conséquences }
   - id: acceptance-tests
     label:
-      en: Each batch has its acceptance tests, written before any code
-      fr: Chaque lot a ses tests d'acceptation, écrits avant tout code
-    expects: { type: signature, of: [.dummy-proof/batches] }
+      en: Each batch has its acceptance tests, written and red before any code
+      fr: Chaque lot a ses tests d'acceptation, écrits et rouges avant tout code
+    expects: { type: breakdown, holds: tests }
   - id: no-open-question
     label:
-      en: No question is left open
-      fr: Il ne reste aucune question ouverte
-    expects: { type: signature }
+      en: No question waits for you
+      fr: Aucune question ne vous attend
+    expects: { type: questions }
   - id: rulings
     label:
       en: Each of your answers is written down where it applies
@@ -16,6 +35,6 @@ boxes:
     expects: { type: rulings, in: [docs/specs.md, docs/adr] }
   - id: decisions
     label:
-      en: You accepted the decision records
-      fr: Vous avez accepté les ADR
-    expects: { type: signature, of: [docs/adr] }
+      en: You accepted each decision record
+      fr: Vous avez accepté chaque ADR
+    expects: { type: breakdown, holds: accepted }

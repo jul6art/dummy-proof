@@ -106,7 +106,11 @@ export async function prove(
     if (proof.reason !== 'cancelled') await record(project, proof);
     return proof;
   };
-  if (expected.type !== 'tests' && expected.type !== 'command') return work();
+  const isRun =
+    expected.type === 'tests' ||
+    expected.type === 'command' ||
+    (expected.type === 'breakdown' && expected.holds === 'tests');
+  if (!isRun) return work();
   // One run at a time: two of them would write the same report.
   await mkdir(await inside(root, raw), { recursive: true });
   const run = async () => {

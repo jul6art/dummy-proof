@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { agreementOf, commandFor } from './agreements.ts';
+import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
-import { isTopic, type Topic } from './expected.ts';
+import { type Expected, isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log } from './gate.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
@@ -47,7 +48,9 @@ export type Pending =
   /** The files of the starter kit to read and approve, or their commit. */
   | { kit: { place: Place; box: string } }
   /** How many elements have their proposals, for the person to choose from. */
-  | { mockups: { place: Place; box: string; elements: number } };
+  | { mockups: { place: Place; box: string; elements: number } }
+  /** How many decision records they have to read and accept. `early`: as for a signature. */
+  | { records: { place: Place; box: string; count: number; early?: true } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
 export type Answer = { id: string } & (
@@ -142,6 +145,10 @@ export const stillThere = (strays: Map<string, string>, { files }: FilesToWaive)
     (one): one is [string, string] => typeof one[1] === 'string' && strays.get(one[0]) === one[1],
   );
 
+/** Only their word fills it, once the rest of the gate is there. */
+const isTheirs = (expects: Expected): boolean =>
+  expects.type === 'signature' || (expects.type === 'breakdown' && expects.holds === 'accepted');
+
 /** How many elements wait for a choice of the person, once each one has its proposals: they choose in one go. */
 async function toChoose(project: Project): Promise<number> {
   const { elements } = await mockupsOf(project);
@@ -182,17 +189,21 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   });
   const toSign: Pending[] = [];
   const isFilled = (await identityOf(project)).missing.length === 0;
-  const isEarly = 'stage' in place && empty.some(({ expects }) => expects.type !== 'signature');
+  const isEarly = 'stage' in place && empty.some(({ expects }) => !isTheirs(expects));
+  const early = isEarly ? { early: true as const } : {};
   for (const { id: box, expects } of empty) {
     if (isFilled && (expects.type === 'kit' || expects.type === 'license'))
       toSign.push({ kit: { place, box } });
+    if (expects.type === 'breakdown' && expects.holds === 'accepted') {
+      const count = (await recordsOf(project)).filter(({ status }) => status === 'proposed').length;
+      if (count > 0) toSign.push({ records: { place, box, count, ...early } });
+    }
     if (expects.type !== 'signature') continue;
     const files = await Promise.all(
       (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
     );
     // Without its files, there is nothing to sign yet: they are for the agent to write.
-    if (files.every((some) => some && some.length > 0))
-      toSign.push({ signature: { place, box, ...(isEarly ? { early: true } : {}) } });
+    if (files.every((some) => some && some.length > 0)) toSign.push({ signature: { place, box, ...early } });
   }
   // Drawn again after a remark, an element waits for them, and the box they had ticked too.
   const choices = boxes.find(

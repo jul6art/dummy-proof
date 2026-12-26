@@ -2,3 +2,6 @@
 files:
   - path: docs/specs.md
     from: { en: documents/specs.en.md, fr: documents/specs.fr.md }
+  # One for each batch, under its number and its title.
+  - path: docs/adr/NNNN-title.md
+    from: { en: documents/record.en.md, fr: documents/record.fr.md }

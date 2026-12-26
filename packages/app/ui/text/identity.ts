@@ -28,9 +28,18 @@ const labels: Record<IdentityField, PlainKey> = {
   testReport: 'field.testReport',
   localStack: 'field.localStack',
   themes: 'field.themes',
+  acceptance: 'field.acceptance',
 };
 /** What has its own place, or waits for the stack. */
-const elsewhere: IdentityField[] = ['reads', 'code', 'testCommand', 'testReport', 'localStack', 'themes'];
+const elsewhere: IdentityField[] = [
+  'reads',
+  'code',
+  'testCommand',
+  'testReport',
+  'localStack',
+  'themes',
+  'acceptance',
+];
 export const isField = (name: string): name is IdentityField => Object.hasOwn(labels, name);
 /** The fields of the identity sheet that the kickoff fills, in the order they are shown. */
 export const fields: readonly IdentityField[] = (Object.keys(labels) as IdentityField[]).filter(

@@ -35,6 +35,13 @@ const waited = {
   images: 'expects.mockups.images',
 } as const;
 
+const planned = {
+  batches: 'expects.breakdown.batches',
+  records: 'expects.breakdown.records',
+  tests: 'expects.breakdown.tests',
+  accepted: 'expects.breakdown.accepted',
+} as const;
+
 /** What a box waits for. */
 function expectedText(expects: Expected, t: Translator): string {
   switch (expects.type) {
@@ -63,6 +70,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text(waited[expects.holds]);
     case 'brand':
       return t.text('expects.brand');
+    case 'breakdown':
+      return t.text(planned[expects.holds]);
     case 'identity':
       return expects.of
         ? t.text('expects.identity.of', {
@@ -83,7 +92,7 @@ function expectedText(expects: Expected, t: Translator): string {
 
 /** What ticked a box. */
 function provenText(
-  { expected, count, score, files, rulings = [], elements = [] }: Proof,
+  { expected, count, score, files, rulings = [], elements = [], batches = [] }: Proof,
   t: Translator,
 ): string {
   switch (expected.type) {
@@ -104,6 +113,16 @@ function provenText(
       });
     case 'brand':
       return t.text(files ? 'proof.brand' : 'proof.brand.none');
+    case 'breakdown':
+      if (expected.holds === 'accepted') return t.text('proof.breakdown.accepted');
+      if (expected.holds === 'records') return t.text('proof.breakdown.records');
+      if (expected.holds === 'batches')
+        return batches.length === 1
+          ? t.text('proof.breakdown.batches.one')
+          : t.text('proof.breakdown.batches', { count: batches.length });
+      return count
+        ? t.text('proof.breakdown.tests', { red: count.failures + count.errors })
+        : t.text('proof.breakdown.tests.later');
     case 'signature':
       return t.text('proof.signed');
     case 'identity':
@@ -140,6 +159,7 @@ const plain = {
   'no-test': 'reason.no-test',
   'not-printed': 'reason.not-printed',
   'no-ruling': 'reason.no-ruling',
+  'not-planned': 'reason.not-planned',
   'no-commit': 'reason.no-commit',
   'no-license': 'reason.no-license',
   'no-license-at-first': 'reason.no-license-at-first',
@@ -151,6 +171,12 @@ const ofFiles = {
   'no-number': 'reason.no-number',
   'not-an-image': 'reason.not-an-image',
   'wrong-size': 'reason.wrong-size',
+} as const satisfies Partial<Record<Reason, TextKey>>;
+
+const ofBatches = {
+  'no-acceptance-test': 'reason.no-acceptance-test',
+  'not-seen': 'reason.not-seen',
+  'green-tests': 'reason.green-tests',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
 /** Why the last proof did not tick the box. */
@@ -193,6 +219,14 @@ function refusedText(proof: Proof, t: Translator): string {
       return t.text('reason.not-enough', { elements: proof.elements?.join(', ') ?? '' });
     case 'not-chosen':
       return t.text('reason.not-chosen', { elements: proof.elements?.join(', ') ?? '' });
+    case 'not-accepted':
+      return files.length === 1
+        ? t.text('reason.not-accepted.one')
+        : t.text('reason.not-accepted', { count: files.length });
+    case 'no-acceptance-test':
+    case 'not-seen':
+    case 'green-tests':
+      return t.text(ofBatches[reason], { batches: proof.batches?.join(', ') ?? '' });
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'field-missing': {
@@ -230,8 +264,8 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
   }
   if (status === 'ticked' && last) return { state: 'ok', text: dated(provenText(last, t), last.at) };
   if (stale) return { state: 'todo', text: t.text('proof.stale') };
-  if (last?.reason === 'not-agreed' || last?.reason === 'not-answered' || last?.reason === 'not-chosen')
-    return { state: 'current', text: refusedText(last, t) };
+  const theirs: (Reason | undefined)[] = ['not-agreed', 'not-answered', 'not-chosen', 'not-accepted'];
+  if (last?.reason && theirs.includes(last.reason)) return { state: 'current', text: refusedText(last, t) };
   if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
     return { state: 'current', text: expectedText(expects, t) };
   }

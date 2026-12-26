@@ -30,7 +30,8 @@ export type IdentityField =
   | 'testCommand'
   | 'testReport'
   | 'localStack'
-  | 'themes';
+  | 'themes'
+  | 'acceptance';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -56,6 +57,16 @@ const isFolder: Check = (value) =>
 /** Where the code goes: neither the documents, nor what is of git or of the engine. */
 const isOfCode: Check = (value) =>
   isFolder(value) && !/^(\.\/)*(\.|docs|\.git|\.dummy-proof)([\\/]|$)/i.test(value as string);
+
+/** Where the acceptance tests of a batch go: a folder at least, then a file or a folder that has its name. */
+const isByBatch: Check = (value) =>
+  isOfCode(value) &&
+  /^([^\\/{}*?[\]]+\/)+[^\\/{}*?[\]]*\{batch\}[^\\/{}*?[\]]*\/?$/.test(value as string) &&
+  !/(^|\/)\.\//.test(value as string);
+
+/** The place of the tests of one batch, from the one of all. */
+export const acceptancePlace = (convention: string, batch: string): string =>
+  convention.replace(/\/$/, '').replace('{batch}', batch);
 
 /** The address of a repository. Git reads a program in some, and an option in others. */
 const isAddress: Check = (value) => isLine(value) && !/^-|::|\s/.test(value as string);
@@ -102,6 +113,7 @@ const fields: Record<IdentityField, Field> = {
   testReport: { holds: (value) => isReport(value) && isFolder(value), later: true, at: ['tests', 'report'] },
   localStack: { holds: isCommand, later: true, at: ['stack', 'command'] },
   themes: { holds: listOf(oneOf('light', 'dark'), 1), later: true },
+  acceptance: { holds: isByBatch, later: true, at: ['tests', 'acceptance'] },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
@@ -156,6 +168,14 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 
 /** Whether a field holds a list, that a person writes with commas. */
 const isList = (name: string): boolean => ['interfaceLanguages', 'packs', 'code', 'themes'].includes(name);
+
+/** The folder that holds the acceptance tests of every batch, or nothing before the person said where. */
+export function acceptanceFolder(sheet: Record<string, unknown>): string | undefined {
+  const said = saidIn(sheet, 'acceptance');
+  if (!isByBatch(said)) return undefined;
+  const place = acceptancePlace(said as string, 'batch');
+  return place.slice(0, place.lastIndexOf('/'));
+}
 
 /** The value of a field, from the words of an option or of the person. What they read is what is written. */
 export function valueFrom(name: string, words: string): unknown {

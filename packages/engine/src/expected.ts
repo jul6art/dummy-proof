@@ -50,6 +50,16 @@ export type Expected =
   | { type: 'mockups'; holds: 'proposals' | 'choices' | 'images' }
   /** The files of the brand, made from the logo that they kept. */
   | { type: 'brand' }
+  /**
+   * The batches are planned, each one has its decision record with these titles, each one has its acceptance tests and they
+   * are red, or the person accepted every record.
+   */
+  | {
+      type: 'breakdown';
+      holds: 'batches' | 'records' | 'tests' | 'accepted';
+      sections?: Record<string, string>[];
+      minutes?: number;
+    }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -114,6 +124,10 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   identity: [{}, { of: (value) => texts(value) && (value as string[]).every(isField) }],
   mockups: [{ holds: (value) => ['proposals', 'choices', 'images'].includes(String(value)) }, {}],
   brand: [{}, {}],
+  breakdown: [
+    { holds: (value) => ['batches', 'records', 'tests', 'accepted'].includes(String(value)) },
+    { sections: titles, minutes: time },
+  ],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],

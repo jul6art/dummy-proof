@@ -6,6 +6,12 @@ export interface Count {
   skipped: number;
 }
 
+/** A test as its report names it: its file, its class, the suites it is in. Its own name only when it has nothing else. */
+export interface TestSeen {
+  labels: string[];
+  outcome: 'green' | 'red' | 'skipped';
+}
+
 interface Suite {
   failures: number;
   errors: number;
@@ -42,21 +48,26 @@ function said(tag: string, name: string): string {
   return '';
 }
 
+const named = (tag: string, ...names: string[]): string[] =>
+  names.map((name) => said(tag, name)).filter(Boolean);
+
 const numberSaid = (tag: string, name: string): number => Number(/^\d+$/.exec(said(tag, name))?.[0] ?? 0);
 
 /**
  * Counts the tests of a JUnit report, the file nearly every runner can write. The tests themselves are counted: the
  * suites repeat each other when they are nested. A suite is believed when it says that more went wrong than its tests
- * do, as when it could not even start. Nothing comes back for a file that is not a whole report.
+ * do, as when it could not even start. Nothing comes back for a file that is not a whole report. `seen` is told each test.
  */
-export function countTests(text: string): Count | undefined {
+export function countTests(text: string, seen?: (test: TestSeen) => void): Count | undefined {
   const count = none();
   const open: string[] = [];
   /** What the suites that are open say, then the ones inside them. */
   const suites: { says: Suite; inside: Suite }[] = [
     { says: { failures: 0, errors: 0 }, inside: { failures: 0, errors: 0 } },
   ];
-  let test: { failed: boolean; broken: boolean; skipped: boolean } | undefined;
+  /** What names each suite that is open. */
+  const around: string[][] = [];
+  let test: { failed: boolean; broken: boolean; skipped: boolean; labels: string[] } | undefined;
   let rooted = false;
 
   const close = (name: string) => {
@@ -65,14 +76,17 @@ export function countTests(text: string): Count | undefined {
       if (test.broken) count.errors++;
       else if (test.failed) count.failures++;
       else if (test.skipped) count.skipped++;
+      const isRed = test.broken || test.failed;
+      seen?.({ labels: test.labels, outcome: isRed ? 'red' : test.skipped ? 'skipped' : 'green' });
       test = undefined;
     }
     if (name === 'testsuite' || name === 'testsuites') {
+      around.pop();
       const suite = suites.pop();
-      const around = suites.at(-1);
-      if (!suite || !around) return;
-      around.inside.failures += Math.max(suite.says.failures, suite.inside.failures);
-      around.inside.errors += Math.max(suite.says.errors, suite.inside.errors);
+      const outer = suites.at(-1);
+      if (!suite || !outer) return;
+      outer.inside.failures += Math.max(suite.says.failures, suite.inside.failures);
+      outer.inside.errors += Math.max(suite.says.errors, suite.inside.errors);
     }
   };
 
@@ -106,13 +120,20 @@ export function countTests(text: string): Count | undefined {
       rooted = true;
     }
     if (name === 'testsuites' || name === 'testsuite') {
+      around.push(named(tag, 'file', 'name'));
       suites.push({
         says: { failures: numberSaid(tag, 'failures'), errors: numberSaid(tag, 'errors') },
         inside: { failures: 0, errors: 0 },
       });
     } else if (name === 'testcase') {
       // Some say it here and nowhere else.
-      test = { failed: /^(fail|error)/i.test(said(tag, 'status')), broken: false, skipped: false };
+      const own = [...named(tag, 'file', 'classname', 'class'), ...around.flat()];
+      test = {
+        failed: /^(fail|error)/i.test(said(tag, 'status')),
+        broken: false,
+        skipped: false,
+        labels: own.length > 0 ? own : named(tag, 'name'),
+      };
     } else if (test) {
       test.failed ||= name === 'failure';
       test.broken ||= name === 'error';

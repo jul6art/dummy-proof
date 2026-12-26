@@ -90,7 +90,9 @@ export async function whereOf(
     repositoryOf(project.root),
   ]);
   // What can still change is not for them to read yet.
-  const pending = all.filter((one) => !('signature' in one && one.signature.early));
+  const pending = all.filter(
+    (one) => !('signature' in one && one.signature.early) && !('records' in one && one.records.early),
+  );
   const isOver = stage === 7 && state.status === 'signed';
   const isLeft = stage === 4 && batches.some(({ status }) => status !== 'done');
   const isToSign = open && 'stage' in place && !isOver && !isLeft;

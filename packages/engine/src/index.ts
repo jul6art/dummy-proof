@@ -3,6 +3,18 @@ import manifest from '../package.json' with { type: 'json' };
 /** The version of the engine. */
 export const engineVersion: string = manifest.version;
 
+export {
+  type BatchSeen,
+  type BatchToPlan,
+  breakdownOf,
+  type DecisionRecord,
+  isOfBatch,
+  type Range,
+  type RecordStatus,
+  rangeOf,
+  recordsOf,
+  setBreakdown,
+} from './breakdown.ts';
 export type { Box, BoxTemplate, Place } from './checklist.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
 export { EngineError, type Refusal } from './errors.ts';

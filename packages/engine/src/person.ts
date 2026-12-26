@@ -19,6 +19,7 @@ import { straysOf } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 import { personFile } from './words.ts';
 
+export { acceptRecords } from './acceptance.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { keepBrief, type Piece } from './brief.ts';
 export {

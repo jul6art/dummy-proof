@@ -12,6 +12,7 @@ const patience = 3;
 export const strayed = 'The gate is closed: these files changed, and the stage does not allow it.';
 /** What the journal says when something moved. */
 const progress = [
+  'accepted',
   'drawn',
   'chosen',
   'ticked',
@@ -48,6 +49,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
       if ('signature' in one) return [one.signature.box];
       if ('kit' in one) return [one.kit.box];
       if ('mockups' in one) return [one.mockups.box];
+      if ('records' in one) return [one.records.box];
       return 'agreement' in one ? [one.agreement.box] : [];
     });
     const { boxes, strays } = await gateOf(project, place);

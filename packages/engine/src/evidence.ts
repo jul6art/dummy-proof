@@ -3,12 +3,13 @@ import { readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
+import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
 import { isCommand, isReport } from './forms.ts';
-import { type IdentityField, identityOf } from './identity.ts';
-import { type Count, countTests } from './junit.ts';
+import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
+import { type Count, countTests, type TestSeen } from './junit.ts';
 import { licenseIn } from './licenses.ts';
 import {
   brandFiles,
@@ -68,6 +69,16 @@ const reasons = [
   'not-enough',
   /** The person kept nothing of these ones. */
   'not-chosen',
+  /** No batch is planned. */
+  'not-planned',
+  /** These batches have no file of tests. */
+  'no-acceptance-test',
+  /** What runs the tests does not see the ones of these batches. */
+  'not-seen',
+  /** These batches have tests that pass before their code is there. */
+  'green-tests',
+  /** The person has not accepted these decision records as they are. */
+  'not-accepted',
   /** These fields of the identity sheet wait for the person. */
   'field-missing',
   /** The person has not approved the starter kit, or these files of it have changed since. */
@@ -100,6 +111,8 @@ export interface Evidence {
   sections?: Record<string, string>[];
   /** What is drawn, by the names the person gave, or the ones that miss something. */
   elements?: string[];
+  /** The batches that are planned, or the ones the reason speaks of. */
+  batches?: string[];
   /** How many questions wait. */
   questions?: number;
   /** Where the run wrote its report: the only file it may change. */
@@ -129,6 +142,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   rulings: isTexts,
   fields: isTexts,
   elements: isTexts,
+  batches: isTexts,
   sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
   questions: isNumber,
   report: isText,
@@ -235,34 +249,46 @@ type Read<Type extends Expected['type']> = (
   context: Context,
 ) => Promise<Evidence>;
 
-const tests: Read<'tests'> = async (root, expected, context) => {
+/** Runs the tests, and reads the report that this run wrote. */
+async function reportOf(
+  root: string,
+  expected: Pick<Extract<Expected, { type: 'tests' }>, 'command' | 'report' | 'covers' | 'minutes'>,
+  context: Context,
+): Promise<{ evidence: Evidence; written?: Buffer; exitCode?: number | undefined }> {
+  const refused = (evidence: Evidence) => ({ evidence });
   const command = expected.command ?? context.tests.command;
   const report = expected.report ?? context.tests.report;
-  if (!isCommand(command) || !isReport(report)) return { reason: 'no-command' };
-  if (!(await context.isAgreed(command))) return { reason: 'not-agreed', command };
+  if (!isCommand(command) || !isReport(report)) return refused({ reason: 'no-command' });
+  if (!(await context.isAgreed(command))) return refused({ reason: 'not-agreed', command });
   // The last report goes before the run: it would speak for this one. Never a file of the project.
   const known = await git(root, 'ls-files', '-z', '--', `:(literal)${await nameOf(root, report)}`);
-  if (known === undefined) return { reason: 'no-repository' };
-  if (known) return { reason: 'report-is-code', files: [report] };
+  if (known === undefined) return refused({ reason: 'no-repository' });
+  if (known) return refused({ reason: 'report-is-code', files: [report] });
   // Behind a link, another file would be removed: one of the person, that git ignores.
-  if (await isByLink(root, report)) return { reason: 'report-is-link', files: [report] };
+  if (await isByLink(root, report)) return refused({ reason: 'report-is-link', files: [report] });
   try {
     await rm(resolve(root, report), { force: true });
   } catch {
-    return { reason: 'unreadable-report', files: [report] };
+    return refused({ reason: 'unreadable-report', files: [report] });
   }
 
   const { evidence, run: done } = await runFor(root, { ...expected, command, report }, context);
-  if (!done) return evidence;
+  if (!done) return { evidence };
   const written = await content(root, report);
-  if (!written) return { ...evidence, reason: 'no-report' };
+  if (!written) return { evidence: { ...evidence, reason: 'no-report' } };
+  return { evidence, written, exitCode: done.exitCode };
+}
+
+const tests: Read<'tests'> = async (root, expected, context) => {
+  const { evidence, written, exitCode } = await reportOf(root, expected, context);
+  if (!written) return evidence;
   const count = countTests(written.toString('utf8'));
   if (!count) return { ...evidence, reason: 'unreadable-report' };
   const atLeast = expected.atLeast === 'last-batch' ? await context.floor() : (expected.atLeast ?? 0);
   const read = { ...evidence, count, ...(atLeast > 0 ? { atLeast } : {}), report: digest(written) };
   if (count.failures + count.errors > 0) return { ...read, reason: 'red-tests' };
   if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
-  if (done.exitCode !== 0) return { ...read, reason: 'exit-code' };
+  if (exitCode !== 0) return { ...read, reason: 'exit-code' };
   if (count.tests < atLeast) return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
@@ -425,6 +451,85 @@ const brand: Read<'brand'> = async (root) => {
   return missing.length > 0 ? { reason: 'no-file', files: missing } : { files };
 };
 
+/** The files of the acceptance tests, and which batch each one is for. */
+const printOfTests = async (root: string, all: BatchSeen[]): Promise<string> =>
+  printOf(
+    new Map([
+      ...all.map(({ id, isFoundation }): [string, string] => [`batch ${id}`, String(isFoundation)]),
+      ...(await treeOf(
+        root,
+        all.flatMap(({ tests }) => tests),
+      )),
+    ]),
+  );
+
+/**
+ * Has the acceptance tests seen red, before there is any code. The ones of the foundation are not: they are red when it
+ * starts. Neither are the others when nothing can run them yet, which is for the foundation to bring: the proof says so.
+ */
+async function redIn(root: string, all: BatchSeen[], context: Context, minutes?: number): Promise<Evidence> {
+  const named = (some: BatchSeen[]) => some.map(({ id }) => id);
+  const without = all.filter(({ tests }) => tests.length === 0);
+  if (without.length > 0) return { reason: 'no-acceptance-test', batches: named(without) };
+  const tree = await printOfTests(root, all);
+  const batches = named(all);
+  const others = all.filter(({ isFoundation }) => !isFoundation);
+  if (others.length === 0) return { batches, tree };
+  const { evidence, written } = await reportOf(root, minutes === undefined ? {} : { minutes }, context);
+  const { reason, ...ran } = evidence;
+  if (!written) {
+    if (reason !== 'not-started' && reason !== 'no-report') return evidence;
+    return { ...ran, batches, tree };
+  }
+  const seen: TestSeen[] = [];
+  const count = countTests(written.toString('utf8'), (test) => seen.push(test));
+  if (!count) return { ...evidence, reason: 'unreadable-report' };
+  const { acceptance } = (await identityOf({ root })).values;
+  const ofBatch = others.map((batch) => {
+    const place = acceptancePlace(String(acceptance), batch.id);
+    const its = seen.filter(({ labels }) => isOfBatch(labels, place, batch.tests));
+    return { batch, its };
+  });
+  const read = { ...ran, count, report: digest(written), tree };
+  // One that is skipped says nothing: it is not red.
+  const unseen = ofBatch.filter(
+    ({ its }) => its.length === 0 || its.some(({ outcome }) => outcome === 'skipped'),
+  );
+  if (unseen.length > 0)
+    return { ...read, reason: 'not-seen', batches: named(unseen.map(({ batch }) => batch)) };
+  const green = ofBatch.filter(({ its }) => its.some(({ outcome }) => outcome === 'green'));
+  if (green.length > 0)
+    return { ...read, reason: 'green-tests', batches: named(green.map(({ batch }) => batch)) };
+  return { ...read, batches };
+}
+
+const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], minutes }, context) => {
+  const all = await breakdownOf({ root });
+  if (all.length === 0) return { reason: 'not-planned' };
+  const batches = all.map(({ id }) => id);
+  if (what === 'batches') return { batches };
+  if (what === 'tests') return redIn(root, all, context, minutes);
+  const records = await recordsOf({ root });
+  if (what === 'accepted') {
+    const left = records.filter(({ status }) => status === 'proposed').map(({ path }) => path);
+    return left.length > 0
+      ? { reason: 'not-accepted', files: left }
+      : { files: records.map(({ path }) => path) };
+  }
+  const gone = all.filter(({ record }) => !records.some(({ path }) => path === record));
+  if (gone.length > 0) return { reason: 'no-file', files: gone.map(({ record }) => record) };
+  const mute = records.filter(({ text }) => !statusLine.test(text));
+  if (mute.length > 0) return { reason: 'not-in-file', files: mute.map(({ path }) => path) };
+  // One that was there before the project, for no batch, keeps the form it has.
+  const short = records.flatMap(({ path, batch, text }) => {
+    const missing = batch ? sectionsMissing(text, sections) : [];
+    return missing.length > 0 ? [{ path, missing }] : [];
+  });
+  if (short.length === 0) return { batches, files: records.map(({ path }) => path) };
+  const missing = sections.filter((one) => short.some((record) => record.missing.includes(one)));
+  return { reason: 'no-section', files: short.map(({ path }) => path), sections: missing };
+};
+
 const questions: Read<'questions'> = async (root) => {
   const count = await questionsLeft(root);
   return { questions: count, ...(count > 0 ? { reason: 'not-answered' as const } : {}) };
@@ -459,6 +564,7 @@ const readers = {
   identity,
   mockups,
   brand,
+  breakdown,
   questions,
   kit,
   license,
@@ -486,6 +592,11 @@ async function hasChanged(
   if (expected.type === 'questions') return (await questionsLeft(root)) > 0;
   if (expected.type === 'mockups') return 'reason' in (await mockups(root, expected, {} as Context));
   if (expected.type === 'brand') return 'reason' in (await brand(root, expected, {} as Context));
+  if (expected.type === 'breakdown') {
+    if (expected.holds !== 'tests') return 'reason' in (await breakdown(root, expected, {} as Context));
+    const all = await breakdownOf({ root });
+    return all.some(({ tests }) => tests.length === 0) || tree !== (await printOfTests(root, all));
+  }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
   if (expected.type !== 'tests' && expected.type !== 'command') return false;

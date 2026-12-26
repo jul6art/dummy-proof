@@ -9,7 +9,7 @@ const gates = [
   ['brief', 'identity-sheet', 'license', 'starter-kit'],
   ['specs-written', 'stack', 'stack-fields', 'no-open-question', 'inventory', 'specs'],
   ['elements', 'themes', 'proposals', 'choices', 'images', 'brand', 'visuals'],
-  ['acceptance-tests', 'no-open-question', 'rulings', 'decisions'],
+  ['batches', 'records', 'acceptance-tests', 'no-open-question', 'rulings', 'decisions'],
   ['batches', 'full-suite'],
   ['delivery-record', 'delivery-read'],
   ['domain', 'server', 'variables', 'deployment', 'after-deployment', 'workarounds'],

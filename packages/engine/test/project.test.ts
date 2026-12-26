@@ -227,6 +227,13 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'placeAtWork',
       'readProgress',
       'readState',
+      // A record is one of the list, and a batch has a name that is checked: see breakdown.test.ts.
+      'acceptRecords',
+      'breakdownOf',
+      'isOfBatch',
+      'rangeOf',
+      'recordsOf',
+      'setBreakdown',
       // What they are given names an element or an image: see mockups.test.ts.
       'mockupsOf',
       'proposeMockup',

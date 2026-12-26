@@ -185,6 +185,8 @@ function isAsStrong(before: Expected, now: Expected): boolean {
   if (before.type === 'rulings' && now.type === 'rulings')
     return before.about === now.about && (!before.in || (!!now.in && holdsAll(before.in, now.in)));
   if (before.type === 'mockups' && now.type === 'mockups') return before.holds === now.holds;
+  if (before.type === 'breakdown' && now.type === 'breakdown')
+    return before.holds === now.holds && holdsAll(now.sections, before.sections) && lastsAsLong(before, now);
   if (before.type === 'identity' && now.type === 'identity')
     return before.of === undefined ? now.of === undefined : holdsAll(now.of, before.of);
   if (

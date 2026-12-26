@@ -34,6 +34,8 @@ const count = (tests: number, failures = 0, errors = 0, skipped = 0) => ({
   skipped,
 });
 
+const breakdown = (holds: 'batches' | 'tests' | 'accepted'): Expected => ({ type: 'breakdown', holds });
+
 describe('the line under a box', () => {
   it.each<[string, Partial<BoxSeen>, string, string]>([
     [
@@ -102,6 +104,39 @@ describe('the line under a box', () => {
       { status: 'ticked', last: proof({ expected: { type: 'license' }, files: ['LICENSE'] }) },
       'ok',
       'LICENSE is committed · 4 min ago',
+    ],
+    [
+      'how many batches are planned',
+      { status: 'ticked', last: proof({ expected: breakdown('batches'), batches: ['base', 'slots'] }) },
+      'ok',
+      '2 batches · 4 min ago',
+    ],
+    [
+      'the acceptance tests that were seen red',
+      {
+        status: 'ticked',
+        last: proof({ expected: breakdown('tests'), count: { ...count(7), failures: 7 }, batches: ['base'] }),
+      },
+      'ok',
+      '7 tests, all red · 4 min ago',
+    ],
+    [
+      'that nothing could run the acceptance tests yet, and not that they are red',
+      { status: 'ticked', last: proof({ expected: breakdown('tests'), batches: ['base'] }) },
+      'ok',
+      'written; nothing can run them yet, each batch starts by seeing them red · 4 min ago',
+    ],
+    [
+      'which batch has a test that passes before its code',
+      { expects: breakdown('tests'), last: proof({ reason: 'green-tests', batches: ['slots'] }) },
+      'failed',
+      'tests that pass before there is any code, for: slots · 4 min ago',
+    ],
+    [
+      'that the decision records wait for the person',
+      { expects: breakdown('accepted'), last: proof({ reason: 'not-accepted', files: ['a', 'b'] }) },
+      'current',
+      '2 decision records for you to accept',
     ],
     [
       'the parts that are not written, in words that are not a text of the page',
@@ -231,6 +266,11 @@ describe('the line under a box', () => {
       'not-answered': true,
       'not-enough': true,
       'not-chosen': true,
+      'not-planned': true,
+      'no-acceptance-test': true,
+      'not-seen': true,
+      'green-tests': true,
+      'not-accepted': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

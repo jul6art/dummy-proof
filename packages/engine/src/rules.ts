@@ -1,7 +1,9 @@
 import { matchesGlob, resolve } from 'node:path';
 import { agreementsFile } from './agreements.ts';
+import { acceptedIn } from './breakdown.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
+import { acceptanceFolder } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
@@ -38,7 +40,11 @@ export interface Allowed {
 export function allowedAt(stage: number, sheet: Record<string, unknown>): Allowed {
   const given: unknown = Reflect.get(Object(sheet.writes), own[stage] ?? '');
   const more = Array.isArray(given) ? given.filter((one) => typeof one === 'string' && one !== '') : [];
-  return { paths: [...(table[stage] ?? []), ...more], code: stage === 4 && more.length === 0 };
+  const acceptance = stage === 3 ? acceptanceFolder(sheet) : undefined;
+  return {
+    paths: [...(table[stage] ?? []), ...(acceptance ? [acceptance] : []), ...more],
+    code: stage === 4 && more.length === 0,
+  };
 }
 
 /** Where a system does not tell capitals apart, neither do the rules. */
@@ -151,7 +157,8 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     return refusal(`The person signed "${name}": it stays as they read it.`, stage, allowed, way);
   }
   if (isOne(name, decisions)) {
-    const status = await statusOf(root, name);
+    const isAccepted = (await acceptedIn(root)).has(name);
+    const status = isAccepted ? 'accepted' : await statusOf(root, name);
     if (status && decided.test(status)) {
       const way = 'A decision that changes is a new record, that names this one.';
       return refusal(`"${name}" is ${status}: it does not change any more.`, stage, allowed, way);
