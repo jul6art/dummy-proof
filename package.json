@@ -19,7 +19,8 @@
     "format": "biome check --write .",
     "check": "node tools/gate.ts check",
     "e2e": "node tools/gate.ts e2e",
-    "gate": "node tools/gate.ts check e2e"
+    "gate": "node tools/gate.ts check e2e",
+    "brand": "node tools/brand/generate.ts"
   },
   "engines": {
     "node": ">=24"
