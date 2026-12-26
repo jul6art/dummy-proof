@@ -8,6 +8,7 @@ import { isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log } from './gate.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
+import { elementsFrom, least, mockupsOf } from './mockups.ts';
 import { type Project, readSheet } from './project.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState } from './state.ts';
@@ -44,12 +45,16 @@ export type Pending =
   /** `early`: the rest of the gate is not there yet, and what they would sign can still change. */
   | { signature: { place: Place; box: string; early?: true } }
   /** The files of the starter kit to read and approve, or their commit. */
-  | { kit: { place: Place; box: string } };
+  | { kit: { place: Place; box: string } }
+  /** How many elements have their proposals, for the person to choose from. */
+  | { mockups: { place: Place; box: string; elements: number } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
 export type Answer = { id: string } & (
   | { ruling: Ruling }
   | { waiver: ({ box: string } | { file: string }) & { reason?: string } }
+  /** What they kept of the proposals for an element, and what they said of them. */
+  | { mockup: { element: string; kept: string[]; remark?: string } }
 );
 
 const journal = '.dummy-proof/journal.jsonl';
@@ -77,7 +82,8 @@ function checkQuestion(value: unknown): Question {
     );
   }
   if (about !== undefined && !isTopic(about))
-    throw new EngineError('damaged', 'A question can be about "stack", and nothing else');
+    throw new EngineError('damaged', 'A question can be about "stack" or "mockups", and nothing else');
+  if (about === 'mockups') for (const option of options) elementsFrom(option);
   const question = { text, options, recommended, why, ...(about ? { about } : {}) };
   if (field === undefined) return question;
   for (const option of options) valueFrom(String(field), option);
@@ -136,6 +142,13 @@ export const stillThere = (strays: Map<string, string>, { files }: FilesToWaive)
     (one): one is [string, string] => typeof one[1] === 'string' && strays.get(one[0]) === one[1],
   );
 
+/** How many elements wait for a choice of the person, once each one has its proposals: they choose in one go. */
+async function toChoose(project: Project): Promise<number> {
+  const { elements } = await mockupsOf(project);
+  if (elements.some(({ proposals }) => proposals.length < least)) return 0;
+  return elements.filter(({ isToChoose }) => isToChoose).length;
+}
+
 /**
  * What waits for the person: what they were asked, the oldest first, then the commands they have not agreed to, and the
  * boxes they can sign. A waiver of a box that is not empty any more waits for nobody.
@@ -181,7 +194,14 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     if (files.every((some) => some && some.length > 0))
       toSign.push({ signature: { place, box, ...(isEarly ? { early: true } : {}) } });
   }
-  return [...left, ...toAgree, ...toSign];
+  // Drawn again after a remark, an element waits for them, and the box they had ticked too.
+  const choices = boxes.find(
+    ({ expects, status }) => status !== 'waived' && expects.type === 'mockups' && expects.holds === 'choices',
+  );
+  const elements = choices ? await toChoose(project) : 0;
+  const toKeep: Pending[] =
+    choices && elements > 0 ? [{ mockups: { place, box: choices.id, elements } }] : [];
+  return [...left, ...toAgree, ...toKeep, ...toSign];
 }
 
 /**
@@ -200,17 +220,29 @@ export async function untold(project: Project): Promise<Answer[]> {
     at: ruling.at,
     ruling,
   }));
-  const waivers = new Map<string, Answer & { at: string }>();
-  for (const { act, at, request: id, box, file, reason, asked } of await readLines(root, personFile)) {
+  const others = new Map<string, Answer & { at: string }>();
+  const chosen = new Map<string, Answer & { at: string }>();
+  for (const line of await readLines(root, personFile)) {
+    const { act, at, request: id, box, file, reason, asked } = line;
     if (typeof id !== 'string') continue;
+    if (act === 'choose') {
+      const { element, kept, remark } = line;
+      const mockup = { element: String(element), kept: Object.keys(Object(kept)) };
+      const about = typeof remark === 'string' ? { ...mockup, remark } : mockup;
+      // Chosen again before the agent was told, only the last one is true.
+      chosen.set(mockup.element, { id, at: String(at), mockup: about });
+      continue;
+    }
     const what = box === undefined ? { file: String(asked ?? file) } : { box: String(box) };
-    waivers.set(id, {
+    others.set(id, {
       id,
       at: String(at),
       waiver: { ...what, ...(act === 'waive' ? { reason: String(reason) } : {}) },
     });
   }
-  return [...rulings, ...waivers.values()]
+  // They choose in one go: the agent is told once, when nothing is left to choose.
+  const isChoosing = chosen.size > 0 && (await toChoose(project)) > 0;
+  return [...rulings, ...others.values(), ...(isChoosing ? [] : chosen.values())]
     .filter(({ id, at }) => events.length > 0 && at >= since && !told.has(id))
     .sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))
     .map(({ at, ...answer }) => answer);

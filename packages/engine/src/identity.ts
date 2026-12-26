@@ -29,7 +29,8 @@ export type IdentityField =
   | 'code'
   | 'testCommand'
   | 'testReport'
-  | 'localStack';
+  | 'localStack'
+  | 'themes';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -64,7 +65,7 @@ export interface Field {
   /** What it is when the person says nothing. Without it, the field waits for them, or stays out of the sheet. */
   usual?: unknown;
   optional?: true;
-  /** It waits for the stack, at the planning. */
+  /** It is asked after the kickoff: by the stack, or before the mockups. */
   later?: true;
   /** Its place in the sheet, when it is not under its own name. */
   at?: [string, string];
@@ -100,6 +101,7 @@ const fields: Record<IdentityField, Field> = {
   testCommand: { holds: isCommand, later: true, at: ['tests', 'command'] },
   testReport: { holds: (value) => isReport(value) && isFolder(value), later: true, at: ['tests', 'report'] },
   localStack: { holds: isCommand, later: true, at: ['stack', 'command'] },
+  themes: { holds: listOf(oneOf('light', 'dark'), 1), later: true },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
@@ -153,7 +155,7 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 }
 
 /** Whether a field holds a list, that a person writes with commas. */
-const isList = (name: string): boolean => ['interfaceLanguages', 'packs', 'code'].includes(name);
+const isList = (name: string): boolean => ['interfaceLanguages', 'packs', 'code', 'themes'].includes(name);
 
 /** The value of a field, from the words of an option or of the person. What they read is what is written. */
 export function valueFrom(name: string, words: string): unknown {

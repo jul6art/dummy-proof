@@ -1,0 +1,469 @@
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  ask,
+  brandFiles,
+  filesToSign,
+  gateOf,
+  mockupsOf,
+  noteTold,
+  type Project,
+  pendingOf,
+  proposeMockup,
+  prove,
+  readPack,
+  readState,
+  refusalToStop,
+  untold,
+} from '@dummy-proof/engine';
+import {
+  chooseMockups,
+  fillIdentity,
+  imagesLeft,
+  keepImages,
+  type Page,
+  pageOf,
+  rule,
+  signBox,
+} from '@dummy-proof/engine/person';
+import { describe, expect, it, vi } from 'vitest';
+import { file, start, text } from './helpers/project.ts';
+
+const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+const boxes = (await readPack(core)).stages[2] ?? [];
+const stage = { stage: 2 };
+const kept = '.dummy-proof/mockups/kept';
+
+/** A project at its mockups, with the gate of the pack. */
+async function mocked(themes: string[] = ['light', 'dark']): Promise<Project> {
+  const project = await start('repository', boxes);
+  for (const [name, from] of [
+    ['stages/2.yaml', 'stages/0.yaml'] as const,
+    ['state.json', 'state.json'] as const,
+  ])
+    await writeFile(
+      file(project, name),
+      (await text(project, from)).replace('stage: 0', 'stage: 2').replace('"stage": 0', '"stage": 2'),
+    );
+  if (themes.length > 0) await fillIdentity(project, { themes });
+  return project;
+}
+
+async function list(project: Project, words: string): Promise<void> {
+  const question = {
+    text: 'What is drawn?',
+    options: ['logo, home page', 'home page'],
+    recommended: 'home page',
+    why: 'It is what the person sees first',
+    about: 'mockups' as const,
+  };
+  const [id = ''] = await ask(project, [question]);
+  await rule(project, [{ id, answer: words }]);
+}
+
+const page = (words: string) => `<!doctype html><title>${words}</title><p>${words}</p>`;
+const svg = (words: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><!-- ${words} --></svg>`;
+const screen = (title: string, more: object = {}) => ({
+  element: 'home-page',
+  title,
+  width: 390,
+  height: 844,
+  drawings: [
+    { theme: 'light', text: page(`${title}, light`) },
+    { theme: 'dark', text: page(`${title}, dark`) },
+  ],
+  ...more,
+});
+const logo = (title: string, more: object = {}) => ({
+  element: 'logo',
+  title,
+  width: 240,
+  height: 80,
+  drawings: [{ text: svg(title) }],
+  ...more,
+});
+const three = ['Two columns', 'The calendar first', 'One long list'];
+const draw = async (project: Project, one: typeof screen | typeof logo = screen) => {
+  for (const title of three) await proposeMockup(project, one(title));
+};
+
+/** What the person ticks, as it is on screen. */
+async function choice(project: Project, element: string, numbers: number[], remark?: string) {
+  const { elements } = await mockupsOf(project);
+  const all = elements.find(({ id }) => id === element)?.proposals ?? [];
+  const ids = numbers.map((number) => `${element}/${number}`);
+  const some = all.filter(({ id }) => ids.includes(id)).map(({ id, print }) => ({ id, print }));
+  return { element, kept: some, ...(remark ? { remark } : {}) };
+}
+const choose = async (
+  project: Project,
+  ...given: Parameters<typeof choice> extends [Project, ...infer R] ? R : never
+) => chooseMockups(project, [await choice(project, ...given)]);
+
+/** An image of the size that was asked, as the app draws one. */
+const drawn = vi.fn(async ({ width, height, density }: Page): Promise<Uint8Array> => {
+  const image = Buffer.alloc(57);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(image);
+  image.write('IHDR', 12, 'latin1');
+  image.writeUInt32BE(width * density, 16);
+  image.writeUInt32BE(height * density, 20);
+  image.write('IEND', 49, 'latin1');
+  return image;
+});
+
+const seen = async (project: Project, id: string) => {
+  const found = (await gateOf(project, stage)).boxes.find((box) => box.id === id);
+  return { status: found?.status, reason: found?.last?.reason, elements: found?.last?.elements };
+};
+const waits = async (project: Project) =>
+  (await pendingOf(project)).flatMap((one) => ('mockups' in one ? [one.mockups] : []));
+const images = async (project: Project) => (await readdir(join(project.root, kept)).catch(() => [])).sort();
+
+describe('what is drawn', () => {
+  it('is a list that the person decides, and the last one holds', async () => {
+    const project = await mocked();
+    expect(await prove(project, stage, 'elements')).toMatchObject({ passed: false, reason: 'no-ruling' });
+    await list(project, 'Logo, Écran d’accueil\nBooking page');
+    expect((await mockupsOf(project)).elements.map(({ id, name }) => [id, name])).toEqual([
+      ['logo', 'Logo'],
+      ['ecran-d-accueil', 'Écran d’accueil'],
+      ['booking-page', 'Booking page'],
+    ]);
+    expect(await prove(project, stage, 'elements')).toMatchObject({ passed: true });
+    await list(project, 'home page');
+    expect((await mockupsOf(project)).elements.map(({ id }) => id)).toEqual(['home-page']);
+  });
+
+  it.each([
+    '',
+    ' , ,',
+    '…',
+    'a, A',
+    'kept',
+    'CON',
+    'x'.repeat(41),
+    Array(31)
+      .fill(0)
+      .map((_, i) => `p${i}`)
+      .join(),
+  ])('is not a list that names no folder: %s', async (words) => {
+    const project = await mocked();
+    await expect(list(project, words)).rejects.toMatchObject({ code: 'damaged' });
+    expect((await mockupsOf(project)).elements).toEqual([]);
+  });
+
+  it('is asked with whole lists, and nothing else is called a topic', async () => {
+    const project = await mocked();
+    const question = { text: 'What?', options: ['logo', '…'], recommended: 'logo', why: 'It is short' };
+    for (const about of ['mockups', 'other'] as never[])
+      await expect(ask(project, [{ ...question, about }])).rejects.toMatchObject({ code: 'damaged' });
+    expect(await pendingOf(project)).toEqual([]);
+  });
+});
+
+describe('the proposals', () => {
+  it('tick their box from the third one of each element, and it says which one is short', async () => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    await draw(project);
+    for (const title of three.slice(1)) await proposeMockup(project, logo(title));
+    expect(await prove(project, stage, 'proposals')).toMatchObject({
+      passed: false,
+      reason: 'not-enough',
+      elements: ['logo'],
+    });
+    // The person is not called for a part of it.
+    expect(await waits(project)).toEqual([]);
+    expect(await proposeMockup(project, logo('A third one'))).toBe('logo/3');
+    expect(await prove(project, stage, 'proposals')).toMatchObject({ passed: true });
+    expect(await waits(project)).toEqual([{ place: stage, box: 'choices', elements: 2 }]);
+    // Another element since: it has none.
+    await list(project, 'home page, logo, email');
+    expect(await seen(project, 'proposals')).toMatchObject({ status: 'empty' });
+  });
+
+  it('are drawn as they are kept, a picture alone in its page', async () => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    await proposeMockup(project, screen('Two columns'));
+    await proposeMockup(project, logo('A cross'));
+    const [home, mark] = (await mockupsOf(project)).elements.map(({ proposals }) => proposals[0]);
+    if (!home || !mark) throw new Error('Nothing was kept');
+    expect(await pageOf(project, home, 'dark')).toEqual({
+      html: page('Two columns, dark'),
+      width: 390,
+      height: 844,
+      density: 2,
+      isClear: false,
+    });
+    const alone = await pageOf(project, mark, 'dark');
+    expect(alone).toMatchObject({ width: 240, height: 80, isClear: true });
+    expect(alone?.html).toContain(Buffer.from(svg('A cross')).toString('base64'));
+    expect(alone?.html).not.toContain('<svg');
+    // The same picture is for both themes.
+    expect(mark.files).toEqual({
+      light: '.dummy-proof/mockups/logo/1.svg',
+      dark: '.dummy-proof/mockups/logo/1.svg',
+    });
+  });
+
+  it.each([
+    ['an element that is not in the list', screen('A', { element: 'email' }), 'unknown'],
+    ['no title', screen(' '), 'damaged'],
+    ['a title on two lines', screen('A\nB'), 'damaged'],
+    ['a size that is none', screen('A', { width: 0 }), 'damaged'],
+    ['a size nobody has', screen('A', { height: 40_000 }), 'damaged'],
+    ['a piece of a page', screen('A', { drawings: [{ theme: 'light', text: '<p>Hello</p>' }] }), 'damaged'],
+    ['one theme only', screen('A', { drawings: [{ theme: 'light', text: page('A') }] }), 'damaged'],
+    ['a page without its theme', screen('A', { drawings: [{ text: page('A') }] }), 'damaged'],
+    [
+      'the same theme twice',
+      screen('A', { drawings: ['light', 'light', 'dark'].map((theme) => ({ theme, text: page('A') })) }),
+      'damaged',
+    ],
+    [
+      'a theme that does not exist',
+      screen('A', { drawings: [{ theme: 'blue', text: page('A') }] }),
+      'damaged',
+    ],
+    ['nothing', screen('A', { drawings: [] }), 'damaged'],
+    ['a logo that is a page', logo('A', { drawings: [{ theme: 'light', text: page('A') }] }), 'damaged'],
+    ['a key', logo('A', { drawings: [{ text: svg(`AKIA${'ABCDEFGH23456789'}`) }] }), 'secret'],
+  ])('are refused with %s, and nothing is written', async (_, given, code) => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    await expect(proposeMockup(project, given)).rejects.toMatchObject({ code });
+    expect((await mockupsOf(project)).elements.flatMap(({ proposals }) => proposals)).toEqual([]);
+    expect(await readdir(file(project, 'mockups')).catch(() => [])).toEqual([]);
+  });
+
+  it('wait for the list, for the themes, and for their stage', async () => {
+    const project = await mocked([]);
+    await expect(proposeMockup(project, screen('A'))).rejects.toMatchObject({ code: 'unknown' });
+    await list(project, 'home page');
+    await expect(proposeMockup(project, screen('A'))).rejects.toThrow(/"themes"/);
+    expect(await seen(project, 'themes')).toMatchObject({ status: 'empty' });
+    await fillIdentity(project, { themes: ['dark'] });
+    // One theme only: the page of the other one has no place.
+    await expect(proposeMockup(project, screen('A'))).rejects.toMatchObject({ code: 'damaged' });
+    const dark = [{ theme: 'dark', text: page('A') }];
+    expect(await proposeMockup(project, screen('A', { drawings: dark }))).toBe('home-page/1');
+    const early = await start();
+    await expect(proposeMockup(early, screen('A'))).rejects.toMatchObject({ code: 'not-at-work' });
+  });
+
+  it('are read from their own folder, whatever their list says', async () => {
+    const project = await mocked();
+    await list(project, 'home page');
+    await draw(project);
+    const line = { id: 'home-page/4', element: 'home-page', title: 'A', at: '2026', width: 10, height: 10 };
+    for (const light of ['../../secret.html', 'docs/a.html', '.dummy-proof/mockups/../state.json'])
+      await writeFile(
+        file(project, 'mockups/proposals.jsonl'),
+        `${JSON.stringify({ ...line, files: { light } })}\n`,
+        {
+          flag: 'a',
+        },
+      );
+    expect((await mockupsOf(project)).elements[0]?.proposals).toHaveLength(3);
+  });
+});
+
+describe('the choice', () => {
+  it('keeps as many as the person ticks, and makes an image of each in each theme', async () => {
+    const project = await mocked();
+    await list(project, 'home page');
+    await draw(project);
+    await choose(project, 'home-page', [1, 3]);
+    expect((await mockupsOf(project)).elements[0]?.kept).toEqual(['home-page/1', 'home-page/3']);
+    // What the engine can read alone is ticked with it.
+    expect(await seen(project, 'choices')).toMatchObject({ status: 'ticked', elements: ['home page'] });
+    expect(await seen(project, 'proposals')).toMatchObject({ status: 'ticked' });
+    expect(await seen(project, 'images')).toMatchObject({ status: 'empty' });
+    expect(await imagesLeft(project)).toContain('home-page-1-light.png');
+    await keepImages(project, drawn);
+    expect(await images(project)).toEqual([
+      'home-page-1-dark.png',
+      'home-page-1-light.png',
+      'home-page-3-dark.png',
+      'home-page-3-light.png',
+    ]);
+    const image = await readFile(join(project.root, kept, 'home-page-3-dark.png'));
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([780, 1688]);
+    expect(await seen(project, 'images')).toMatchObject({ status: 'ticked' });
+    // Nobody asked for a logo.
+    expect(await seen(project, 'brand')).toMatchObject({ status: 'ticked' });
+    expect(await imagesLeft(project)).toBeUndefined();
+  });
+
+  it('leaves the gate closed as long as an element has nothing kept, and it says which one', async () => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    await draw(project);
+    await draw(project, logo);
+    await choose(project, 'logo', [2]);
+    expect(await prove(project, stage, 'choices')).toMatchObject({
+      reason: 'not-chosen',
+      elements: ['home page'],
+    });
+    expect(await waits(project)).toMatchObject([{ elements: 1 }]);
+    // In the middle of it, the agent is not told: they choose in one go.
+    expect(await untold(project)).not.toContainEqual(expect.objectContaining({ mockup: expect.anything() }));
+    await choose(project, 'logo', [1]);
+    await choose(project, 'home-page', [1], 'A bigger title');
+    const told = (await untold(project)).flatMap((one) => ('mockup' in one ? [one.mockup] : []));
+    expect(told).toEqual([
+      { element: 'logo', kept: ['logo/1'] },
+      { element: 'home-page', kept: ['home-page/1'], remark: 'A bigger title' },
+    ]);
+  });
+
+  it('is of what was on screen, or nothing is kept', async () => {
+    const project = await mocked();
+    await list(project, 'home page');
+    await draw(project);
+    const first = await choice(project, 'home-page', [1]);
+    await writeFile(file(project, 'mockups/home-page/1-dark.html'), page('Something else'));
+    await expect(chooseMockups(project, [first])).rejects.toMatchObject({ code: 'changed' });
+    await expect(chooseMockups(project, [{ ...first, element: 'email' }])).rejects.toMatchObject({
+      code: 'changed',
+    });
+    await expect(chooseMockups(project, [])).rejects.toMatchObject({ code: 'damaged' });
+    expect((await mockupsOf(project)).elements[0]).toMatchObject({ kept: [], isToChoose: true });
+    // Changed once it is kept, it is not kept any more.
+    await choose(project, 'home-page', [1]);
+    await writeFile(file(project, 'mockups/home-page/1-dark.html'), page('Again'));
+    expect(await seen(project, 'choices')).toMatchObject({ status: 'empty' });
+  });
+
+  it('sends a remark to the agent, who draws again, and then the person is called again', async () => {
+    const project = await mocked();
+    await list(project, 'home page');
+    await noteTold(project, await untold(project));
+    expect(await refusalToStop(project)).toContain('proposals');
+    await draw(project);
+    for (const id of ['elements', 'themes', 'proposals']) await prove(project, stage, id);
+    // The rest is for the person, and then for the app.
+    expect(await refusalToStop(project)).toBeUndefined();
+    await choose(project, 'home-page', [], 'The calendar is too small');
+    expect(await waits(project)).toEqual([]);
+    const [told] = (await untold(project)).slice(-1);
+    expect(told).toMatchObject({
+      mockup: { element: 'home-page', kept: [], remark: 'The calendar is too small' },
+    });
+    await proposeMockup(project, screen('A bigger calendar'));
+    expect(await waits(project)).toMatchObject([{ elements: 1 }]);
+    await choose(project, 'home-page', [4]);
+    expect(await waits(project)).toEqual([]);
+    // Drawn again after they kept one: what they ticked holds, and they are called to look.
+    await proposeMockup(project, screen('Another one'));
+    expect(await waits(project)).toMatchObject([{ elements: 1 }]);
+    expect(await seen(project, 'choices')).toMatchObject({ status: 'ticked' });
+  });
+
+  it('is made at its stage, and by the words of a person', async () => {
+    const project = await mocked();
+    await list(project, 'home page');
+    await draw(project);
+    const one = await choice(project, 'home-page', [1]);
+    await expect(chooseMockups(project, [{ ...one, remark: ' ' }])).rejects.toMatchObject({
+      code: 'damaged',
+    });
+    await writeFile(
+      file(project, 'state.json'),
+      (await text(project, 'state.json')).replace('"stage": 2', '"stage": 3'),
+    );
+    expect((await readState(project)).stage).toBe(3);
+    await expect(chooseMockups(project, [one])).rejects.toMatchObject({ code: 'not-at-work' });
+    expect((await mockupsOf(project)).elements[0]?.kept).toEqual([]);
+    expect(await imagesLeft(project)).toBeUndefined();
+  });
+});
+
+describe('the images', () => {
+  async function both(): Promise<Project> {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    await draw(project);
+    await draw(project, logo);
+    await choose(project, 'home-page', [1]);
+    await choose(project, 'logo', [2, 3]);
+    return project;
+  }
+
+  it('of the brand come from the first logo that is kept, in the folder of the identity sheet', async () => {
+    const project = await both();
+    expect(await seen(project, 'brand')).toMatchObject({ status: 'empty' });
+    expect(await prove(project, stage, 'brand')).toMatchObject({ reason: 'no-file' });
+    await fillIdentity(project, { brand: 'design/brand' });
+    await keepImages(project, drawn);
+    const folder = join(project.root, 'design/brand');
+    expect((await readdir(folder)).sort()).toEqual([...brandFiles].sort());
+    expect(await readFile(join(folder, 'logo.svg'), 'utf8')).toBe(svg('The calendar first'));
+    const icon = await readFile(join(folder, 'icon-512.png'));
+    expect([icon.readUInt32BE(16), icon.readUInt32BE(20)]).toEqual([512, 512]);
+    expect(await seen(project, 'brand')).toMatchObject({ status: 'ticked' });
+    // The app wrote them: they are not a doing of the agent.
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+  });
+
+  it('of the brand never take the place of a file of the person', async () => {
+    const project = await both();
+    const mine = join(project.root, 'assets/brand/logo.svg');
+    await mkdir(dirname(mine), { recursive: true });
+    await writeFile(mine, 'Mine');
+    await keepImages(project, drawn);
+    expect(await readFile(mine, 'utf8')).toBe('Mine');
+    expect(await seen(project, 'brand')).toMatchObject({ status: 'ticked' });
+    // What was made here follows the choice.
+    await choose(project, 'logo', [1]);
+    await keepImages(project, drawn);
+    expect(await readFile(mine, 'utf8')).toBe('Mine');
+    expect(await readFile(join(project.root, 'assets/brand/favicon.svg'), 'utf8')).toBe(svg('Two columns'));
+  });
+
+  it('follow the choice, and the signature falls with them', async () => {
+    const project = await both();
+    await keepImages(project, drawn);
+    const { files, print } = await filesToSign(project, stage, 'visuals');
+    expect(files.map(({ path }) => path)).toHaveLength(6);
+    await signBox(project, stage, 'visuals', print);
+    expect((await gateOf(project, stage)).open).toBe(true);
+    await choose(project, 'logo', [3]);
+    await keepImages(project, drawn);
+    expect(await images(project)).toEqual([
+      'home-page-1-dark.png',
+      'home-page-1-light.png',
+      'logo-3-dark.png',
+      'logo-3-light.png',
+    ]);
+    expect(await seen(project, 'visuals')).toMatchObject({ status: 'empty' });
+    expect((await gateOf(project, stage)).open).toBe(false);
+  });
+
+  it('are made again when one is gone, or is not of the right size', async () => {
+    const project = await both();
+    await keepImages(project, drawn);
+    const one = join(project.root, kept, 'logo-2-dark.png');
+    await writeFile(one, await drawn({ html: '', width: 1, height: 1, density: 1, isClear: true }));
+    expect(await seen(project, 'images')).toMatchObject({ status: 'empty' });
+    expect(await imagesLeft(project)).toContain('logo-2-dark.png');
+    await rm(one);
+    await keepImages(project, drawn);
+    expect(await seen(project, 'images')).toMatchObject({ status: 'ticked' });
+  });
+
+  it('are not the ones of a choice that has changed meanwhile', async () => {
+    const project = await both();
+    let isFirst = true;
+    const slow = async (page: Page) => {
+      if (isFirst) await choose(project, 'home-page', [2]);
+      isFirst = false;
+      return drawn(page);
+    };
+    await expect(keepImages(project, slow)).rejects.toMatchObject({ code: 'changed' });
+    expect(await images(project)).toEqual([]);
+  });
+});

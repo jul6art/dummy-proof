@@ -183,10 +183,16 @@ function isAsStrong(before: Expected, now: Expected): boolean {
   if (before.type === 'capture' && now.type === 'capture') return holdsAll(now.images, before.images);
   // One more place to look in is one more way to find them.
   if (before.type === 'rulings' && now.type === 'rulings')
-    return before.about === now.about && holdsAll(before.in, now.in);
+    return before.about === now.about && (!before.in || (!!now.in && holdsAll(before.in, now.in)));
+  if (before.type === 'mockups' && now.type === 'mockups') return before.holds === now.holds;
   if (before.type === 'identity' && now.type === 'identity')
     return before.of === undefined ? now.of === undefined : holdsAll(now.of, before.of);
-  if (before.type === 'questions' || before.type === 'kit' || before.type === 'license')
+  if (
+    before.type === 'brand' ||
+    before.type === 'questions' ||
+    before.type === 'kit' ||
+    before.type === 'license'
+  )
     return before.type === now.type;
   return before.type === 'signature' && now.type === 'signature' && holdsAll(now.of, before.of);
 }

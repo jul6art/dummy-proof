@@ -7,6 +7,7 @@ import { alone, append, readLines } from './files.ts';
 import { changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
 import { type Identity, valueFrom } from './identity.ts';
 import { fillIn } from './kickoff.ts';
+import { elementsFrom } from './mockups.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import type { Project } from './project.ts';
 import { prove, toSign } from './prove.ts';
@@ -20,6 +21,15 @@ import { personFile } from './words.ts';
 
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { keepBrief, type Piece } from './brief.ts';
+export {
+  type Choice,
+  chooseMockups,
+  imagesLeft,
+  keepImages,
+  type Page,
+  pageOf,
+  readImage,
+} from './choice.ts';
 export { valueFrom } from './identity.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
 export { closeReading, openReading } from './readings.ts';
@@ -148,6 +158,7 @@ export async function rule(project: Project, answers: { id: string; answer: stri
       const value = field && valueFrom(field, answer);
       if (field === 'reads') isToRead = value !== 'none';
       else if (field) fields[field] = value;
+      if (about === 'mockups') elementsFrom(answer);
       if (field === 'testCommand' || field === 'localStack') commands.push(value as string[]);
       return { question: id, text, answer, ...(about ? { about } : {}) };
     });

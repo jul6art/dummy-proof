@@ -26,6 +26,15 @@ function testsOf({ tests, failures, errors, skipped }: NonNullable<Proof['count'
   return skipped > 0 ? t.text('proof.skipped', { text, skipped }) : text;
 }
 
+const imagesOf = (count: number, t: Translator): string =>
+  count === 1 ? t.text('proof.images.one') : t.text('proof.images', { count });
+
+const waited = {
+  proposals: 'expects.mockups.proposals',
+  choices: 'expects.mockups.choices',
+  images: 'expects.mockups.images',
+} as const;
+
 /** What a box waits for. */
 function expectedText(expects: Expected, t: Translator): string {
   switch (expects.type) {
@@ -47,7 +56,13 @@ function expectedText(expects: Expected, t: Translator): string {
         ? t.text('expects.signature.of', { files: expects.of.join(', ') })
         : t.text('expects.signature');
     case 'rulings':
-      return t.text('expects.rulings', { files: expects.in.join(', ') });
+      return expects.in
+        ? t.text('expects.rulings', { files: expects.in.join(', ') })
+        : t.text('expects.decision');
+    case 'mockups':
+      return t.text(waited[expects.holds]);
+    case 'brand':
+      return t.text('expects.brand');
     case 'identity':
       return expects.of
         ? t.text('expects.identity.of', {
@@ -67,7 +82,10 @@ function expectedText(expects: Expected, t: Translator): string {
 }
 
 /** What ticked a box. */
-function provenText({ expected, count, score, files, rulings = [] }: Proof, t: Translator): string {
+function provenText(
+  { expected, count, score, files, rulings = [], elements = [] }: Proof,
+  t: Translator,
+): string {
   switch (expected.type) {
     case 'tests':
       return count ? testsOf(count, t) : '';
@@ -77,10 +95,15 @@ function provenText({ expected, count, score, files, rulings = [] }: Proof, t: T
       return t.text('proof.score', { score: score ?? 0, atLeast: expected.atLeast });
     case 'file':
       return t.text('proof.file', { path: files?.join(', ') ?? expected.path });
-    case 'capture': {
-      const { length } = expected.images;
-      return length === 1 ? t.text('proof.images.one') : t.text('proof.images', { count: length });
-    }
+    case 'capture':
+      return imagesOf(expected.images.length, t);
+    case 'mockups':
+      if (expected.holds === 'images') return imagesOf(files?.length ?? 0, t);
+      return t.text(expected.holds === 'choices' ? 'proof.mockups.choices' : 'proof.mockups.proposals', {
+        elements: elements.join(', '),
+      });
+    case 'brand':
+      return t.text(files ? 'proof.brand' : 'proof.brand.none');
     case 'signature':
       return t.text('proof.signed');
     case 'identity':
@@ -93,6 +116,7 @@ function provenText({ expected, count, score, files, rulings = [] }: Proof, t: T
       return t.text('proof.license', { file: files?.join(', ') ?? '' });
     case 'rulings': {
       const { length } = rulings;
+      if (!expected.in) return t.text('proof.decision');
       if (length === 0) return t.text('proof.rulings.none');
       return length === 1 ? t.text('proof.rulings.one') : t.text('proof.rulings', { count: length });
     }
@@ -165,6 +189,10 @@ function refusedText(proof: Proof, t: Translator): string {
       return proof.questions === 1
         ? t.text('reason.not-answered.one')
         : t.text('reason.not-answered', { count: proof.questions ?? 0 });
+    case 'not-enough':
+      return t.text('reason.not-enough', { elements: proof.elements?.join(', ') ?? '' });
+    case 'not-chosen':
+      return t.text('reason.not-chosen', { elements: proof.elements?.join(', ') ?? '' });
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'field-missing': {
@@ -202,7 +230,7 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
   }
   if (status === 'ticked' && last) return { state: 'ok', text: dated(provenText(last, t), last.at) };
   if (stale) return { state: 'todo', text: t.text('proof.stale') };
-  if (last?.reason === 'not-agreed' || last?.reason === 'not-answered')
+  if (last?.reason === 'not-agreed' || last?.reason === 'not-answered' || last?.reason === 'not-chosen')
     return { state: 'current', text: refusedText(last, t) };
   if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
     return { state: 'current', text: expectedText(expects, t) };

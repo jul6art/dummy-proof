@@ -18,17 +18,17 @@ import { personFile } from './words.ts';
 const kickoff: Place = { stage: 0 };
 
 /** What the engine reads by itself, without a program nor the word of anybody. */
-const readAlone = ['file', 'identity', 'license'];
+const readAlone = ['file', 'identity', 'license', 'rulings', 'mockups', 'brand'];
 
 /** Ticks the boxes that can be, now that the person has done their part. The others stay as they were. */
-async function settle(project: Project): Promise<void> {
-  for (const { id, status, expects } of (await gateOf(project, kickoff)).boxes) {
+export async function settle(project: Project, place: Place = kickoff): Promise<void> {
+  for (const { id, status, expects } of (await gateOf(project, place)).boxes) {
     const isRead =
       readAlone.includes(expects.type) &&
       !(await evidenceOf(project.root, expects, {} as Context).catch(unlessOutside))?.reason;
     // Approved again, it is not the same files any more.
     const isKit = expects.type === 'kit' && status !== 'waived';
-    if (isKit || (status === 'empty' && isRead)) await prove(project, kickoff, id);
+    if (isKit || (status === 'empty' && isRead)) await prove(project, place, id);
   }
 }
 

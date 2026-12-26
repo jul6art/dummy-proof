@@ -128,6 +128,48 @@ describe('the line under a box', () => {
       '1 question waits for you',
     ],
     [
+      'which elements have too few proposals',
+      { last: proof({ reason: 'not-enough', elements: ['logo', 'home page'] }) },
+      'failed',
+      'fewer than three proposals for: logo, home page · 4 min ago',
+    ],
+    [
+      'what the person has still to choose, which is no failure',
+      { last: proof({ reason: 'not-chosen', elements: ['logo'] }) },
+      'current',
+      'nothing kept yet for: logo',
+    ],
+    [
+      'what they kept',
+      {
+        status: 'ticked',
+        last: proof({ expected: { type: 'mockups', holds: 'choices' }, elements: ['logo', 'home page'] }),
+      },
+      'ok',
+      'kept by you for: logo, home page · 4 min ago',
+    ],
+    [
+      'how many images were made of it',
+      {
+        status: 'ticked',
+        last: proof({ expected: { type: 'mockups', holds: 'images' }, files: ['a.png', 'b.png'] }),
+      },
+      'ok',
+      '2 images · 4 min ago',
+    ],
+    [
+      'that no logo was asked for',
+      { status: 'ticked', last: proof({ expected: { type: 'brand' }, elements: [] }) },
+      'ok',
+      'you asked for no logo · 4 min ago',
+    ],
+    [
+      'that a decision is enough, when no file has to name it',
+      { expects: { type: 'rulings', about: 'mockups' } },
+      'todo',
+      'waiting for your decision',
+    ],
+    [
       'who let it go, and why',
       { status: 'waived', waiver: { at: ago(130), by: 'the person', reason: 'No network here' } },
       'waived',
@@ -187,6 +229,8 @@ describe('the line under a box', () => {
       'no-section': true,
       'no-ruling': true,
       'not-answered': true,
+      'not-enough': true,
+      'not-chosen': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

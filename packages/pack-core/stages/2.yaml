@@ -1,11 +1,36 @@
 boxes:
+  - id: elements
+    label:
+      en: You decided what is drawn
+      fr: Vous avez décidé ce qui se dessine
+    expects: { type: rulings, about: mockups }
+  - id: themes
+    label:
+      en: The identity sheet says which themes the product has
+      fr: La fiche d'identité dit quels thèmes a le produit
+    expects: { type: identity, of: [themes] }
+  - id: proposals
+    label:
+      en: Each one has three proposals or more
+      fr: Chacun a au moins trois propositions
+    expects: { type: mockups, holds: proposals }
   - id: choices
     label:
-      en: You chose among the logos and the mockups
-      fr: Vous avez choisi parmi les logos et les maquettes
-    expects: { type: signature, of: [.dummy-proof/mockups] }
+      en: You kept at least one proposal for each
+      fr: Vous avez retenu au moins une proposition pour chacun
+    expects: { type: mockups, holds: choices }
+  - id: images
+    label:
+      en: What you kept is there as PNG images, in each theme
+      fr: Ce que vous avez retenu est là en images PNG, dans chaque thème
+    expects: { type: mockups, holds: images }
+  - id: brand
+    label:
+      en: The logo has its set of icons
+      fr: Le logo a son jeu d'icônes
+    expects: { type: brand }
   - id: visuals
     label:
-      en: What you kept is exported as PNG images
-      fr: Ce que vous avez retenu est exporté en images PNG
+      en: You signed what you kept
+      fr: Vous avez signé ce que vous avez retenu
     expects: { type: signature, of: [.dummy-proof/mockups/kept] }

@@ -22,6 +22,16 @@ export { repositoryOf } from './kickoff.ts';
 export { type Kit, type KitFile, kitOf, proposeKit, templateOf } from './kit.ts';
 export { type License, licenses } from './licenses.ts';
 export {
+  brandFiles,
+  type Drawing,
+  type MockupElement,
+  type Mockups,
+  mockupsOf,
+  type Proposal,
+  proposeMockup,
+  type Theme,
+} from './mockups.ts';
+export {
   type Checklists,
   commandsOf,
   compose,

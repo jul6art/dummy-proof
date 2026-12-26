@@ -155,7 +155,9 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
 const longestAnswers = 4_000;
 
 const sayOf = (answers: Answer[]) =>
-  JSON.stringify(answers.map((one) => ('ruling' in one ? one.ruling : one.waiver)));
+  JSON.stringify(
+    answers.map((one) => ('ruling' in one ? one.ruling : 'waiver' in one ? one.waiver : one.mockup)),
+  );
 
 /** The first answers, as many as fit. */
 function fitting(answers: Answer[]): Answer[] {

@@ -26,7 +26,7 @@ import {
   toSign,
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
-import { sign, signBox, waive, waiveStray } from '@dummy-proof/engine/person';
+import { readImage, sign, signBox, waive, waiveStray } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, file, folder, put, start, text } from './helpers/project.ts';
 import { agreeTo } from './helpers/repository.ts';
@@ -170,6 +170,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       outputOf: () => outputOf(project, stage, out),
       printedFor: () => printedFor(project, stage, out),
       waiveStray: () => waiveStray(project, out, 'because'),
+      readImage: () => readImage(project, `${out}/a.png`),
       proposeKit: () =>
         proposeKit(project, [{ path: out, text: 'Text' }], {
           core: fileURLToPath(new URL('../../pack-core', import.meta.url)),
@@ -226,6 +227,14 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'placeAtWork',
       'readProgress',
       'readState',
+      // What they are given names an element or an image: see mockups.test.ts.
+      'mockupsOf',
+      'proposeMockup',
+      'brandFiles',
+      'chooseMockups',
+      'imagesLeft',
+      'keepImages',
+      'pageOf',
       // A path out of the project is their subject: see readings.test.ts.
       'closeReading',
       'isOpened',

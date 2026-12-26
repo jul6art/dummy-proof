@@ -129,11 +129,21 @@ export async function write(root: string, path: string, text: string, most: numb
   if ((await read(root, path, most)) === text) return;
   // It would not be read again.
   if (Buffer.byteLength(text) > most) throw new EngineError('damaged', `Too long to be written: ${path}`);
+  await put(root, path, text);
+}
+
+/** Writes an image, the same way. */
+export async function writeImage(root: string, path: string, image: Uint8Array): Promise<void> {
+  const before = await readFile(await inside(root, path)).catch(() => undefined);
+  if (!before?.equals(image)) await put(root, path, image);
+}
+
+async function put(root: string, path: string, content: string | Uint8Array): Promise<void> {
   const file = await inside(root, path);
   await mkdir(dirname(file), { recursive: true });
   const draft = `${file}.${randomUUID()}.tmp`;
   try {
-    await writeFile(draft, text, { flag: 'wx' });
+    await writeFile(draft, content, { flag: 'wx' });
     await stillAlone();
     await replace(draft, file);
   } catch (error) {

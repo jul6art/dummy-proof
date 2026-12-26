@@ -1,14 +1,34 @@
+import type { Expected } from './expected.ts';
 import { alone, readLines } from './files.ts';
 import { gateOf, log } from './gate.ts';
+import { keptFolder } from './mockups.ts';
 import type { Project } from './project.ts';
 import { pendingOf, untold } from './questions.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
+import { isUnder } from './tree.ts';
 
 /** After so many refusals in a row, one more would change nothing: the person is needed. */
 const patience = 3;
 export const strayed = 'The gate is closed: these files changed, and the stage does not allow it.';
 /** What the journal says when something moved. */
-const progress = ['ticked', 'waived', 'signed', 'ruled', 'kept', 'stage', 'batch', 'planned'];
+const progress = [
+  'drawn',
+  'chosen',
+  'ticked',
+  'waived',
+  'signed',
+  'ruled',
+  'kept',
+  'stage',
+  'batch',
+  'planned',
+];
+
+/** The app makes these, once the person has chosen: the agent has nothing to do for them. */
+const isMade = (expects: Expected): boolean =>
+  expects.type === 'brand' ||
+  (expects.type === 'mockups' && expects.holds === 'images') ||
+  (expects.type === 'signature' && !!expects.of?.every((path) => isUnder(path, keptFolder)));
 
 /**
  * Why the agent cannot stop now, or nothing when it can: every box it can fill is full, the person has something to
@@ -27,10 +47,13 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const theirs = pending.flatMap((one) => {
       if ('signature' in one) return [one.signature.box];
       if ('kit' in one) return [one.kit.box];
+      if ('mockups' in one) return [one.mockups.box];
       return 'agreement' in one ? [one.agreement.box] : [];
     });
     const { boxes, strays } = await gateOf(project, place);
-    const missing = boxes.filter(({ id, status }) => status === 'empty' && !theirs.includes(id));
+    const missing = boxes.filter(
+      ({ id, status, expects }) => status === 'empty' && !theirs.includes(id) && !isMade(expects),
+    );
     if (missing.length === 0 && strays.length === 0) return undefined;
 
     const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>

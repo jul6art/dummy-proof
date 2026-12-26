@@ -2,8 +2,8 @@ import { isCommand, isReport } from './forms.ts';
 import { isField } from './identity.ts';
 
 /** What a question can be about, for a box to ask that it was decided. */
-export type Topic = 'stack';
-export const isTopic = (value: unknown): value is Topic => value === 'stack';
+export type Topic = 'stack' | 'mockups';
+export const isTopic = (value: unknown): value is Topic => value === 'stack' || value === 'mockups';
 
 /** A number of tests, or as many as the same box had in the last finished batch. */
 export type Floor = number | 'last-batch';
@@ -38,11 +38,18 @@ export type Expected =
   | { type: 'signature'; of?: string[] }
   /**
    * Every ruling of the person, named by its id in one of these files or folders. `about`: only the ones on this, and one
-   * at least.
+   * at least, that nothing has to name when there is no `in`.
    */
-  | { type: 'rulings'; in: string[]; about?: Topic }
+  | { type: 'rulings'; in?: string[]; about?: Topic }
   /** The identity sheet, each field it needs filled: the ones of the kickoff, or these. */
   | { type: 'identity'; of?: string[] }
+  /**
+   * For each element that the person listed: three proposals at least, one at least that they kept, or the images of the
+   * ones they kept.
+   */
+  | { type: 'mockups'; holds: 'proposals' | 'choices' | 'images' }
+  /** The files of the brand, made from the logo that they kept. */
+  | { type: 'brand' }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -103,8 +110,10 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   file: [{ path: text }, { contains: pattern, sections: titles }],
   capture: [{ images }, {}],
   signature: [{}, { of: texts }],
-  rulings: [{ in: texts }, { about: isTopic }],
+  rulings: [{}, { in: texts, about: isTopic }],
   identity: [{}, { of: (value) => texts(value) && (value as string[]).every(isField) }],
+  mockups: [{ holds: (value) => ['proposals', 'choices', 'images'].includes(String(value)) }, {}],
+  brand: [{}, {}],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],
@@ -121,5 +130,6 @@ export function wrongIn(expected: unknown): string | undefined {
   for (const [name, value] of Object.entries(given)) {
     if (!(name in needed) && !possible[name]?.(value)) return `${type}, and its ${name}`;
   }
+  if (type === 'rulings' && !given.in && !given.about) return `${type}, and its in`;
   return undefined;
 }

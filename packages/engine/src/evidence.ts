@@ -10,6 +10,17 @@ import { isCommand, isReport } from './forms.ts';
 import { type IdentityField, identityOf } from './identity.ts';
 import { type Count, countTests } from './junit.ts';
 import { licenseIn } from './licenses.ts';
+import {
+  brandFiles,
+  brandFolder,
+  brandFrom,
+  imagesOf,
+  isOfBrand,
+  keptFolder,
+  least,
+  type MockupElement,
+  mockupsOf,
+} from './mockups.ts';
 import { names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { sectionsMissing } from './sections.ts';
@@ -53,6 +64,10 @@ const reasons = [
   'no-ruling',
   /** These questions wait for the person. */
   'not-answered',
+  /** These elements have fewer than three proposals. */
+  'not-enough',
+  /** The person kept nothing of these ones. */
+  'not-chosen',
   /** These fields of the identity sheet wait for the person. */
   'field-missing',
   /** The person has not approved the starter kit, or these files of it have changed since. */
@@ -83,6 +98,8 @@ export interface Evidence {
   fields?: string[];
   /** The sections that are not in a document, each in the languages it can have. */
   sections?: Record<string, string>[];
+  /** What is drawn, by the names the person gave, or the ones that miss something. */
+  elements?: string[];
   /** How many questions wait. */
   questions?: number;
   /** Where the run wrote its report: the only file it may change. */
@@ -111,6 +128,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   reports: isTexts,
   rulings: isTexts,
   fields: isTexts,
+  elements: isTexts,
   sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
   questions: isNumber,
   report: isText,
@@ -334,10 +352,10 @@ const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => 
 /** Every ruling, and the ones that none of these files names. A link that leaves the project names none. */
 async function rulingsIn(
   root: string,
-  { in: paths, about }: Extract<Expected, { type: 'rulings' }>,
+  { in: paths = [], about }: Extract<Expected, { type: 'rulings' }>,
 ): Promise<{ all: string[]; missing: string[] }> {
   const all = (await rulingsOf({ root })).filter((one) => !about || one.about === about).map(({ id }) => id);
-  let missing = all;
+  let missing = paths.length > 0 ? all : [];
   for (const path of missing.length > 0 ? await filesAt(root, paths, { withLinks: true }) : []) {
     const text = (await content(root, path).catch(unlessOutside))?.toString('utf8') ?? '';
     missing = missing.filter((id) => !names(text, id));
@@ -361,6 +379,50 @@ async function fieldsMissing(root: string, of?: string[]): Promise<{ fields: str
 const identity: Read<'identity'> = async (root, { of }) => {
   const { fields, missing } = await fieldsMissing(root, of);
   return missing.length > 0 ? { reason: 'field-missing', fields: missing } : { fields };
+};
+
+/** What an image has to be: there, and of this size. */
+async function wrongImage(
+  root: string,
+  path: string,
+  size: { width: number; height: number },
+): Promise<boolean> {
+  const image = await content(root, path);
+  const found = image && sizeOf(image);
+  return found?.width !== size.width || found.height !== size.height;
+}
+
+const mockups: Read<'mockups'> = async (root, { holds: what }) => {
+  const all = await mockupsOf({ root });
+  const named = (some: MockupElement[]) => some.map(({ name }) => name);
+  if (all.elements.length === 0) return { reason: 'no-ruling' };
+  const few = all.elements.filter(({ proposals }) => proposals.length < least);
+  if (what === 'proposals')
+    return few.length > 0
+      ? { reason: 'not-enough', elements: named(few) }
+      : { elements: named(all.elements) };
+  const left = all.elements.filter(({ kept }) => kept.length === 0);
+  if (left.length > 0) return { reason: 'not-chosen', elements: named(left) };
+  if (what === 'choices') return { elements: named(all.elements) };
+  const images = imagesOf(all);
+  if (images.length === 0) return { reason: 'no-file', files: [keptFolder] };
+  const wrong = await Promise.all(images.map((one) => wrongImage(root, one.path, one)));
+  const files = images.flatMap(({ path }, i) => (wrong[i] ? [path] : []));
+  return files.length > 0 ? { reason: 'no-file', files } : { files: images.map(({ path }) => path) };
+};
+
+const brand: Read<'brand'> = async (root) => {
+  const all = await mockupsOf({ root });
+  const asked = all.elements.filter(({ id }) => isOfBrand(id));
+  if (all.elements.length === 0) return { reason: 'no-ruling' };
+  // The person listed none: there is nothing to make.
+  if (asked.length === 0) return { elements: [] };
+  if (!brandFrom(all)) return { reason: 'not-chosen', elements: asked.map(({ name }) => name) };
+  const folder = await brandFolder({ root });
+  const files = brandFiles.map((name) => `${folder}/${name}`);
+  const there = await Promise.all(files.map(async (path) => (await content(root, path))?.length));
+  const missing = files.filter((_, i) => !there[i]);
+  return missing.length > 0 ? { reason: 'no-file', files: missing } : { files };
 };
 
 const questions: Read<'questions'> = async (root) => {
@@ -395,6 +457,8 @@ const readers = {
   signature,
   rulings,
   identity,
+  mockups,
+  brand,
   questions,
   kit,
   license,
@@ -420,6 +484,8 @@ async function hasChanged(
   if (expected.type === 'rulings') return (await rulingsIn(root, expected)).missing.length > 0;
   if (expected.type === 'identity') return (await fieldsMissing(root, expected.of)).missing.length > 0;
   if (expected.type === 'questions') return (await questionsLeft(root)) > 0;
+  if (expected.type === 'mockups') return 'reason' in (await mockups(root, expected, {} as Context));
+  if (expected.type === 'brand') return 'reason' in (await brand(root, expected, {} as Context));
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
   if (expected.type !== 'tests' && expected.type !== 'command') return false;
