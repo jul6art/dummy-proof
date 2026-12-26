@@ -1,0 +1,154 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img src=".github/assets/logo.svg" width="96" height="96" alt="Dummy-Proof logo">
+  </picture>
+</p>
+
+<h1 align="center">Dummy-Proof</h1>
+
+<p align="center">
+  Quality by default for vibe coding — a desktop app that walks your coding agent through stages it cannot skip.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/status-in%20design-FFC400" alt="Status: in design">
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%20%2B%20permissions-101418" alt="License: PolyForm Strict 1.0.0 with additional permissions"></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-101418" alt="macOS, Windows and Linux">
+</p>
+
+Dummy-Proof wraps a coding agent — Claude Code first — and takes a project from an idea to a release in
+eight stages. Each stage has a checklist. A box is ticked by **proof**, never on the agent's word: a test
+count, a measured score, a file that exists, your signature. A stage is left through its **gate**, and
+the agent cannot write outside what the current stage allows.
+
+The name is the English idiom: the tool is the thing that withstands anything. It says nothing about
+whoever uses it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/launch-screen-dark.png">
+    <img src=".github/assets/launch-screen.png" alt="The launch screen: a column of current projects on the left, each with its stage and an eight-segment progress rail; in the centre the question “What are we building today?”, a choice between Claude Code and Codex, and a large field to describe a project or paste a brief.">
+  </picture>
+</p>
+
+<p align="center"><sub>A design mockup of the launch screen. Nothing can be installed yet.</sub></p>
+
+## Status
+
+**In design — nothing to install yet.** The specifications, the stack and the screens are settled. The
+code starts with the foundation: the desktop shell, the embedded terminal, and the engine that holds
+the stages, the gates and the proof.
+
+This README describes what the first release is being built to do. It will say so when it does it,
+and there will be a release to download on that day, not before.
+
+## The eight stages
+
+| #   | Stage             | What happens                                                                                                             | The gate                                                                               |
+| --- | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| 0   | Kickoff           | The brief is filed as it is. The project profile is filled in once. The license is chosen. The starter kit is generated. | Brief filed, profile complete, license in the first commit, kit approved from its diff |
+| 1   | Planning          | The specifications are written in the background. The stack is decided.                                                  | Stack decided, specifications signed                                                   |
+| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep.                        | Choices made, kept visuals exported as PNG                                             |
+| 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.   | Each batch has its tests, no open question, records accepted                           |
+| 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.       | Acceptance tests green by their count, every box ticked, no open finding, one commit   |
+| 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.   | Record generated                                                                       |
+| 6   | Go-live           | A checklist: domain, server, environment, deployment, and a check after deployment.                                      | Every box ticked by proof                                                              |
+| 7   | Showcase          | The project card, the release and its tag, the badges of the README.                                                     | Card produced, version tagged                                                          |
+
+You sign each move from one stage to the next.
+
+## What makes it hold
+
+- **A stage is not skipped.** Hooks refuse a write outside the current stage, and refuse to let the
+  agent end its turn on “done” while a box is empty.
+- **A box is ticked by proof.** The engine ticks it when it reads the proof. The agent proposes; it does
+  not tick.
+- **A gate is read from the count**, never from an exit code alone: a test run that printed nothing is
+  not a green run.
+- **Tests come first.** No production code without a test written and seen failing before it.
+- **Only you can waive a gate.** When one blocks wrongly, the agent asks you, like any other question.
+  The waiver is recorded — which gate, which box, when, why — and shown in the delivery record.
+- **A decision that changes is a new decision record**, never a rewrite of an accepted one. The batches
+  it reopens go through their gate again.
+- **Workarounds are registered** the moment they are made, each with the upstream condition that will
+  make it removable. None is permanent.
+- **Rigour is on by default.** You open a project; the tool drives. Settings change what a run costs,
+  never what a gate demands.
+
+## What you see
+
+Most of what a terminal scrolls past becomes a screen:
+
+- the real agent, in a terminal panel, next to the eight stages and the checklist of the current batch,
+  with the proof behind each box;
+- the board of decision records, and a way to start one batch or a range of them;
+- **Where we are**: what the agent is doing, what it is waiting for from you, what is done, what comes
+  next — a question, never a go-ahead;
+- questions as pages of radio buttons, with the recommended option marked, and quick buttons for what
+  you would otherwise type all day: OK, Continue, Commit, Push, Stop;
+- mockups and logos side by side, to tick;
+- the preview of a URL, in desktop and mobile widths, and the screenshots of the visual check, which you
+  annotate to send corrections back;
+- one tab per sub-agent and per background process, with its log;
+- gauges: the use of your plan, the active account, the model and effort, the cost of the stage;
+- several projects in parallel, each with its agent, and a button to send a message from one session to
+  another;
+- a dark and a light theme, English and French, and a sound per event when you are not looking.
+
+## How it works with your agent
+
+Dummy-Proof launches the Claude Code **you installed**, unmodified, in an embedded terminal. It never
+touches the sign-in: you log in yourself, with your own plan or key, exactly as you do without it, and
+your usage is billed to you as before.
+
+It adds a plugin to the agent:
+
+- **hooks**, which refuse a write outside the stage, refuse a stop with empty boxes, and report events
+  to the app;
+- **skills**, which carry the conduct of each stage;
+- an **MCP server** that holds the state — stage, batch, boxes, proof, questions — in readable files
+  inside your repository.
+
+Codex comes next: its hooks allow the same blocking. Other agents are checked one by one; without
+hooks the state is still readable, and the tool says plainly that a rule is then an instruction, not a
+gate.
+
+There is no server of ours and no telemetry. Your code and your prompts go from your machine to the
+provider of your model, as they do without Dummy-Proof.
+
+## What it is not
+
+- **Not a replacement for your agent.** It wraps it and relies on what the agent already does: plan
+  mode, sub-agents, questions, review.
+- **Not a way to sign in.** There is no API-key mode and no login screen: the agent keeps the
+  connection it already has.
+- **Not for going fast.** If the goal is a phone game in two hours, this is the wrong tool. It is for
+  whoever has already watched a vibe-coded project collapse at its tenth screen, and for whoever
+  delivers to a client and wants to show what was checked.
+- **Not open source.** The code is public and readable, under a license that allows use only — see
+  below.
+
+## Stack
+
+Electron, TypeScript and Angular; xterm.js and node-pty for the terminal; Vitest, and Playwright for
+the whole application; electron-builder for the three platforms.
+
+## Contributing
+
+The license allows a change for one purpose: proposing a fix. Read the
+[contributing guide](.github/CONTRIBUTING.md) before you open anything; it says what that covers.
+Security problems go through [private vulnerability reporting](.github/SECURITY.md), never through an
+issue. Participation is covered by the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+
+## License
+
+Source-available, not open source: the [PolyForm Strict License 1.0.0](LICENSE.md) with three additional
+permissions. In short — you may use Dummy-Proof, at work and for your clients included; you may not
+sell it, redistribute it or build something else out of it; you may change it only to propose a fix
+here. What you build with it, and the files it writes into your projects, are yours.
+
+Claude and Claude Code are trademarks of Anthropic; Codex is a trademark of OpenAI. Dummy-Proof is an
+independent project, not affiliated with, endorsed by or sponsored by either.
+
+&copy; 2026 [Jul6art](https://devinthehood.com/)
