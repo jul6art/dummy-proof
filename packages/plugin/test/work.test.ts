@@ -122,6 +122,8 @@ it('writes a workaround down with its tools alone, and is told of the ones to lo
     { call: 'workaround_mark', input: { workaround: 'W-1', isToCheck: true } },
     { call: 'state' },
     { call: 'workaround_remove', input: { workaround: 'W-1' } },
+    { use: 'Write', input: { file_path: join(project.root, 'Dockerfile'), content: 'FROM another\n' } },
+    { call: 'workaround_remove', input: { workaround: 'W-1' } },
   ]);
   expect(read(said[0]).value).toEqual({ id: 'W-1' });
   expect(read(said[1]).isError).toBe(true);
@@ -134,8 +136,9 @@ it('writes a workaround down with its tools alone, and is told of the ones to lo
     ],
     workaroundsLeft: ['W-1'],
   });
-  // The file was there when the batch started, and is the same.
-  expect(read(said[8]).isError).toBe(false);
+  // As it was when the workaround was put in it, then changed.
+  expect(read(said[8]).isError).toBe(true);
+  expect(read(said[10]).isError).toBe(false);
   const starts = { event: 'SessionStart', with: { source: 'startup' } };
   expect((await play(project.root, [starts])).join('')).not.toContain('to be looked at');
   await play(project.root, [

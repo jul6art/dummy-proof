@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
-import { changedBy } from './changes.ts';
+import { changedBy, isAsCommitted, markOf } from './changes.ts';
 import { format, readChecklist } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
@@ -147,6 +147,8 @@ interface Said {
   left: string[];
   /** The ones it says it has removed, as they were: the review looks at that. */
   removed: Workaround[];
+  /** The files of the ones it has added, as they were then: the same ones still carry them. */
+  marks?: Record<string, Record<string, string | null>>;
   /** It has only added or removed some: it has not said that these are all. */
   isDraft?: true;
 }
@@ -296,7 +298,13 @@ export async function addWorkaround(project: Project, given: Record<string, unkn
     const at = new Date().toISOString().slice(0, 10);
     if (batch) {
       const said = (await draftOf(project, batch)) ?? nothing;
-      await keep(project, batch, { ...said, left: [...said.left, id] });
+      const marks: Record<string, string | null> = {};
+      for (const path of files) marks[path] = await markOf(project.root, path);
+      await keep(project, batch, {
+        ...said,
+        left: [...said.left, id],
+        marks: { ...said.marks, [id]: marks },
+      });
     }
     await log(project, 'workaround', { id, status: 'added', ...(batch ? { batch } : {}) });
     return { all: [...all, { id, ...one, at, ...(batch ? { batch } : {}), status: 'in-place' }], done: id };
@@ -314,14 +322,20 @@ export async function removeWorkaround(project: Project, id: unknown): Promise<v
     if (!batch) throw new EngineError('not-at-work', 'A workaround is removed in a batch, that is reviewed');
     const { changed } = await changedBy(project.root, batch);
     const there = await filesAt(project.root, one.files);
-    const same = one.files.filter((path) => there.includes(path) && changed && !changed.includes(path));
+    const said = (await draftOf(project, batch)) ?? nothing;
+    const same: string[] = [];
+    for (const path of one.files) {
+      if (!there.includes(path)) continue;
+      const isKept = changed ? !changed.includes(path) : await isAsCommitted(project.root, path);
+      // Made by this batch, a file has changed since its start: not since the workaround was put in it.
+      if (isKept || said.marks?.[one.id]?.[path] === (await markOf(project.root, path))) same.push(path);
+    }
     if (same.length > 0)
       throw new EngineError(
         'unproven',
-        `Not changed in this batch: ${same.join(', ')}. The workaround ${one.id} is still there. If it went before, the ` +
+        `Not changed since: ${same.join(', ')}. The workaround ${one.id} is still there. If it went before this batch, the ` +
           `person takes it out of ${register}`,
       );
-    const said = (await draftOf(project, batch)) ?? nothing;
     const left = said.left.filter((some) => some !== one.id);
     await keep(project, batch, { ...said, left, removed: [...said.removed, one] });
     await log(project, 'workaround', { id: one.id, status: 'removed', batch });
@@ -353,8 +367,8 @@ export async function setWorkarounds(project: Project, given: unknown): Promise<
         'changed',
         `Added by this batch, and still in the register: ${missing.join(', ')}`,
       );
-    const { removed } = (await draftOf(project, batch)) ?? nothing;
-    await keep(project, batch, { left, removed });
+    const { isDraft: _, ...said } = (await draftOf(project, batch)) ?? nothing;
+    await keep(project, batch, { ...said, left });
     await log(project, 'workarounds', { batch, left });
     return { all, done: left };
   });

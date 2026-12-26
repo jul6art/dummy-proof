@@ -1,8 +1,8 @@
-import { read, write } from './files.ts';
+import { inside, read, write } from './files.ts';
 import type { Project } from './project.ts';
 import { isSecretFile } from './secrets.ts';
 import { checkName } from './state.ts';
-import { filesCovered, git, treeOf } from './tree.ts';
+import { digestOf, filesCovered, git, treeOf } from './tree.ts';
 
 const longestStart = 64 * 1024 * 1024;
 const longestDiff = 40_000;
@@ -15,6 +15,16 @@ export interface Changes {
   changed: string[] | null;
   diff?: string;
 }
+
+/**
+ * Whether a file is the one of the last commit. A batch has only one, at its end: where nobody knows how it started, this
+ * says what it has not changed. Without git nobody can say, and it is the same.
+ */
+export const isAsCommitted = async (root: string, path: string): Promise<boolean> =>
+  !(await git(root, 'status', '--porcelain', '--', `:(literal)${path}`))?.trim();
+
+export const markOf = async (root: string, path: string): Promise<string | null> =>
+  digestOf(await inside(root, path)).catch(() => null);
 
 /** Keeps the files as they are when a batch starts: what it changed is known from there. */
 export async function keepStart({ root }: Project, batch: string): Promise<void> {

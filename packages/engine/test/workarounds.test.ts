@@ -179,10 +179,13 @@ describe('the register of the workarounds', () => {
     await addWorkaround(project, ignored);
     // The other file is as it was: it still carries it.
     await expect(removeWorkaround(project, 'W-1')).rejects.toThrow(
-      /Not changed in this batch: docker\/Dockerfile/,
+      /Not changed since: src\/slots\.js, docker\/Dockerfile/,
     );
     await expect(removeWorkaround(project, 'W-2')).rejects.toMatchObject({ code: 'unknown' });
     await rm(join(project.root, 'docker/Dockerfile'));
+    // The batch has made this one: it is the same since the workaround was put in it.
+    await expect(removeWorkaround(project, 'W-1')).rejects.toThrow(/Not changed since: src\/slots\.js\./);
+    await write(project, 'src/slots.js', 'export const open = 1;\n');
     await removeWorkaround(project, 'W-1');
     expect(await workaroundsOf(project)).toEqual([]);
     expect(await setWorkarounds(project, [])).toEqual([]);
@@ -191,6 +194,21 @@ describe('the register of the workarounds', () => {
     });
     // Its number is not the one of another.
     expect(await addWorkaround(project, { ...pinned, files: ['src/slots.js'] })).toBe('W-2');
+  });
+
+  it('stays when nobody knows what the batch has changed, unless the last commit says it', async () => {
+    const project = await atWork();
+    await addWorkaround(project, pinned);
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'The batch before');
+    await rm(join(project.root, '.dummy-proof/proofs/raw'), { recursive: true });
+    await rm(join(project.root, '.dummy-proof/batches/slots/workarounds.yaml'));
+    await noteStrays(project);
+    await expect(removeWorkaround(project, 'W-1')).rejects.toMatchObject({ code: 'unproven' });
+    expect(await workaroundsOf(project)).toHaveLength(1);
+    await write(project, 'docker/Dockerfile', 'FROM another\n');
+    await removeWorkaround(project, 'W-1');
+    expect(await workaroundsOf(project)).toEqual([]);
   });
 });
 
@@ -214,9 +232,8 @@ describe('the box of a batch', () => {
     // Somebody wants its check looked at: nothing of the batch has changed.
     await markWorkaround(project, 'W-1', true);
     expect((await gateOf(project, place)).open).toBe(true);
-    // One more: the review has not read it.
-    await write(project, 'src/slots.js', 'export {};\n');
-    await addWorkaround(project, ignored);
+    // One more, and not a line of the code: the review has not read it.
+    await addWorkaround(project, { ...ignored, files: ['docker/Dockerfile'] });
     for (const id of ['quality', 'workarounds'])
       expect(await boxOf(project, id), id).toMatchObject({ status: 'empty', stale: true });
     expect((await leftBy(project, 'slots'))?.left.map(({ id }) => id)).toEqual(['W-1', 'W-2']);
@@ -235,6 +252,19 @@ describe('the box of a batch', () => {
     await prove(project, place, 'workarounds');
     expect(await prove(project, place, 'quality')).toMatchObject({ reason: 'open-findings', findings: [id] });
     expect((await gateOf(project, place)).open).toBe(false);
+  });
+
+  it('sees one of this batch that it did not say', async () => {
+    const project = await atWork();
+    await addWorkaround(project, pinned);
+    await setWorkarounds(project, ['W-1']);
+    const said = (await read(project, register)) ?? '';
+    const other = said.slice(said.indexOf('## W-1')).replace('W-1', 'W-7');
+    await write(project, register, `${said}\n${other}`);
+    expect(await prove(project, place, 'workarounds')).toMatchObject({
+      reason: 'no-workarounds',
+      workarounds: ['W-7'],
+    });
   });
 
   it('sees what the person changed in the register, since', async () => {
