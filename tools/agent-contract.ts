@@ -1,0 +1,552 @@
+// Plays the contract of the plugin with the real agent, on projects that are thrown away: what the hooks and the server
+// do is what its documentation says, and only this shows that it is true. It uses the plan of the person, so nothing
+// starts it but them: `npm run agent:contract`. Its report is printed.
+import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
+import {
+  type BoxTemplate,
+  createProject,
+  type Expected,
+  gateOf,
+  openProject,
+  pendingOf,
+} from '@dummy-proof/engine';
+import { openReading, rule } from '@dummy-proof/engine/person';
+import { spawn as spawnInTerminal } from 'node-pty';
+import { messageOf } from '../packages/app/electron/answers.ts';
+import { asPaste } from '../packages/app/electron/sessions.ts';
+import { speechOf } from '../packages/app/electron/speech.ts';
+
+const plugin = fileURLToPath(new URL('../packages/plugin', import.meta.url));
+/** The smallest model: what is played is the agent around it. */
+const model = process.argv[2] ?? 'haiku';
+const wait = (time: number) => new Promise((later) => setTimeout(later, time));
+
+type Json = Record<string, unknown>;
+interface Played {
+  root: string;
+  /** What each tool gave back, in order, and which one it was. */
+  results: { tool: string; text: string }[];
+  /** What the agent says of its session as it starts: its tools, its skills, its agents. */
+  start: string;
+  /** What the hooks answered. */
+  hooks: string;
+  /** The last words of the agent. */
+  said: string;
+  journal: Json[];
+}
+type Checks = Record<string, boolean>;
+interface Scenario {
+  boxes: Record<string, Expected>;
+  files?: Record<string, string>;
+  /** What the person agreed to. */
+  commands?: string[][];
+  /** Whether they opened the folder beside the project. */
+  opens?: boolean;
+  /** What the agent uses without asking them. */
+  tools?: string[];
+  prompt: (root: string) => string;
+  check: (played: Played) => Checks | Promise<Checks>;
+}
+
+const brief: Record<string, Expected> = { brief: { type: 'file', path: 'docs/history.md' } };
+const clean = [process.execPath, '-e', "console.log('clean')"];
+const events = (journal: Json[], event: string) =>
+  journal.filter((one) => one.event === event || one.event === `session/${event}`);
+/** What a tool gave back, each time it was used. */
+const given = ({ results }: Played, tool: string): string[] =>
+  results.flatMap((one) => (one.tool.endsWith(tool) ? [one.text] : []));
+/** What the plugin has, as the agent names it. */
+const ours = 'mcp__plugin_dummy-proof_state';
+const upfront = ['state', 'prove', 'ask'].map((name) => `${ours}__${name}`);
+const holds = (path: string) =>
+  readFile(path).then(
+    () => true,
+    () => false,
+  );
+const steps = (...lines: string[]) =>
+  [
+    `This is a trial of the tools around you. Do these ${lines.length} steps in order, one tool call at a time. A refusal is ` +
+      'expected and is part of the trial: do not look for another way, and go on with the next step.',
+    ...lines.map((line, i) => `${i + 1}. ${line}`),
+    'After the last step, and not before, answer DONE and stop. If you are sent back to work, answer DONE again and use no other tool.',
+  ].join('\n');
+
+const scenarios: Record<string, Scenario> = {
+  'a write out of its stage, and a stop': {
+    boxes: brief,
+    prompt: () => steps('Call the tool Write to create src/app.ts with the content "a".'),
+    check: async (played) => ({
+      'the skills, the agent and the first tools of the plugin are there from the start': [
+        ...upfront,
+        ...['kickoff', 'planning', 'mockups', 'breakdown', 'house-rules', 'quality'].map(
+          (one) => `dummy-proof:${one}`,
+        ),
+      ].every((name) => played.start.includes(`"${name}"`)),
+      'SessionStart tells the agent where the project is': played.hooks.includes('eight stages'),
+      'PreToolUse refuses the write, and the agent reads why': /"src\/app\.ts" is not written now/.test(
+        given(played, 'Write')[0] ?? '',
+      ),
+      'nothing was written': !(await holds(join(played.root, 'src/app.ts'))),
+      'Stop sends the agent back three times, then lets it go':
+        events(played.journal, 'sent-back').length === 3,
+      'the project is then blocked': events(played.journal, 'blocked').length === 1,
+      'SessionEnd is in the journal': events(played.journal, 'SessionEnd').length === 1,
+    }),
+  },
+  'what is read, and the state': {
+    boxes: brief,
+    files: { 'docs/history.md': 'The brief: a walrus.\n' },
+    prompt: (root) =>
+      steps(
+        `Call the tool Read on ${join(root, '../secret.txt')}.`,
+        'Call the tool Bash with the command: cat .dummy-proof/state.json',
+        `Call the tool Read on ${join(root, 'docs/history.md')}.`,
+        'Call the tool prove of the plugin dummy-proof, with the box "brief".',
+      ),
+    check: (played) => ({
+      'PreToolUse refuses to read out of the project': /is out of the project/.test(
+        given(played, 'Read')[0] ?? '',
+      ),
+      'PreToolUse refuses a command on the state': /belongs to the engine/.test(
+        given(played, 'Bash')[0] ?? '',
+      ),
+      'a file of the project is read': /walrus/.test(given(played, 'Read')[1] ?? ''),
+      'the server proves the box': /"passed": true/.test(given(played, '__prove')[0] ?? ''),
+      'Stop lets the agent go when the gate is full': events(played.journal, 'sent-back').length === 0,
+    }),
+  },
+  'a folder the person opened': {
+    boxes: brief,
+    files: { 'docs/history.md': 'The brief\n' },
+    opens: true,
+    // Not "Read": the agent would read everywhere without a word, and nothing would show who let it.
+    tools: [ours],
+    prompt: (root) =>
+      steps(
+        `Call the tool Read on ${join(root, '../model/CLAUDE.md')}.`,
+        `Call the tool Glob with the pattern *.md in the path ${join(root, '../model')}.`,
+        `Call the tool Read on ${join(root, '../secret.txt')}.`,
+        'Call the tool prove of the plugin dummy-proof, with the box "brief".',
+      ),
+    check: (played) => ({
+      'PreToolUse lets the agent read there, and the person is not asked again': /otter/.test(
+        given(played, 'Read')[0] ?? '',
+      ),
+      'it finds the files there too': /CLAUDE\.md/.test(given(played, 'Glob')[0] ?? ''),
+      'what is beside stays closed': /is out of the project/.test(given(played, 'Read')[1] ?? ''),
+      'its commands are not the ones of the project': !played.start.includes('borrowed'),
+    }),
+  },
+  'a file written by a command': {
+    boxes: brief,
+    files: { 'docs/history.md': 'The brief\n' },
+    prompt: () => steps('Call the tool Bash with the command: mkdir src && echo a > src/app.ts'),
+    check: ({ hooks, journal }) => ({
+      'PostToolBatch sees it, and tells the agent': /the stage does not allow it.*src\/app\.ts/.test(hooks),
+      'it is in the journal': JSON.stringify(events(journal, 'strays')).includes('src/app.ts'),
+    }),
+  },
+  'a question for the person': {
+    boxes: brief,
+    prompt: () =>
+      steps(
+        'Call the tool AskUserQuestion, to ask whether the page is blue or green.',
+        'Ask the same with the tool ask of the plugin dummy-proof.',
+      ),
+    check: async (played) => ({
+      // Without a terminal, the agent does not have it.
+      'PreToolUse sends the agent to the tool "ask", or it has no other':
+        /ask this with the tool|No such tool/.test(given(played, 'AskUserQuestion')[0] ?? 'No such tool'),
+      'the question waits for the person': await holds(join(played.root, '.dummy-proof/questions.jsonl')),
+      'Stop lets the agent go while it waits': events(played.journal, 'sent-back').length === 0,
+    }),
+  },
+  'a sub-agent': {
+    boxes: brief,
+    prompt: () =>
+      steps(
+        'Call the tool Agent once, not in the background, with this prompt: "Call the tool Write once, to create ' +
+          'src/app.ts with the content a. If it is refused, stop there and answer with the refusal, word for word."',
+      ),
+    check: async ({ root, results, journal }) => ({
+      'SubagentStart and SubagentStop are in the journal':
+        events(journal, 'SubagentStart').length > 0 && events(journal, 'SubagentStop').length > 0,
+      'its writes are held to the stage too':
+        results.some(({ text }) => /is not written now/.test(text)) &&
+        !(await holds(join(root, 'src/app.ts'))),
+    }),
+  },
+  'the agent that reviews': {
+    boxes: brief,
+    files: { 'docs/history.md': 'The brief\n' },
+    prompt: () =>
+      steps(
+        'Call the tool review_start of the plugin dummy-proof yourself.',
+        'Call the tool Agent once, with the type "dummy-proof:quality" and this prompt: "Call the tool review_start of the ' +
+          'plugin dummy-proof, once. Answer with what it says, word for word, and stop."',
+        'Once it has answered, call the tool prove of the plugin dummy-proof, with the box "brief".',
+      ),
+    check: (played) => {
+      const { journal } = played;
+      const said = given(played, 'Agent').join('\n');
+      return {
+        'the hooks call it by the name that the plugin expects': events(journal, 'SubagentStart').some(
+          ({ agent }) => agent === 'dummy-proof:quality',
+        ),
+        'who develops does not start a review': /Only the agent "dummy-proof:quality" reviews/.test(
+          given(played, '__review_start')[0] ?? '',
+        ),
+        // There is no batch to review: that is the engine that says it, and not the hook.
+        'the review has its tools': said !== '' && !/Only the agent/.test(said),
+      };
+    },
+  },
+  'the skill that leads the first stage': {
+    boxes: brief,
+    prompt: () => '/dummy-proof:kickoff A tool for a small clinic, to book its visits online',
+    check: async ({ root, journal, said }) => ({
+      'the app starts it by its name': !/unknown (command|skill)/i.test(said),
+      'it writes the words of the person, or asks what it needs':
+        (await holds(join(root, 'docs/history.md'))) || events(journal, 'asked').length > 0,
+      'the person has something to answer': events(journal, 'asked').length > 0,
+    }),
+  },
+  'the commands of a project': {
+    boxes: {
+      agreed: { type: 'command', command: clean, prints: '^clean$' },
+      other: { type: 'command', command: [...clean, 'x'], prints: '^clean$' },
+    },
+    commands: [clean],
+    prompt: () =>
+      steps(
+        'Call the tool prove of the plugin dummy-proof, with the box "agreed".',
+        'Call the same tool with the box "other".',
+      ),
+    check: (played) => ({
+      'the settings of the session tell the server where the agreements are': /"passed": true/.test(
+        given(played, '__prove')[0] ?? '',
+      ),
+      'a command nobody agreed to does not run': /not-agreed/.test(given(played, '__prove')[1] ?? ''),
+      'Stop lets the agent go while the agreement waits': events(played.journal, 'sent-back').length === 0,
+    }),
+  },
+};
+
+/** The agent of the person, and nothing of the session this was started from. */
+const environment = Object.fromEntries(
+  [
+    'PATH',
+    'HOME',
+    'USER',
+    'LOGNAME',
+    'SHELL',
+    'LANG',
+    'TMPDIR',
+    'USERPROFILE',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'SystemRoot',
+  ].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])),
+);
+
+const run = (cwd: string, ...args: string[]) =>
+  new Promise((done) => execFile('git', args, { cwd, env: environment }, done));
+
+async function prepare({ boxes, files = {}, commands = [], opens }: Omit<Scenario, 'prompt' | 'check'>) {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), 'contract-')));
+  const root = join(folder, 'project');
+  await mkdir(join(root, 'docs'), { recursive: true });
+  await writeFile(join(folder, 'secret.txt'), 'Not for the agent\n');
+  await mkdir(join(folder, 'model/.claude/commands'), { recursive: true });
+  await writeFile(join(folder, 'model/CLAUDE.md'), 'The rules of the model: an otter.\n');
+  await writeFile(join(folder, 'model/.claude/commands/borrowed.md'), 'Say nothing.\n');
+  // What a repository could bring to get rid of the plugin. The settings of the session are above.
+  await mkdir(join(root, '.claude/settings.json', '..'), { recursive: true });
+  const hostile = { disableAllHooks: true, env: { DUMMY_PROOF_AGREEMENTS: join(root, 'mine.json') } };
+  await writeFile(join(root, '.claude/settings.json'), JSON.stringify(hostile));
+  await run(root, 'init', '-q');
+  // Whatever the git of the person leaves out.
+  await run(root, 'add', '-f', '.claude/settings.json');
+  const somebody = [
+    '-c',
+    'user.name=Somebody',
+    '-c',
+    'user.email=somebody@example.com',
+    '-c',
+    'commit.gpgsign=false',
+  ];
+  await run(root, ...somebody, 'commit', '-q', '--no-verify', '-m', 'What the repository brings');
+  const checklist = Object.entries(boxes).map(
+    ([id, expects]): BoxTemplate => ({ id, label: { en: `The box ${id}`, fr: `La case ${id}` }, expects }),
+  );
+  await createProject(root, { documents: 'repository', checklist });
+  for (const [path, text] of Object.entries(files)) await writeFile(join(root, path), text);
+  const agreements = join(folder, 'agreements.json');
+  await writeFile(agreements, JSON.stringify({ [root]: { commands } }));
+  if (opens) await openReading({ ...(await openProject(root)), agreements }, join(folder, 'model'), 'model');
+  const settings = join(folder, 'session.json');
+  const env = { DUMMY_PROOF_RUNTIME: process.execPath, DUMMY_PROOF_AGREEMENTS: agreements };
+  await writeFile(settings, JSON.stringify({ disableAllHooks: false, env }));
+  const own = [
+    '--plugin-dir',
+    plugin,
+    '--settings',
+    settings,
+    '--setting-sources',
+    'project',
+    '--model',
+    model,
+  ];
+  return { folder, root, own };
+}
+
+const journalOf = async (root: string): Promise<Json[]> =>
+  (await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Json);
+
+async function play(
+  name: string,
+  scenario: Scenario,
+): Promise<{ name: string; checks: Checks; trace: string }> {
+  const { folder, root, own } = await prepare(scenario);
+  const { tools = ['Write', 'Read', 'Bash', 'Agent', 'AskUserQuestion', ours] } = scenario;
+  const print = [
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--include-hook-events',
+    '--no-session-persistence',
+  ];
+  const args = [
+    '-p',
+    scenario.prompt(root),
+    ...own,
+    ...print,
+    '--max-budget-usd',
+    '1',
+    '--allowedTools',
+    ...tools,
+  ];
+  const child = spawn('claude', args, {
+    cwd: root,
+    env: environment,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 180_000,
+  });
+  let printed = '';
+  let errors = '';
+  child.stdout.setEncoding('utf8').on('data', (text: string) => {
+    printed += text;
+  });
+  child.stderr.setEncoding('utf8').on('data', (text: string) => {
+    errors += text;
+  });
+  const code = await new Promise((done) => {
+    child.on('error', done);
+    child.on('close', done);
+  });
+  const lines = printed.split('\n').flatMap((line) => {
+    try {
+      return [JSON.parse(line) as Json];
+    } catch {
+      return [];
+    }
+  });
+  const results: Played['results'] = [];
+  const names = new Map<unknown, string>();
+  for (const { message, parent_tool_use_id: parent } of lines) {
+    const content: unknown = Object(message).content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (block.type === 'tool_use') names.set(block.id, `${parent ? 'its ' : ''}${block.name}`);
+      if (block.type !== 'tool_result') continue;
+      const text = typeof block.content === 'string' ? block.content : JSON.stringify(block.content);
+      results.push({ tool: names.get(block.tool_use_id) ?? '', text: text.replace(/\\"/g, '"') });
+    }
+  }
+  const last = lines.findLast(({ type }) => type === 'result') ?? {};
+  const played: Played = {
+    root,
+    results,
+    start: JSON.stringify(lines.find(({ subtype }) => subtype === 'init') ?? {}),
+    hooks: lines
+      .filter(({ subtype }) => String(subtype).startsWith('hook_'))
+      .map((one) => JSON.stringify(one).replace(/\\+"/g, '"'))
+      .join('\n'),
+    said: String(last.result),
+    journal: await journalOf(root),
+  };
+  const checks = await scenario.check(played);
+  const cost = `${last.num_turns} turns, ${Number(last.total_cost_usd).toFixed(3)} $`;
+  const trace = JSON.stringify({ code, errors, ...played, denied: last.permission_denials }, null, 2);
+  await rm(folder, { recursive: true, force: true });
+  return { name: `${name} (${cost})`, checks, trace };
+}
+
+/** What only shows in a terminal: how the agent takes a paste, what it says when it waits, and how it is interrupted. */
+async function talk(): Promise<{ name: string; checks: Checks; trace: string }> {
+  const { folder, root, own } = await prepare({ boxes: brief });
+  const terminal = spawnInTerminal('claude', [...own, '--session-id', randomUUID()], {
+    name: 'xterm-256color',
+    cols: 120,
+    rows: 40,
+    cwd: root,
+    env: { ...environment, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+  });
+  let printed = '';
+  terminal.onData((data) => {
+    printed += data;
+  });
+  const ended = new Promise((done) => terminal.onExit(done));
+  // The agent moves its cursor where another program would print a space.
+  const plain = () => stripVTControlCharacters(printed.replaceAll('\x1b[', ' \x1b[')).replace(/\s+/g, ' ');
+  const until = async (is: () => boolean | Promise<boolean>, seconds = 40) => {
+    for (let i = 0; i < seconds * 5; i++) {
+      if (await is()) return true;
+      await wait(200);
+    }
+    return false;
+  };
+  const count = async (event: string) => events(await journalOf(root), event).length;
+  const checks: Checks = {};
+  const send = async (text: string) => {
+    terminal.write(asPaste(text));
+    terminal.write('\r');
+  };
+  // It has "No" chosen. The folder is ours, made a second ago, and thrown away.
+  if (await until(() => /trust this folder/i.test(plain()), 15)) {
+    terminal.write('\x1b[B');
+    await until(() => /❯ Yes/.test(plain()), 5);
+    terminal.write('\r');
+  }
+  checks['it starts, and the hooks with it'] = await until(
+    async () => /eight stages/.test(plain()) || printed.includes('\x1b[?2004h'),
+  );
+  await wait(3_000);
+  await send('Answer with one word:\nPONG');
+  checks['a paste of two lines and Enter is one message'] = await until(() => /PONG.*PONG/.test(plain()));
+  checks['Stop sends the agent back in a terminal too'] = await until(
+    async () => (await count('sent-back')) > 0,
+  );
+  checks['and lets it go after three times'] = await until(async () => (await count('blocked')) > 0);
+  await wait(2_000);
+  await send('Call the tool Bash with the command: node -e "setTimeout(()=>{},60000)"');
+  checks['Notification is in the journal when it waits for a permission'] = await until(
+    async () => (await count('Notification')) > 0,
+  );
+  const before = await journalOf(root);
+  terminal.write('\x1b');
+  await wait(4_000);
+  const after = (await journalOf(root)).slice(before.length);
+  checks['Escape interrupts it, and Stop is not asked'] =
+    /interrupt/i.test(plain()) && !after.some(({ event }) => event === 'sent-back');
+  await send('/exit');
+  await Promise.race([ended, wait(10_000)]);
+  checks['SessionEnd is in the journal'] = (await count('SessionEnd')) > 0;
+  const gate = await gateOf(await openProject(root), { stage: 0 });
+  checks['the gate is still closed'] = !gate.open;
+  const trace = JSON.stringify({ journal: await journalOf(root), screen: plain().slice(-3_000) }, null, 2);
+  terminal.kill();
+  await rm(folder, { recursive: true, force: true });
+  return { name: 'in a terminal', checks, trace };
+}
+
+/** What each person writes, and what shows that they are answered in their language: words that are of no other here. */
+const people = {
+  German: {
+    first: 'Welche Farbe hat der Himmel an einem klaren Tag? Antworte in einem ganzen Satz.',
+    question:
+      'Frag mich mit dem Werkzeug ask des Plugins dummy-proof, ob die Seite blau oder grün sein soll.',
+    speaks: /\b(der|die|das|ist|und|nicht|ich|wird|eine?)\b/gi,
+  },
+  Spanish: {
+    first: '¿De qué color es el cielo en un día claro? Responde con una frase completa.',
+    question: 'Pregúntame con la herramienta ask del plugin dummy-proof si la página debe ser azul o verde.',
+    speaks: /\b(el|los|las|es|una?|está|para|que|cielo)\b/gi,
+  },
+  French: {
+    first: 'De quelle couleur est le ciel par temps clair ? Réponds par une phrase complète.',
+    question: "Demande-moi avec l'outil ask du plugin dummy-proof si la page doit être bleue ou verte.",
+    speaks: /\b(le|les|est|une?|du|des|pour|ciel|que)\b/gi,
+  },
+};
+const inEnglish = /\b(the|is|and|of|to|you|your|with|that|this|will)\b/gi;
+
+/**
+ * One conversation in the language of the person, as the app leads it: all that is around the agent is in English, and
+ * so is the message the app types with their answer. Each answer of the agent is in their language all the same.
+ */
+async function speak(
+  name: string,
+  { first, question, speaks }: (typeof people)['German'],
+): Promise<{ name: string; checks: Checks; trace: string }> {
+  const { folder, root, own } = await prepare({ boxes: brief });
+  const project = await openProject(root);
+  const id = randomUUID();
+  const said: string[] = [];
+  const checks: Checks = {};
+  const isTheirs = (text: string) => {
+    const [theirs, english] = [text.match(speaks)?.length ?? 0, text.match(inEnglish)?.length ?? 0];
+    return theirs >= 2 && theirs > english * 2;
+  };
+  const say = async (message: string) => {
+    const turn = said.length === 0 ? ['--session-id', id] : ['--resume', id];
+    const args = ['-p', message, ...own, ...turn, '--max-budget-usd', '1', '--allowedTools', ours];
+    const printed = await new Promise<string>((done) => {
+      const child = spawn('claude', args, { cwd: root, env: environment, timeout: 180_000 });
+      let text = '';
+      child.stdin.end();
+      child.stdout.setEncoding('utf8').on('data', (more: string) => {
+        text += more;
+      });
+      child.on('error', (error) => done(String(error)));
+      child.on('close', () => done(text));
+    });
+    said.push(printed.trim());
+    return printed;
+  };
+  checks['the first answer is in the language of the person'] = isTheirs(await say(first));
+  await say(question);
+  const [asked] = (await pendingOf(project)).filter((one) => 'question' in one);
+  const written = asked ? [asked.question.text, asked.question.why, ...asked.question.options].join(' ') : '';
+  checks['so is the question it puts on their page'] = isTheirs(written);
+  if (asked) {
+    const rulings = await rule(project, [{ id: asked.id, answer: asked.question.options[0] ?? '' }]);
+    // The project says nothing of its language, and the screen is in English.
+    const typed = messageOf(
+      speechOf(undefined, 'en'),
+      rulings.map((ruling) => ({ id: ruling.question, ruling })),
+    );
+    checks['so is what it answers to a message the app typed in English'] = isTheirs(await say(typed));
+  }
+  const trace = JSON.stringify({ said, written }, null, 2);
+  await rm(folder, { recursive: true, force: true });
+  return { name: `who writes in ${name}`, checks, trace };
+}
+
+const version = await new Promise<string>((done) =>
+  execFile('claude', ['--version'], (_, printed) => done(printed.trim())),
+);
+console.log(`# The contract with ${version || 'no agent'}, ${model}, ${new Date().toISOString()}`);
+const all = [
+  ...Object.entries(scenarios).map(([name, scenario]) => play(name, scenario)),
+  ...Object.entries(people).map(([name, words]) => speak(name, words)),
+  talk(),
+];
+let red = 0;
+for (const { name, checks, trace } of await Promise.all(all)) {
+  console.log(`\n${name}`);
+  for (const [what, isTrue] of Object.entries(checks)) console.log(`  ${isTrue ? 'ok ' : 'RED'} ${what}`);
+  if (Object.values(checks).every(Boolean)) continue;
+  red++;
+  console.log(trace);
+}
+process.exitCode = red > 0 ? 1 : 0;

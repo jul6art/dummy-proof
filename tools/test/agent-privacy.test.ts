@@ -22,8 +22,9 @@ const private_ = [
 ];
 const touches = (text: string) => private_.some((pattern) => pattern.test(text));
 
-/** The rules name the settings of the agent in the project, to keep it from writing them. They read none. */
+/** They name the settings of the agent in a project, that it does not write. They read none, and none of the person. */
 const rules = [
+  'tools/agent-contract.ts',
   'packages/engine/src/rules.ts',
   'packages/engine/test/kit.test.ts',
   'packages/engine/test/rules.test.ts',

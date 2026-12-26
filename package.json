@@ -21,6 +21,7 @@
     "e2e": "node tools/gate.ts e2e",
     "gate": "node tools/gate.ts check e2e",
     "plugin": "node tools/plugin.ts",
+    "agent:contract": "tsc -b && npm run plugin && node tools/agent-contract.ts",
     "brand": "node tools/brand/generate.ts",
     "postinstall": "node tools/pty.ts"
   },
