@@ -63,7 +63,32 @@ const isOfCode: Check = (value) =>
 /** Names that have nothing of a test: a pattern that takes one of them would take the code for tests. */
 const anyFile = ['a', 'a.b', 'a/b', 'a/b.c', 'a/b/c.d', 'src/a', 'src/a.b', 'src/a/b.c', 'src/a/b/c.d'];
 /** The files of the tests, by their folders or their names. */
-const isOfTests: Check = (value) => isOfCode(value) && !anyFile.some((name) => isOne(name, value as string));
+const isOfTests: Check = (value) =>
+  isOfCode(value) &&
+  !anyFile.some((name) => isOne(name, value as string)) &&
+  !['', 'a/', 'src/', 'src/a/', 'src/a/b/'].some((folder) => takesCodeOf(folder, value as string));
+
+const ordinary = ['index', 'main', 'app', 'users', 'open-hours'];
+/**
+ * Whether a pattern takes the files of a folder by nothing but their extension: `*.js` does, and `*.test.js` does not. The
+ * extension is the one of the pattern, whatever it is.
+ */
+function takesCodeOf(folder: string, pattern: string): boolean {
+  if (!/[*?{[]/.test(pattern)) return false;
+  const end = /\.((?:\{[^{}]*\}|\[[^\]]+\]|[\w*?])+)$/.exec(pattern)?.[1] ?? '';
+  const choices = /\{([^{}]*)\}/.exec(end)?.[1]?.split(',') ?? [''];
+  const endings = choices.map((one) =>
+    end
+      .replace(/\{[^{}]*\}/, one)
+      .replace(/\[(.)[^\]]*\]/g, '$1')
+      .replace(/[*?]/g, 'a'),
+  );
+  return ordinary.some((name) =>
+    ['', ...endings.filter((one) => /^\w+$/.test(one)).map((one) => `.${one}`)].some((ending) =>
+      isOne(`${folder}${name}${ending}`, pattern),
+    ),
+  );
+}
 
 /** Where the acceptance tests of a batch go: a folder at least, then a file or a folder that has its name. */
 const isByBatch: Check = (value) =>
@@ -195,7 +220,10 @@ export function testFilesIn(sheet: Record<string, unknown>): string[] {
   const isAll =
     fields.code.holds(code) &&
     (code as string[]).every((one) =>
-      patterns.some((pattern) => isOne(one.replace(/\/(\*\*)?$/, ''), pattern)),
+      patterns.some((pattern) => {
+        const folder = one.replace(/\/(\*\*)?$/, '');
+        return isOne(folder, pattern) || takesCodeOf(`${folder}/`, pattern);
+      }),
     );
   return isAll ? [] : patterns;
 }

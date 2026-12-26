@@ -184,19 +184,45 @@ describe('the acceptance tests of a batch', () => {
 });
 
 describe('the files of the tests, in the identity sheet', () => {
-  it.each([['**'], ['*'], ['**/*'], ['src'], ['src/**'], ['*/*'], ['{src,tests}/**'], ['**/*.*']])(
-    'are not all the files: %s',
-    async (pattern) => {
-      const project = await started();
-      await expect(fillIdentity(project, { testFiles: [pattern] })).rejects.toMatchObject({
-        code: 'damaged',
-      });
-      // Written by hand in the sheet, it is not believed.
-      const sheet = await readFile(join(project.root, '.dummy-proof/project.yaml'), 'utf8');
-      await put(project, 'project.yaml', sheet.replace('src/**/*.test.js', pattern));
-      expect(await refusalToWrite(project, 'src/slots.js')).toContain('not seen red');
-    },
-  );
+  it.each([
+    ['**'],
+    ['*'],
+    ['**/*'],
+    ['src'],
+    ['src/**'],
+    ['*/*'],
+    ['{src,tests}/**'],
+    ['**/*.*'],
+    ['**/*.js'],
+    ['src/**/*.js'],
+    ['**/*.{js,ts,tsx}'],
+    ['**/*.{test.js,js}'],
+    ['**/*.[jt]s'],
+    ['**/*s*'],
+  ])('are not all the files: %s', async (pattern) => {
+    const project = await started();
+    await expect(fillIdentity(project, { testFiles: [pattern] })).rejects.toMatchObject({
+      code: 'damaged',
+    });
+    // Written by hand in the sheet, it is not believed.
+    const sheet = await readFile(join(project.root, '.dummy-proof/project.yaml'), 'utf8');
+    await put(project, 'project.yaml', sheet.replace('src/**/*.test.js', pattern));
+    expect(await refusalToWrite(project, 'src/slots.js')).toContain('not seen red');
+  });
+
+  it.each([
+    ['tests/**/*.js'],
+    ['**/*.test.js'],
+    ['**/*.{test,spec}.{js,ts}'],
+    ['**/*.{test.js,spec.js}'],
+    ['src/**/__tests__/**'],
+    ['**/*_test.go'],
+    ['**/test_*.py'],
+    ['**/*Test.php'],
+  ])('are the ones that something tells apart: %s', async (pattern) => {
+    const project = await started();
+    await expect(fillIdentity(project, { testFiles: [pattern] })).resolves.toBeUndefined();
+  });
 
   it('are not all the ones of the code either', async () => {
     const project = await started();
