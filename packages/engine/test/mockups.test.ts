@@ -154,6 +154,32 @@ describe('what is drawn', () => {
     expect((await mockupsOf(project)).elements).toEqual([]);
   });
 
+  it('can be nothing: each box says so, nothing is asked of the person any more, and a list brings it all back', async () => {
+    const project = await mocked([]);
+    const passes = async () => {
+      const all = await Promise.all(boxes.map(({ id }) => prove(project, stage, id)));
+      return all.map(({ reason }) => reason);
+    };
+    // It is the answer of the person, and nobody gives it for them.
+    expect((await passes()).every(Boolean)).toBe(true);
+    await list(project, ' nothing ');
+    await noteTold(project, await untold(project));
+    expect(await mockupsOf(project)).toMatchObject({ elements: [], isNothing: true });
+    // The agent has its boxes to prove, the ones that the app fills otherwise too.
+    expect(await refusalToStop(project)).toContain('7 boxes are empty');
+    expect(await passes()).toEqual(boxes.map(() => undefined));
+    expect(await gateOf(project, stage)).toMatchObject({ open: true, missing: [] });
+    expect(await pendingOf(project)).toEqual([]);
+    expect(await refusalToStop(project)).toBeUndefined();
+    await expect(proposeMockup(project, logo('One'))).rejects.toThrow('nothing to draw');
+
+    await list(project, 'home page');
+    expect((await mockupsOf(project)).isNothing).toBe(false);
+    const { open, missing } = await gateOf(project, stage);
+    expect(open).toBe(false);
+    expect(missing).toEqual(expect.arrayContaining(['themes', 'proposals', 'choices', 'images', 'visuals']));
+  });
+
   it('is asked with whole lists, and nothing else is called a topic', async () => {
     const project = await mocked();
     const question = { text: 'What?', options: ['logo', '…'], recommended: 'logo', why: 'It is short' };

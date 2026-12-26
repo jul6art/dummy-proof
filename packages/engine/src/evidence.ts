@@ -26,7 +26,7 @@ import {
 import { names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { sectionsMissing } from './sections.ts';
-import { filesAt, filesCovered, git, nameOf, printOf, type Tree, treeOf } from './tree.ts';
+import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 
 /** Why a box stays empty. The app says each of them in the language of the person. */
 const reasons = [
@@ -382,7 +382,12 @@ export async function printToSign(root: string, of: string[] = []): Promise<stri
   return printOf(await treeOf(root, await filesAt(root, of)));
 }
 
+/** Whether what would be signed is what the person kept of the mockups, when they decided that there are none. */
+const hasNoMockup = async (root: string, of: string[]): Promise<boolean> =>
+  of.length > 0 && of.every((path) => isUnder(path, keptFolder)) && (await mockupsOf({ root })).isNothing;
+
 const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => {
+  if (await hasNoMockup(root, of)) return { elements: [] };
   for (const path of of) {
     if ((await filesAt(root, [path])).length === 0) return { reason: 'no-file', files: [path] };
   }
@@ -413,6 +418,9 @@ const rulings: Read<'rulings'> = async (root, expected) => {
 /** The fields a box asks for, that wait for the person. */
 async function fieldsMissing(root: string, of?: string[]): Promise<{ fields: string[]; missing: string[] }> {
   const { values, missing } = await identityOf({ root });
+  // A product with nothing to draw has no theme.
+  const isNothing = of?.includes('themes') && (await mockupsOf({ root })).isNothing;
+  if (isNothing) of = of?.filter((name) => name !== 'themes');
   const fields = of ?? Object.keys(values);
   return { fields, missing: of ? of.filter((name) => values[name as IdentityField] === undefined) : missing };
 }
@@ -436,6 +444,7 @@ async function wrongImage(
 const mockups: Read<'mockups'> = async (root, { holds: what }) => {
   const all = await mockupsOf({ root });
   const named = (some: MockupElement[]) => some.map(({ name }) => name);
+  if (all.isNothing) return { elements: [] };
   if (all.elements.length === 0) return { reason: 'no-ruling' };
   const few = all.elements.filter(({ proposals }) => proposals.length < least);
   if (what === 'proposals')
@@ -455,7 +464,7 @@ const mockups: Read<'mockups'> = async (root, { holds: what }) => {
 const brand: Read<'brand'> = async (root) => {
   const all = await mockupsOf({ root });
   const asked = all.elements.filter(({ id }) => isOfBrand(id));
-  if (all.elements.length === 0) return { reason: 'no-ruling' };
+  if (all.elements.length === 0 && !all.isNothing) return { reason: 'no-ruling' };
   // The person listed none: there is nothing to make.
   if (asked.length === 0) return { elements: [] };
   if (!brandFrom(all)) return { reason: 'not-chosen', elements: asked.map(({ name }) => name) };
@@ -645,7 +654,10 @@ async function hasChanged(
   expected: Expected,
   { tree, reports, files: named = [], batches = [] }: Evidence,
 ): Promise<boolean> {
-  if (expected.type === 'signature') return tree !== (await printToSign(root, expected.of));
+  if (expected.type === 'signature') {
+    if (await hasNoMockup(root, expected.of ?? [])) return false;
+    return tree !== (await printToSign(root, expected.of));
+  }
   // Another one since, or a document that lost one.
   if (expected.type === 'rulings') return (await rulingsIn(root, expected)).missing.length > 0;
   if (expected.type === 'identity') return (await fieldsMissing(root, expected.of)).missing.length > 0;

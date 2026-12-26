@@ -199,6 +199,7 @@ export const fr: Catalogue = {
   'license.texts': 'Une phrase ne remplace pas le texte. Les textes entiers :',
   'value.all-rights-reserved': 'Tous droits réservés',
   'value.own': 'Mon propre texte',
+  'value.nothing': 'Rien à dessiner',
   'about.MIT': "Chacun peut l'utiliser, le modifier et le vendre, en gardant votre mention.",
   'about.Apache-2.0':
     'Comme la MIT, avec une licence sur les brevets. Ce qui a été modifié doit être signalé.',
@@ -208,6 +209,7 @@ export const fr: Catalogue = {
   'about.MPL-2.0':
     "Chacun peut l'utiliser, le modifier et le vendre. Vos fichiers modifiés restent sous cette licence, avec leurs sources.",
   'about.all-rights-reserved': "Personne ne peut l'utiliser, le copier ou le modifier sans votre permission.",
+  'about.nothing': "L'étape se ferme sans maquette.",
   'about.own': 'Vous apportez le fichier, et il est repris mot pour mot.',
   'where.yours.kit': "Le kit de départ vous attend, jusqu'à être approuvé et commité.",
   'expects.kit': 'en attente de votre accord sur le kit de départ',
@@ -554,6 +556,7 @@ export const fr: Catalogue = {
   'proof.mockups.proposals': 'au moins trois pour : {elements}',
   'proof.mockups.choices': 'retenu par vous pour : {elements}',
   'proof.brand': 'fait depuis le logo que vous avez retenu',
+  'proof.nothing-drawn': "rien à dessiner, vous l'avez décidé",
   'proof.brand.none': "vous n'avez pas demandé de logo",
   'reason.not-enough': 'moins de trois propositions pour : {elements}',
   'reason.not-chosen': 'rien de retenu encore pour : {elements}',

@@ -141,6 +141,22 @@ describe('the page of the questions', () => {
     expect(names).toEqual(['Answer']);
   });
 
+  it.each([
+    ['whatever the agent named', ['logo', 'home page']],
+    ['once, when the agent named it too', ['home page', 'nothing']],
+  ])('has the person able to say that there is nothing to draw, %s', async (_, options) => {
+    const about = { options, recommended: options[0], about: 'mockups' };
+    const { banner, bridge, page, pick, press } = await show([question('q1', about)]);
+    // What it brings is on the page, and not in the banner.
+    expect(banner?.textContent).not.toContain('Nothing to draw');
+    const names = [...page.querySelectorAll('.choice')].map((one) => one.textContent?.trim());
+    expect(names.filter((name) => name?.includes('Nothing to draw'))).toHaveLength(1);
+    expect(page.textContent).toContain('The stage closes without a mockup.');
+    await pick(names.findIndex((name) => name?.includes('Nothing to draw')));
+    await press('Record the rulings');
+    expect(bridge.rule).toHaveBeenCalledExactlyOnceWith('/work/clinic', [{ id: 'q1', answer: 'nothing' }]);
+  });
+
   it('says which option lets the findings of the review go, in its own words', async () => {
     const options = ['Correct it', 'All is well'];
     const findings = { batch: 'slots', ids: ['F-1', 'F-3'], leave: options[1] };

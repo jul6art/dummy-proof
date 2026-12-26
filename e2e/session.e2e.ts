@@ -1205,6 +1205,53 @@ for (const [theme, language] of [
   ['dark', 'en'],
   ['light', 'fr'],
 ] as const) {
+  test(`a product with nothing to draw goes through its mockups by one answer: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const root = test.info().outputPath('clinic');
+    await mocking(root);
+    const said = (english: string, french: string) => (language === 'en' ? english : french);
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('begins with "/dummy-proof:mockups"');
+    const act = (step: object) => tell(window, JSON.stringify(step));
+    const question = {
+      text: said('What do we draw first?', 'Que dessine-t-on ?'),
+      options: ['logo', 'logo, icon'],
+      recommended: 'logo',
+      why: said('It is a tool of the command line', "C'est un outil en ligne de commande"),
+      about: 'mockups',
+    };
+    await keys(window).focus();
+    await act({ call: 'ask', input: { questions: [question] } });
+    await window
+      .locator('.banner')
+      .getByRole('button', { name: said('Answer', 'Répondre') })
+      .click();
+    const page = window.locator('dp-questions-page');
+    await expect(page).toContainText(
+      said('The stage closes without a mockup.', "L'étape se ferme sans maquette."),
+    );
+    await page.getByRole('radio', { name: said('Nothing to draw', 'Rien à dessiner') }).check();
+    await window.screenshot({ path: test.info().outputPath(`nothing-to-draw-${theme}.png`), scale: 'css' });
+    await page
+      .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
+      .click();
+    const { boxes } = await gateOf(await openProject(root), { stage: 2 });
+    await keys(window).focus();
+    for (const { id } of boxes) await act({ call: 'prove', input: { box: id } });
+    await expect.poll(async () => (await gateOf(await openProject(root), { stage: 2 })).open).toBe(true);
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    const panel = window.locator('dp-stages-panel');
+    await expect(panel).toContainText(said('7 of 7 boxes proven', 'Cases prouvées : 7 sur 7'));
+    await expect(
+      panel.getByText(said('nothing to draw, you decided it', "rien à dessiner, vous l'avez décidé")),
+    ).toHaveCount(5);
+    await window.screenshot({ path: test.info().outputPath(`nothing-drawn-${theme}.png`), scale: 'css' });
+    await quit(app);
+  });
+
   test(`the logo and the screens are chosen by boxes, drawn away from all, and signed: ${theme}`, async () => {
     // It draws some thirty images, one after the other.
     test.slow();

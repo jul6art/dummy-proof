@@ -40,6 +40,7 @@ export {
   type MockupElement,
   type Mockups,
   mockupsOf,
+  nothingToDraw,
   type Proposal,
   proposeMockup,
   type Theme,

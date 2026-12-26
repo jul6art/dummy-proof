@@ -49,6 +49,8 @@ export interface MockupElement {
 export interface Mockups {
   /** Nothing before the person decided the list. */
   elements: MockupElement[];
+  /** They decided that the product has nothing to draw: it has no screen, and no logo. */
+  isNothing: boolean;
   /** Nothing before the person said which ones the product has. */
   themes: Theme[];
 }
@@ -66,8 +68,12 @@ const slugOf = (name: string): string =>
 
 const reserved = /^(kept|con|prn|aux|nul|com\d|lpt\d)$/;
 
+/** The answer of a person whose product has nothing to draw. It is a list too, and an empty one. */
+export const nothingToDraw = 'nothing';
+
 /** The elements to draw, from the words of an option or of the person: their names, with commas. */
 export function elementsFrom(words: string): { id: string; name: string }[] {
+  if (words.trim() === nothingToDraw) return [];
   const found = words
     .split(/[,\n]/)
     .map((one) => one.trim())
@@ -136,11 +142,15 @@ export async function mockupsOf(project: Pick<Project, 'root'>): Promise<Mockups
       isToChoose: its.length >= least && (!isSeen || (kept.length === 0 && !remark)),
     };
   });
-  return { elements, themes: (values.themes as Theme[] | undefined) ?? [] };
+  return {
+    elements,
+    isNothing: list !== undefined && elements.length === 0,
+    themes: (values.themes as Theme[] | undefined) ?? [],
+  };
 }
 
 /** The images of what the person kept: each one in each theme, twice as dense as it is drawn. */
-export function imagesOf({ elements, themes }: Mockups): {
+export function imagesOf({ elements, themes }: Pick<Mockups, 'elements' | 'themes'>): {
   proposal: Proposal;
   theme: Theme;
   path: string;
@@ -213,7 +223,12 @@ async function keep(
   const { root } = project;
   if ((await readState(project)).stage !== 2)
     throw new EngineError('not-at-work', 'The mockups are drawn at the stage 2');
-  const { elements, themes } = await mockupsOf(project);
+  const { elements, themes, isNothing } = await mockupsOf(project);
+  if (isNothing)
+    throw new EngineError(
+      'unknown',
+      'The person decided that there is nothing to draw: ask them again if that changed',
+    );
   if (elements.length === 0)
     throw new EngineError(
       'unknown',
@@ -280,7 +295,9 @@ export const brandFiles: readonly string[] = [
 ];
 
 /** What the files of the brand are made from. Nothing when no logo is in the list, or as long as none is kept. */
-export function brandFrom({ elements }: Mockups): { logo: Proposal; icon: Proposal } | undefined {
+export function brandFrom({
+  elements,
+}: Pick<Mockups, 'elements'>): { logo: Proposal; icon: Proposal } | undefined {
   // Several can be kept: the first one is the one of the product.
   const kept = (name: string) => {
     const element = elements.find(({ id }) => id === name);

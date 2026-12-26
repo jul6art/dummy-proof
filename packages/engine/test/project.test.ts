@@ -245,6 +245,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'startReview',
       // What they are given names an element or an image: see mockups.test.ts.
       'mockupsOf',
+      'nothingToDraw',
       'proposeMockup',
       'brandFiles',
       'chooseMockups',

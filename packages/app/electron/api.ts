@@ -12,6 +12,7 @@ import type {
   Theme as Look,
   MockupElement,
   NoPush,
+  nothingToDraw,
   Place,
   Progress,
   Proposal,
@@ -46,6 +47,8 @@ export type {
   Sheet,
   Where,
 };
+/** What the person answers when the product has no screen and no logo. */
+export type NothingToDraw = typeof nothingToDraw;
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 

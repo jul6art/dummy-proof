@@ -26,6 +26,10 @@ Ask both in one call of the tool `ask`, for what is not decided yet:
 
 When the person has a logo already, leave it out of the list, and draw the screens with it.
 
+The app adds an option by itself: "Nothing to draw". Offer it yourself, as the option `nothing`, when the specs describe no screen
+and the product sends nothing that is seen: a library, a tool of the command line. Recommend it only then. When it is the
+answer, ask nothing else and draw nothing: prove each box with the tool `prove`, and the stage is over.
+
 ## The proposals
 
 Give each proposal with the tool `mockup_propose`, three for each element at least, and more only when they ask.

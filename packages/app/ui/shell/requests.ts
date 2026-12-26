@@ -14,8 +14,8 @@ export interface Draft {
 
 /** Two options that fit on two buttons. What it means to keep the documents out needs more room. */
 export function isClosed(question: Question): boolean {
-  // One of its answers lets a finding go: its page says which one.
-  if (question.findings) return false;
+  // One of its answers lets a finding go, or closes a stage: its page says which one.
+  if (question.findings || question.about === 'mockups') return false;
   const options = optionsFor(question);
   return (
     question.field !== 'documents' &&

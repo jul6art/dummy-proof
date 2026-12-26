@@ -1,4 +1,4 @@
-import type { IdentityField, Question } from '../../electron/api';
+import type { IdentityField, NothingToDraw, Question } from '../../electron/api';
 import type { PlainKey } from './en';
 import type { Translator } from './translator';
 import { commandLine, drawn, spelled } from './written';
@@ -86,7 +86,13 @@ const abouts: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
   reads: { none: 'about.reads.none', rules: 'about.reads.rules', model: 'about.reads.model' },
 };
 
-export function aboutOf(field: IdentityField | undefined, value: string, t: Translator): string | undefined {
+/** What an answer means, or what it brings. */
+export function aboutOf(
+  { field, about }: Pick<Question, 'field' | 'about'>,
+  value: string,
+  t: Translator,
+): string | undefined {
+  if (about === 'mockups') return value === nothing ? t.text('about.nothing') : undefined;
   const meanings = (field && abouts[field]) ?? {};
   const key = Object.hasOwn(meanings, value) ? meanings[value] : undefined;
   return key && t.text(key);
@@ -132,13 +138,22 @@ export function valueText(field: IdentityField, value: unknown, t: Translator): 
     .join(', ');
 }
 
+/** The person can always say it of the mockups, whatever the agent named. */
+const nothing: NothingToDraw = 'nothing';
+
 /** What the person picks from: each value of a field that has only a few, whatever the agent named. */
-export const optionsFor = ({ field, options }: Question): readonly string[] =>
-  (field && choicesOf(field)) || options;
+export function optionsFor({ field, about, options }: Question): readonly string[] {
+  if (about === 'mockups') return [...options.filter((one) => one !== nothing), nothing];
+  return (field && choicesOf(field)) || options;
+}
 
 /** Whether an answer in other words can be one. */
 export const takesOwnWords = ({ field }: Question): boolean => !field || !choicesOf(field);
 
 /** An option of a question, as the person reads it. */
-export const optionText = ({ field }: Question, option: string, t: Translator): string =>
-  field ? valueText(field, option, t) : drawn(option);
+export const optionText = ({ field, about }: Question, option: string, t: Translator): string =>
+  about === 'mockups' && option === nothing
+    ? t.text('value.nothing')
+    : field
+      ? valueText(field, option, t)
+      : drawn(option);

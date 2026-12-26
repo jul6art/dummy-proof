@@ -107,6 +107,8 @@ function provenText(
     elements = [],
     batches = [],
     findings = [],
+    tree,
+    fields,
   }: Proof,
   t: Translator,
 ): string {
@@ -122,6 +124,7 @@ function provenText(
     case 'capture':
       return imagesOf(expected.images.length, t);
     case 'mockups':
+      if (elements.length === 0 && !files) return t.text('proof.nothing-drawn');
       if (expected.holds === 'images') return imagesOf(files?.length ?? 0, t);
       return t.text(expected.holds === 'choices' ? 'proof.mockups.choices' : 'proof.mockups.proposals', {
         elements: elements.join(', '),
@@ -146,8 +149,9 @@ function provenText(
         : t.text('proof.acceptance.green.only', { tests, green: t.time(at) });
     }
     case 'signature':
-      return t.text('proof.signed');
+      return t.text(tree ? 'proof.signed' : 'proof.nothing-drawn');
     case 'identity':
+      if (fields?.length === 0) return t.text('proof.nothing-drawn');
       return expected.of ? t.text('proof.identity.of') : t.text('proof.identity');
     case 'review': {
       const { length } = findings;

@@ -194,6 +194,7 @@ export const en = {
   'license.texts': 'One sentence does not replace the text. The whole ones:',
   'value.all-rights-reserved': 'All rights reserved',
   'value.own': 'My own text',
+  'value.nothing': 'Nothing to draw',
   'about.MIT': 'Anybody can use it, change it and sell it, as long as they keep your notice.',
   'about.Apache-2.0': 'Like MIT, with a grant of patents. What was changed has to be said.',
   'about.GPL-3.0':
@@ -202,6 +203,7 @@ export const en = {
   'about.MPL-2.0':
     'Anybody can use it, change it and sell it. Your files that they change stay under this license, with their source.',
   'about.all-rights-reserved': 'Nobody can use it, copy it or change it without your permission.',
+  'about.nothing': 'The stage closes without a mockup.',
   'about.own': 'You bring the file, and it is used word for word.',
   'where.yours.kit': 'The starter kit waits for you, until it is approved and committed.',
   'expects.kit': 'waiting for you to approve the starter kit',
@@ -544,6 +546,7 @@ export const en = {
   'proof.mockups.proposals': 'three or more for: {elements}',
   'proof.mockups.choices': 'kept by you for: {elements}',
   'proof.brand': 'made from the logo you kept',
+  'proof.nothing-drawn': 'nothing to draw, you decided it',
   'proof.brand.none': 'you asked for no logo',
   'reason.not-enough': 'fewer than three proposals for: {elements}',
   'reason.not-chosen': 'nothing kept yet for: {elements}',

@@ -152,7 +152,7 @@ export class IdentityPanel {
     return choicesOf(field)?.map((value) => ({
       value,
       label: valueText(field, value, this.translator),
-      about: aboutOf(field, value, this.translator),
+      about: aboutOf({ field }, value, this.translator),
     }));
   });
   protected readonly hint = computed(() => {

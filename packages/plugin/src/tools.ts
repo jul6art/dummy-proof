@@ -124,7 +124,9 @@ async function plannedIn(project: Project): Promise<Record<string, unknown>> {
 
 /** What is to be drawn, what was, and what the person said of it. Without a theme, the field waits for its question. */
 async function drawnIn(project: Project): Promise<Record<string, unknown>> {
-  const { elements, themes } = await mockupsOf(project);
+  const { elements, themes, isNothing } = await mockupsOf(project);
+  // The person decided it: each box is proven by that.
+  if (isNothing) return { nothingToDraw: true };
   return {
     themes,
     elements: elements.map(({ id, name, proposals, kept, remark }) => ({
@@ -280,7 +282,8 @@ export const tools: Record<string, Tool> = {
               enum: ['stack', 'mockups'],
               description:
                 '"stack", only for a choice of the stack, at the planning. "mockups", only for the list of what is drawn, at ' +
-                'the stage 2: each option is then a whole list of short names with commas, like "logo, home page, booking page"',
+                'the stage 2: each option is then a whole list of short names with commas, like "logo, home page, booking page", ' +
+                'or "nothing" when the product has nothing to draw',
             },
           },
           required: ['text', 'options', 'recommended', 'why'],
