@@ -166,8 +166,7 @@ describe('the hooks', () => {
     const [other = '', state] = await play(root, [steps[0] ?? {}, { call: 'state' }]);
     expect(other).toContain('out of the project');
     expect(read(state).value.readings).toEqual([]);
-    // A program for each of these steps.
-  }, 20_000);
+  });
 
   it.skipIf(process.platform === 'win32')('see what a command has written, and close the gate', async () => {
     const project = await start(box('brief', { type: 'file', path: 'docs/history.md' }));

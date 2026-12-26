@@ -73,8 +73,7 @@ it('goes through the same boxes in both ways, and has one who writes and one who
     expect(alone.review.role).not.toContain(words);
   expect(alone.review.role).toContain('1. This gives the batch');
   expect(others.review.role).toBeUndefined();
-  // Two sessions, and a program for each tool they use.
-}, 20_000);
+});
 
 it('is told how the work goes when the session starts', async () => {
   for (const [way, words] of [
