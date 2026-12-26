@@ -9,7 +9,7 @@ import { agentsOn, appFolder, electronPath, environment, fakeAgent, launch } fro
 test('the app opens its window and closes it', async () => {
   const app = await launch(test.info().outputPath('data'));
   const window = await app.firstWindow();
-  await expect(window.getByRole('heading', { name: 'Dummy-Proof' })).toBeVisible();
+  await expect(window.getByRole('heading', { name: 'Projects' })).toBeVisible();
 
   const closed = app.waitForEvent('close');
   await window.close();
@@ -55,16 +55,45 @@ test('the app cannot reach the network', async () => {
   }
 });
 
+/** A copy of the built app in another folder, whole or without its interface. */
+async function copyApp(folder: string, parts: string[]): Promise<string> {
+  const copy = test.info().outputPath(folder);
+  for (const part of ['package.json', ...parts]) {
+    await cp(join(appFolder, part), join(copy, part), { recursive: true });
+  }
+  return copy;
+}
+
 test('an app that cannot show its interface says so and ends', async () => {
-  const broken = test.info().outputPath('app');
-  await cp(join(appFolder, 'package.json'), join(broken, 'package.json'));
-  await cp(join(appFolder, 'dist/electron'), join(broken, 'dist/electron'), { recursive: true });
+  const broken = await copyApp('app', ['dist/electron']);
   const { code, stderr } = await new Promise<{ code: unknown; stderr: string }>((done) => {
     const args = [broken, `--user-data-dir=${test.info().outputPath('data')}`];
     execFile(electronPath, args, { env: environment(), timeout: 8_000 }, (error, _, stderr) =>
       done({ code: error?.code ?? 0, stderr }),
     );
   });
-  expect(stderr).toContain('ERR_FILE_NOT_FOUND');
+  expect(stderr).toContain('index.html');
   expect(code).toBe(1);
+});
+
+test('the app opens from a folder with any name', async () => {
+  const app = await launch(test.info().outputPath('data'), {
+    folder: await copyApp("100% a[b #1 d'été", ['dist']),
+  });
+  await expect((await app.firstWindow()).getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await app.close();
+});
+
+test('an interface that cannot start says so, in both languages', async () => {
+  const app = await launch(test.info().outputPath('data'));
+  const window = await app.firstWindow();
+  await expect(window.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await app.evaluate(({ BrowserWindow, ipcMain }) => {
+    ipcMain.removeHandler('settings:read');
+    BrowserWindow.getAllWindows()[0]?.reload();
+  });
+  await expect(window.getByRole('alert')).toContainText('Dummy-Proof could not start.');
+  await expect(window.getByRole('alert')).toContainText("Dummy-Proof n'a pas pu démarrer.");
+  await expect(window.getByRole('alert')).toContainText('settings:read');
+  await app.close();
 });

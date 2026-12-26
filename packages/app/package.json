@@ -1,5 +1,6 @@
 {
   "name": "@dummy-proof/app",
+  "productName": "Dummy-Proof",
   "version": "0.0.0",
   "private": true,
   "license": "SEE LICENSE IN ../../LICENSE.md",
@@ -8,7 +9,10 @@
     "@angular/common": "22.3.4",
     "@angular/compiler": "22.3.4",
     "@angular/core": "22.3.4",
-    "@angular/platform-browser": "22.3.4"
+    "@angular/platform-browser": "22.3.4",
+    "@fontsource/archivo": "6.0.0",
+    "@fontsource/inter": "6.0.0",
+    "@fontsource/jetbrains-mono": "6.0.0"
   },
   "devDependencies": {
     "@angular/build": "22.3.2",

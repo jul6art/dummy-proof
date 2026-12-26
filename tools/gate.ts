@@ -45,6 +45,12 @@ const stages: Record<string, Step[][]> = {
       { name: 'format and lint', run: beside('@biomejs/biome', 'bin/biome'), args: ['ci', '.'] },
       { name: 'types', run: beside('typescript', 'bin/tsc'), args: ['-b'] },
       {
+        // On its own settings: with those of the specs, the interface would see the types of Node.
+        name: 'interface',
+        run: beside('@angular/compiler-cli', 'bundles/src/bin/ngc.js', fromApp),
+        args: ['-p', 'packages/app/tsconfig.ui.json', '--noEmit'],
+      },
+      {
         name: 'templates',
         run: beside('@angular/compiler-cli', 'bundles/src/bin/ngc.js', fromApp),
         args: ['-p', 'packages/app/tsconfig.spec.json', '--noEmit'],
@@ -54,6 +60,7 @@ const stages: Record<string, Step[][]> = {
       suite('engine'),
       suite('plugin'),
       suite('pack-core'),
+      suite('desktop'),
       suite('tools'),
       {
         name: 'app',

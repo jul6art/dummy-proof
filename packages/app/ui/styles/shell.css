@@ -1,0 +1,155 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 14px / 1.45 var(--body);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font: 800 20px / 1.15 var(--title);
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+code {
+  font: 13px / 1.6 var(--mono);
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  height: 100vh;
+}
+
+.column {
+  --behind: var(--column);
+
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 12px;
+  border-inline-end: 1px solid var(--line-soft);
+  background: var(--column);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  font: 800 17px / 1.45 var(--title);
+}
+
+.column-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding: 0 4px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  min-height: 69px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin: auto;
+  color: var(--text-quiet);
+  font-size: 16px;
+}
+
+.failure {
+  display: grid;
+  gap: 8px;
+  max-width: 60ch;
+  margin: 20vh auto 0;
+  padding: 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 4px 20px 8px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.signature {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-quiet);
+  text-decoration: none;
+}
+
+.signature:hover {
+  color: var(--text);
+}
+
+.signature svg {
+  fill: currentColor;
+}
+
+.components {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 720px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

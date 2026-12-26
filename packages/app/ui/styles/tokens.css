@@ -1,0 +1,25 @@
+/* Each colour in the light theme, then in the dark one. The theme of the window chooses. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f5f6f7, #0f1317);
+  --column: light-dark(#eceef1, #151a20);
+  --surface: light-dark(#ffffff, #1a2028);
+  --line: light-dark(#d3d8de, #2a3340);
+  --line-soft: light-dark(#d3d8de, #232b35);
+  --text: light-dark(#101418, #f2f4f7);
+  --text-quiet: light-dark(#46505c, #b4bdc9);
+  --text-faint: light-dark(#5b6673, #9aa4b2);
+  --accent: light-dark(#ffc400, #ffc400);
+  --accent-text: light-dark(#101418, #ffc400);
+  --on-accent: light-dark(#101418, #101418);
+  --accent-edge: light-dark(#101418, #ffc400);
+  --selected: light-dark(#101418, #ffc400);
+  --done: light-dark(#101418, #ffc400);
+  --current: light-dark(#e0a800, #8a6c0a);
+  --todo: light-dark(#c6ccd3, #2a3340);
+  --ok: light-dark(#0b6b45, #6ee7a8);
+  --bad: light-dark(#b42318, #ff8a80);
+  --title: "Archivo", sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}

@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type ElectronApplication, _electron as electron } from '@playwright/test';
+import type { Settings } from '../packages/app/electron/api.ts';
 
 export const appFolder: string = fileURLToPath(new URL('../packages/app', import.meta.url));
 export const fakeAgent: string = fileURLToPath(new URL('./fake-agent/bin', import.meta.url));
@@ -32,11 +34,30 @@ export function environment(machine: NodeJS.ProcessEnv = process.env): Record<st
   };
 }
 
+interface Options {
+  /** Where the built app is. */
+  folder?: string;
+  settings?: Settings;
+  /** The page of the base components, which only a development build can open. */
+  screen?: 'components';
+  /** Arguments that replace the rule cutting the app off the network. */
+  network?: string[];
+}
+
 /** Starts the built app on its own data folder, with no network and the fake agent in place of the real one. */
-export function launch(userData: string): Promise<ElectronApplication> {
+export async function launch(userData: string, options: Options = {}): Promise<ElectronApplication> {
+  const file = join(userData, 'settings.json');
+  if (options.settings || !existsSync(file)) {
+    // Not the language and the theme of the machine: the tests say the same thing everywhere.
+    await mkdir(userData, { recursive: true });
+    await writeFile(file, JSON.stringify(options.settings ?? { theme: 'dark', language: 'en' }));
+  }
+  const network = options.network ?? ['--host-resolver-rules=MAP * ~NOTFOUND'];
   return electron.launch({
     executablePath: electronPath,
-    args: [appFolder, `--user-data-dir=${userData}`, '--host-resolver-rules=MAP * ~NOTFOUND'],
-    env: environment(),
+    // Playwright would impose its light theme over the one the app chose.
+    colorScheme: null,
+    args: [...network, options.folder ?? appFolder, `--user-data-dir=${userData}`],
+    env: { ...environment(), ...(options.screen ? { DUMMY_PROOF_SCREEN: options.screen } : {}) },
   });
 }

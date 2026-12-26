@@ -10,6 +10,7 @@ export default defineConfig({
       project('engine', 'packages/engine'),
       project('plugin', 'packages/plugin'),
       project('pack-core', 'packages/pack-core'),
+      project('desktop', 'packages/app'),
       project('tools', 'tools'),
     ],
   },
