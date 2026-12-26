@@ -54,8 +54,8 @@ export function checkStage(message: unknown): number {
 const leftIn = ({ stage, batches }: State): number =>
   stage === 4 ? batches.filter(({ status }) => status !== 'done').length : 0;
 
-/** What the engine writes while a program runs, and nobody reads on screen. */
-const passing = /^proofs[\\/]raw[\\/]|\.tmp$|(^|[\\/])lock(\.break)?$/;
+/** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
+const passing = /^proofs[\\/]raw[\\/](?!running\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
 
 /** Says no instead, when it is not what the person had in front of them any more. */
 async function unlessChanged(act: Promise<unknown>): Promise<boolean> {

@@ -214,6 +214,16 @@ it('says which language the conversation of the project is in', async () => {
   );
 });
 
+it('says that a proof has started, to a panel that is open', async () => {
+  await workspaces.checklist(root);
+  changed.mockClear();
+  writeFileSync(join(root, '.dummy-proof/proofs/raw/other.txt'), '');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(changed).not.toHaveBeenCalled();
+  writeFileSync(join(root, '.dummy-proof/proofs/raw/running.json'), '{}');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root));
+});
+
 it('keeps what the agent did not take for the next time', async () => {
   const say = vi.fn<Say>(() => false);
   workspaces.say = say;
