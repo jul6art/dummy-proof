@@ -57,7 +57,11 @@ function isOne(name: string, pattern: string): boolean {
   return isUnder(one, wanted.replace(/\/(\*\*)?$/, '')) || matchesGlob(one, wanted);
 }
 
+/** They name programs that every session runs, and what it is allowed: they are for the person to write. */
+const isSettings = (name: string) => /^\.claude\/settings(\.local)?\.json$/i.test(name);
+
 export function isAllowed(name: string, { paths, code }: Allowed): boolean {
+  if (isSettings(name)) return false;
   return (
     paths.some((path) => isOne(name, path)) || (code && !isOne(name, 'docs') && !isOne(name, '.dummy-proof'))
   );
@@ -113,6 +117,7 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     return refusal(`"${path}" leads elsewhere by a link: nothing is written there.`, stage, allowed, askFor);
   }
   if (isKept(name)) return refusal(kept, stage, allowed, instead);
+  if (isSettings(name)) return refusal(`"${name}" is for the person to write.`, stage, allowed, askFor);
   if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
   if (!isAllowed(name, allowed)) {
     const when = stages.findIndex((_, i) => i !== stage && isAllowed(name, allowedAt(i, sheet)));

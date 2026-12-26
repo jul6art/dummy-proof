@@ -72,8 +72,8 @@ describe('what the agent writes', () => {
     [3, ['docs/adr/0001-base.md', 'tests/a/b.acceptance.ts'], ['tests/a/b.test.ts', 'docs/specs.md']],
     [
       4,
-      ['src/app.ts', 'package.json', 'docs/handoff.md', '.github/a.yml'],
-      ['docs/specs.md', 'docs/adr/1.md'],
+      ['src/app.ts', 'package.json', 'docs/handoff.md', '.github/a.yml', '.claude/commands/a.md'],
+      ['docs/specs.md', 'docs/adr/1.md', '.claude/settings.json', '.claude/Settings.Local.json'],
     ],
     [5, [], ['src/app.ts', 'docs/delivery.md', 'README.md']],
     [6, ['deploy/host/.env.example'], ['src/app.ts', 'README.md']],
@@ -91,6 +91,23 @@ describe('what the agent writes', () => {
       expect(refused).toContain(`where is written: ${now}.`);
       expect(refused).toMatch(/the tool "(ask|prove)"/);
     }
+  });
+
+  it('is never the settings of the agent, that name programs for the next sessions', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await put(
+      project,
+      'project.yaml',
+      'documents: repository\nwrites:\n  code: [src, .claude/commands, .claude/settings.json]\n',
+    );
+    await goTo(project, 4);
+    await takeStage(project);
+    const settings = '.claude/settings.json';
+    expect(await refusalToWrite(project, settings)).toContain('is for the person to write');
+    // Written by a command, they are seen. What is beside them follows the stage.
+    await write(project, settings, '{}');
+    await write(project, '.claude/commands/a.md');
+    expect(await noteStrays(project)).toEqual([settings]);
   });
 
   it('names the stage of what it refuses', async () => {
