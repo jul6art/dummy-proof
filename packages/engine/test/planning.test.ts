@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import fs, { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -17,7 +18,7 @@ import {
   whereOf,
 } from '@dummy-proof/engine';
 import { fillIdentity, rule, signBox, valueFrom } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { file, folder, start, text } from './helpers/project.ts';
 
@@ -327,5 +328,25 @@ describe('the specs the person signs', () => {
     await write(project, specs, 'a\0b');
     expect((await filesToSign(project, stage, 'specs')).files).toEqual([{ path: specs }]);
     await expect(filesToSign(project, stage, 'stack')).rejects.toMatchObject({ code: 'unproven' });
+  });
+
+  it('are not shown when they change while they are read', async () => {
+    const project = await planned();
+    await write(project, specs, await written(project));
+    const { open } = fs;
+    // Another program, that writes at the worst moment.
+    const changing = vi.spyOn(fs, 'open').mockImplementation(async (path, ...rest) => {
+      const file = await open(path, ...rest);
+      if (String(path).endsWith('specs.md')) await writeFile(String(path), 'Something else');
+      return file;
+    });
+    syncBuiltinESMExports();
+    try {
+      await expect(filesToSign(project, stage, 'inventory')).rejects.toMatchObject({ code: 'changed' });
+    } finally {
+      changing.mockRestore();
+      syncBuiltinESMExports();
+    }
+    expect((await filesToSign(project, stage, 'inventory')).files[1]?.text).toBe('Something else');
   });
 });
