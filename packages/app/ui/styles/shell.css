@@ -1312,6 +1312,12 @@ button.project {
   min-width: 0;
 }
 
+.gate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .gate-title h2 {
   font: 800 20px / 1.15 var(--title);
   overflow-wrap: anywhere;

@@ -24,8 +24,8 @@ await serve(
     instructions:
       'The state of the project, as the engine holds it: its stage, its batch, the boxes of its gate. Use "state" ' +
       'before you start, "prove" to have a box ticked, "ask" when you need the person, "waiver_request" when a box ' +
-      'blocks by mistake. Once the acceptance tests of a batch are green, start the agent "dummy-proof:quality", and ' +
-      'again after what you corrected: only its reviews tick the box "quality". Nothing here signs, approves or waives: only the person does, in the app.',
+      'blocks by mistake. Once the acceptance tests of a batch are green, it is reviewed, and again after what you ' +
+      'corrected: "work" in "state" says who reviews, and only that ticks the box "quality". Nothing here signs, approves or waives: only the person does, in the app.',
     tools: published,
     greet: () => void greet().catch(() => {}),
     // Looked for each time: the project can start during the session.

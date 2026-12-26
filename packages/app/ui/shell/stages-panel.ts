@@ -40,13 +40,18 @@ import { Workbench } from './workbench';
             <span class="overline">{{ (gate.batch ? 'checklist.batch' : 'checklist.stage') | t }}</span>
             <h2>{{ title() }}</h2>
           </div>
-          <dp-chip>
-            @if (gate.boxes.length === 1) {
-              {{ 'checklist.proven.one' | t: { proven: proven() } }}
-            } @else {
-              {{ 'checklist.proven' | t: { proven: proven(), count: gate.boxes.length } }}
+          <div class="gate-chips">
+            @if (gate.batch; as batch) {
+              <dp-chip class="gate-way">{{ (batch.work === 'in-series' ? 'checklist.way.in-series' : 'checklist.way.sub-agents') | t }}</dp-chip>
             }
-          </dp-chip>
+            <dp-chip>
+              @if (gate.boxes.length === 1) {
+                {{ 'checklist.proven.one' | t: { proven: proven() } }}
+              } @else {
+                {{ 'checklist.proven' | t: { proven: proven(), count: gate.boxes.length } }}
+              }
+            </dp-chip>
+          </div>
         </div>
         <ul class="gate-boxes">
           @for (box of boxes(); track box.id) {

@@ -164,6 +164,15 @@ describe('the identity sheet on screen', () => {
     );
   });
 
+  it('says what each way of working brings, and that it is for the next batch', async () => {
+    const { open, page } = await show(started);
+    await open('work');
+    const form = page.querySelector('.identity-form');
+    expect(form?.textContent).toContain('Another agent reviews');
+    expect(form?.textContent).toContain('One agent develops, then reviews');
+    expect(form?.textContent).toContain('this is for the next one');
+  });
+
   it('leads to the starter kit once it is complete, and says where it is', async () => {
     const complete: Identity = { ...started, missing: [], usual: {}, repository: 'own' };
     const { fixture, page, press, set, settle } = await show({ ...complete, missing: ['license'] });

@@ -1629,7 +1629,13 @@ for (const [theme, language] of [
       files: ['tests'],
     };
     const sheet = join(root, '.dummy-proof/project.yaml');
-    await appendFile(sheet, `tests: ${JSON.stringify(tests)}\nwrites: { code: [src, tests] }\n`);
+    // The way of working changes who reviews, and none of the boxes.
+    const isInSeries = theme === 'light';
+    const work = isInSeries ? 'in-series' : 'sub-agents';
+    await appendFile(
+      sheet,
+      `tests: ${JSON.stringify(tests)}\nwrites: { code: [src, tests] }\nwork: ${work}\n`,
+    );
     await mkdir(join(root, 'docs/adr'), { recursive: true });
     await writeFile(join(root, 'docs/adr/0001-booking.md'), '# ADR-0001 — Booking an appointment\n');
     await mkdir(join(root, 'tests/acceptance/booking'), { recursive: true });
@@ -1689,6 +1695,15 @@ for (const [theme, language] of [
     await window.screenshot({ path: test.info().outputPath(`batch-green-${theme}.png`), scale: 'css' });
 
     // The review: what it finds keeps the box empty, and the person reads it under the box.
+    await expect(window.locator('.gate-way')).toContainText(
+      isInSeries
+        ? said('Developed and reviewed in the same session', 'Développé et relu dans la même session')
+        : said('Reviewed by another agent', 'Relu par un autre agent'),
+    );
+    if (isInSeries) {
+      await act({ use: 'Agent', input: { subagent_type: 'dummy-proof:quality', prompt: 'Review' } });
+      await expect(screen(window)).toContainText('This project works in series');
+    }
     await act({ call: 'review_start' });
     const rule = { from: 'quality', words: 'each file of code the batch changed has a test' };
     const expected = said('A test that opens a booking', 'Un essai qui ouvre un rendez-vous');

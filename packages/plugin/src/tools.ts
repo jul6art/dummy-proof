@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import {
   ask,
   askAboutFindings,
@@ -33,9 +34,11 @@ import {
   startReview,
   templateOf,
   whereOf,
+  workOf,
   writableNow,
 } from '@dummy-proof/engine';
 import { packSources } from './project.ts';
+import { wayOf } from './reviewing.ts';
 
 interface Tool {
   title: string;
@@ -52,6 +55,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
   const { open, strays, boxes } = await gateOf(project, place);
+  const work = await workOf(project);
   return {
     stage,
     status,
@@ -71,6 +75,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
+    work: { way: work, how: wayOf(work) },
     // What the person opened to it, out of the project.
     readings: (await readingsOf(project)).flatMap(({ path, as, state }) =>
       state === 'open' ? [{ path, as }] : [],
@@ -97,6 +102,18 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
   };
+}
+
+/** Starts a review. In series, the one who developed plays the role: it is told what the agent that reviews is told. */
+async function review(project: Project): Promise<Record<string, unknown>> {
+  const isPlayedHere = (await workOf(project)) === 'in-series';
+  const card = isPlayedHere ? await readFile(new URL('../agents/quality.md', import.meta.url), 'utf8') : '';
+  const given = await startReview(project);
+  if (!isPlayedHere) return { ...given };
+  const role =
+    'You developed this batch, and from now on you are its review, up to "review_end": read it as somebody who did not ' +
+    `write it. What follows is your role. After it, you correct what you found.\n${card.replace(/^\s*---\n.*?\n---\n/s, '')}`;
+  return { role, ...given };
 }
 
 /** What the stack decided, and what it has still to say. */
@@ -437,17 +454,17 @@ export const tools: Record<string, Tool> = {
   review_start: {
     title: 'Start the review of a batch',
     description:
-      'Only for the agent "dummy-proof:quality". Gives what there is to review: the decision record of the batch, its tests, ' +
+      'Only for who reviews, and "work" in "state" says who. Gives what there is to review: the decision record of the batch, its tests, ' +
       'its boxes, what it changed, what waits to be confirmed, and how deep to go. The code that is there now is the one ' +
       'that is reviewed: changed since, it is reviewed again.',
     takes: {},
     isReadOnly: false,
-    run: (project) => startReview(project),
+    run: review,
   },
   finding_open: {
     title: 'Open a finding',
     description:
-      'Only for the agent "dummy-proof:quality". Says where the batch does not follow a rule that the project wrote down. ' +
+      'Only for who reviews. Says where the batch does not follow a rule that the project wrote down. ' +
       'Refused without the words of this rule, or without what shows it.',
     takes: {
       rule: ruleOfFinding,
@@ -460,7 +477,7 @@ export const tools: Record<string, Tool> = {
   finding_confirm: {
     title: 'Confirm a correction',
     description:
-      'Only for the agent "dummy-proof:quality". Closes a finding that was corrected, or opens it again. Read the code ' +
+      'Only for who reviews. Closes a finding that was corrected, or opens it again. Read the code ' +
       'first: what is said of the correction is not a proof.',
     takes: {
       finding: findingId,
@@ -476,7 +493,7 @@ export const tools: Record<string, Tool> = {
   review_end: {
     title: 'End the review',
     description:
-      'Only for the agent "dummy-proof:quality". Ends the review, once each correction was looked at. Until then it does ' +
+      'Only for who reviews. Ends the review, once each correction was looked at. Until then it does ' +
       'not count.',
     takes: {},
     isReadOnly: false,
@@ -485,8 +502,8 @@ export const tools: Record<string, Tool> = {
   finding_resolve: {
     title: 'Say that a finding is corrected',
     description:
-      'Says what you changed for a finding of the review, and what shows it. It is not closed: the agent ' +
-      '"dummy-proof:quality" looks at it at its next review. You think the rule does not apply? Change nothing, and use ' +
+      'Says what you changed for a finding of the review, and what shows it. It is not closed: the next ' +
+      'review looks at it. You think the rule does not apply? Change nothing, and use ' +
       '"finding_ask".',
     takes: {
       finding: findingId,

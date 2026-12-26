@@ -107,6 +107,7 @@ export const fr: Catalogue = {
   'identity.save': 'Enregistrer',
   'identity.cancel': 'Annuler',
   'identity.commas': 'Il peut y en avoir plusieurs, séparés par des virgules.',
+  'identity.work': 'Un lot en cours se termine comme il a commencé : ce choix vaut pour le suivant.',
   'identity.languages': "Le code d'une langue, comme en, fr ou pt-BR.",
   'identity.usual': "Prendre l'habituel pour le reste",
   'identity.usual.hint':
@@ -210,6 +211,10 @@ export const fr: Catalogue = {
     "Chacun peut l'utiliser, le modifier et le vendre. Vos fichiers modifiés restent sous cette licence, avec leurs sources.",
   'about.all-rights-reserved': "Personne ne peut l'utiliser, le copier ou le modifier sans votre permission.",
   'about.nothing': "L'étape se ferme sans maquette.",
+  'about.in-series':
+    'Un seul agent développe, puis relit. C’est en général plus léger pour votre abonnement.',
+  'about.sub-agents':
+    'Un autre agent relit, et les longs textes s’écrivent pendant que vous discutez. C’est en général plus lourd pour votre abonnement.',
   'about.own': 'Vous apportez le fichier, et il est repris mot pour mot.',
   'where.yours.kit': "Le kit de départ vous attend, jusqu'à être approuvé et commité.",
   'expects.kit': 'en attente de votre accord sur le kit de départ',
@@ -302,6 +307,8 @@ export const fr: Catalogue = {
   'checklist.stage': "Checklist de l'étape",
   'checklist.batch': 'Checklist du lot',
   'checklist.batch.title': 'Lot {position} · {name}',
+  'checklist.way.in-series': 'Développé et relu dans la même session',
+  'checklist.way.sub-agents': 'Relu par un autre agent',
   'checklist.proven.one': 'Cases prouvées : {proven} sur 1',
   'checklist.proven': 'Cases prouvées : {proven} sur {count}',
   'checklist.none': "Ce projet n'a pas encore de checklist.",

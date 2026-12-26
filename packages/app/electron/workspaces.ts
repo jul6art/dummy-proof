@@ -47,6 +47,7 @@ import {
   type Where,
   waitingIn,
   whereOf,
+  workOf,
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
@@ -297,7 +298,9 @@ export class Workspaces {
       isAtWork: place === now,
       status: state.status,
       batchesLeft: 'stage' in place && place === now ? leftIn(state) : 0,
-      ...(batch ? { batch: { id: batch, position, count: state.batches.length } } : {}),
+      ...(batch
+        ? { batch: { id: batch, position, count: state.batches.length, work: await workOf(project) } }
+        : {}),
     };
   }
 

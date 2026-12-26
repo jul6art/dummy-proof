@@ -15,13 +15,16 @@ import {
   prove,
   readPack,
   refusalToStop,
+  reopenBatch,
   resolveFinding,
   setBreakdown,
   startBatch,
   startReview,
+  workOf,
 } from '@dummy-proof/engine';
 import { fillIdentity, rule, waive } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { put, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
@@ -245,5 +248,32 @@ describe('the review of a batch', () => {
     expect(await startReview(project)).toMatchObject({ depth: 'light' });
     expect(await box(project)).toMatchObject({ status: 'empty', expects: { type: 'review' } });
     await expect(finishBatch(project)).rejects.toThrow();
+  });
+});
+
+describe('the way the work goes', () => {
+  it('is the one of the sheet, and a batch keeps to its end the one it started with', async () => {
+    const project = await developed();
+    const batchFile = '.dummy-proof/batches/slots/batch.yaml';
+    // Nobody said anything: it is as the agent does without this app.
+    expect(await workOf(project)).toBe('sub-agents');
+    expect(parse(await text(project, 'batches/slots/batch.yaml'))).toMatchObject({ work: 'sub-agents' });
+    await fillIdentity(project, { work: 'in-series' });
+    expect(await workOf(project)).toBe('sub-agents');
+    for (const { id } of boxes) await waive(project, place, id, 'Not what is tried here');
+    await finishBatch(project);
+    // Between two batches, it is the one of the next.
+    expect(await workOf(project)).toBe('in-series');
+    await reopenBatch(project, 'slots');
+    await startBatch(project, 'slots', boxes);
+    expect(parse(await text(project, 'batches/slots/batch.yaml'))).toMatchObject({ work: 'in-series' });
+    await fillIdentity(project, { work: 'sub-agents' });
+    expect(await workOf(project)).toBe('in-series');
+    // Started before it was written there, or written by hand.
+    for (const said of ['', 'work: alone\n']) {
+      const plan = (await text(project, 'batches/slots/batch.yaml')).replace(/^work: .*\n/m, said);
+      await write(project, batchFile, plan);
+      expect(await workOf(project)).toBe('sub-agents');
+    }
   });
 });

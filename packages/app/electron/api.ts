@@ -25,6 +25,7 @@ import type {
   State,
   ToRead,
   Where,
+  Work,
 } from '@dummy-proof/engine';
 import type { Choice } from '@dummy-proof/engine/person';
 
@@ -84,8 +85,8 @@ export interface Checklist extends Gate {
   status: State['status'];
   /** The batches that are not done, when their stage is the one to sign. */
   batchesLeft: number;
-  /** The batch at work: its name, and where it is among the others. */
-  batch?: { id: string; position: number; count: number };
+  /** The batch at work: its name, where it is among the others, and how it is worked on since it started. */
+  batch?: { id: string; position: number; count: number; work: Work };
 }
 
 /** What the agent asked, and that waits for the person: a question, or a waiver with the box as it is. */

@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { refusalByRole } from '@dummy-proof/plugin/reviewing';
-import { expect, it } from 'vitest';
+import { type Roles, refusalByRole, wayOf } from '@dummy-proof/plugin/reviewing';
+import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 const ours = 'mcp__plugin_dummy-proof_';
 const quality = 'dummy-proof:quality';
-const isRefused = (tool: string, agent?: string) => refusalByRole(tool, agent, ours) !== undefined;
+const isRefused = (tool: string, agent?: string, roles: Roles = { work: 'sub-agents', isReviewing: false }) =>
+  refusalByRole(tool, agent, ours, roles) !== undefined;
 const its = ['review_start', 'finding_open', 'finding_confirm', 'review_end'].map(
   (one) => `${ours}state__${one}`,
 );
@@ -36,6 +37,46 @@ it('has the review read, and change nothing', () => {
   for (const tool of ['Read', 'Grep', 'Glob', `${ours}state__state`])
     expect(isRefused(tool, quality), tool).toBe(false);
   for (const tool of ['Write', 'Bash', 'Agent']) expect(isRefused(tool), tool).toBe(false);
+});
+
+describe('in series', () => {
+  const [developing, reviewing] = [false, true].map((isReviewing) => ({
+    work: 'in-series' as const,
+    isReviewing,
+  })) as [Roles, Roles];
+  const corrects = ['finding_resolve', 'finding_ask'].map((one) => `${ours}state__${one}`);
+
+  it('starts no other agent, whatever the name of the tool, and with sub-agents it does', () => {
+    for (const tool of ['Agent', 'Task', 'Workflow']) {
+      for (const roles of [developing, reviewing])
+        expect(refusalByRole(tool, undefined, ours, roles), tool).toContain('works in series');
+      expect(isRefused(tool), tool).toBe(false);
+    }
+  });
+
+  it('has the session review, then correct, and never both at once', () => {
+    for (const tool of its)
+      for (const roles of [developing, reviewing])
+        expect(isRefused(tool, undefined, roles), tool).toBe(false);
+    for (const tool of ['Write', 'Edit', 'NotebookEdit', ...corrects]) {
+      expect(isRefused(tool, undefined, developing), tool).toBe(false);
+      expect(refusalByRole(tool, undefined, ours, reviewing), tool).toContain('"review_end"');
+      // An agent of its own reads while the work goes on.
+      expect(isRefused(tool, undefined, { work: 'sub-agents', isReviewing: true }), tool).toBe(false);
+    }
+    // A finding can be shown by a command.
+    for (const tool of ['Bash', 'Read', `${ours}state__state`])
+      expect(isRefused(tool, undefined, reviewing), tool).toBe(false);
+  });
+
+  it('is said in words of its own, and the gates are not one of the differences', () => {
+    expect(wayOf('sub-agents')).toMatchInlineSnapshot(
+      `"With sub-agents: you can give one a part that goes on by itself, like a long text, while you talk with the person. Once the acceptance tests of a batch are green, start the agent "dummy-proof:quality", and again after what you corrected: it reviews, and you correct."`,
+    );
+    expect(wayOf('in-series')).toMatchInlineSnapshot(
+      `"In series: you play each role in this session, one after the other, and you start no other agent. Write a long text here, between two answers of the person. Once the acceptance tests of a batch are green, call the tool "review_start": it gives you the role of the review. Play it up to "review_end" without a change to the code, then correct what it found, and review again."`,
+    );
+  });
 });
 
 it('gives the review the tools it needs, and none that writes', async () => {

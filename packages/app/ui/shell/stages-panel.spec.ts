@@ -89,6 +89,21 @@ describe('the gate of a stage', () => {
     expect(page.querySelector('.gate b')).toBeNull();
   });
 
+  it('says how a batch is worked on, and nothing of it for a stage', async () => {
+    const batch = { id: '0003-booking-an-appointment', position: 3, count: 7 };
+    for (const [work, words] of [
+      ['sub-agents', 'Reviewed by another agent'],
+      ['in-series', 'Developed and reviewed in the same session'],
+    ]) {
+      const { page } = await panel(gate({ place: { batch: batch.id }, batch: { ...batch, work } }));
+      expect(page.querySelector('.gate-title')?.textContent).toMatch(/Batch 3 · Booking an appointment/);
+      expect(page.querySelector('.gate-way')?.textContent?.trim()).toBe(words);
+      TestBed.resetTestingModule();
+    }
+    const { page } = await panel(gate());
+    expect(page.querySelector('.gate-way')).toBeNull();
+  });
+
   it('counts a box that was let go apart from the proven ones', async () => {
     const waiver = { at, by: 'the person', reason: 'Later' };
     const [suite, plan] = gate().boxes;

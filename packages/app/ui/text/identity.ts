@@ -83,6 +83,7 @@ const abouts: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
     'all-rights-reserved': 'about.all-rights-reserved',
     own: 'about.own',
   },
+  work: { 'sub-agents': 'about.sub-agents', 'in-series': 'about.in-series' },
   reads: { none: 'about.reads.none', rules: 'about.reads.rules', model: 'about.reads.model' },
 };
 
@@ -113,6 +114,7 @@ const languages: readonly IdentityField[] = [
 
 export const hintOf = (field: IdentityField): PlainKey | undefined => {
   if (field === 'interfaceLanguages' || field === 'packs') return 'identity.commas';
+  if (field === 'work') return 'identity.work';
   return languages.includes(field) ? 'identity.languages' : undefined;
 };
 

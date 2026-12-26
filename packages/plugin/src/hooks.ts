@@ -4,6 +4,7 @@ import {
   type Answer,
   conversationOf,
   EngineError,
+  findingsOf,
   gateOf,
   isOpened,
   note,
@@ -21,11 +22,12 @@ import {
   strayed,
   turnOf,
   untold,
+  workOf,
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
 import { findProject } from './project.ts';
-import { refusalByRole } from './reviewing.ts';
+import { isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
 const ours = 'mcp__plugin_dummy-proof_';
@@ -107,11 +109,21 @@ async function isAskedAlready(project: Project, event: HookInput): Promise<boole
   return opened.some(Boolean);
 }
 
+/** Who plays which role now: read when a tool depends on it. */
+async function rolesOf(project: Project): Promise<Roles> {
+  const place = placeAtWork(await readState(project));
+  const reading = 'batch' in place && (await findingsOf(project, place.batch)).reading;
+  return { work: await workOf(project), isReviewing: Boolean(reading) };
+}
+
 async function refusalOf(project: Project, event: HookInput): Promise<string | undefined> {
   const tool = event.tool_name;
   const input = Object(event.tool_input) as Record<string, unknown>;
   const cwd = typeof event.cwd === 'string' ? event.cwd : project.root;
-  const notTheirs = refusalByRole(String(tool), event.agent_type, ours);
+  const roles: Roles = isByRole(String(tool))
+    ? await rolesOf(project)
+    : { work: 'sub-agents', isReviewing: false };
+  const notTheirs = refusalByRole(String(tool), event.agent_type, ours, roles);
   if (notTheirs) return notTheirs;
   if (tool === 'Skill' && isWhereSkill(textsOf(input))) {
     await note(project, 'Question');
@@ -204,6 +216,7 @@ async function welcome(project: Project): Promise<{ words: string; told: Answer[
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
+    `How the work goes here. ${wayOf(await workOf(project))} ` +
     'Start with the tool "state" of the plugin dummy-proof. ' +
     (leads[state.stage] ? `The skill "dummy-proof:${leads[state.stage]}" leads this stage. ` : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;

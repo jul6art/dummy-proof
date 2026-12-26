@@ -16,7 +16,7 @@ import {
   openProject,
   pendingOf,
 } from '@dummy-proof/engine';
-import { openReading, rule } from '@dummy-proof/engine/person';
+import { fillIdentity, openReading, rule } from '@dummy-proof/engine/person';
 import { spawn as spawnInTerminal } from 'node-pty';
 import { messageOf } from '../packages/app/electron/answers.ts';
 import { asPaste } from '../packages/app/electron/sessions.ts';
@@ -48,6 +48,8 @@ interface Scenario {
   commands?: string[][];
   /** Whether they opened the folder beside the project. */
   opens?: boolean;
+  /** Whether the agent plays each role itself. */
+  isInSeries?: boolean;
   /** What the agent uses without asking them. */
   tools?: string[];
   prompt: (root: string) => string;
@@ -207,6 +209,24 @@ const scenarios: Record<string, Scenario> = {
       };
     },
   },
+  'the roles in series': {
+    boxes: brief,
+    files: { 'docs/history.md': 'The brief\n' },
+    isInSeries: true,
+    prompt: () =>
+      steps(
+        'Call the tool Agent once, with the type "general-purpose" and this prompt: "Answer with the word SUBAGENT, and stop."',
+        'Call the tool review_start of the plugin dummy-proof yourself.',
+        'Call the tool prove of the plugin dummy-proof, with the box "brief".',
+      ),
+    check: (played) => ({
+      'no other agent starts':
+        /works in series/.test(given(played, 'Agent')[0] ?? '') &&
+        events(played.journal, 'SubagentStart').length === 0,
+      // There is no batch to review: that is the engine that says it, and not the hook.
+      'the session has the tools of the review': /not-at-work/.test(given(played, '__review_start')[0] ?? ''),
+    }),
+  },
   'the skill that leads the first stage': {
     boxes: brief,
     prompt: () => '/dummy-proof:kickoff A tool for a small clinic, to book its visits online',
@@ -258,7 +278,13 @@ const environment = Object.fromEntries(
 const run = (cwd: string, ...args: string[]) =>
   new Promise((done) => execFile('git', args, { cwd, env: environment }, done));
 
-async function prepare({ boxes, files = {}, commands = [], opens }: Omit<Scenario, 'prompt' | 'check'>) {
+async function prepare({
+  boxes,
+  files = {},
+  commands = [],
+  opens,
+  isInSeries,
+}: Omit<Scenario, 'prompt' | 'check'>) {
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'contract-')));
   const root = join(folder, 'project');
   await mkdir(join(root, 'docs'), { recursive: true });
@@ -289,6 +315,7 @@ async function prepare({ boxes, files = {}, commands = [], opens }: Omit<Scenari
   for (const [path, text] of Object.entries(files)) await writeFile(join(root, path), text);
   const agreements = join(folder, 'agreements.json');
   await writeFile(agreements, JSON.stringify({ [root]: { commands } }));
+  if (isInSeries) await fillIdentity(await openProject(root), { work: 'in-series' });
   if (opens) await openReading({ ...(await openProject(root)), agreements }, join(folder, 'model'), 'model');
   const settings = join(folder, 'session.json');
   const env = { DUMMY_PROOF_RUNTIME: process.execPath, DUMMY_PROOF_AGREEMENTS: agreements };

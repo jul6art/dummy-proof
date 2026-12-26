@@ -211,7 +211,7 @@ it('shows the batch at work in its stage, and where it is among the others', asy
     place: { batch: '0001-dates' },
     stage: 4,
     isAtWork: true,
-    batch: { id: '0001-dates', position: 1, count: 2 },
+    batch: { id: '0001-dates', position: 1, count: 2, work: 'sub-agents' },
     missing: ['suite'],
     batchesLeft: 0,
   });

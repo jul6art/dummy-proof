@@ -9,6 +9,7 @@ import { keepStart } from './review.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
 import { personFile } from './words.ts';
+import { workInSheet } from './work.ts';
 
 /**
  * Goes to the next stage, with its checklist. Every box is ticked or waived, and the person signed the gate as it
@@ -115,6 +116,7 @@ export async function startBatch(project: Project, id: string, checklist: BoxTem
     const plan = await readPlan(project.root, id);
     plan.set('since', new Date().toISOString());
     plan.delete('finished');
+    plan.set('work', await workInSheet(project));
     plan.set('boxes', plan.createNode(boxes));
     await write(project.root, fileOf({ batch: id }), plan.toString(format));
     await keepStart(project, id);
