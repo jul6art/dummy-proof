@@ -420,17 +420,15 @@ it('opens to the agent what the person chose, and closes it', async () => {
   writeFileSync(join(model, '.env'), '');
   const nowhere = join(work, 'nowhere');
   expect(await workspaces.readings(nowhere)).toEqual([]);
-  expect(await workspaces.folders(nowhere)).toEqual([]);
   expect(await workspaces.openReading(nowhere, model, 'model')).toBe('changed');
   expect(await workspaces.openReading(root, model, 'model')).toBe('kept');
   expect(await workspaces.readings(root)).toEqual([{ path: '../model', as: 'model', state: 'open' }]);
-  expect(await workspaces.folders(root)).toEqual([model]);
   expect(await workspaces.openReading(root, join(model, '.env'), 'rules')).toBe('secret');
   expect(await workspaces.openReading(root, root, 'rules')).toBe('exists');
   expect(await workspaces.openReading(root, homedir(), 'rules')).toBe('outside');
   await expect(workspaces.openReading(root, nowhere, 'rules')).rejects.toThrow('Nothing to read');
   expect(await workspaces.closeReading(root, '../model')).toBe('kept');
-  expect(await workspaces.folders(root)).toEqual([]);
+  expect(await workspaces.readings(root)).toEqual([]);
   expect(checkAs('rules')).toBe('rules');
   expect(() => checkAs('all')).toThrow();
 });

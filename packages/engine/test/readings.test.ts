@@ -9,7 +9,6 @@ import {
   gateOf,
   isOpened,
   kitOf,
-  openedIn,
   openProject,
   type Project,
   packsOf,
@@ -100,7 +99,7 @@ describe('what the agent reads out of the project', () => {
     expect(after).toContain(before.trim());
     expect(after).not.toContain(dirname(model));
     expect(await readingsOf(project)).toEqual([{ path: name, as: 'model', state: 'open' }]);
-    expect(await openedIn(project)).toEqual([model]);
+    expect(await isOpened(project, join(model, 'CLAUDE.md'))).toBe(true);
     expect(JSON.parse(await readFile(project.agreements ?? '', 'utf8'))[project.root].reads).toEqual([model]);
 
     await closeReading(project, name);

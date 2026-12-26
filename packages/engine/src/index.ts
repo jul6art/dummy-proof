@@ -73,7 +73,6 @@ export {
 } from './questions.ts';
 export {
   isOpened,
-  openedIn,
   type Reading,
   type ReadingFor,
   readingsOf,

@@ -1,6 +1,5 @@
-import { statSync } from 'node:fs';
 import { basename, isAbsolute } from 'node:path';
-import { openedIn, type Progress, type Project } from '@dummy-proof/engine';
+import type { Progress } from '@dummy-proof/engine';
 import { readJson, writeJson } from './files.ts';
 
 export interface KnownProject {
@@ -91,13 +90,4 @@ export class ProgressReader {
     });
     return Promise.race([reading, late]).finally(() => clearTimeout(timer));
   }
-}
-
-/**
- * The folders the person opened to the agent of a project, for it to start with. A file alone is not one of them: the
- * plugin lets the agent read it.
- */
-export async function foldersOf(project: Project): Promise<string[]> {
-  const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  return (await openedIn(project)).filter(isFolder);
 }

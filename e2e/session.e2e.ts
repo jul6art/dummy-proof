@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { devNull, tmpdir } from 'node:os';
-import { basename, delimiter, join } from 'node:path';
+import { basename, delimiter, join, relative } from 'node:path';
 import {
   brandFiles,
   createProject,
@@ -28,7 +28,7 @@ import {
   turnOf,
   untold,
 } from '@dummy-proof/engine';
-import { openReading } from '@dummy-proof/engine/person';
+import { closeReading, openReading } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
@@ -214,7 +214,8 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   // The person opened a folder to the agent, out of the project.
   const model = test.info().outputPath('model');
   await mkdir(model);
-  await openReading({ ...held, agreements: join(data(), 'agreements.json') }, model, 'model');
+  const theirs = { ...held, agreements: join(data(), 'agreements.json') };
+  await openReading(theirs, model, 'model');
   // The node of the person is there, and does not work.
   const broken = test.info().outputPath('bin');
   await mkdir(broken, { recursive: true });
@@ -226,8 +227,23 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   await window.setViewportSize({ width: 1440, height: 900 });
   await project(window, 'held').click();
   await expect(screen(window)).toContainText('ready');
-  expect((await whereabouts(window, 1)).args.slice(0, 3)).toEqual(['--add-dir', model, '--plugin-dir']);
+  // The plugin lets it read there: an option would have it take the skills and the agents of this folder too.
+  const { args } = await whereabouts(window, 1);
+  expect(args[0]).toBe('--plugin-dir');
+  expect(args.join(' ')).not.toContain(model);
   const act = (step: object) => tell(window, JSON.stringify(step));
+  const reads = async (words: string) => {
+    await say(window, '\u001b[2J\u001b[H');
+    await expect(screen(window)).not.toContainText('rules.md');
+    await act({ use: 'Read', input: { file_path: join(model, 'rules.md') } });
+    await expect(screen(window)).toContainText(words);
+  };
+  await reads('done, and nobody was asked');
+  // Closed, then opened again: it holds at once, in the same session.
+  await closeReading(theirs, relative(root, model));
+  await reads('is out of the project');
+  await openReading(theirs, model, 'model');
+  await reads('done, and nobody was asked');
 
   await act({ use: 'Write', input: { file_path: join(root, 'code.ts'), content: '' } });
   await expect(screen(window)).toContainText('refused: "code.ts" is not written now');

@@ -53,7 +53,7 @@ export async function readingsOf(project: Project): Promise<Reading[]> {
 }
 
 /** Where the open ones really are. */
-export async function openedIn(project: Project): Promise<string[]> {
+async function openedIn(project: Project): Promise<string[]> {
   const readings = await readingsOf(project);
   return readings.filter(({ state }) => state === 'open').map(({ path }) => resolve(project.root, path));
 }

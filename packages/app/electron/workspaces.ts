@@ -91,7 +91,6 @@ import type {
   Waiting,
 } from './api.ts';
 import { Images } from './images.ts';
-import { foldersOf } from './projects.ts';
 import { checkText } from './sessions.ts';
 
 export function checkPlace(message: unknown): Place {
@@ -553,12 +552,6 @@ export class Workspaces {
 
   closeReading(path: string, name: string): Promise<Outcome> {
     return this.act(path, (project) => closeReading(project, name));
-  }
-
-  /** The folders the agent of a project starts with. None when there is no project yet. */
-  async folders(path: string): Promise<string[]> {
-    const project = await this.open(path).catch(() => undefined);
-    return project ? foldersOf(project) : [];
   }
 
   askAboutKit(path: string, words: string): Promise<boolean> {

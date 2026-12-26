@@ -231,7 +231,7 @@ function serveSessions(
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
       const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
-      sessions.start(path, how, size, installed, { folders: await workspaces.folders(path), prompt });
+      sessions.start(path, how, size, installed, prompt);
     }
     return installed !== undefined;
   });

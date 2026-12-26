@@ -12,26 +12,19 @@ interface Files {
   env: Record<string, string>;
 }
 
-/** The folders the person opened to the agent, and the message that a new conversation starts with. */
-export interface Beginning {
-  folders?: string[];
-  prompt?: string | undefined;
-}
-
 /**
- * Three options, and the folders the person opened when there are some: the model, the effort and the permissions are
- * the ones of the person.
+ * Three options, and the message that a new conversation starts with: the model, the effort and the permissions are the
+ * ones of the person. What they opened out of the project is not here: an option for it would load the skills and the
+ * agents of that folder, when the plugin lets the agent read it, and no more.
  */
 export function argumentsOf(
   { plugin, settings }: Pick<Files, 'plugin' | 'settings'>,
   id: string,
   resumed: boolean,
-  { folders = [], prompt }: Beginning = {},
+  prompt?: string,
 ): string[] {
   const own = ['--plugin-dir', plugin, '--settings', settings, resumed ? '--resume' : '--session-id', id];
-  if (prompt) own.push(prompt);
-  // Before the others: this option takes all that follows it.
-  return folders.length > 0 ? ['--add-dir', ...folders, ...own] : own;
+  return prompt ? [...own, prompt] : own;
 }
 
 /** What a terminal sends for a paste: the lines of a text are one message, until Enter. */
@@ -124,7 +117,7 @@ export class Sessions {
     return [...this.sessions].filter(([, { terminal }]) => terminal).map(([path]) => path);
   }
 
-  start(path: string, how: Start, size: Size, agent: Installed, beginning: Beginning = {}): void {
+  start(path: string, how: Start, size: Size, agent: Installed, prompt?: string): void {
     // Asked for before the app left, and ready after: nobody would end this one.
     if (this.leaving) return;
     const before = this.sessions.get(path);
@@ -139,7 +132,7 @@ export class Sessions {
       end: '',
       stopped: Number.NEGATIVE_INFINITY,
     };
-    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, beginning), {
+    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, prompt), {
       name: 'xterm-256color',
       cwd: path,
       cols: size.columns,

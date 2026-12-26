@@ -255,7 +255,6 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'closeReading',
       'isOpened',
       'openReading',
-      'openedIn',
       'readingsOf',
       // Their fields and their one file are fixed: see identity.test.ts and brief.test.ts.
       'fillIdentity',
