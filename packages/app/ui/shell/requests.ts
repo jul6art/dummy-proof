@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import type { Asked, Given, Request } from '../../electron/api';
+import type { Asked, Given, Question, Request } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 
@@ -9,6 +9,10 @@ export interface Draft {
   pick: string;
   own: string;
 }
+
+/** Two options that fit on two buttons. */
+export const isClosed = ({ options }: Question): boolean =>
+  options.length === 2 && options.every((one) => one.length <= 24 && !one.includes('\n'));
 
 const none: Asked = { waiting: [], isHeld: false };
 

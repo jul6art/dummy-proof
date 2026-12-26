@@ -95,6 +95,7 @@ function serveProjects(window: BrowserWindow): { list: ProjectList; workspaces: 
     workspaces.output(list.check(path), checkPlace(place), checkText(box)),
   );
   answer('project:sign', (path, print) => workspaces.sign(list.check(path), checkText(print)));
+  answer('project:where', (path) => workspaces.where(list.check(path)));
   answer('project:asked', (path) => workspaces.asked(list.check(path)));
   answer('project:rule', (path, answers) => workspaces.rule(list.check(path), checkAnswers(answers)));
   answer('project:answer-waiver', (path, id, seen, reason) =>
@@ -130,6 +131,7 @@ function serveSessions(
   const sessions = new Sessions({ plugin, settings, env }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
+  workspaces.hasAgent = (path) => sessions.open.includes(path);
   workspaces.say = (path, answers) =>
     sessions.open.includes(path) && sessions.send(path, messageOf(language(), answers));
   let agent: Promise<Installed | undefined> | undefined;

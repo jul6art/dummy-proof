@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { Connections, Project } from '../../electron/api';
+import { Button } from '../kit/button';
 import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
@@ -13,12 +14,14 @@ import { StagesPanel } from './stages-panel';
 import { Terminals } from './terminals';
 import { WaitingBanner } from './waiting-banner';
 import { WaitingCard } from './waiting-card';
+import { WherePanel } from './where-panel';
 import { Workbench } from './workbench';
 
 /** A project on screen: its agent, where it is, and what its kickoff starts from. */
 @Component({
   selector: 'dp-project-page',
   imports: [
+    Button,
     Card,
     Chip,
     QuestionsPage,
@@ -30,6 +33,7 @@ import { Workbench } from './workbench';
     Tabs,
     WaitingBanner,
     WaitingCard,
+    WherePanel,
   ],
   host: { class: 'content' },
   template: `
@@ -41,6 +45,16 @@ import { Workbench } from './workbench';
           @if (progress.batch; as batch) {
             <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
           }
+          <button
+            dpButton
+            class="where-button"
+            [class.button-on]="isWhere()"
+            icon="help"
+            [attr.aria-expanded]="isWhere()"
+            (click)="showWhere()"
+          >
+            {{ 'where.title' | t }}
+          </button>
           @if (connections(); as count) {
             <details class="project-connections">
               <summary class="chip" [class.chip-ok]="count.answered === 2">
@@ -76,14 +90,26 @@ import { Workbench } from './workbench';
           />
         } @else {
           <div class="work" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
-            <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" />
+            <!-- The panel has the same, and more. -->
+            @if (!isWhere()) {
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" />
+            }
             <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
-            <aside class="work-side">
+            <aside class="work-side" [class.work-where]="isWhere()">
+              @if (isWhere()) {
+                <dp-where-panel
+                  [path]="project().path"
+                  (openQuestions)="isAsking.set(true)"
+                  (openStages)="active.set('stages')"
+                />
+              }
               <dp-waiting-card [path]="project().path" />
-              <dp-card class="eight">
-                <h2 class="overline">{{ 'project.stages' | t }}</h2>
-                <dp-stage-rail class="rail-down" [current]="progress.stage" />
-              </dp-card>
+              @if (!isWhere()) {
+                <dp-card class="eight">
+                  <h2 class="overline">{{ 'project.stages' | t }}</h2>
+                  <dp-stage-rail class="rail-down" [current]="progress.stage" />
+                </dp-card>
+              }
               @if (workbench.start(); as start) {
                 <dp-card>
                   <h2>{{ 'project.brief' | t }}</h2>
@@ -118,6 +144,8 @@ export class ProjectPage {
   protected readonly active = signal('session');
   /** The person answers the agent, in the place of its terminal. */
   protected readonly isAsking = signal(false);
+  /** The panel stays from one project to the next, until they close it. */
+  protected readonly isWhere = signal(false);
   private readonly requests = inject(Requests);
   protected readonly bar = viewChild<Tabs>('bar');
   private readonly translator = inject(Translator);
@@ -134,6 +162,14 @@ export class ProjectPage {
     return { answered: Object.values(parts).filter(Boolean).length };
   });
   private readonly terminals = inject(Terminals);
+
+  /** From another page, it is the panel they want: it opens, or stays. */
+  protected showWhere(): void {
+    const isHere = this.active() === 'session' && !this.isAsking();
+    this.isWhere.update((is) => !(is && isHere));
+    this.active.set('session');
+    this.isAsking.set(false);
+  }
 
   constructor() {
     const bridge = inject(BRIDGE);

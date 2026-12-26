@@ -223,6 +223,15 @@ it('shows a waiver with what failed, and takes the decision for that proof only'
   expect((await workspaces.asked(root)).waiting).toEqual([]);
 });
 
+it('says where the project is, and knows whether its agent is there', async () => {
+  await workspaces.starting(root);
+  await note(project, 'UserPromptSubmit');
+  // What was written of an agent that is gone says nothing of now.
+  expect(await workspaces.where(root)).toMatchObject({ status: 'waiting', for: 'agent' });
+  workspaces.hasAgent = (path) => path === root;
+  expect(await workspaces.where(root)).toMatchObject({ status: 'working', boxes: [{ id: 'brief' }] });
+});
+
 it('takes answers for what they are, and nothing else', () => {
   expect(checkAnswers([{ id: 'q-1', answer: ' as is ', more: 1 }])).toEqual([
     { id: 'q-1', answer: ' as is ' },

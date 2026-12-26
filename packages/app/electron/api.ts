@@ -1,7 +1,17 @@
 // What crosses between the main process and the interface. Types only: the interface imports nothing else.
-import type { BoxSeen, Expected, Gate, Place, Progress, Question, Reason, State } from '@dummy-proof/engine';
+import type {
+  BoxSeen,
+  Expected,
+  Gate,
+  Place,
+  Progress,
+  Question,
+  Reason,
+  State,
+  Where,
+} from '@dummy-proof/engine';
 
-export type { BoxSeen, Expected, Place, Progress, Question, Reason };
+export type { BoxSeen, Expected, Place, Progress, Question, Reason, Where };
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
 
@@ -102,6 +112,8 @@ export interface Bridge {
    */
   signStage(path: string, print: string): Promise<boolean>;
   asked(path: string): Promise<Asked>;
+  /** Where the project is, read again at this instant. Nothing is written, and the agent is not asked. */
+  where(path: string): Promise<Where | undefined>;
   /** Records the answers, each one a ruling, and tells the agent. Says no when a question does not wait any more. */
   rule(path: string, answers: Given[]): Promise<boolean>;
   /**

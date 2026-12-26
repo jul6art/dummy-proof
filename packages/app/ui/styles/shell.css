@@ -112,9 +112,12 @@ code {
   white-space: normal;
 }
 
+.where-button {
+  margin-inline-start: auto;
+}
+
 .project-connections {
   position: relative;
-  margin-inline-start: auto;
 }
 
 .project-connections summary {
@@ -652,6 +655,51 @@ button.project {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.work-side.work-where {
+  flex-basis: 300px;
+}
+
+/* Beside the terminal, a long panel scrolls: it does not push the buttons of the session out of the window. */
+@media (min-width: 1100px) {
+  .work-side.work-where {
+    overflow-y: auto;
+    contain: size;
+  }
+}
+
+.card.where {
+  gap: 10px;
+}
+
+.where-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.where section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.where p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.where .ask-acts {
+  margin-block: 6px;
+}
+
+.where .ask-acts .button {
+  flex: 1 1 auto;
 }
 
 .asks {

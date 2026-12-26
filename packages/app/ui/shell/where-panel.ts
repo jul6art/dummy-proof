@@ -1,0 +1,194 @@
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import type { Request, Where } from '../../electron/api';
+import { Button } from '../kit/button';
+import { Badge, Card } from '../kit/surfaces';
+import type { PlainKey } from '../text/en';
+import { T, Translator } from '../text/translator';
+import { linesOf } from '../text/where';
+import { drawn } from '../text/written';
+import { BRIDGE } from './preferences';
+import { isClosed, Requests } from './requests';
+import { Workbench } from './workbench';
+
+const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
+  ['running', 'where.running'],
+  ['done', 'where.done'],
+  ['next', 'where.next'],
+  ['open', 'where.open'],
+];
+
+/** Where the project is, said by the engine: it reads all of it again, and asks the agent nothing. */
+@Component({
+  selector: 'dp-where-panel',
+  imports: [Badge, Button, Card, T],
+  template: `
+    <dp-card class="where">
+      <div class="where-head">
+        <h2>{{ 'where.title' | t }}</h2>
+        @if (where(); as where) {
+          <dp-badge>{{ badges[where.status] | t }}</dp-badge>
+        }
+      </div>
+      @if (failed()) {
+        <p class="failed" role="alert">{{ 'checklist.failed' | t }}</p>
+      }
+      @if (lines(); as lines) {
+        <section>
+          <h3 class="overline">{{ 'where.status' | t }}</h3>
+          <p>{{ lines.status }}</p>
+        </section>
+        <section>
+          <h3 class="overline">{{ 'where.yours' | t }}</h3>
+          @if (requests.failure(); as failure) {
+            <p class="failed" role="alert">{{ failure | t }}</p>
+          }
+          @if (requests.asked().isHeld) {
+            <p role="status">{{ 'ask.held' | t }}</p>
+          }
+          @if (isFree()) {
+            <p>{{ 'where.yours.none' | t }}</p>
+          }
+          @for (one of asked(); track one.id) {
+            <p>{{ one.text }}</p>
+            <div class="ask-acts">
+              @for (option of one.options; track option.answer) {
+                <button
+                  [dpButton]="option.isRecommended ? 'primary' : ''"
+                  [attr.aria-label]="option.name"
+                  (click)="answer(one.id, option.answer)"
+                >
+                  {{ option.text }}
+                </button>
+              } @empty {
+                <button dpButton (click)="openQuestions.emit()">{{ 'ask.answer' | t }}</button>
+              }
+            </div>
+          }
+          @if (theirs(); as theirs) {
+            @if (theirs.commands === 1) {
+              <p>{{ 'where.yours.commands.one' | t }}</p>
+            } @else if (theirs.commands > 1) {
+              <p>{{ 'where.yours.commands' | t: { count: theirs.commands } }}</p>
+            }
+            @if (theirs.boxes === 1) {
+              <p>{{ 'where.yours.boxes.one' | t }}</p>
+            } @else if (theirs.boxes > 1) {
+              <p>{{ 'where.yours.boxes' | t: { count: theirs.boxes } }}</p>
+            }
+            @if (theirs.isToSign) {
+              <p>{{ 'where.yours.sign' | t }}</p>
+            }
+            @if (theirs.boxes > 0 || theirs.isToSign) {
+              <div class="ask-acts">
+                <button dpButton (click)="openStages.emit()">{{ 'where.yours.stages' | t }}</button>
+              </div>
+            }
+          }
+        </section>
+        @for (heading of headings; track heading[0]) {
+          @if (lines[heading[0]].length > 0) {
+            <section>
+              <h3 class="overline">{{ heading[1] | t }}</h3>
+              @for (line of lines[heading[0]]; track $index) {
+                <p>{{ line }}</p>
+              }
+            </section>
+          }
+        }
+      }
+    </dp-card>
+  `,
+})
+export class WherePanel {
+  readonly path = input.required<string>();
+  readonly openQuestions = output<void>();
+  readonly openStages = output<void>();
+  protected readonly headings = headings;
+  protected readonly badges: Record<Where['status'], PlainKey> = {
+    working: 'where.working',
+    waiting: 'where.waiting',
+    blocked: 'where.blocked',
+    done: 'where.over',
+  };
+  protected readonly where = signal<Where | undefined>(undefined);
+  protected readonly failed = signal(false);
+  private readonly now = signal(Date.now());
+  private readonly translator = inject(Translator);
+  protected readonly requests = inject(Requests);
+  private reads = 0;
+
+  protected readonly lines = computed(() => {
+    const where = this.where();
+    return where && linesOf(where, this.now(), this.translator);
+  });
+  protected readonly asked = computed(() =>
+    this.requests.asked().waiting.map((one) => ({ id: one.id, ...this.askedOf(one) })),
+  );
+  protected readonly theirs = computed(() => {
+    const where = this.where();
+    if (!where) return undefined;
+    const commands = new Set(
+      where.pending.flatMap((one) => ('agreement' in one ? [JSON.stringify(one.agreement.command)] : [])),
+    ).size;
+    const boxes = where.pending.filter((one) => 'signature' in one).length;
+    return { commands, boxes, isToSign: where.isToSign };
+  });
+  protected readonly isFree = computed(() => {
+    const theirs = this.theirs();
+    const isAsked = theirs && (theirs.commands > 0 || theirs.boxes > 0 || theirs.isToSign);
+    return this.asked().length === 0 && !isAsked;
+  });
+
+  constructor() {
+    const bridge = inject(BRIDGE);
+    const workbench = inject(Workbench);
+    let shown = '';
+    effect(() => {
+      const path = this.path();
+      workbench.changesOf(path);
+      // What is on screen is of another project.
+      if (path !== shown) this.where.set(undefined);
+      shown = path;
+      const read = ++this.reads;
+      bridge
+        .where(path)
+        .then(
+          (where) => ({ where, failed: false }),
+          () => ({ where: undefined, failed: true }),
+        )
+        .then(({ where, failed }) => {
+          if (read !== this.reads) return;
+          this.now.set(Date.now());
+          this.where.set(where);
+          this.failed.set(failed);
+        });
+    });
+  }
+
+  private askedOf(one: Request) {
+    if ('waiver' in one) {
+      const { waiver } = one;
+      const what = 'box' in waiver ? this.translator.own(waiver.box.label) : waiver.file;
+      return { text: this.translator.text('where.yours.waiver', { what: drawn(what) }), options: [] };
+    }
+    const { text, options, recommended } = one.question;
+    const said = this.translator.text('where.yours.recommended', {
+      question: drawn(text),
+      option: drawn(recommended),
+    });
+    const buttons = isClosed(one.question) ? options : [];
+    return {
+      text: said,
+      options: buttons.map((answer) => ({
+        answer,
+        text: drawn(answer),
+        name: `${drawn(answer)} · ${drawn(text)}`,
+        isRecommended: answer === recommended,
+      })),
+    };
+  }
+
+  protected answer(id: string, answer: string): void {
+    void this.requests.rule(this.path(), [{ id, answer }]);
+  }
+}

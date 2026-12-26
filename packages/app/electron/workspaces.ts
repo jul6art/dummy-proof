@@ -19,7 +19,9 @@ import {
   readState,
   type State,
   untold,
+  type Where,
   waitingIn,
+  whereOf,
 } from '@dummy-proof/engine';
 import { agree, answerWaiver, rule, sign } from '@dummy-proof/engine/person';
 import type { Asked, Checklist, Connections, Given, Request, Waiting } from './api.ts';
@@ -76,6 +78,7 @@ export class Workspaces {
   private readonly telling = new Map<string, Promise<void>>();
   /** Known once there are sessions. */
   say: Say = () => false;
+  hasAgent: (path: string) => boolean = () => false;
 
   /** The agreements of the person are kept in a file of the app, never in a project. */
   constructor(agreements: string, packs: PackSources, changed: (path: string) => void) {
@@ -170,6 +173,11 @@ export class Workspaces {
   async agree(path: string, print: string): Promise<boolean> {
     const project = await this.open(path);
     return project !== undefined && agree(project, this.packs, print);
+  }
+
+  async where(path: string): Promise<Where | undefined> {
+    const project = await this.open(path);
+    return project && whereOf(project, { hasAgent: this.hasAgent(path) });
   }
 
   /** What the agent asked, and that waits for the person, each waiver with what failed. */

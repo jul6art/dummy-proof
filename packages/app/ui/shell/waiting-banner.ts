@@ -1,13 +1,8 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import type { Question } from '../../electron/api';
 import { Button } from '../kit/button';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
-import { Requests } from './requests';
-
-/** Two options that fit on two buttons. */
-const isClosed = ({ options }: Question): boolean =>
-  options.length === 2 && options.every((one) => one.length <= 24 && !one.includes('\n'));
+import { isClosed, Requests } from './requests';
 
 /** What the agent waits for, in one line above its terminal. Alone, a question of two options is answered from there. */
 @Component({

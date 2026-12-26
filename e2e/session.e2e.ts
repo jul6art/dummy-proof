@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { access, chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { createProject, type Project as EngineProject, gateOf, rulingsOf, untold } from '@dummy-proof/engine';
 import { openFolder } from '@dummy-proof/engine/person';
@@ -6,6 +8,12 @@ import { type ElectronApplication, expect, type Page, test } from '@playwright/t
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
 
+const closed = {
+  text: 'Without an account?',
+  options: ['Yes', 'No'],
+  recommended: 'Yes',
+  why: 'It is simpler',
+};
 const data = () => test.info().outputPath('data');
 
 /** Projects the app already knows. */
@@ -627,5 +635,78 @@ test('only the person waives a box, for a reason that stays written', async () =
     open: true,
     boxes: [{ status: 'waived', waiver: { reason: 'Written on paper' } }],
   });
+  await quit(app);
+});
+
+test('where we are is read at this instant, and asks the agent nothing', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const seen = await kickoff('seen');
+  const { root } = seen;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  const commit = (subject: string) =>
+    git(
+      '-c',
+      'user.name=A',
+      '-c',
+      'user.email=a@example.com',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      subject,
+    );
+  git('init', '-q');
+  git('config', 'core.excludesFile', devNull);
+  commit('The first one');
+  await writeFile(join(root, 'plan.md'), 'The plan\n');
+
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
+  await project(window, 'seen').click();
+  await expect(screen(window)).toContainText('ready');
+  const act = (step: object) => tell(window, JSON.stringify(step));
+  await act({ event: 'SessionStart', with: { source: 'startup' } });
+  await expect(screen(window)).toContainText('Where the project is');
+
+  const open = window.getByRole('button', { name: 'Where we are' });
+  const panel = window.locator('dp-where-panel');
+  await open.click();
+  await expect(panel).toContainText('Waiting for a message from you');
+  await expect(panel).toContainText('Last commit: The first one');
+  await expect(panel).toContainText('1 file is not committed yet.');
+  await expect(panel).toContainText('Nothing.');
+  // Written with no word of the agent, this file is not one of the first stage.
+  await expect(panel).toContainText('1 file changed, and this stage does not allow it.');
+  await expect(panel.locator('section h3')).toHaveText([
+    'Status',
+    'Waiting on you',
+    'Done',
+    'Next',
+    'Open points',
+  ]);
+  await open.click();
+  await expect(panel).toBeHidden();
+
+  // In another terminal, while it is closed.
+  git('add', 'plan.md');
+  commit('The second one');
+  await open.click();
+  await expect(panel).toContainText('Last commit: The second one');
+  await expect(panel).not.toContainText('not committed yet');
+
+  // The same question to the agent: it answers, and does nothing else.
+  await window.getByRole('textbox', { name: /^Terminal of the agent/ }).focus();
+  await act({ event: 'UserPromptSubmit', with: { prompt: '/dummy-proof:where' } });
+  await expect(panel).toContainText('Working on stage 0, Kickoff.');
+  await act({ use: 'Write', input: { file_path: join(root, 'docs/history.md'), content: 'Brief' } });
+  await expect(screen(window)).toContainText('refused: This is a question, not a go-ahead');
+  await expect(access(join(root, 'docs/history.md'))).rejects.toThrow();
+  await act({ call: 'ask', input: { questions: [closed] } });
+  await expect(panel).toContainText('Without an account? Recommended: Yes');
+  // The buttons of the session stay in the window, however long the panel is.
+  await expect(window.getByRole('button', { name: 'Stop' })).toBeInViewport({ ratio: 1 });
+  await panel.getByRole('button', { name: 'Yes · Without an account?' }).click();
+  await expect.poll(async () => (await rulingsOf(seen)).map(({ answer }) => answer)).toEqual(['Yes']);
   await quit(app);
 });
