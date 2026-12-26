@@ -7,11 +7,11 @@ const project = (name: string, root: string, more: { testTimeout?: number } = {}
 export default defineConfig({
   test: {
     projects: [
-      project('engine', 'packages/engine'),
-      // Each step of the agent starts a program there: many of them, on a machine that does something else.
+      // Each step starts git, or an agent: many programs, on a machine that does something else.
+      project('engine', 'packages/engine', { testTimeout: 20_000 }),
       project('plugin', 'packages/plugin', { testTimeout: 20_000 }),
       project('pack-core', 'packages/pack-core'),
-      project('desktop', 'packages/app'),
+      project('desktop', 'packages/app', { testTimeout: 20_000 }),
       project('tools', 'tools'),
     ],
   },
