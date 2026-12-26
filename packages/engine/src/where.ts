@@ -126,6 +126,8 @@ export async function whereOf(
 export type NoPush = 'never' | 'no-remote';
 
 export async function noPushOf({ root }: Project): Promise<NoPush | undefined> {
-  if ((await readSheet(root)).push === 'never') return 'never';
+  const { push } = await readSheet(root);
+  // Written in another way, by hand, it is not a go-ahead.
+  if (push !== undefined && push !== 'each-batch' && push !== 'on-request') return 'never';
   return (await git(root, 'remote'))?.trim() ? undefined : 'no-remote';
 }

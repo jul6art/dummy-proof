@@ -258,7 +258,8 @@ it('types the message of a button only when the agent reads one', async () => {
   expect(await workspaces.buttons(root)).toEqual({ doing: 'reading', noPush: 'no-remote' });
   expect(await workspaces.press(root, 'push')).toBe(false);
   git('remote', 'add', 'origin', 'https://example.com/clinic.git');
-  appendFileSync(join(root, '.dummy-proof/project.yaml'), 'push: never\n');
+  // However it is written: only a go-ahead is one.
+  appendFileSync(join(root, '.dummy-proof/project.yaml'), 'push: Never\n');
   expect(await workspaces.buttons(root)).toEqual({ doing: 'reading', noPush: 'never' });
   expect(await workspaces.press(root, 'push')).toBe(false);
   expect(await workspaces.press(root, 'commit')).toBe(true);
