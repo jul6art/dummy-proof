@@ -35,6 +35,8 @@ export interface BoxSeen extends Box {
   last?: Proof;
   /** It was ticked, and the files it covers have changed since. */
   stale?: true;
+  /** Who let it go, when and why. */
+  waiver?: { at: string; by: string; reason: string };
 }
 
 export interface Gate {
@@ -152,14 +154,15 @@ export async function gateOf(project: Project, place: Place): Promise<Gate> {
   // What is behind is shown as it was: the project has moved on since.
   const atWork = isAtWork(await readState(project), place);
   const waivers = (await wordsOf(root, place, checklist)).filter(({ act }) => act === 'waive');
-  const waived = new Set(waivers.map(({ box }) => box));
   // The first ones: they say what is known of each file, and the boxes do not read it again.
   const strays = atWork ? [...(await straysOf(project)).keys()] : [];
   const boxes: BoxSeen[] = [];
   // One after the other: they read the same files, and the second one finds them read.
   for (const { proof: name, ...box } of checklist.boxes) {
-    if (box.status === 'waived' && waived.has(box.id)) {
-      boxes.push(box);
+    const waiver = box.status === 'waived' && waivers.findLast((one) => one.box === box.id);
+    if (waiver) {
+      const [at, by, reason] = [waiver.at, waiver.by, waiver.reason].map(String) as [string, string, string];
+      boxes.push({ ...box, waiver: { at, by, reason } });
       continue;
     }
     const proof = await proofOf(root, place, { ...box, ...(name ? { proof: name } : {}) }, checklist.since);

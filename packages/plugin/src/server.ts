@@ -1,5 +1,5 @@
 // The program of the server "state": the agent starts it, and talks to it on its standard streams. It opens no port.
-import { engineVersion } from '@dummy-proof/engine';
+import { engineVersion, note } from '@dummy-proof/engine';
 import { serve } from './mcp.ts';
 import { findProject } from './project.ts';
 import { call, published } from './tools.ts';
@@ -10,6 +10,11 @@ delete process.env.DUMMY_PROOF_RUNTIME;
 delete process.env.DUMMY_PROOF_AGREEMENTS;
 
 const folder = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+// For the app to show that it is there. Nothing here depends on it.
+const greet = async () => {
+  const project = await findProject(folder);
+  if (project) await note(project, 'server');
+};
 await serve(
   {
     name: 'state',
@@ -19,6 +24,7 @@ await serve(
       'before you start, "prove" to have a box ticked, "ask" when you need the person, "waiver_request" when a box ' +
       'blocks by mistake. Nothing here signs or waives: only the person does, in the app.',
     tools: published,
+    greet: () => void greet().catch(() => {}),
     // Looked for each time: the project can start during the session.
     call: (name, given, signal) => call(name, given, { project: () => findProject(folder), signal }),
   },

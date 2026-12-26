@@ -167,6 +167,7 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return reason ? { decision: 'block', reason } : undefined;
     }
     case 'SessionStart':
+      await note(project, event);
       // What is there before the agent does anything is not its doing.
       await noteStrays(project);
       return { hookSpecificOutput: { hookEventName: event, additionalContext: await welcome(project) } };

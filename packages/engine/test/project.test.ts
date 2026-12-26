@@ -9,6 +9,7 @@ import {
   finishBatch,
   gateOf,
   openProject,
+  outputOf,
   type Project,
   pathInside,
   planBatches,
@@ -162,6 +163,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       reopenBatch: () => reopenBatch(project, out),
       waive: () => waive(project, stage, out, 'because'),
       requestWaiver: () => requestWaiver(project, stage, out, 'because'),
+      outputOf: () => outputOf(project, stage, out),
       printedFor: () => printedFor(project, stage, out),
       waiveStray: () => waiveStray(project, out, 'because'),
     };
@@ -196,6 +198,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'noteStrays',
       'openFolders',
       'openProject',
+      'connectionsOf',
       'pendingOf',
       'placeAtWork',
       'readProgress',

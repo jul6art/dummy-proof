@@ -1,4 +1,6 @@
 import { realpath, stat } from 'node:fs/promises';
+import { readLines } from './files.ts';
+import type { Project } from './project.ts';
 import { findState } from './state.ts';
 
 /** Where a project is: its stage, from 0 to 7, and its batch during the development. */
@@ -23,4 +25,15 @@ export async function readProgress(project: string): Promise<Progress | undefine
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Which parts of the plugin have answered since the app started the agent: its hooks, which hold it to the gate, and its
+ * server. The end of a session says nothing: a cleared one ends too, and its server stays.
+ */
+export async function connectionsOf({ root }: Project): Promise<{ hooks: boolean; server: boolean }> {
+  const events = (await readLines(root, '.dummy-proof/journal.jsonl')).map(({ event }) => event);
+  const start = events.lastIndexOf('session/start');
+  const since = events.slice(start + 1);
+  return { hooks: since.includes('session/SessionStart'), server: since.includes('session/server') };
 }

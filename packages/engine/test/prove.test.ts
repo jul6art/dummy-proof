@@ -6,6 +6,7 @@ import {
   type Expected,
   finishBatch,
   gateOf,
+  outputOf,
   planBatches,
   prove,
   readState,
@@ -70,6 +71,16 @@ describe('a proof by tests', () => {
     expect(await text(project, 'proofs/raw/stages/0/it.txt')).toBe('12 tests\n');
     expect(await text(project, `proofs/${seen?.proof}.yaml`)).not.toMatch(/[&*]a\d/);
     expect(git(project, 'status', '--porcelain', '-uall')).not.toContain('raw');
+  });
+
+  it('has what its command printed, until another run has written over it', async () => {
+    const project = await repository({ it: tests([12]), other: { type: 'file', path: 'none.md' } });
+    expect(await outputOf(project, stage, 'it')).toBeUndefined();
+    await prove(project, stage, 'it');
+    expect(await outputOf(project, stage, 'it')).toBe('12 tests\n');
+    expect(await outputOf(project, stage, 'other')).toBeUndefined();
+    await put(project, 'proofs/raw/stages/0/it.txt', 'All is well\n');
+    expect(await outputOf(project, stage, 'it')).toBeUndefined();
   });
 
   it('is not given by the report of an earlier run', async () => {
@@ -353,6 +364,11 @@ describe('a proof that is out of date', () => {
     await waive(project, stage, 'it', 'Known');
     await prove(project, stage, 'it');
     expect(await status()).toBe('waived');
+    expect((await gateOf(project, stage)).boxes[0]?.waiver).toEqual({
+      at: expect.any(String),
+      by: 'the person',
+      reason: 'Known',
+    });
     await next('<testsuite><testcase/></testsuite>');
     await prove(project, stage, 'it');
     expect(await status()).toBe('ticked');

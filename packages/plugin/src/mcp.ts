@@ -9,6 +9,8 @@ export interface Server {
   version: string;
   instructions: string;
   tools: object[];
+  /** Called when the agent is there. */
+  greet?: () => void;
   call(name: string, given: unknown, signal: AbortSignal): Promise<object>;
 }
 
@@ -35,12 +37,15 @@ export async function serve(server: Server, input: Readable, output: Writable): 
     string,
     (params: Record<string, unknown>, signal: AbortSignal) => object | Promise<object>
   > = {
-    initialize: ({ protocolVersion }) => ({
-      protocolVersion: versions.find((one) => one === protocolVersion) ?? versions[0],
-      capabilities: { tools: {} },
-      serverInfo: { name: server.name, version: server.version },
-      instructions: server.instructions,
-    }),
+    initialize: ({ protocolVersion }) => {
+      server.greet?.();
+      return {
+        protocolVersion: versions.find((one) => one === protocolVersion) ?? versions[0],
+        capabilities: { tools: {} },
+        serverInfo: { name: server.name, version: server.version },
+        instructions: server.instructions,
+      };
+    },
     ping: () => ({}),
     'tools/list': () => ({ tools: server.tools }),
     'tools/call': ({ name, arguments: given }, signal) => server.call(String(name), given, signal),

@@ -7,9 +7,10 @@ import { type Box, format, type Place, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
 import { alone, endOf, inside, write } from './files.ts';
-import { boxAtWork, changeBox, lastRunOf, type Proof, proofOf, wordsOf } from './gate.ts';
+import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, wordsOf } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { readState } from './state.ts';
+import { digestOf } from './tree.ts';
 
 const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
 
@@ -111,6 +112,18 @@ const signatureOf = ({ id, expects }: Box): string[] | undefined => {
 export async function toSign(project: Project, place: Place, id: string): Promise<string> {
   const { box } = await boxAtWork(project, place, id);
   return printToSign(project.root, signatureOf(box));
+}
+
+/**
+ * What the last run of a box printed, for the person to read it as it is: its end, when it is long. Nothing when another
+ * run has written over it: it would speak for this proof.
+ */
+export async function outputOf(project: Project, place: Place, id: string): Promise<string | undefined> {
+  const { root } = project;
+  const print = (await gateOf(project, place)).boxes.find((box) => box.id === id)?.last?.output;
+  const path = lastRunOf(place, id).output;
+  if (!print || (await digestOf(await inside(root, path)).catch(() => undefined)) !== print) return undefined;
+  return endOf(root, path, 256 * 1024);
 }
 
 /** The last words of what a box ran, for the one who has to repair it. They come from the project: they are data. */

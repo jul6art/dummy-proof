@@ -13,7 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gateOf, prove, readState } from '@dummy-proof/engine';
+import { connectionsOf, gateOf, note, prove, readState } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start, write } from './session.ts';
 
@@ -353,6 +353,21 @@ describe('the hooks', () => {
     expect(journal).toContain('"event":"session/SessionEnd","reason":"other"');
     // What was said in the session stays there.
     expect(journal).not.toContain('a secret');
+  });
+
+  it('and the server say that they are there, since the app started the agent', async () => {
+    const project = await start();
+    const parts = () => connectionsOf(project);
+    expect(await parts()).toEqual({ hooks: false, server: false });
+    await note(project, 'start');
+    await play(project.root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    expect(await parts()).toEqual({ hooks: true, server: false });
+    await play(project.root, [{ call: 'state' }]);
+    // A cleared session ends, and the server goes on.
+    await play(project.root, [{ event: 'SessionEnd', with: { reason: 'clear' } }]);
+    expect(await parts()).toEqual({ hooks: true, server: true });
+    await note(project, 'start');
+    expect(await parts()).toEqual({ hooks: false, server: false });
   });
 
   it('leave a folder without a project alone', async () => {

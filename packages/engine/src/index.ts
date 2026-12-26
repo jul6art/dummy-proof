@@ -22,9 +22,9 @@ export {
   type Waiting,
   waitingIn,
 } from './packs.ts';
-export { type Progress, readProgress } from './progress.ts';
+export { connectionsOf, type Progress, readProgress } from './progress.ts';
 export { createProject, type Documents, openProject, type Project, pathInside } from './project.ts';
-export { printedFor, prove, toSign } from './prove.ts';
+export { outputOf, printedFor, prove, toSign } from './prove.ts';
 export { ask, type Pending, pendingOf, type Question, requestWaiver } from './questions.ts';
 export {
   openFolders,
