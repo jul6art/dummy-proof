@@ -13,6 +13,7 @@ import { QuestionsPage } from './questions-page';
 import { Readings } from './readings';
 import { RecordsPage } from './records-page';
 import { Requests } from './requests';
+import { ScreensPage } from './screens-page';
 import { SessionPanel } from './session-panel';
 import { SignPage } from './sign-page';
 import { Signature } from './signature';
@@ -36,6 +37,7 @@ import { afterOf, Workbench } from './workbench';
     QuestionsPage,
     Readings,
     RecordsPage,
+    ScreensPage,
     SessionPanel,
     Signature,
     SignPage,
@@ -112,6 +114,14 @@ import { afterOf, Workbench } from './workbench';
             (back)="isReading.set(false)"
             (over)="afterRecords()"
           />
+        } @else if (isLooking()) {
+          <dp-screens-page
+            role="tabpanel"
+            [attr.aria-label]="(active() === 'stages' ? 'tabs.stages' : 'tabs.session') | t"
+            [path]="project().path"
+            (back)="isLooking.set(false)"
+            (over)="afterLooking()"
+          />
         } @else if (active() === 'stages') {
           <dp-stages-panel
             role="tabpanel"
@@ -121,6 +131,7 @@ import { afterOf, Workbench } from './workbench';
             (read)="toSign.set($event)"
             (look)="isChoosing.set(true)"
             (records)="isReading.set(true)"
+            (screens)="isLooking.set(true)"
           />
         } @else if (isAsking()) {
           <dp-questions-page
@@ -140,7 +151,7 @@ import { afterOf, Workbench } from './workbench';
           <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
             }
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
@@ -153,6 +164,7 @@ import { afterOf, Workbench } from './workbench';
                     (openKit)="isKit.set(true)"
                     (openChoice)="isChoosing.set(true)"
                     (openRecords)="isReading.set(true)"
+                    (openScreens)="isLooking.set(true)"
                   />
                 }
                 @if (asksFor(); as only) {
@@ -228,6 +240,8 @@ export class ProjectPage {
   protected readonly isChoosing = signal(false);
   /** They read the decision records, and accept them. */
   protected readonly isReading = signal(false);
+  /** They look at the screens of the batch, and say what is wrong. */
+  protected readonly isLooking = signal(false);
   /** They read the files the project starts with, in its place too. */
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
@@ -256,7 +270,7 @@ export class ProjectPage {
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {
-    const pages = [this.isAsking, this.isKit, this.isChoosing, this.isReading];
+    const pages = [this.isAsking, this.isKit, this.isChoosing, this.isReading, this.isLooking];
     const isElsewhere = pages.some((is) => is()) || this.toSign() !== undefined;
     const isHere = this.active() === 'session' && !isElsewhere;
     this.isWhere.update((is) => !(is && isHere));
@@ -295,6 +309,13 @@ export class ProjectPage {
     this.active.set('stages');
   }
 
+  /** They said what they had to say of the screens: the agent is told, and goes on. */
+  protected async afterLooking(): Promise<void> {
+    const { path } = this.project();
+    await this.requests.settle(path);
+    if (this.project().path === path) this.isLooking.set(false);
+  }
+
   /** Back to the agent, that goes on. */
   protected leaveKit(): void {
     this.isKit.set(false);
@@ -312,6 +333,7 @@ export class ProjectPage {
       this.isKit.set(false);
       this.isChoosing.set(false);
       this.isReading.set(false);
+      this.isLooking.set(false);
       this.toSign.set(undefined);
       this.isOpened.set(false);
       this.requests.clear();

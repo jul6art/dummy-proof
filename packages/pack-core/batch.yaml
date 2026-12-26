@@ -24,6 +24,11 @@ boxes:
       en: The quality review left no open finding, and each file of code the batch changed has a test
       fr: La relecture qualité ne laisse aucun manquement ouvert, et chaque fichier de code changé par le lot a un test
     expects: { type: review }
+  - id: screens
+    label:
+      en: You saw each screen the batch changes, on a computer and on a phone, with data of demonstration
+      fr: Vous avez vu chaque écran changé par le lot, sur ordinateur et sur téléphone, avec des données de démonstration
+    expects: { type: screens }
   - id: full-suite
     label:
       en: The whole suite is green, with no fewer tests than the batch before

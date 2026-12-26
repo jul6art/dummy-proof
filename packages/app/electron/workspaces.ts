@@ -20,6 +20,7 @@ import {
   identityOf,
   type Kit,
   kitOf,
+  lookOf,
   mockupsOf,
   noPushOf,
   note,
@@ -46,6 +47,7 @@ import {
   untold,
   type Where,
   waitingIn,
+  wantScreens,
   whereOf,
   workOf,
 } from '@dummy-proof/engine';
@@ -65,15 +67,23 @@ import {
   keepImages,
   keepLicense,
   keepUsual,
+  lookAt,
+  NotTaken,
   openReading,
   type Page,
   type Piece,
   pageOf,
+  printOfShots,
   readImage,
   rule,
+  screensLeft,
   sign,
   signBox,
+  type Take,
+  type Took,
+  takeScreens,
   valueFrom,
+  widths,
 } from '@dummy-proof/engine/person';
 import type {
   Approval,
@@ -88,6 +98,7 @@ import type {
   Quick,
   Request,
   ToChoose,
+  ToSee,
   ToSign,
   Waiting,
 } from './api.ts';
@@ -137,6 +148,15 @@ export function checkChoices(message: unknown): Choice[] {
       }),
       ...(remark === undefined ? {} : { remark: checkText(remark) }),
     };
+  });
+}
+
+/** What they say of the screens of a batch. */
+export function checkRemarks(message: unknown): { screen: string; text: string }[] {
+  if (!Array.isArray(message)) throw new Error('Not remarks');
+  return message.map((one) => {
+    const { screen, text } = Object(one) as Record<string, unknown>;
+    return { screen: checkText(screen), text: checkText(text) };
   });
 }
 
@@ -242,6 +262,10 @@ export class Workspaces {
   readonly images: Images = new Images();
   /** Draws a page of the agent, away from the interface and from the system. */
   draw: (page: Page) => Promise<Uint8Array> = () => Promise.reject(new Error('Nothing draws here'));
+  /** Takes a screen of the product, away from the interface and from the system. */
+  take: (one: Take) => Promise<Took> = () => Promise.reject(new NotTaken('not-drawn'));
+  /** What was last taken for each project: it is tried once, until something changes. */
+  private readonly taken = new Map<string, { print: string; done: Promise<void> }>();
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
@@ -267,14 +291,22 @@ export class Workspaces {
           this.changed(path);
           // Its turn may be over: what the person answered meanwhile is for it.
           this.tell(path).catch(console.error);
-          this.makeImages(path).catch(console.error);
+          this.fetch(path);
         }, 100);
       });
       watcher.on('error', () => this.leave(path));
       this.watchers.set(path, watcher);
+      // What was asked while the app was closed.
+      this.fetch(path);
     } catch {
       // No state yet, or a folder that is gone. It is looked at again when the person comes back to it.
     }
+  }
+
+  /** The images that only the app makes, as soon as one is missing. */
+  private fetch(path: string): void {
+    this.makeImages(path).catch(console.error);
+    this.takeLeft(path).catch(console.error);
   }
 
   leave(path: string): void {
@@ -383,7 +415,13 @@ export class Workspaces {
     const [toAccept = 0] = pending.flatMap((one) =>
       'records' in one && !one.records.early ? [one.records.count] : [],
     );
-    return { waiting, isHeld: (await untold(project)).length > 0, toSign, toChoose, toAccept };
+    const [toSee] = pending.flatMap((one) =>
+      'screens' in one && 'batch' in one.screens.place
+        ? [{ batch: one.screens.place.batch, images: one.screens.images }]
+        : [],
+    );
+    const isHeld = (await untold(project)).length > 0;
+    return { waiting, isHeld, toSign, toChoose, toAccept, ...(toSee ? { toSee } : {}) };
   }
 
   /** What a box asks the person to sign. Behind, and once it is signed, they can still read it. */
@@ -431,6 +469,72 @@ export class Workspaces {
         }),
       })),
     };
+  }
+
+  /** What the batch at work shows: the images that the app took, by names that mean nothing out of here. */
+  async screens(path: string): Promise<ToSee | undefined> {
+    const project = await this.open(path);
+    const place = project && placeAtWork(await readState(project));
+    if (!project || !place || !('batch' in place)) return undefined;
+    const look = await lookOf(project, place.batch);
+    const taken = 'taken' in look ? look.taken : { images: [], blocked: [] };
+    const all = 'screens' in look ? look.screens : [];
+    const remarks = 'remarks' in look ? look.remarks : {};
+    const failed = 'failed' in look ? look.failed : undefined;
+    return {
+      batch: place.batch,
+      state: look.state,
+      themes: (['light', 'dark'] as const).filter((one) => taken.images.some(({ theme }) => theme === one)),
+      print: printOfShots(taken.images),
+      blocked: taken.blocked,
+      screens: all.map(({ id, name }) => {
+        const said = remarks[id];
+        const shots = taken.images
+          .filter(({ screen }) => screen === id)
+          .map(({ path: file, device, theme, height, print }) => ({
+            device,
+            ...(theme ? { theme } : {}),
+            width: widths[device],
+            height,
+            image: this.images.add([path, file, print], () => readImage(project, file)),
+          }));
+        return { id, name, shots, ...(said ? { remark: said } : {}) };
+      }),
+      ...(failed
+        ? {
+            failed: {
+              name: all.find(({ id }) => id === failed.screen)?.name ?? failed.screen,
+              why: failed.why,
+              about: failed.about ?? '',
+            },
+          }
+        : {}),
+    };
+  }
+
+  async lookAt(path: string, print: string, remarks: { screen: string; text: string }[]): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => lookAt(project, print, remarks));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  /** Tries again for the person, who may have started the product meanwhile. */
+  async takeScreens(path: string): Promise<Outcome> {
+    const outcome = await this.act(path, wantScreens);
+    if (outcome === 'kept') await this.takeLeft(path);
+    return outcome;
+  }
+
+  /** The screens of a batch that is reviewed: taken by the app, as soon as they are missing. */
+  private async takeLeft(path: string): Promise<void> {
+    const project = await this.open(path);
+    const left = project && (await screensLeft(project));
+    if (!project || !left) return;
+    const last = this.taken.get(path);
+    if (last?.print === left.print) return last.done;
+    const done = takeScreens(project, (one) => this.take(one)).catch(console.error);
+    this.taken.set(path, { print: left.print, done });
+    return done;
   }
 
   /** The decision records, and the order of the batches of the ones that are ticked. */

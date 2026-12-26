@@ -931,6 +931,74 @@ button.project {
   }
 }
 
+.looking {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* The width of a computer beside the one of a phone. */
+.looking-pair {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 14px;
+  min-height: 220px;
+}
+
+.looking-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.looking-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.looking-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.looking-foot {
+  flex: none;
+}
+
+.looking-head,
+.looking-acts,
+.looking-ends,
+.looking-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.looking-head,
+.looking-acts {
+  justify-content: space-between;
+}
+
+.looking-said {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
 .signing-list {
   display: grid;
   gap: 4px;

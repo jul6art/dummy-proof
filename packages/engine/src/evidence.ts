@@ -7,7 +7,7 @@ import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from '.
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink } from './files.ts';
-import { findingsOf, printOfCode } from './findings.ts';
+import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
 import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
@@ -25,6 +25,7 @@ import {
 } from './mockups.ts';
 import { names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
+import { type Failure, failures, lookOf, printToReview } from './screens.ts';
 import { sectionsMissing } from './sections.ts';
 import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 
@@ -82,6 +83,16 @@ const reasons = [
   'not-reviewed',
   /** What the review found is not closed. */
   'open-findings',
+  /** Nobody said which screens the batch changes. */
+  'no-screens',
+  /** The app takes the screens once the batch is reviewed. */
+  'not-taken',
+  /** One of them could not be taken: `failure` says why. */
+  'take-failed',
+  /** They wait for the eyes of the person. */
+  'not-seen-yet',
+  /** The person said what is wrong in these ones. */
+  'to-redo',
   /** The person has not accepted these decision records as they are. */
   'not-accepted',
   /** These fields of the identity sheet wait for the person. */
@@ -120,6 +131,11 @@ export interface Evidence {
   batches?: string[];
   /** What the review found and that is closed, or what is not. */
   findings?: string[];
+  /** The screens that the person saw, or the ones that wait. None: the batch changes no screen. */
+  screens?: string[];
+  /** Why a screen could not be taken, and what it is about. */
+  failure?: Failure;
+  about?: string;
   /** When the tests that are green were seen red. */
   redAt?: string;
   /** How many questions wait. */
@@ -155,6 +171,9 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
   questions: isNumber,
   findings: isTexts,
+  screens: isTexts,
+  failure: (value) => failures.includes(value as Failure),
+  about: isText,
   redAt: isText,
   report: isText,
   output: isText,
@@ -590,11 +609,34 @@ const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], 
 
 const review: Read<'review'> = async (root, _, { batch }) => {
   if (!batch) return { reason: 'not-planned' };
-  const [{ findings, reviews }, tree] = [await findingsOf({ root }, batch), await printOfCode(root)];
+  const [{ findings, reviews }, tree] = [await findingsOf({ root }, batch), await printToReview(root, batch)];
   const left = findings.filter(({ status }) => status !== 'closed').map(({ id }) => id);
   if (left.length > 0) return { reason: 'open-findings', findings: left, batches: [batch] };
   if (!tree || reviews.at(-1)?.tree !== tree) return { reason: 'not-reviewed', batches: [batch] };
   return { findings: findings.map(({ id }) => id), tree, batches: [batch] };
+};
+
+const screens: Read<'screens'> = async (root, _, { batch }) => {
+  if (!batch) return { reason: 'not-planned' };
+  const look = await lookOf({ root }, batch);
+  const its = { batches: [batch] };
+  if (look.state === 'unsaid') return { reason: 'no-screens', ...its };
+  // The review reads this answer with the code, and its own box says so.
+  if (!('screens' in look)) return { screens: [], ...its };
+  const names = look.screens.map(({ name }) => name);
+  if (look.state === 'to-take') {
+    const { failed } = look;
+    if (!failed) return { reason: 'not-taken', screens: names, ...its };
+    const one = look.screens.filter(({ id }) => id === failed.screen).map(({ name }) => name);
+    const about = failed.about ? { about: failed.about } : {};
+    return { reason: 'take-failed', screens: one, failure: failed.why, ...about, ...its };
+  }
+  const { images, tree } = look.taken;
+  const files = images.map(({ path }) => path);
+  if (look.state === 'to-see') return { reason: 'not-seen-yet', screens: names, files, ...its };
+  if (look.state === 'seen') return { screens: names, files, tree, ...its };
+  const wrong = look.screens.filter(({ id }) => id in look.remarks).map(({ name }) => name);
+  return { reason: 'to-redo', screens: wrong, files, ...its };
 };
 
 const questions: Read<'questions'> = async (root) => {
@@ -634,6 +676,7 @@ const readers = {
   breakdown,
   acceptance,
   review,
+  screens,
   questions,
   kit,
   license,
@@ -672,6 +715,10 @@ async function hasChanged(
   if (expected.type === 'acceptance' && expected.holds === 'red') {
     const some = (await breakdownOf({ root })).filter(({ id }) => batches.includes(id));
     return some.length === 0 || tree !== (await printOfTests(root, some));
+  }
+  if (expected.type === 'screens') {
+    const [batch = ''] = batches;
+    return 'reason' in (await screens(root, expected, { batch } as Context));
   }
   if (expected.type === 'review') {
     const [batch = ''] = batches;

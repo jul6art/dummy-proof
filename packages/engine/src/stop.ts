@@ -1,6 +1,7 @@
 import type { Expected } from './expected.ts';
 import { alone, readLines } from './files.ts';
 import { gateOf, log } from './gate.ts';
+import { screensLeft } from './looks.ts';
 import { keptFolder, mockupsOf } from './mockups.ts';
 import type { Project } from './project.ts';
 import { pendingOf, untold } from './questions.ts';
@@ -24,6 +25,8 @@ const progress = [
   'batch',
   'planned',
   'finding',
+  'taken',
+  'looked',
 ];
 
 /** The app makes these, once the person has chosen: the agent has nothing to do for them. With nothing to draw, it proves them. */
@@ -51,13 +54,19 @@ export async function refusalToStop(project: Project): Promise<string | undefine
       if ('kit' in one) return [one.kit.box];
       if ('mockups' in one) return [one.mockups.box];
       if ('records' in one) return [one.records.box];
+      if ('screens' in one) return [one.screens.box];
       return 'agreement' in one ? [one.agreement.box] : [];
     });
     const { boxes, strays } = await gateOf(project, place);
     const { isNothing } = await mockupsOf(project);
+    // The app is about to take them.
+    const isTaking = (await screensLeft(project)) !== undefined;
     const missing = boxes.filter(
       ({ id, status, expects }) =>
-        status === 'empty' && !theirs.includes(id) && (isNothing || !isMade(expects)),
+        status === 'empty' &&
+        !theirs.includes(id) &&
+        (isNothing || !isMade(expects)) &&
+        !(isTaking && expects.type === 'screens'),
     );
     if (missing.length === 0 && strays.length === 0) return undefined;
 

@@ -67,6 +67,8 @@ export type Expected =
   | { type: 'acceptance'; holds: 'red' | 'green'; installs?: string[]; minutes?: number }
   /** The code as it is was reviewed, and nothing that the review found is open. */
   | { type: 'review' }
+  /** Each screen that the batch changes was taken by the app as it is now, and the person saw that it is right. */
+  | { type: 'screens' }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -140,6 +142,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { installs: texts, minutes: time },
   ],
   review: [{}, {}],
+  screens: [{}, {}],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],

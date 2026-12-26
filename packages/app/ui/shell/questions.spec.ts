@@ -40,7 +40,7 @@ const waiver = {
 @Component({
   imports: [QuestionsPage, WaitingBanner],
   template: `
-    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" />
+    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" />
     @if (requests.asked().waiting.length > 0) {
       <dp-questions-page path="/work/clinic" />
     }
@@ -51,6 +51,7 @@ class Host {
   signing = 0;
   choosing = 0;
   reading = 0;
+  looking = 0;
   readonly requests = inject(Requests);
 }
 
@@ -446,6 +447,19 @@ describe('the line of what waits', () => {
     expect(banner?.textContent).toContain('Waiting for you: 4 decision records to accept');
     await press('See the decision records', banner);
     expect(fixture.componentInstance.reading).toBe(1);
+    const see = async (images: number) => {
+      bridge.asked.mockImplementation(async () => ({
+        ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0 },
+        toSee: { batch: 'slots', images },
+      }));
+      await set([]);
+    };
+    await see(1);
+    expect(banner?.textContent).toContain('Waiting for you: your eyes on 1 screenshot of the batch slots');
+    await see(4);
+    expect(banner?.textContent).toContain('Waiting for you: your eyes on 4 screenshots of the batch slots');
+    await press('See the screens', banner);
+    expect(fixture.componentInstance.looking).toBe(1);
     await waits([], []);
     expect(banner?.hidden).toBe(true);
   });

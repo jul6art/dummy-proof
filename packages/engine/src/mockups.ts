@@ -58,7 +58,7 @@ export interface Mockups {
 const damaged = (message: string) => new EngineError('damaged', message);
 
 /** The name of a folder that every system takes, from the words of a person. */
-const slugOf = (name: string): string =>
+export const slugOf = (name: string): string =>
   name
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')

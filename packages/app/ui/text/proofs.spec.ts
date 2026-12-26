@@ -139,6 +139,39 @@ describe('the line under a box', () => {
       '2 decision records for you to accept',
     ],
     [
+      'that the screens wait for the eyes of the person',
+      { expects: { type: 'screens' }, last: proof({ reason: 'not-seen-yet', files: ['a', 'b'] }) },
+      'current',
+      '2 screenshots for you to look at',
+    ],
+    [
+      'why a screen could not be taken',
+      {
+        expects: { type: 'screens' },
+        last: proof({ reason: 'take-failed', screens: ['Agenda'], failure: 'no-step', about: 'Sign in' }),
+      },
+      'failed',
+      '“Agenda” could not be taken. This is not on the page: “Sign in” · 4 min ago',
+    ],
+    [
+      'which screens are to be made again, which is no failure',
+      { expects: { type: 'screens' }, last: proof({ reason: 'to-redo', screens: ['Agenda'] }) },
+      'todo',
+      'to be corrected, as you asked: Agenda',
+    ],
+    [
+      'the screens that are right for the person',
+      { status: 'ticked', last: proof({ expected: { type: 'screens' }, screens: ['Home', 'Agenda'] }) },
+      'ok',
+      '2 screens, right for you · 4 min ago',
+    ],
+    [
+      'that the batch changes no screen',
+      { status: 'ticked', last: proof({ expected: { type: 'screens' }, screens: [] }) },
+      'ok',
+      'the batch changes no screen · 4 min ago',
+    ],
+    [
       'the parts that are not written, in words that are not a text of the page',
       {
         last: proof({
@@ -308,6 +341,11 @@ describe('the line under a box', () => {
       'not-accepted': true,
       'not-reviewed': true,
       'open-findings': true,
+      'no-screens': true,
+      'not-taken': true,
+      'take-failed': true,
+      'not-seen-yet': true,
+      'to-redo': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

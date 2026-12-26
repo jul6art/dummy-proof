@@ -3,10 +3,11 @@ import { breakdownOf } from './breakdown.ts';
 import { format, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
-import { type Finding, type Findings, findingsFile, findingsOf, printOfCode } from './findings.ts';
+import { type Finding, type Findings, findingsFile, findingsOf } from './findings.ts';
 import { gateOf, log } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
 import { addQuestions, checkQuestion, type Question } from './questions.ts';
+import { printToReview, type Screen, screensOf } from './screens.ts';
 import { isSecretFile, looksSecret } from './secrets.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
 import { filesCovered, git, isUnder, nameOf, treeOf } from './tree.ts';
@@ -166,6 +167,8 @@ export interface ToReview {
   changed: string[] | null;
   diff?: string;
   boxes: { id: string; label: unknown }[];
+  /** The screens that the batch says it changes: none is to be checked too. */
+  screens?: Screen[];
   depth: Depth;
   /** What was corrected since the last review, for this one to confirm. */
   toConfirm: Finding[];
@@ -181,7 +184,13 @@ export async function startReview(project: Project): Promise<ToReview> {
       throw new EngineError('too-soon', `The review comes once the box "${green.id}" is ticked`);
     const open = all.findings.filter(({ status }) => status === 'open');
     mayGoOn(all);
-    const tree = await printOfCode(project.root);
+    const said = await screensOf(project, batch);
+    if (!said && boxes.some(({ expects, status }) => expects.type === 'screens' && status === 'empty'))
+      throw new EngineError(
+        'too-soon',
+        'The review reads which screens the batch changes: say it first, with the tool "screens_set"',
+      );
+    const tree = await printToReview(project.root, batch);
     if (!tree) throw new EngineError('no-project', 'There is no repository here');
     all.reading = { at: new Date().toISOString(), tree };
     const { record = '', tests = [] } = (await breakdownOf(project)).find(({ id }) => id === batch) ?? {};
@@ -192,6 +201,7 @@ export async function startReview(project: Project): Promise<ToReview> {
       tests,
       ...(await changedBy(project.root, batch)),
       boxes: boxes.map(({ id, label }) => ({ id, label })),
+      ...(said ? { screens: said.screens } : {}),
       depth: await depthOf(project.root),
       toConfirm: all.findings.filter(({ status }) => status === 'to-confirm'),
       open,

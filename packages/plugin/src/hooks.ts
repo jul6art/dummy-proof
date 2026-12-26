@@ -171,7 +171,11 @@ const longestAnswers = 4_000;
 
 const sayOf = (answers: Answer[]) =>
   JSON.stringify(
-    answers.map((one) => ('ruling' in one ? one.ruling : 'waiver' in one ? one.waiver : one.mockup)),
+    answers.map((one) => {
+      if ('ruling' in one) return one.ruling;
+      if ('waiver' in one) return one.waiver;
+      return 'mockup' in one ? one.mockup : { screensSeen: one.screens };
+    }),
   );
 
 /** The first answers, as many as fit. */

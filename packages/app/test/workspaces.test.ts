@@ -17,6 +17,7 @@ import {
   ask,
   type BoxTemplate,
   createProject,
+  endReview,
   gateOf,
   note,
   noteTold,
@@ -28,10 +29,12 @@ import {
   readState,
   requestWaiver,
   setBreakdown,
+  setScreens,
   startBatch,
+  startReview,
   untold,
 } from '@dummy-proof/engine';
-import { fillIdentity, rule, sign, waive } from '@dummy-proof/engine/person';
+import { fillIdentity, NotTaken, rule, sign, type Take, type Took, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Quick } from '../electron/api.ts';
 import {
@@ -42,6 +45,7 @@ import {
   checkMarks,
   checkPaths,
   checkPlace,
+  checkRemarks,
   checkStage,
   checkWords,
   type Say,
@@ -704,6 +708,113 @@ it('tells the agent what is kept once all of it is chosen, with the remarks', as
       { id: expect.any(String), mockup: { element: 'logo', kept: [], remark: 'Rounder' } },
     ],
   ]);
+});
+
+/** The project in the development of a batch that says which screens it changes. */
+async function developed(): Promise<void> {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+  git('init', '-q');
+  git('add', '-A');
+  git('-c', 'user.name=a', '-c', 'user.email=a@example.org', 'commit', '-qm', 'Start');
+  const state = readFileSync(join(root, '.dummy-proof/state.json'), 'utf8');
+  writeFileSync(join(root, '.dummy-proof/state.json'), state.replace('"stage": 0', '"stage": 4'));
+  await fillIdentity(project, { localAddress: ['http://localhost:3000'] });
+  await planBatches(project, [{ id: 'slots', adr: 'docs/adr/0001.md', tests: ['test/a.js'] }]);
+  await startBatch(project, 'slots', [
+    { id: 'quality', label: { en: 'Reviewed' }, expects: { type: 'review' } },
+    { id: 'screens', label: { en: 'Seen' }, expects: { type: 'screens' } },
+  ]);
+  writeFileSync(join(root, 'slots.js'), 'export {};\n');
+}
+/** What the change of a folder starts goes through several steps, that a machine at work takes longer to do. */
+const soon = { timeout: 10_000, interval: 50 };
+const review = async () => {
+  await startReview(project);
+  await endReview(project);
+  await prove(project, { batch: 'slots' }, 'quality');
+};
+
+it('takes the screens of a batch by itself once it is reviewed, and tells the agent what is wrong', {
+  timeout: 20_000,
+}, async () => {
+  await developed();
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await note(project, 'SessionStart');
+  await noteTold(project, await untold(project));
+  await note(project, 'Stop');
+  const take = vi.fn(async ({ device }: Take): Promise<Took> => {
+    return { image: Buffer.from(device), height: 1200, blocked: ['fonts.example.com'] };
+  });
+  workspaces.take = take;
+  expect(await workspaces.screens(root)).toMatchObject({ state: 'unsaid', screens: [] });
+  await setScreens(project, [{ name: 'Agenda', address: 'http://localhost:3000/agenda', steps: [] }]);
+  expect(await workspaces.screens(root)).toMatchObject({ state: 'to-take', themes: [] });
+  await review();
+  // The change that is seen in the folder is enough.
+  const isTaken = async () =>
+    expect((await workspaces.asked(root)).toSee).toEqual({ batch: 'slots', images: 2 });
+  await vi.waitFor(isTaken, soon);
+  expect(take).toHaveBeenCalledTimes(2);
+  const seen = await workspaces.screens(root);
+  expect(seen).toMatchObject({ batch: 'slots', state: 'to-see', themes: [], blocked: ['fonts.example.com'] });
+  const [agenda] = seen?.screens ?? [];
+  expect(agenda?.shots.map(({ device, width, height }) => [device, width, height])).toEqual([
+    ['desktop', 1440, 1200],
+    ['phone', 390, 1200],
+  ]);
+  // An address of the interface, and not the path of a file.
+  const [, name = ''] = /^drawn\/([0-9a-f]+)\.png$/.exec(agenda?.shots[1]?.image ?? '') ?? [];
+  expect(await workspaces.images.read(name)).toEqual(Buffer.from('phone'));
+
+  expect(await workspaces.lookAt(root, 'another', [])).toBe('changed');
+  expect(say).not.toHaveBeenCalled();
+  const remarks = [{ screen: 'agenda', text: 'Too dark' }];
+  expect(await workspaces.lookAt(root, seen?.print ?? '', remarks)).toBe('kept');
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([
+    [
+      {
+        id: expect.any(String),
+        screens: { batch: 'slots', remarks: [{ name: 'Agenda', text: 'Too dark' }] },
+      },
+    ],
+  ]);
+  expect((await workspaces.asked(root)).toSee).toBeUndefined();
+  expect(await workspaces.screens(root)).toMatchObject({
+    state: 'to-redo',
+    screens: [{ remark: 'Too dark' }],
+  });
+});
+
+it('tries a screen again when the person asks, and not by itself', { timeout: 20_000 }, async () => {
+  await developed();
+  const take = vi.fn(async (_: Take): Promise<Took> => {
+    throw new NotTaken('no-answer', 'http://localhost:3000');
+  });
+  workspaces.take = take;
+  await setScreens(project, [{ name: 'Agenda', address: 'http://localhost:3000/', steps: [] }]);
+  await review();
+  // It was all there before the project was opened: it is taken as well.
+  const failed = { name: 'Agenda', why: 'no-answer', about: 'http://localhost:3000' };
+  const isFailed = async () => expect(await workspaces.screens(root)).toMatchObject({ failed });
+  await vi.waitFor(isFailed, soon);
+  expect(take).toHaveBeenCalledOnce();
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(take).toHaveBeenCalledOnce();
+  take.mockImplementation(async () => ({ image: Buffer.from('there'), height: 900, blocked: [] }));
+  expect(await workspaces.takeScreens(root)).toBe('kept');
+  expect(await workspaces.screens(root)).toMatchObject({ state: 'to-see' });
+});
+
+it('takes what is said of a screen only in its form', () => {
+  expect(checkRemarks([{ screen: 'agenda', text: 'Too dark', by: 'me' }])).toEqual([
+    { screen: 'agenda', text: 'Too dark' },
+  ]);
+  expect(checkRemarks([])).toEqual([]);
+  for (const wrong of [undefined, 'agenda', [1], [{ screen: 'agenda' }], [{ text: 'a' }]])
+    expect(() => checkRemarks(wrong), JSON.stringify(wrong)).toThrow();
 });
 
 it('takes a choice from the interface only in its form', () => {

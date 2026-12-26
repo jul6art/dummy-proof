@@ -13,6 +13,7 @@ import {
   gateOf,
   identityOf,
   kitOf,
+  lookOf,
   mockupsOf,
   openFinding,
   type PackSources,
@@ -31,8 +32,10 @@ import {
   resolveFinding,
   rulingsOf,
   setBreakdown,
+  setScreens,
   startReview,
   templateOf,
+  wantScreens,
   whereOf,
   workOf,
   writableNow,
@@ -91,6 +94,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
           findings: (await findingsOf(project, place.batch)).findings.filter(
             ({ status }) => status !== 'closed',
           ),
+          // What it said, and where the app and the person are with it. The images are for the person.
+          screens: await screensIn(project, place.batch),
         }
       : {}),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
@@ -101,6 +106,19 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     })),
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
+  };
+}
+
+async function screensIn(project: Project, batch: string): Promise<Record<string, unknown>> {
+  const look = await lookOf(project, batch);
+  const { localAddress = null } = (await identityOf(project)).values;
+  return {
+    state: look.state,
+    localAddress,
+    ...('screens' in look ? { all: look.screens } : {}),
+    ...('failed' in look && look.failed ? { failed: look.failed } : {}),
+    ...('remarks' in look ? { remarks: look.remarks } : {}),
+    ...('taken' in look && look.taken.blocked.length > 0 ? { notReached: look.taken.blocked } : {}),
   };
 }
 
@@ -259,10 +277,17 @@ export const tools: Record<string, Tool> = {
       const place = placeAtWork(await readState(project));
       const { passed, expected, ...proof } = await prove(project, place, String(box), { signal });
       const ran = (proof as Evidence).command && !passed;
+      const { reason } = proof as Evidence;
+      // It has corrected something, or started the product.
+      const isAgain = reason === 'take-failed' || reason === 'to-redo';
+      if (isAgain) await wantScreens(project);
       return {
         box,
         passed,
         proof,
+        ...(isAgain
+          ? { next: 'The app takes the screens again now: this box waits for that, and not for you.' }
+          : {}),
         ...(ran ? { printedByTheProject: await printedFor(project, place, String(box)) } : {}),
       };
     },
@@ -450,6 +475,54 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { batches }) => ({ planned: await setBreakdown(project, batches) }),
+  },
+  screens_set: {
+    title: 'Say which screens the batch changes',
+    description:
+      'Says which screens the batch at work changes, before its review. Once it is reviewed, the app takes each one by itself, ' +
+      'on a computer and on a phone, and the person looks at them. Each has its address on this computer, and the steps to ' +
+      'reach it with an account of demonstration. An empty list says that the batch changes none, and the review checks that.',
+    takes: {
+      screens: {
+        type: 'array',
+        maxItems: 20,
+        items: {
+          type: 'object',
+          properties: {
+            name: text('Its name for the person, short, in the language of the documents', 80),
+            address: text('Its address, at one of the addresses of the field "localAddress"', 500),
+            steps: {
+              type: 'array',
+              maxItems: 20,
+              description: 'What is done there to reach it, in order. Empty when the address is enough',
+              items: {
+                anyOf: [
+                  {
+                    type: 'object',
+                    properties: {
+                      fill: text('The label of a field, as a person reads it', 200),
+                      with: text('What is typed in it, or the option that is chosen', 200),
+                    },
+                    required: ['fill', 'with'],
+                    additionalProperties: false,
+                  },
+                  {
+                    type: 'object',
+                    properties: { press: text('The words of a button or of a link', 200) },
+                    required: ['press'],
+                    additionalProperties: false,
+                  },
+                ],
+              },
+            },
+          },
+          required: ['name', 'address', 'steps'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { screens }) => ({ screens: await setScreens(project, screens) }),
   },
   review_start: {
     title: 'Start the review of a batch',

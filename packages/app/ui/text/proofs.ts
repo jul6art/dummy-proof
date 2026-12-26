@@ -1,4 +1,4 @@
-import type { BoxSeen, Expected, Reason } from '../../electron/api';
+import type { BoxSeen, Expected, Failure, Reason } from '../../electron/api';
 import type { BoxState } from '../kit/box';
 import type { PlainKey, TextKey } from './en';
 import { isField, labelOf } from './identity';
@@ -41,6 +41,10 @@ const planned = {
   tests: 'expects.breakdown.tests',
   accepted: 'expects.breakdown.accepted',
 } as const;
+
+/** The images of the screens of a batch, that wait for the person. */
+export const imagesToSee = (count: number, t: Translator): string =>
+  count === 1 ? t.text('ask.screens.one') : t.text('ask.screens', { count });
 
 /** What a box waits for. */
 function expectedText(expects: Expected, t: Translator): string {
@@ -85,6 +89,8 @@ function expectedText(expects: Expected, t: Translator): string {
         : t.text('expects.identity');
     case 'review':
       return t.text('expects.review');
+    case 'screens':
+      return t.text('expects.screens');
     case 'questions':
       return t.text('expects.questions');
     case 'kit':
@@ -107,6 +113,7 @@ function provenText(
     elements = [],
     batches = [],
     findings = [],
+    screens = [],
     tree,
     fields,
   }: Proof,
@@ -158,6 +165,11 @@ function provenText(
       if (length === 0) return t.text('proof.review.none');
       return length === 1 ? t.text('proof.review.one') : t.text('proof.review', { count: length });
     }
+    case 'screens':
+      if (screens.length === 0) return t.text('proof.screens.none');
+      return screens.length === 1
+        ? t.text('proof.screens.one')
+        : t.text('proof.screens', { count: screens.length });
     case 'questions':
       return t.text('proof.questions');
     case 'kit':
@@ -194,6 +206,8 @@ const plain = {
   'no-commit': 'reason.no-commit',
   'no-license': 'reason.no-license',
   'no-license-at-first': 'reason.no-license-at-first',
+  'no-screens': 'reason.no-screens',
+  'not-taken': 'reason.not-taken',
 } as const satisfies Partial<Record<Reason, PlainKey>>;
 const ofFiles = {
   'no-file': 'reason.no-file',
@@ -209,6 +223,15 @@ const ofBatches = {
   'not-seen': 'reason.not-seen',
   'green-tests': 'reason.green-tests',
 } as const satisfies Partial<Record<Reason, TextKey>>;
+
+/** Why the app could not take a screen. `about`: the address, or the words that are not on the page. */
+export const failures = {
+  'no-answer': 'screens.failure.no-answer',
+  'error-page': 'screens.failure.error-page',
+  'no-step': 'screens.failure.no-step',
+  'too-slow': 'screens.failure.too-slow',
+  'not-drawn': 'screens.failure.not-drawn',
+} as const satisfies Record<Failure, TextKey>;
 
 /** Why the last proof did not tick the box. */
 function refusedText(proof: Proof, t: Translator): string {
@@ -266,6 +289,15 @@ function refusedText(proof: Proof, t: Translator): string {
         ? t.text('reason.open-findings.one', { ids: findings.join(', ') })
         : t.text('reason.open-findings', { count: findings.length, ids: findings.join(', ') });
     }
+    case 'take-failed':
+      return [
+        t.text('screens.failed', { name: proof.screens?.join(', ') ?? '' }),
+        t.text(failures[proof.failure ?? 'not-drawn'], { about: proof.about ?? '' }),
+      ].join(' ');
+    case 'not-seen-yet':
+      return imagesToSee(files.length, t);
+    case 'to-redo':
+      return t.text('reason.to-redo', { screens: proof.screens?.join(', ') ?? '' });
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'field-missing': {
@@ -303,7 +335,15 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
   }
   if (status === 'ticked' && last) return { state: 'ok', text: dated(provenText(last, t), last.at) };
   if (stale) return { state: 'todo', text: t.text('proof.stale') };
-  const theirs: (Reason | undefined)[] = ['not-agreed', 'not-answered', 'not-chosen', 'not-accepted'];
+  const theirs: (Reason | undefined)[] = [
+    'not-agreed',
+    'not-answered',
+    'not-chosen',
+    'not-accepted',
+    'not-seen-yet',
+  ];
+  // Nothing failed: it is on its way.
+  const early: (Reason | undefined)[] = ['no-commit', 'no-screens', 'not-taken', 'to-redo'];
   if (last?.reason && theirs.includes(last.reason)) return { state: 'current', text: refusedText(last, t) };
   if (expects.type === 'signature' && (!last || last.reason === 'not-signed')) {
     return { state: 'current', text: expectedText(expects, t) };
@@ -312,6 +352,6 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
   if (expects.type === 'kit')
     return { state: 'current', text: last ? refusedText(last, t) : expectedText(expects, t) };
   if (!last) return { state: 'todo', text: expectedText(expects, t) };
-  if (last.reason === 'no-commit') return { state: 'todo', text: refusedText(last, t) };
+  if (early.includes(last.reason)) return { state: 'todo', text: refusedText(last, t) };
   return { state: 'failed', text: dated(refusedText(last, t), last.at) };
 }

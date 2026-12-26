@@ -12,6 +12,8 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { createServer, type RequestListener, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { devNull, tmpdir } from 'node:os';
 import { basename, delimiter, join, relative } from 'node:path';
 import {
@@ -28,7 +30,7 @@ import {
   turnOf,
   untold,
 } from '@dummy-proof/engine';
-import { closeReading, openReading } from '@dummy-proof/engine/person';
+import { closeReading, fillIdentity, openReading } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
@@ -42,7 +44,9 @@ const closed = {
 const data = () => test.info().outputPath('data');
 
 const left: string[] = [];
+const servers: Server[] = [];
 test.afterEach(async () => {
+  for (const server of servers.splice(0)) server.close().closeAllConnections();
   for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true });
 });
 
@@ -1704,6 +1708,7 @@ for (const [theme, language] of [
       await act({ use: 'Agent', input: { subagent_type: 'dummy-proof:quality', prompt: 'Review' } });
       await expect(screen(window)).toContainText('This project works in series');
     }
+    await act({ call: 'screens_set', input: { screens: [] } });
     await act({ call: 'review_start' });
     const rule = { from: 'quality', words: 'each file of code the batch changed has a test' };
     const expected = said('A test that opens a booking', 'Un essai qui ouvre un rendez-vous');
@@ -1756,6 +1761,189 @@ for (const [theme, language] of [
     await review.getByRole('button').first().click();
     await expect(found).toContainText(said(`You: ${leave}`, `Vous : ${leave}`));
     await expect(found).toContainText(said('F-1 · closed', 'F-1 · fermé'));
+    await quit(app);
+  });
+}
+
+/**
+ * A product on this computer, with a page behind a form, and another machine that it asks for more. What its page could
+ * reach of the app is what it posts.
+ */
+async function product() {
+  let title = 'Welcome';
+  const reached: string[] = [];
+  const said: Record<string, unknown>[] = [];
+  const listen = async (answer: RequestListener) => {
+    const server = createServer(answer);
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    return (server.address() as AddressInfo).port;
+  };
+  const other = await listen(({ url = '' }, response) => {
+    reached.push(url);
+    response.end('out');
+  });
+  const page = (body: string) => `<!doctype html><meta name="viewport" content="width=device-width">
+    <style>body{margin:0;font:20px sans-serif;background:#fff;color:#111}main{height:1500px;padding:20px}
+    @media(prefers-color-scheme:dark){body{background:#111;color:#fff}}nav{background:#ffc400;padding:20px}
+    @media(max-width:500px){nav{background:#2f7de1}}</style><nav>Clinic</nav><main>${body}</main>`;
+  const form = `<form method="post" action="/enter"><label>Email <input name="email"></label><button>Sign in</button></form>`;
+  const script = `<script>
+    const ask = (address) => fetch(address).then(() => 'reached', () => 'refused');
+    (async () => fetch('/said', { method: 'POST', body: JSON.stringify({
+      globals: ['dummyProof', 'require', 'process', 'electron'].filter((name) => name in window),
+      app: await ask('dummy-proof://app/index.html'), file: await ask('file:///etc/hosts'),
+      other: await ask('http://127.0.0.1:${other}/data'), width: innerWidth, dark: matchMedia('(prefers-color-scheme:dark)').matches,
+    }) }))();</script>`;
+  const port = await listen(async (request, response) => {
+    const parts: Buffer[] = [];
+    for await (const part of request) parts.push(part as Buffer);
+    const body = Buffer.concat(parts).toString();
+    if (request.url === '/said') said.push(JSON.parse(body));
+    if (request.url === '/enter') {
+      const cookie = `who=${decodeURIComponent(body.split('=')[1] ?? '')}`;
+      return void response.writeHead(303, { location: '/agenda', 'set-cookie': cookie }).end();
+    }
+    if (request.url === '/away') {
+      return void response.writeHead(302, { location: `http://127.0.0.1:${other}/away` }).end();
+    }
+    const who = /who=([^;]+)/.exec(request.headers.cookie ?? '')?.[1];
+    const isIn = request.url === '/agenda' && who;
+    response.setHeader('content-type', 'text/html');
+    response.end(page(isIn ? `<h1>The agenda of ${who}</h1>` : `<h1>${title}</h1>${form}${script}`));
+  });
+  const correct = () => {
+    title = 'Welcome to the clinic';
+  };
+  return { address: `http://127.0.0.1:${port}`, other: `127.0.0.1:${other}`, correct, reached, said };
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the app takes the screens of a batch by itself, and the person says what is wrong: ${theme}`, async () => {
+    test.slow();
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    await cutting(root);
+    const { address, correct, other, reached, said: told } = await product();
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    await mkdir(join(root, 'docs/adr'), { recursive: true });
+    await writeFile(join(root, 'docs/adr/0001-booking.md'), '# ADR-0001 — Booking an appointment\n');
+    const made = await openProject(root);
+    await fillIdentity(made, {
+      localAddress: [address],
+      themes: ['light', 'dark'],
+      acceptance: 'tests/acceptance/{batch}/',
+      work: 'in-series',
+    });
+    await setBreakdown(made, [
+      { id: 'booking', record: 'docs/adr/0001-booking.md', needs: [], isFoundation: true },
+    ]);
+    const state = join(root, '.dummy-proof/state.json');
+    await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
+    const { batch } = await readPack(join(appFolder, '../pack-core'));
+    const boxes = batch.filter(({ id }) => ['quality', 'screens'].includes(id));
+    await startBatch(made, 'booking', boxes);
+    const app = await launch(data(), {
+      settings: { theme, language },
+      // The computer itself is reached: what the app refuses is its own choice.
+      network: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = async (step: object) => {
+      await window.getByRole('tab', { name: 'Session' }).click();
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    const review = async () => {
+      for (const call of ['review_start', 'review_end']) await act({ call });
+      await act({ call: 'prove', input: { box: 'quality' } });
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    const signIn = [{ fill: 'Email', with: 'demo@example.org' }, { press: 'Sign in' }];
+    const [home, agenda] = [said('Home page', 'Accueil'), said('The agenda', 'Agenda')];
+    const screens = [
+      { name: home, address: `${address}/`, steps: [] },
+      { name: agenda, address: `${address}/`, steps: signIn },
+    ];
+    await act({
+      call: 'screens_set',
+      input: { screens: [{ ...screens[0], address: 'https://example.com/' }] },
+    });
+    await expect(screen(window)).toContainText('and nowhere else');
+    await act({ call: 'screens_set', input: { screens } });
+    await review();
+
+    // Nothing more from the agent: the app takes them.
+    const banner = window.locator('.banner');
+    await expect(banner).toContainText(
+      said(
+        'Waiting for you: your eyes on 8 screenshots of the batch booking',
+        'Vous attend : 8 captures du lot booking à regarder',
+      ),
+      { timeout: 30_000 },
+    );
+    const folder = join(root, '.dummy-proof/batches/booking/captures');
+    const sizes = await Promise.all(
+      (await readdir(folder)).map(async (name) => {
+        const image = await readFile(join(folder, name));
+        return [name, image.readUInt32BE(16), image.readUInt32BE(20) >= 1500];
+      }),
+    );
+    expect(sizes).toHaveLength(8);
+    for (const [name, width, isWhole] of sizes) {
+      expect([name, width, isWhole]).toEqual([name, String(name).includes('phone') ? 390 : 1440, true]);
+    }
+    // The page had the two widths and the two themes, and nothing of the app nor of another machine.
+    const seen = (width: number, dark: boolean) => ({ width, dark });
+    for (const one of [seen(1440, false), seen(1440, true), seen(390, false), seen(390, true)]) {
+      const nothing = { globals: [], app: 'refused', file: 'refused', other: 'refused' };
+      expect(told).toContainEqual({ ...nothing, ...one });
+    }
+    expect(reached).toEqual([]);
+
+    await banner.getByRole('button', { name: said('See the screens', 'Voir les écrans') }).click();
+    const page = window.locator('dp-screens-page');
+    await expect(page).toContainText(other);
+    const picture = page.locator('img').first();
+    await expect.poll(() => picture.evaluate((one: HTMLImageElement) => one.naturalWidth)).toBe(1440);
+    const next = page.getByRole('button', { name: said('See the next one', 'Voir la suivante') });
+    const right = page.getByRole('button', { name: said('They are right', 'Ils sont bons') });
+    await window.screenshot({ path: test.info().outputPath(`screens-${theme}.png`), scale: 'css' });
+    for (let i = 0; i < 3; i++) {
+      await expect(right).toHaveCount(0);
+      await next.click();
+    }
+    await expect(right).toBeVisible();
+    await page.getByRole('textbox').fill(said('The title is too close', 'Le titre est trop près'));
+    await window.screenshot({ path: test.info().outputPath(`screens-remark-${theme}.png`), scale: 'css' });
+    await page.getByRole('button', { name: said('Send what is wrong', 'Envoyer ce qui ne va pas') }).click();
+    // One message, that names the screen, and the agent goes on.
+    const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, ' ') ?? '';
+    await expect.poll(printed).toContain(said('The title is too close', 'Le titre est trop près'));
+    expect(await printed()).toContain(agenda);
+
+    // Corrected and reviewed again, they are taken again. This time they are right.
+    await expect(banner).toBeHidden();
+    correct();
+    await writeFile(join(root, 'booking.js'), 'export {};\n');
+    await review();
+    await expect(banner).toContainText('booking', { timeout: 30_000 });
+    await banner.getByRole('button', { name: said('See the screens', 'Voir les écrans') }).click();
+    for (let i = 0; i < 3; i++) await next.click();
+    await right.click();
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    const line = window.locator('.gate-boxes > li').nth(1);
+    await expect(line).toContainText(said('2 screens, right for you', '2 écrans, bons pour vous'));
+    await writeFile(join(root, 'booking.js'), 'export const more = 1;\n');
+    const gate = async () => (await gateOf(made, { batch: 'booking' })).boxes.map(({ status }) => status);
+    expect(await gate()).toEqual(['empty', 'empty']);
     await quit(app);
   });
 }

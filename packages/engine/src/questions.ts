@@ -12,6 +12,7 @@ import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { elementsFrom, least, mockupsOf } from './mockups.ts';
 import { type Project, readSheet } from './project.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
+import { lookOf, screensOf } from './screens.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { filesAt, isUnder } from './tree.ts';
@@ -52,7 +53,9 @@ export type Pending =
   /** How many elements have their proposals, for the person to choose from. */
   | { mockups: { place: Place; box: string; elements: number } }
   /** How many decision records they have to read and accept. `early`: as for a signature. */
-  | { records: { place: Place; box: string; count: number; early?: true } };
+  | { records: { place: Place; box: string; count: number; early?: true } }
+  /** How many images of the screens of the batch wait for their eyes. */
+  | { screens: { place: Place; box: string; images: number } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
 export type Answer = { id: string } & (
@@ -60,6 +63,8 @@ export type Answer = { id: string } & (
   | { waiver: ({ box: string } | { file: string }) & { reason?: string } }
   /** What they kept of the proposals for an element, and what they said of them. */
   | { mockup: { element: string; kept: string[]; remark?: string } }
+  /** What they said of the screens of a batch, by the names of these. None: they are right. */
+  | { screens: { batch: string; remarks: { name: string; text: string }[] } }
 );
 
 const journal = '.dummy-proof/journal.jsonl';
@@ -214,7 +219,18 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const elements = choices ? await toChoose(project) : 0;
   const toKeep: Pending[] =
     choices && elements > 0 ? [{ mockups: { place, box: choices.id, elements } }] : [];
-  return [...left, ...toAgree, ...toKeep, ...toSign];
+  const screens = 'batch' in place && empty.find(({ expects }) => expects.type === 'screens');
+  const look = screens ? await lookOf(project, place.batch) : undefined;
+  const toSee: Pending[] =
+    screens && look?.state === 'to-see'
+      ? [{ screens: { place, box: screens.id, images: look.taken.images.length } }]
+      : [];
+  return [...left, ...toAgree, ...toKeep, ...toSee, ...toSign];
+}
+
+async function namesOfScreens(project: Project, batch: string): Promise<Map<string, string>> {
+  const said = await screensOf(project, batch).catch(() => undefined);
+  return new Map(said?.screens.map(({ id, name }) => [id, name]));
 }
 
 /**
@@ -244,6 +260,17 @@ export async function untold(project: Project): Promise<Answer[]> {
       const about = typeof remark === 'string' ? { ...mockup, remark } : mockup;
       // Chosen again before the agent was told, only the last one is true.
       chosen.set(mockup.element, { id, at: String(at), mockup: about });
+      continue;
+    }
+    if (act === 'look') {
+      const { batch } = Object(line.place) as { batch?: unknown };
+      const names = await namesOfScreens(project, String(batch));
+      const remarks = Object.entries(Object(line.remarks) as Record<string, unknown>).map(([one, text]) => ({
+        name: names.get(one) ?? one,
+        text: String(text),
+      }));
+      // Seen again before the agent was told, only the last word is true.
+      others.set(`look ${batch}`, { id, at: String(at), screens: { batch: String(batch), remarks } });
       continue;
     }
     const what = box === undefined ? { file: String(asked ?? file) } : { box: String(box) };

@@ -9,6 +9,9 @@ const texts = {
     write: (ids: string) => `Write each ruling down where it applies, with its id (${ids}).`,
     chosen: (element: string, kept: string) => `For "${element}", I keep: ${kept}`,
     notChosen: (element: string) => `For "${element}", I keep none.`,
+    right: (batch: string) => `I looked at the screens of the batch "${batch}": they are right.`,
+    wrong: (batch: string) => `I looked at the screens of the batch "${batch}", and this is wrong:`,
+    again: 'Correct it, and have it reviewed again: I look at the new images after that.',
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
   },
   fr: {
@@ -18,6 +21,9 @@ const texts = {
     write: (ids: string) => `Inscris chaque arbitrage là où il s'applique, avec sa référence (${ids}).`,
     chosen: (element: string, kept: string) => `Pour « ${element} », je retiens : ${kept}`,
     notChosen: (element: string) => `Pour « ${element} », je n'en retiens aucune.`,
+    right: (batch: string) => `J'ai regardé les écrans du lot « ${batch} » : ils sont bons.`,
+    wrong: (batch: string) => `J'ai regardé les écrans du lot « ${batch} », et voici ce qui ne va pas :`,
+    again: 'Corrige, et fais relire : je regarde les nouvelles images après.',
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
   },
 };
@@ -34,6 +40,12 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
         const { element, kept, remark } = one.mockup;
         const what = kept.length > 0 ? text.chosen(element, kept.join(', ')) : text.notChosen(element);
         return [remark ? `${what}\n→ ${remark}` : what];
+      }
+      if ('screens' in one) {
+        const { batch, remarks } = one.screens;
+        if (remarks.length === 0) return [text.right(batch)];
+        const each = remarks.map(({ name, text: said }) => `${name}\n→ ${said}`);
+        return [[text.wrong(batch), ...each, text.again].join('\n\n')];
       }
       if (!('waiver' in one)) return [];
       const { reason, ...waived } = one.waiver;

@@ -156,7 +156,8 @@ describe('the stack', () => {
     const project = await planned();
     expect(await prove(project, stage, 'stack-fields')).toMatchObject({
       reason: 'field-missing',
-      fields: [...fieldsOfStack],
+      // A product without pages answers at no address.
+      fields: fieldsOfStack.filter((one) => one !== 'localAddress'),
     });
     const fields: [string, string, string][] = [
       ['code', 'src, tests, package.json', 'src'],

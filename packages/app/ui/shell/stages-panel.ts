@@ -78,6 +78,11 @@ import { Workbench } from './workbench';
                     <button dpButton (click)="records.emit()">{{ 'records.open' | t }}</button>
                   </div>
                 }
+                @if (box.seen.expects.type === 'screens' && gate.isAtWork) {
+                  <div class="ask-acts">
+                    <button dpButton (click)="screens.emit()">{{ 'screens.open' | t }}</button>
+                  </div>
+                }
                 @if (box.seen.expects.type === 'mockups' && box.seen.expects.holds === 'choices') {
                   <div class="ask-acts">
                     <button dpButton (click)="look.emit()">{{ 'choose.open' | t }}</button>
@@ -149,6 +154,8 @@ export class StagesPanel {
   readonly read = output<{ place: Place; box: string }>();
   /** They want to see what the agent proposes. */
   readonly look = output<void>();
+  /** They want the screens of the batch. */
+  readonly screens = output<void>();
   /** They want the decision records. */
   readonly records = output<void>();
   /** Undefined while it is read, null when there is none. */

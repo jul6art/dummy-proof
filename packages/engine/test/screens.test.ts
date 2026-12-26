@@ -1,0 +1,291 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import {
+  endReview,
+  gateOf,
+  lookOf,
+  type Project,
+  pendingOf,
+  planBatches,
+  prove,
+  refusalToStop,
+  setScreens,
+  startBatch,
+  startReview,
+  untold,
+  wantScreens,
+} from '@dummy-proof/engine';
+import {
+  fillIdentity,
+  lookAt,
+  NotTaken,
+  printOfShots,
+  screensLeft,
+  type Take,
+  type Took,
+  takeScreens,
+  valueFrom,
+} from '@dummy-proof/engine/person';
+import { describe, expect, it, vi } from 'vitest';
+import { box, put, text } from './helpers/project.ts';
+import { git, repository } from './helpers/repository.ts';
+
+const place = { batch: 'slots' };
+const home = { name: 'Home page', address: 'http://localhost:3000/', steps: [] };
+const agenda = {
+  name: 'The agenda',
+  address: 'http://localhost:3000/agenda',
+  steps: [{ fill: 'Email', with: 'demo@example.org' }, { press: 'Sign in' }],
+};
+
+async function write(project: Project, path: string, words: string): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), words);
+}
+
+/** A project whose batch is written, and not reviewed. */
+async function developed(): Promise<Project> {
+  const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+  git(project, 'commit', '-qm', 'Before', '--allow-empty');
+  await fillIdentity(project, { localAddress: ['http://localhost:3000'], themes: ['light', 'dark'] });
+  const state = JSON.parse(await text(project, 'state.json'));
+  await put(project, 'state.json', JSON.stringify({ ...state, stage: 4 }));
+  await planBatches(project, [{ id: 'slots', adr: 'docs/adr/0001.md', tests: ['test/a.js'] }]);
+  await startBatch(project, 'slots', [
+    { ...box('quality'), expects: { type: 'review' } },
+    { ...box('screens'), expects: { type: 'screens' } },
+  ]);
+  await write(project, 'src/slots.js', 'export const open = 1;\n');
+  return project;
+}
+
+async function reviewed(screens: object[] = [home, agenda]): Promise<Project> {
+  const project = await developed();
+  await setScreens(project, screens);
+  await review(project);
+  return project;
+}
+
+async function review(project: Project): Promise<void> {
+  await startReview(project);
+  await endReview(project);
+  await prove(project, place, 'quality');
+}
+
+let count = 0;
+/** What the app does: an image, that is never the same twice unless it is told. */
+const camera = (more: Partial<Took> = {}) =>
+  vi.fn(async (_: Take): Promise<Took> => {
+    return { image: Buffer.from(`image ${++count}`), height: 900, blocked: [], ...more };
+  });
+const seenOf = async (project: Project) => {
+  const look = await lookOf(project, 'slots');
+  if (!('taken' in look)) throw new Error(`Not taken: ${look.state}`);
+  return printOfShots(look.taken.images);
+};
+const boxOf = async (project: Project, id = 'screens') =>
+  (await gateOf(project, place)).boxes.find((one) => one.id === id);
+
+describe('the screens of a batch', () => {
+  it('are said by the batch, at the addresses of this computer that the person gave, and nowhere else', async () => {
+    const project = await developed();
+    expect(await prove(project, place, 'screens')).toMatchObject({ passed: false, reason: 'no-screens' });
+    // The review reads what is said of them.
+    await expect(startReview(project)).rejects.toMatchObject({ code: 'too-soon' });
+    for (const [wrong, code] of [
+      [[{ ...home, address: 'https://example.com/' }], 'outside'],
+      [[{ ...home, address: 'http://localhost:3001/' }], 'outside'],
+      [[{ ...home, address: 'http://me:pass@localhost:3000/' }], 'outside'],
+      [[{ ...home, address: 'file:///etc/hosts' }], 'outside'],
+      [[{ ...home, name: '' }], 'damaged'],
+      [[{ ...home, steps: [{ run: 'alert(1)' }] }], 'damaged'],
+      [[{ ...home, steps: [{ fill: 'Key', with: `sk-${'a'.repeat(30)}` }] }], 'secret'],
+      [[home, home], 'damaged'],
+      ['none', 'damaged'],
+      [Array.from({ length: 21 }, (_, i) => ({ ...home, name: `Page ${i}` })), 'damaged'],
+    ] as const)
+      await expect(setScreens(project, wrong), JSON.stringify(wrong)).rejects.toMatchObject({ code });
+    expect(await setScreens(project, [home, agenda])).toEqual(['home-page', 'the-agenda']);
+    expect((await startReview(project)).screens).toMatchObject([{ id: 'home-page' }, agenda]);
+  });
+
+  it('are at names that never leave this computer', () => {
+    const good =
+      'http://localhost:3000, https://my.app.localhost, http://127.0.0.1:8000, http://[::1]:80, https://a.test/';
+    expect(valueFrom('localAddress', good)).toHaveLength(5);
+    for (const wrong of [
+      'https://example.com',
+      'http://localhost.example.com',
+      'http://192.168.1.4:3000',
+      'http://printer.local',
+      'localhost:3000',
+      'http://localhost:3000/admin',
+      'http://localhost:3000?a=b',
+      'http://a:b@localhost',
+      'file:///etc',
+    ])
+      expect(() => valueFrom('localAddress', wrong), wrong).toThrow('localAddress');
+  });
+
+  it('are none when the batch says so, and the review is done again when it says otherwise', async () => {
+    const project = await reviewed([]);
+    expect(await prove(project, place, 'screens')).toMatchObject({ passed: true, screens: [] });
+    expect((await boxOf(project, 'quality'))?.status).toBe('ticked');
+    expect(await screensLeft(project)).toBeUndefined();
+    await setScreens(project, [home]);
+    expect(await boxOf(project)).toMatchObject({ status: 'empty', stale: true });
+    // It said that there was none, and the review has read that.
+    expect(await boxOf(project, 'quality')).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('are taken by the app once the batch is reviewed: each one, at two widths, in each theme', async () => {
+    const project = await developed();
+    await setScreens(project, [home, agenda]);
+    const take = camera({ blocked: ['fonts.example.com'] });
+    await takeScreens(project, take);
+    // The code can still change.
+    expect(take).not.toHaveBeenCalled();
+    await review(project);
+    // The app is about to: the agent is not sent back for that.
+    expect(await refusalToStop(project)).toBeUndefined();
+    await takeScreens(project, take);
+    expect(take.mock.calls.map(([one]) => [one.address, one.theme, one.device])).toEqual(
+      [home, agenda].flatMap(({ address }) =>
+        ['light', 'dark'].flatMap((theme) => ['desktop', 'phone'].map((device) => [address, theme, device])),
+      ),
+    );
+    expect(take.mock.calls[4]?.[0]).toMatchObject({
+      steps: agenda.steps,
+      origins: ['http://localhost:3000'],
+    });
+    const look = await lookOf(project, 'slots');
+    const folder = '.dummy-proof/batches/slots/captures';
+    expect(look).toMatchObject({ state: 'to-see', taken: { blocked: ['fonts.example.com'] } });
+    const paths = 'taken' in look ? look.taken.images.map(({ path }) => path) : [];
+    expect(paths).toHaveLength(8);
+    expect(paths[1]).toBe(`${folder}/home-page-phone-light.png`);
+    for (const path of paths) expect(await readFile(join(project.root, path), 'utf8')).toMatch(/^image /);
+    expect(await boxOf(project)).toMatchObject({ status: 'empty', last: { reason: 'not-seen-yet' } });
+    expect(await pendingOf(project)).toEqual([{ screens: { place, box: 'screens', images: 8 } }]);
+    // They wait for the person, and nothing is left for the agent, nor for the app.
+    expect(await refusalToStop(project)).toBeUndefined();
+    expect(await screensLeft(project)).toBeUndefined();
+  });
+
+  it('tick their box when the person says that they are right, as long as the code is the same', async () => {
+    const project = await reviewed();
+    await takeScreens(project, camera());
+    await expect(lookAt(project, 'something else', [])).rejects.toMatchObject({ code: 'changed' });
+    await lookAt(project, await seenOf(project), []);
+    expect(await boxOf(project)).toMatchObject({
+      status: 'ticked',
+      last: { screens: ['Home page', 'The agenda'] },
+    });
+    expect(await untold(project)).toMatchObject([{ screens: { batch: 'slots', remarks: [] } }]);
+    // The documents that end a batch are not its code.
+    await write(project, 'docs/handoff.md', 'Next.\n');
+    expect((await boxOf(project))?.status).toBe('ticked');
+    await write(project, 'src/slots.js', 'export const open = 2;\n');
+    expect(await boxOf(project)).toMatchObject({ status: 'empty', stale: true });
+    // Reviewed again, it is taken again, and seen again.
+    expect(await screensLeft(project)).toBeUndefined();
+    await review(project);
+    await takeScreens(project, camera());
+    expect((await lookOf(project, 'slots')).state).toBe('to-see');
+  });
+
+  it('do not tick it with an image that somebody changed', async () => {
+    const project = await reviewed([home]);
+    await takeScreens(project, camera());
+    await lookAt(project, await seenOf(project), []);
+    await write(project, '.dummy-proof/batches/slots/captures/home-page-phone-light.png', 'another');
+    expect(await boxOf(project)).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('are made again after a remark, that the agent is told once', async () => {
+    const project = await reviewed();
+    await takeScreens(project, camera({ image: Buffer.from('the same') }));
+    const remarks = [{ screen: 'the-agenda', text: 'The button is under the footer' }];
+    for (const wrong of [[{ screen: 'other', text: 'No' }], [{ screen: 'the-agenda', text: ' ' }]])
+      await expect(lookAt(project, await seenOf(project), wrong)).rejects.toMatchObject({ code: 'damaged' });
+    await lookAt(project, await seenOf(project), remarks);
+    expect(await boxOf(project)).toMatchObject({
+      status: 'empty',
+      last: { reason: 'to-redo', screens: ['The agenda'] },
+    });
+    expect(await untold(project)).toMatchObject([
+      { screens: { remarks: [{ name: 'The agenda', text: 'The button is under the footer' }] } },
+    ]);
+    // It is for the agent now.
+    expect(await pendingOf(project)).toEqual([]);
+    expect(await screensLeft(project)).toBeUndefined();
+    await wantScreens(project);
+    await takeScreens(project, camera({ image: Buffer.from('the same') }));
+    // The same images: what the person said still holds, and they are not asked again.
+    expect((await lookOf(project, 'slots')).state).toBe('to-redo');
+    // They can change their mind.
+    await lookAt(project, await seenOf(project), []);
+    expect((await boxOf(project))?.status).toBe('ticked');
+    await lookAt(project, await seenOf(project), remarks);
+    await wantScreens(project);
+    await takeScreens(project, camera());
+    expect((await lookOf(project, 'slots')).state).toBe('to-see');
+  });
+
+  it('say which one could not be taken, and why, and wait for the agent to try again', async () => {
+    const project = await reviewed();
+    const take = vi.fn(async ({ address }: Take): Promise<Took> => {
+      if (address === agenda.address) throw new NotTaken('no-step', 'Sign in');
+      return { image: Buffer.from('home'), height: 1, blocked: [] };
+    });
+    await takeScreens(project, take);
+    // Not one more after it.
+    expect(take).toHaveBeenCalledTimes(5);
+    expect((await boxOf(project))?.last).toMatchObject({
+      reason: 'take-failed',
+      failure: 'no-step',
+      about: 'Sign in',
+      screens: ['The agenda'],
+    });
+    expect(await screensLeft(project)).toBeUndefined();
+    expect(await refusalToStop(project)).toContain('take-failed');
+    await wantScreens(project);
+    await takeScreens(project, camera());
+    expect((await lookOf(project, 'slots')).state).toBe('to-see');
+  });
+
+  it('are not the ones of a code that changed while they were taken', async () => {
+    const project = await reviewed([home]);
+    const take = async (one: Take) => {
+      await write(project, 'src/slots.js', `export const open = '${one.device}';\n`);
+      return camera()(one);
+    };
+    await expect(takeScreens(project, take)).rejects.toMatchObject({ code: 'changed' });
+    expect((await lookOf(project, 'slots')).state).toBe('to-take');
+  });
+
+  it('are said again when the batch starts again', async () => {
+    const project = await reviewed();
+    const file = '.dummy-proof/batches/slots/batch.yaml';
+    const plan = await readFile(join(project.root, file), 'utf8');
+    await write(
+      project,
+      file,
+      plan.replace(/^since: .*$/m, `since: ${new Date(Date.now() + 1000).toISOString()}`),
+    );
+    expect((await lookOf(project, 'slots')).state).toBe('unsaid');
+  });
+
+  it('take no image out of the folder of their batch, whatever their file says', async () => {
+    const project = await reviewed([home]);
+    await takeScreens(project, camera());
+    const file = 'batches/slots/screens.yaml';
+    await put(
+      project,
+      file,
+      (await text(project, file)).replace(/path: .*$/m, 'path: .dummy-proof/../../secret.png'),
+    );
+    await expect(lookOf(project, 'slots')).rejects.toMatchObject({ code: 'damaged' });
+    await expect(gateOf(project, place)).rejects.toThrow();
+  });
+});

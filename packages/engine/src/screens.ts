@@ -1,0 +1,273 @@
+import { createHash } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { parse, stringify } from 'yaml';
+import { format, readChecklist } from './checklist.ts';
+import { EngineError } from './errors.ts';
+import { alone, inside, read, readLines, write } from './files.ts';
+import { printOfCode } from './findings.ts';
+import { log } from './gate.ts';
+import { identityOf } from './identity.ts';
+import { slugOf, type Theme } from './mockups.ts';
+import type { Project } from './project.ts';
+import { looksSecret } from './secrets.ts';
+import { checkName, placeAtWork, readState } from './state.ts';
+import { digestOf, filesAt } from './tree.ts';
+import { personFile } from './words.ts';
+
+/** How wide a screen is taken: the window of a computer, and a phone. */
+export const widths = { desktop: 1440, phone: 390 } as const;
+export type Device = keyof typeof widths;
+
+/** What is done on a page to reach a screen, by the words that a person reads there. */
+export type Step = { fill: string; with: string } | { press: string };
+
+/** A screen that a batch changes, and how to reach it on this computer. */
+export interface Screen {
+  id: string;
+  name: string;
+  address: string;
+  steps: Step[];
+}
+
+/** A screen as the app took it, once. */
+export interface Shot {
+  path: string;
+  screen: string;
+  device: Device;
+  /** Missing when the product has no theme. */
+  theme?: Theme;
+  height: number;
+  print: string;
+}
+
+/** Why a screen could not be taken. */
+export const failures = [
+  /** Nothing answers there: the product is not started. */
+  'no-answer',
+  /** The page answers with an error. */
+  'error-page',
+  /** A step names something that is not on the page. */
+  'no-step',
+  'too-slow',
+  'not-drawn',
+] as const;
+export type Failure = (typeof failures)[number];
+
+export interface Screens {
+  at: string;
+  /** None: the batch says that it changes no screen. */
+  screens: Screen[];
+  taken?: {
+    at: string;
+    /** The mark of the code as it was. */
+    tree: string;
+    images: Shot[];
+    /** The other machines that a page asked for, and that it did not reach. */
+    blocked: string[];
+  };
+  failed?: { at: string; tree: string; screen: string; why: Failure; about?: string };
+  /** The agent wants them taken again, after what it corrected. */
+  wanted?: string;
+}
+
+/** Where the images of a batch are. */
+export const shotsFolder = (batch: string): string => `.dummy-proof/batches/${checkName(batch)}/captures`;
+const fileOfScreens = (batch: string): string => `.dummy-proof/batches/${checkName(batch)}/screens.yaml`;
+
+const mostScreens = 20;
+const damaged = (message: string) => new EngineError('damaged', message);
+const isLine = (value: unknown, most = 200): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= most && !/[\r\n]/.test(value);
+
+function isStep(value: unknown): value is Step {
+  const { fill, with: words, press, ...rest } = Object(value) as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return false;
+  return press === undefined ? isLine(fill) && isLine(words) : isLine(press) && fill === undefined;
+}
+
+const isScreen = (value: unknown): value is Screen => {
+  const { id, name, address, steps } = Object(value) as Record<string, unknown>;
+  return (
+    isLine(id, 60) &&
+    slugOf(id) === id &&
+    isLine(name, 80) &&
+    isLine(address, 500) &&
+    Array.isArray(steps) &&
+    steps.length <= 20 &&
+    steps.every(isStep)
+  );
+};
+
+function isShot(batch: string, value: unknown): value is Shot {
+  const { path, screen, device, theme, height, print } = Object(value) as Record<string, unknown>;
+  const folder = `${shotsFolder(batch)}/`;
+  return (
+    typeof path === 'string' &&
+    path.startsWith(folder) &&
+    /^[\p{L}\p{N}-]+\.png$/u.test(path.slice(folder.length)) &&
+    typeof screen === 'string' &&
+    Object.hasOwn(widths, String(device)) &&
+    (theme === undefined || theme === 'light' || theme === 'dark') &&
+    typeof height === 'number' &&
+    typeof print === 'string'
+  );
+}
+
+/** What a batch says of its screens since it was started the last time, or nothing yet. */
+export async function screensOf(
+  { root }: Pick<Project, 'root'>,
+  batch: string,
+): Promise<Screens | undefined> {
+  const text = await read(root, fileOfScreens(batch));
+  if (text === undefined) return undefined;
+  const said = Object(parse(text)) as Screens;
+  const { taken } = said;
+  const isGood =
+    typeof said.at === 'string' &&
+    Array.isArray(said.screens) &&
+    said.screens.every(isScreen) &&
+    (!taken || (Array.isArray(taken.images) && taken.images.every((one) => isShot(batch, one))));
+  if (!isGood) throw damaged(`Not the screens of a batch: ${fileOfScreens(batch)}`);
+  const { since } = await readChecklist({ root } as Project, { batch });
+  return Date.parse(said.at) >= Date.parse(since) ? said : undefined;
+}
+
+export const writeScreens = (
+  { root }: Pick<Project, 'root'>,
+  batch: string,
+  screens: Screens,
+): Promise<void> =>
+  write(root, fileOfScreens(batch), stringify(screens, { ...format, aliasDuplicateObjects: false }));
+
+/** Removes the images that these screens have no more. */
+export async function keepOnly(root: string, batch: string, paths: string[]): Promise<void> {
+  for (const path of await filesAt(root, [shotsFolder(batch)]))
+    if (path.endsWith('.png') && !paths.includes(path)) await rm(await inside(root, path), { force: true });
+}
+
+/** The batch at work: only it has screens to say. */
+export async function batchAtWork(project: Project): Promise<string> {
+  const place = placeAtWork(await readState(project));
+  if (!('batch' in place)) throw new EngineError('not-at-work', 'No batch is at work');
+  return place.batch;
+}
+
+/** Checks a screen that the agent gives, and its address: on this computer, where the person said that the product answers. */
+function screenFrom(value: unknown, origins: string[]): Screen {
+  const { name, address, steps } = Object(value) as Record<string, unknown>;
+  const screen = { id: slugOf(String(name)), name, address, steps };
+  if (!isScreen(screen))
+    throw damaged(
+      'A screen has a short name, an address, and its steps: { "fill": a label, "with": a text } or { "press": the words of ' +
+        'a button or of a link }',
+    );
+  if (screen.steps.some((step) => 'fill' in step && looksSecret(step.with)))
+    throw new EngineError(
+      'secret',
+      'This looks like a key: a screen is reached with an account of demonstration',
+    );
+  if (origins.length === 0)
+    throw new EngineError(
+      'too-soon',
+      'Nobody said where the product answers on this computer: ask for the field "localAddress" with the tool "ask", ' +
+        'like "http://localhost:3000"',
+    );
+  const url = URL.canParse(screen.address) ? new URL(screen.address) : undefined;
+  if (!url || url.username || url.password || !origins.includes(url.origin))
+    throw new EngineError('outside', `The screens are taken at ${origins.join(', ')}, and nowhere else`);
+  return screen;
+}
+
+/** Where the product answers on this computer, as the identity sheet says. */
+export async function originsOf(project: Pick<Project, 'root'>): Promise<string[]> {
+  const { localAddress } = (await identityOf(project)).values;
+  return Array.isArray(localAddress) ? localAddress.map((one) => new URL(String(one)).origin) : [];
+}
+
+/** Says which screens the batch at work changes. None is an answer too, and the review checks it. */
+export async function setScreens(project: Project, given: unknown): Promise<string[]> {
+  if (!Array.isArray(given) || given.length > mostScreens)
+    throw damaged(`The screens of a batch are a list, with ${mostScreens} of them at most`);
+  const origins = await originsOf(project);
+  const screens = given.map((one) => screenFrom(one, origins));
+  const ids = screens.map(({ id }) => id);
+  if (new Set(ids).size < ids.length) throw damaged('Two screens have the same name');
+  await alone(project.root, async () => {
+    const batch = await batchAtWork(project);
+    // The same ones: what was taken of them stays.
+    if (isDeepStrictEqual((await screensOf(project, batch))?.screens, screens)) return;
+    await writeScreens(project, batch, { at: new Date().toISOString(), screens });
+    await keepOnly(project.root, batch, []);
+    await log(project, 'screens', { batch, screens: ids });
+  });
+  return ids;
+}
+
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+/** What a review reads: the code, and what the batch says of its screens. */
+export async function printToReview(root: string, batch: string): Promise<string | undefined> {
+  const [code, said] = [await printOfCode(root), await screensOf({ root }, batch)];
+  return code && (said ? digest([code, said.screens]) : code);
+}
+
+/** The images of a batch, by their paths, and the mark of them all: what the person looks at. */
+export const marksOf = (images: Shot[]): Record<string, string> =>
+  Object.fromEntries(images.map(({ path, print }) => [path, print]));
+export const printOfShots = (images: Shot[]): string => digest(marksOf(images));
+
+/** Where the screens of a batch are, between what the agent says, what the app takes, and what the person sees. */
+export type Look =
+  | { state: 'unsaid' | 'none' }
+  /** `failed`: the app has tried, and tries again when the agent wants it. */
+  | { state: 'to-take'; screens: Screen[]; failed?: NonNullable<Screens['failed']> }
+  | { state: 'to-see'; screens: Screen[]; taken: NonNullable<Screens['taken']> }
+  | { state: 'seen'; screens: Screen[]; taken: NonNullable<Screens['taken']> }
+  | {
+      state: 'to-redo';
+      screens: Screen[];
+      taken: NonNullable<Screens['taken']>;
+      remarks: Record<string, string>;
+    };
+
+/** Reads all of it again: the images are the ones that were taken, and of the code as it is. */
+export async function lookOf({ root }: Pick<Project, 'root'>, batch: string): Promise<Look> {
+  const said = await screensOf({ root }, batch);
+  if (!said) return { state: 'unsaid' };
+  const { screens, taken, failed, wanted = '' } = said;
+  if (screens.length === 0) return { state: 'none' };
+  const tree = await printOfCode(root);
+  const isAsIs = async ({ path, print }: Shot) =>
+    (await digestOf(await inside(root, path)).catch(() => undefined)) === print;
+  const isThere =
+    taken &&
+    taken.tree === tree &&
+    taken.at > wanted &&
+    (await Promise.all(taken.images.map(isAsIs))).every(Boolean);
+  if (!isThere) {
+    const isLast = failed && failed.tree === tree && failed.at > wanted;
+    return { state: 'to-take', screens, ...(isLast ? { failed } : {}) };
+  }
+  const marks = marksOf(taken.images);
+  // The same images again, after a remark: what they said of them still holds.
+  const word = (await readLines(root, personFile)).findLast(
+    ({ act, place, images }) =>
+      act === 'look' && Object(place).batch === batch && isDeepStrictEqual(images, marks),
+  );
+  if (!word) return { state: 'to-see', screens, taken };
+  const remarks = Object(word.remarks) as Record<string, string>;
+  return Object.keys(remarks).length > 0
+    ? { state: 'to-redo', screens, taken, remarks }
+    : { state: 'seen', screens, taken };
+}
+
+/** The agent has corrected something, or started the product: the app takes the screens again. */
+export async function wantScreens(project: Project): Promise<void> {
+  await alone(project.root, async () => {
+    const batch = await batchAtWork(project);
+    const said = await screensOf(project, batch);
+    if (said && said.screens.length > 0)
+      await writeScreens(project, batch, { ...said, wanted: new Date().toISOString() });
+  });
+}

@@ -34,7 +34,19 @@ export {
 } from './choice.ts';
 export { valueFrom } from './identity.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
+export {
+  type Failure,
+  lookAt,
+  NotTaken,
+  printOfShots,
+  screensLeft,
+  type Take,
+  type Took,
+  takeScreens,
+  widths,
+} from './looks.ts';
 export { closeReading, openReading } from './readings.ts';
+export type { Device } from './screens.ts';
 
 /** No name and no address: the files of a project can be public. */
 async function write({ root }: Project, act: 'sign' | 'waive' | 'refuse', about: object): Promise<void> {

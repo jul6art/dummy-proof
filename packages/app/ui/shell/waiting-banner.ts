@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
-import type { Question } from '../../electron/api';
+import type { Asked, Question } from '../../electron/api';
 import { Button } from '../kit/button';
 import { optionsFor, optionText } from '../text/identity';
 import { T, Translator } from '../text/translator';
@@ -35,6 +35,10 @@ import { isClosed, Requests } from './requests';
           <button dpButton="primary" (click)="open.emit()">{{ 'ask.answer' | t }}</button>
         }
       </span>
+    } @else if (requests.asked().toSee) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openScreens.emit()">{{ 'screens.open' | t }}</button>
+      </span>
     } @else if (requests.asked().toChoose > 0) {
       <span class="banner-acts">
         <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
@@ -56,6 +60,8 @@ export class WaitingBanner {
   readonly open = output<void>();
   /** They want the page of the proposals. */
   readonly openChoice = output<void>();
+  /** They want the screens of the batch. */
+  readonly openScreens = output<void>();
   /** They want the decision records. */
   readonly openRecords = output<void>();
   /** They want the page of what they sign. */
@@ -69,8 +75,8 @@ export class WaitingBanner {
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
   });
   protected readonly text = computed(() => {
-    const { waiting, isHeld, toSign, toChoose, toAccept } = this.requests.asked();
-    if (waiting.length === 0 && toSign.length === 0 && toChoose + toAccept === 0)
+    const { waiting, isHeld, toSign, toChoose, toAccept, toSee } = this.requests.asked();
+    if (waiting.length === 0 && toSign.length === 0 && toChoose + toAccept === 0 && !toSee)
       return isHeld ? this.translator.text('ask.held') : '';
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
@@ -82,6 +88,7 @@ export class WaitingBanner {
           ...(questions > 1 ? [this.translator.text('ask.questions', { count: questions })] : []),
           ...(waivers === 1 ? [this.translator.text('ask.waivers.one')] : []),
           ...(waivers > 1 ? [this.translator.text('ask.waivers', { count: waivers })] : []),
+          ...(toSee ? [this.eyesOn(toSee)] : []),
           ...(toChoose === 1 ? [this.translator.text('ask.choices.one')] : []),
           ...(toChoose > 1 ? [this.translator.text('ask.choices', { count: toChoose })] : []),
           ...(toAccept === 1 ? [this.translator.text('ask.records.one')] : []),
@@ -91,6 +98,12 @@ export class WaitingBanner {
         ];
     return this.translator.text('ask.waiting', { what: what.join(', ') });
   });
+
+  private eyesOn({ batch, images }: NonNullable<Asked['toSee']>): string {
+    return images === 1
+      ? this.translator.text('ask.eyes.one', { batch })
+      : this.translator.text('ask.eyes', { batch, count: images });
+  }
 
   protected shown(question: Question, option: string): string {
     return optionText(question, option, this.translator);

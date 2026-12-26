@@ -56,6 +56,28 @@ it('says what they keep of the proposals, with the id of the element, and what t
   );
 });
 
+it('says what is wrong in the screens of a batch, each by its name, in one message', () => {
+  const said = (remarks: { name: string; text: string }[]): Answer[] => [
+    { id: 's-1', screens: { batch: 'slots', remarks } },
+  ];
+  expect(messageOf(en, said([]))).toBe('I looked at the screens of the batch "slots": they are right.');
+  expect(messageOf(fr, said([]))).toMatch(/^J'ai regardé les écrans du lot « slots » : ils sont bons\./);
+  const remarks = [
+    { name: 'Agenda', text: 'The button is under the footer' },
+    { name: 'Home', text: 'Too dark' },
+  ];
+  expect(messageOf(en, said(remarks))).toBe(`I looked at the screens of the batch "slots", and this is wrong:
+
+Agenda
+→ The button is under the footer
+
+Home
+→ Too dark
+
+Correct it, and have it reviewed again: I look at the new images after that.`);
+  expect(messageOf(fr, said(remarks))).toMatch(/voici ce qui ne va pas :\n\nAgenda\n→ The button/);
+});
+
 it('says which files the change is for, with the words of the person as they are', () => {
   expect(changeOf(en, ' Shorter,\nplease')).toBe(
     'A change in the starter kit, that you propose with the tool "kit_propose":\n\n Shorter,\nplease',

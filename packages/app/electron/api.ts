@@ -10,6 +10,7 @@ import type {
   Kit,
   KitFile,
   Theme as Look,
+  LookSeen,
   MockupElement,
   NoPush,
   nothingToDraw,
@@ -27,13 +28,14 @@ import type {
   Where,
   Work,
 } from '@dummy-proof/engine';
-import type { Choice } from '@dummy-proof/engine/person';
+import type { Choice, Device, Failure } from '@dummy-proof/engine/person';
 
 export type {
   BoxSeen,
   Choice,
   DecisionRecord,
   Expected,
+  Failure,
   Finding,
   IdentityField,
   Kit,
@@ -111,6 +113,32 @@ export interface Asked {
   toChoose: number;
   /** How many decision records are ready for them to accept. */
   toAccept: number;
+  /** The images of the screens of a batch that wait for their eyes. */
+  toSee?: { batch: string; images: number };
+}
+
+/** A screen of the batch, at one width, in one theme, as the app took it. */
+export interface ShotSeen {
+  device: Device;
+  theme?: Look;
+  width: number;
+  height: number;
+  image: ImageAddress;
+}
+
+/** What the batch at work shows, and where the person is with it. */
+export interface ToSee {
+  batch: string;
+  state: LookSeen['state'];
+  /** Without images as long as they are not taken. The words are what the person said of one. */
+  screens: { id: string; name: string; shots: ShotSeen[]; remark?: string }[];
+  /** None when the product has no theme. */
+  themes: Look[];
+  /** The mark of all the images, to say something of these and of no other. */
+  print: string;
+  /** The other machines that the pages asked for, and that were not reached. */
+  blocked: string[];
+  failed?: { name: string; why: Failure; about: string };
 }
 
 /** The decision records of a project, and the batches they are for. */
@@ -278,6 +306,12 @@ export interface Bridge {
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;
+  /** The screens of the batch at work. Nothing without one. */
+  screens(path: string): Promise<ToSee | undefined>;
+  /** What they say of the images they had in front of them, screen by screen. Nothing means that they are right. */
+  lookAt(path: string, print: string, remarks: { screen: string; text: string }[]): Promise<Outcome>;
+  /** Has the app try again, once the product is started or repaired. */
+  takeScreens(path: string): Promise<Outcome>;
   /** `picked`: the records that are ticked. Nothing without a project there. */
   records(path: string, picked: string[]): Promise<Board | undefined>;
   /** Accepts records as they had them in front of them, each with its mark. All of them, or none. */

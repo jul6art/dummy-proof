@@ -193,6 +193,16 @@ describe('where we are', () => {
     }
   });
 
+  it('leads to the screens of the batch', async () => {
+    const screens = { place: { batch: 'slots' }, box: 'screens', images: 4 };
+    const { fixture, page, sections } = await show({ pending: [{ screens }] });
+    expect(sections['Waiting on you']).toEqual(['4 screenshots for you to look at']);
+    const opened = vi.fn();
+    fixture.componentInstance.openScreens.subscribe(opened);
+    page.querySelector<HTMLButtonElement>('.ask-acts button')?.click();
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
   it('leads to the decision records to accept, once they are ready', async () => {
     const records = { place: { stage: 3 }, box: 'decisions', count: 4 };
     const { fixture, page, sections } = await show({ pending: [{ records }] });

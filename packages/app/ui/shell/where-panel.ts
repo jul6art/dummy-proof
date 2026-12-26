@@ -4,6 +4,7 @@ import { Button } from '../kit/button';
 import { Badge, Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { optionText } from '../text/identity';
+import { imagesToSee } from '../text/proofs';
 import { T, Translator } from '../text/translator';
 import { linesOf } from '../text/where';
 import { drawn } from '../text/written';
@@ -92,6 +93,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
               </div>
             }
+            @if (theirs.images > 0) {
+              <p>{{ imagesToSee(theirs.images, translator) }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openScreens.emit()">{{ 'screens.open' | t }}</button>
+              </div>
+            }
             @if (theirs.records > 0) {
               <p>{{ (theirs.records === 1 ? 'where.yours.records.one' : 'where.yours.records') | t: { count: theirs.records } }}</p>
               <div class="ask-acts">
@@ -129,6 +136,8 @@ export class WherePanel {
   readonly openKit = output<void>();
   readonly openChoice = output<void>();
   readonly openRecords = output<void>();
+  readonly openScreens = output<void>();
+  protected readonly imagesToSee = imagesToSee;
   protected readonly headings = headings;
   protected readonly badges: Record<Where['status'], PlainKey> = {
     working: 'where.working',
@@ -139,7 +148,7 @@ export class WherePanel {
   protected readonly where = signal<Where | undefined>(undefined);
   protected readonly failed = signal(false);
   private readonly now = signal(Date.now());
-  private readonly translator = inject(Translator);
+  protected readonly translator = inject(Translator);
   protected readonly requests = inject(Requests);
   private reads = 0;
 
@@ -162,13 +171,14 @@ export class WherePanel {
     const [records = 0] = where.pending.flatMap((one) =>
       'records' in one && !one.records.early ? [one.records.count] : [],
     );
-    return { commands, boxes, choices, records, isToSign: where.isToSign, isKit };
+    const [images = 0] = where.pending.flatMap((one) => ('screens' in one ? [one.screens.images] : []));
+    return { commands, boxes, choices, records, images, isToSign: where.isToSign, isKit };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
     const isAsked =
       theirs &&
-      (theirs.commands + theirs.boxes + theirs.choices + theirs.records > 0 ||
+      (theirs.commands + theirs.boxes + theirs.choices + theirs.records + theirs.images > 0 ||
         theirs.isToSign ||
         theirs.isKit);
     return this.asked().length === 0 && !isAsked;

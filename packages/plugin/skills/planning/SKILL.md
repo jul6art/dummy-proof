@@ -37,7 +37,7 @@ runs. Ask for each choice with the tool `ask` and `about` set to `stack`: two or
 person, what each one costs them, and the one you recommend. What they use already, in the brief or in their house rules, comes
 first. Write each choice in the section of the stack, with its reason and its ruling.
 
-Then ask the five fields of the identity sheet that the stack decides, in one call, `field` filled each time:
+Then ask the fields of the identity sheet that the stack decides, in one call, `field` filled each time:
 
 - `code`: the folders and the files the code and its tests are written in, with commas, `src, tests, package.json`. Name the
   files that stay at the root too: during the development, nothing else can be written.
@@ -47,6 +47,8 @@ Then ask the five fields of the identity sheet that the stack decides, in one ca
   it, so no `&&`, no `|`, no variable.
 - `testReport`: the file where it writes this report, `var/junit.xml`. Its name ends with `.xml`, and git does not follow it.
 - `localStack`: the command that starts the product on this computer, in the same form as the other one.
+- `localAddress`: when the product has pages, where it answers once it is started, like `http://localhost:3000`, with commas when
+  there are several. The app opens nothing else to take the screens of a batch. Do not ask it for a product without pages.
 
 They run nothing now: the first batch of the development makes them work, and proves it. Choosing a command is agreeing that
 the project runs it: say in the question what it does.

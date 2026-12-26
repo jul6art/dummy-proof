@@ -31,6 +31,7 @@ export type IdentityField =
   | 'testCommand'
   | 'testReport'
   | 'localStack'
+  | 'localAddress'
   | 'themes'
   | 'acceptance'
   | 'testFiles';
@@ -103,6 +104,21 @@ export const acceptancePlace = (convention: string, batch: string): string =>
 /** The address of a repository. Git reads a program in some, and an option in others. */
 const isAddress: Check = (value) => isLine(value) && !/^-|::|\s/.test(value as string);
 
+/**
+ * Where the product answers on this computer, and nowhere else: a name that never leaves it, and a port. The app opens its
+ * pages there to take them.
+ */
+const isLocal: Check = (value) => {
+  if (!isLine(value) || !URL.canParse(value as string)) return false;
+  const { protocol, hostname, username, password, pathname, search, hash } = new URL(value as string);
+  return (
+    /^https?:$/.test(protocol) &&
+    /^(([\w-]+\.)*localhost|([\w-]+\.)+test|127(\.\d+){3}|\[::1\])$/.test(hostname) &&
+    `${username}${password}${search}${hash}` === '' &&
+    pathname === '/'
+  );
+};
+
 export interface Field {
   holds: Check;
   /** What it is when the person says nothing. Without it, the field waits for them, or stays out of the sheet. */
@@ -144,6 +160,7 @@ const fields: Record<IdentityField, Field> = {
   testCommand: { holds: isCommand, later: true, at: ['tests', 'command'] },
   testReport: { holds: (value) => isReport(value) && isFolder(value), later: true, at: ['tests', 'report'] },
   localStack: { holds: isCommand, later: true, at: ['stack', 'command'] },
+  localAddress: { holds: listOf(isLocal, 1), later: true, at: ['stack', 'address'] },
   themes: { holds: listOf(oneOf('light', 'dark'), 1), later: true },
   acceptance: { holds: isByBatch, later: true, at: ['tests', 'acceptance'] },
   testFiles: { holds: listOf(isOfTests, 1), later: true, at: ['tests', 'files'] },
@@ -167,6 +184,7 @@ export const fieldsOfStack: readonly IdentityField[] = [
   'testCommand',
   'testReport',
   'localStack',
+  'localAddress',
 ];
 
 export const all: [IdentityField, Field][] = Object.entries(fields) as [IdentityField, Field][];
@@ -207,7 +225,7 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 
 /** Whether a field holds a list, that a person writes with commas. */
 const isList = (name: string): boolean =>
-  ['interfaceLanguages', 'packs', 'code', 'testFiles', 'themes'].includes(name);
+  ['interfaceLanguages', 'packs', 'code', 'testFiles', 'themes', 'localAddress'].includes(name);
 
 /**
  * The patterns of the files of tests. None when they take all that the code has: every file would be a test, and none

@@ -7,6 +7,7 @@ import { describeAgent, type Installed, locateAgent } from './agent.ts';
 import { changeOf, messageOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { contentOf, piecesOf } from './brief.ts';
+import { take } from './camera.ts';
 import { draw } from './drawing.ts';
 import { writeJson } from './files.ts';
 import type { Images } from './images.ts';
@@ -27,6 +28,7 @@ import {
   checkMarks,
   checkPaths,
   checkPlace,
+  checkRemarks,
   checkStage,
   checkWords,
   Workspaces,
@@ -98,6 +100,7 @@ function serveProjects(
   };
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   workspaces.draw = draw;
+  workspaces.take = take;
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
@@ -159,6 +162,11 @@ function serveProjects(
   answer('project:choose-mockups', (path, choices) =>
     workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );
+  answer('project:screens', (path) => workspaces.screens(list.check(path)));
+  answer('project:look-at', (path, print, remarks) =>
+    workspaces.lookAt(list.check(path), checkText(print), checkRemarks(remarks)),
+  );
+  answer('project:take-screens', (path) => workspaces.takeScreens(list.check(path)));
   answer('project:readings', (path) => workspaces.readings(list.check(path)));
   answer('project:choose-reading', async (message, as, what) => {
     const [path, use] = [list.check(message), checkAs(as)];

@@ -23,6 +23,7 @@ it('has the gate of every stage, and of a batch', () => {
     'acceptance-red',
     'acceptance-tests',
     'quality',
+    'screens',
     'full-suite',
     'workarounds',
     'handoff',
