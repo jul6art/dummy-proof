@@ -171,7 +171,7 @@ export const en = {
   'roles.series':
     'This project works in series: each role is played in the session, with the model and the effort of the session.',
   'roles.hint':
-    'Beside the model of the session, by the price list of {date}, and not measured yet. A choice changes no box and no proof. A review is worth what its model is worth.',
+    'Beside the model of the session, by the price list of {date}, and not measured yet. “As the session” leaves the call as the agent makes it. A choice changes no box and no proof. A review is worth what its model is worth.',
   'role.quality': 'Review of the batches',
   'role.drafter': 'Writing of the specs and the decision records',
   'role.planner': 'Planner',

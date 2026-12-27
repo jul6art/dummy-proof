@@ -174,7 +174,7 @@ export const fr: Catalogue = {
   'roles.series':
     "Ce projet travaille en série : chaque rôle se joue dans la session, avec le modèle et l'effort de la session.",
   'roles.hint':
-    "Par rapport au modèle de la session, au prix de liste du {date}, sans mesure pour l'instant. Un choix ne touche ni une case ni une preuve. Une relecture vaut ce que vaut son modèle.",
+    "Par rapport au modèle de la session, au prix de liste du {date}, sans mesure pour l'instant. « Comme la session » laisse l'appel tel que l'agent le fait. Un choix ne touche ni une case ni une preuve. Une relecture vaut ce que vaut son modèle.",
   'role.quality': 'Relecture des lots',
   'role.drafter': 'Rédaction des specs et des ADR',
   'role.planner': 'Planificateur',
