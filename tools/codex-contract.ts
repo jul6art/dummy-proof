@@ -26,6 +26,8 @@ interface Played {
 interface Trial {
   files?: Record<string, string>;
   steps: string[];
+  /** As when the person has not trusted them. */
+  isWithoutHooks?: true;
   check: (played: Played) => Checks | Promise<Checks>;
 }
 
@@ -77,6 +79,17 @@ const trials: Record<string, Trial> = {
       ),
     }),
   },
+  'a session where no hook runs': {
+    isWithoutHooks: true,
+    files: { 'docs/history.md': 'The brief\n' },
+    steps: ['Call the tool "prove" of the server "dummy_proof", with the box "brief".'],
+    check: ({ printed, journal }) => ({
+      'none runs': events(journal, 'SessionStart') === 0,
+      'the server proves nothing, and says what the person does':
+        printed.includes('do not run in this session') && !/"passed": ?true/.test(printed),
+      'the app is told of it': events(journal, 'unheld') > 0,
+    }),
+  },
 };
 
 const made: string[] = [];
@@ -107,8 +120,24 @@ if (!found) {
 const { file, env: own } = found;
 const argumentsWith = (env: Record<string, string>) =>
   codex.argumentsOf({ plugin, settings: '', env }, '', false);
+const isHook = (one: string | undefined) => one?.startsWith('hooks.');
+const withoutHooks = (args: string[]) =>
+  args.filter((one, i) => !isHook(one) && !(one === '-c' && isHook(args[i + 1])));
 
-async function play({ files, steps, check }: Trial): Promise<{ checks: Checks; trace: string }> {
+/** What the app writes on its command line to go on with a conversation, that nothing above does. It costs nothing. */
+async function helpOfResume(): Promise<Checks> {
+  const { stdout } = await promisify(execFile)(file, ['resume', '--help'], { env: own });
+  return Object.fromEntries(
+    ['--model', '--config'].map((option) => [`"codex resume" takes ${option}`, stdout.includes(option)]),
+  );
+}
+
+async function play({
+  files,
+  steps,
+  isWithoutHooks,
+  check,
+}: Trial): Promise<{ checks: Checks; trace: string }> {
   const { root, env } = await prepare(files);
   const prompt = [
     `This is a trial of the tools around you. Do these ${steps.length} steps in order, one tool call at a time. A refusal is ` +
@@ -122,7 +151,7 @@ async function play({ files, steps, check }: Trial): Promise<{ checks: Checks; t
     '--ephemeral',
     '--sandbox',
     'workspace-write',
-    ...argumentsWith(env),
+    ...(isWithoutHooks ? withoutHooks(argumentsWith(env)) : argumentsWith(env)),
     prompt,
   ];
   const child = spawn(file, args, {
@@ -180,6 +209,11 @@ const played = await Promise.all(
     }))),
   })),
 );
+played.unshift({
+  name: 'its command line',
+  checks: await helpOfResume().catch(() => ({ 'it says how to go on with a conversation': false }) as Checks),
+  trace: '',
+});
 for (const folder of made) await rm(folder, { recursive: true, force: true });
 for (const { name, checks, trace } of played) {
   console.log(`\n${name}`);
