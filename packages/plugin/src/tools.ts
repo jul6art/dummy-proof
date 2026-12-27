@@ -298,6 +298,12 @@ const text = (description: string, maxLength = 4_000) => ({
   description,
 });
 
+const language = text(
+  'The language the person writes to you in, by its code, like "fr" or "pt-BR": the app types their answers for them, and ' +
+    'asks you to go on in it',
+  35,
+);
+
 const findingId = text('The id of the finding, like "F-3"', 20);
 const ruleOfFinding = {
   type: 'object',
@@ -396,6 +402,7 @@ export const tools: Record<string, Tool> = {
             },
             recommended: text('The option you would take, word for word'),
             why: text('Why you would take it'),
+            language,
             field: text(
               'Only for a field of the identity sheet, as the tool "state" names those that are missing: the answer fills ' +
                 'it. Each option is then a value as the sheet keeps it, like "private" or "en, fr", and the text says ' +
@@ -410,7 +417,7 @@ export const tools: Record<string, Tool> = {
                 'or "nothing" when the product has nothing to draw',
             },
           },
-          required: ['text', 'options', 'recommended', 'why'],
+          required: ['text', 'options', 'recommended', 'why', 'language'],
           additionalProperties: false,
         },
       },
@@ -751,6 +758,7 @@ export const tools: Record<string, Tool> = {
       },
       recommended: text('The option you would take, word for word'),
       why: text('Why you would take it'),
+      language,
       leave: text('The option that lets these findings go, word for word: the app says so under it'),
     },
     isReadOnly: false,

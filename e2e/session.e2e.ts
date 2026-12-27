@@ -1980,6 +1980,7 @@ for (const [theme, language] of [
         options: [again, leave],
         recommended: again,
         why: said('The rule says so', 'La règle le dit'),
+        language: said('en', 'fr'),
         leave,
       },
     });

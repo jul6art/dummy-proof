@@ -5,6 +5,7 @@ import { amendmentsOf, boxForSpecs, type Changed, specsOpen } from './amendments
 import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
+import { languageNamed } from './conversation.ts';
 import { deliveryFolder } from './delivery.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
@@ -26,6 +27,8 @@ export interface Question {
   /** One of the options, and why the agent would take it. */
   recommended: string;
   why: string;
+  /** The one the person writes in, by its code: what the app types for them asks for answers in it. */
+  language?: string;
   /** The field of the identity sheet that the answer fills. The options are then its values, as they are written there. */
   field?: IdentityField;
   /** It decides this: a box can ask for it. */
@@ -84,7 +87,10 @@ export const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= longest;
 
 export function checkQuestion(value: unknown): Question {
-  const { text, options, recommended, why, field, about } = Object(value) as Record<string, unknown>;
+  const { text, options, recommended, why, language, field, about } = Object(value) as Record<
+    string,
+    unknown
+  >;
   if (!isText(text) || !isText(why)) throw new EngineError('damaged', 'A question has a text, and a why');
   if (!Array.isArray(options) || options.length < 2 || options.length > 10 || !options.every(isText)) {
     throw new EngineError('damaged', 'A question has from two to ten options');
@@ -101,8 +107,17 @@ export function checkQuestion(value: unknown): Question {
   }
   if (about !== undefined && !isTopic(about))
     throw new EngineError('damaged', 'A question can be about "stack" or "mockups", and nothing else');
+  if (language !== undefined && !languageNamed(language))
+    throw new EngineError('damaged', 'A language is said by its code, like "fr" or "pt-BR"');
   if (about === 'mockups') for (const option of options) elementsFrom(option);
-  const question = { text, options, recommended, why, ...(about ? { about } : {}) };
+  const question = {
+    text,
+    options,
+    recommended,
+    why,
+    ...(language ? { language: String(language) } : {}),
+    ...(about ? { about } : {}),
+  };
   if (field === undefined) return question;
   for (const option of options) valueFrom(String(field), option);
   return { ...question, field: field as IdentityField };

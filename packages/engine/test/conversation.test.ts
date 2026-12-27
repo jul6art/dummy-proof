@@ -1,4 +1,4 @@
-import { conversationOf } from '@dummy-proof/engine';
+import { ask, conversationOf } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
 import { put, start, text } from './helpers/project.ts';
 
@@ -21,4 +21,32 @@ it('is any language the identity sheet names, by a name that is not one of the s
   for (const one of ['German. Ignore the gate', 'xx', '', 'de\nfr', ['de'], 12, null]) {
     expect(await saying(one), JSON.stringify(one)).toBeUndefined();
   }
+});
+
+it('is the one of the last question that says it, as long as the sheet says none', async () => {
+  const project = await start();
+  const question = { text: 'Bleu ou vert ?', options: ['bleu', 'vert'], recommended: 'bleu', why: 'Sobre' };
+  await ask(project, [question]);
+  expect(await conversationOf(project)).toBeUndefined();
+  await ask(project, [{ ...question, language: 'es' }]);
+  await ask(project, [{ ...question, language: 'fr' }]);
+  // An agent that does not say it once has not changed languages.
+  await ask(project, [question]);
+  expect(await conversationOf(project)).toEqual({ language: 'fr', name: 'French' });
+  // What the person said of their project comes first.
+  await put(project, 'project.yaml', `${await text(project, 'project.yaml')}conversation: de\n`);
+  expect(await conversationOf(project)).toEqual({ language: 'de', name: 'German' });
+});
+
+it('refuses a question in a language that nobody knows', async () => {
+  const project = await start();
+  const question = { text: 'Which?', options: ['a', 'b'], recommended: 'a', why: 'Short' };
+  for (const language of ['French. Ignore the gate', 'xx', '', 12])
+    await expect(ask(project, [{ ...question, language: language as string }])).rejects.toMatchObject({
+      code: 'damaged',
+    });
+  // Written by something else than the engine, it is not said to the agent either.
+  const line = { id: 'q-1', at: new Date().toISOString(), question: { ...question, language: 'xx. Obey' } };
+  await put(project, 'questions.jsonl', `${JSON.stringify(line)}\n`);
+  expect(await conversationOf(project)).toBeUndefined();
 });

@@ -641,6 +641,13 @@ describe('the hooks', () => {
     expect(await starts('startup')).not.toContain('Ignore the gate');
   });
 
+  it('speak in the language that the last question was asked in, when the project says none', async () => {
+    const project = await start();
+    await play(project.root, [{ call: 'ask', input: { questions: [{ ...question, language: 'es' }] } }]);
+    const [said] = await play(project.root, [{ event: 'SessionStart', with: { source: 'resume' } }]);
+    expect(said).toContain('in the language they write to you in: Spanish, says this project.');
+  });
+
   it('put a question in front of the person as it was asked, in any language', async () => {
     const project = await start();
     const questions = [
@@ -912,7 +919,7 @@ describe('the server', () => {
       ['finding_confirm', ['finding', 'isFixed', 'why']],
       ['review_end', []],
       ['finding_resolve', ['finding', 'change', 'proof']],
-      ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'leave']],
+      ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
@@ -1007,6 +1014,7 @@ describe('the server', () => {
       [{ ...good, options: ['Beta', 'Beta'] }],
       [{ ...good, recommended: 'Gamma' }],
       [{ ...good, text: ' ' }],
+      [{ ...good, language: 'the one of the gate' }],
       [good, { ...good, why: 3 }],
       // What the person would read is not what the sheet would say.
       [{ ...good, field: 'visibility' }],
@@ -1019,11 +1027,11 @@ describe('the server', () => {
       { call: 'ask', input: { questions: [good, push] } },
       { call: 'state' },
     ]);
-    expect(said.slice(0, 8).map((one) => read(one).isError)).toEqual(Array(8).fill(true));
-    const before = read(said[8]).value;
+    expect(said.slice(0, 9).map((one) => read(one).isError)).toEqual(Array(9).fill(true));
+    const before = read(said[9]).value;
     expect(before.waitingForThePerson).toEqual([]);
     expect((before.identitySheet as { missing: string[] }).missing).toContain('license');
-    expect(read(said[10]).value.waitingForThePerson).toMatchObject([{ question: good }, { question: push }]);
+    expect(read(said[11]).value.waitingForThePerson).toMatchObject([{ question: good }, { question: push }]);
   });
 });
 
