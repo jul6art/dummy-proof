@@ -12,7 +12,7 @@ const waiver = {
   about: 'tests',
   words: 'Trust me',
 } as const;
-const found: StrangersSeen = { lines: [waiver], stages: [], batches: [], print: 'p1', isKeyKept: true };
+const found: StrangersSeen = { lines: [waiver], stages: [], batches: [], print: 'p1', keyIs: 'kept' };
 
 async function card(strangers: () => Promise<StrangersSeen | undefined>, language = 'en') {
   let change = () => {};
@@ -91,23 +91,37 @@ describe('what was not done from the app', () => {
   });
 
   it('cannot be left out when the state says it, and counts what it does not show', async () => {
-    const many = Array.from({ length: 15 }, (_, i) => ({ ...waiver, print: `l${i}` }));
-    const state = { stages: [0], batches: ['0001-base'], checklist: true } as const;
+    const many = Array.from({ length: 15 }, (_, i) => ({ ...waiver, act: 'answer', print: `l${i}` }));
+    // What lets something go is never one of those that are only counted, wherever it is.
+    const hidden = { ...waiver, about: 'the one that matters', print: 'first' };
+    const state = {
+      checklist: true,
+      out: ['0003-reminders'],
+      reference: true,
+      gone: ['person.jsonl 4', 'person.jsonl 5'],
+    } as const;
     const { page, buttons } = await card(async () => ({
       ...found,
       ...state,
+      out: [...state.out],
+      gone: [...state.gone],
       stages: [0],
       batches: ['0001-base'],
-      lines: many,
-      isKeyKept: false,
+      lines: [hidden, ...many],
+      keyIs: 'not-kept',
     }));
-    expect(page.querySelectorAll('li')).toHaveLength(12 + 3);
+    expect(page.querySelectorAll('li')).toHaveLength(1 + 12 + 6);
+    expect(page.textContent).toContain('the one that matters');
+    expect(page.textContent).toContain('The batch 0003-reminders will not be made');
+    expect(page.textContent).toContain('What the files were when this stage started');
+    expect(page.textContent).toContain('are missing: 2');
     expect(page.textContent).toContain('And 3 more');
     expect(page.textContent).toContain('The gate stays closed');
     expect(page.textContent).toContain('does not keep the key');
     expect(buttons()).toHaveLength(2);
     TestBed.resetTestingModule();
-    const alone = await card(async () => ({ ...found, lines: [], stages: [0] }), 'fr');
+    const alone = await card(async () => ({ ...found, lines: [], stages: [0], keyIs: 'closed' }), 'fr');
+    expect(alone.page.textContent).toContain('Autorisez');
     expect(alone.page.textContent).toContain("vous ne l'avez pas signée ici");
     expect(alone.buttons()).toHaveLength(1);
   });

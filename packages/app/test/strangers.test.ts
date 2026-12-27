@@ -1,6 +1,6 @@
 // What the app believes, with its key: the agent works under the same account, and can write any file of the project.
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, sign as signWith } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto';
 import {
   appendFileSync,
   mkdirSync,
@@ -45,6 +45,8 @@ let changed: ReturnType<typeof vi.fn<(path: string) => void>>;
 const program = `
 const fs = require('node:fs');
 fs.appendFileSync(process.argv[1], 'x');
+if (fs.existsSync(process.argv[1] + '-slow'))
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
 console.log(fs.existsSync(process.argv[1] + '-broken') ? 'red' : 'green');`;
 const runs = () => readFileSync(join(work, 'runs'), 'utf8').length;
 
@@ -65,7 +67,7 @@ beforeEach(async () => {
     documents: 'repository',
     checklist: [
       box('check', { type: 'command', command, prints: 'green' }),
-      box('brief', { type: 'file', path: 'docs/history.md' }),
+      box('brief', { type: 'file', path: 'docs/history.md', contains: 'clinic' }),
     ],
   });
   mkdirSync(join(root, 'docs'), { recursive: true });
@@ -120,6 +122,31 @@ it('runs the proofs of an open gate by itself, once, before the person signs it'
   expect(runs()).toBe(2);
 });
 
+it('reads a proof that another program wrote while it was running the others', async () => {
+  const list = join(root, '.dummy-proof/stages/0.yaml');
+  await proveAll();
+  // Slow enough for that program to have the time.
+  writeFileSync(join(work, 'runs-slow'), '');
+  await workspaces.checklist(root);
+  await vi.waitFor(() => expect(runs()).toBe(2), soon);
+  // The app has read the brief, and runs the check: the brief is another one, with a proof that says it is good.
+  const said = readFileSync(list, 'utf8');
+  const name = /id: brief[\s\S]*?proof: (\S+)/.exec(said)?.[1] ?? '';
+  const other = 'Nothing of what is asked';
+  const proof = readFileSync(join(root, `.dummy-proof/proofs/${name}.yaml`), 'utf8');
+  const mark = createHash('sha256').update(other).digest('hex');
+  const forged = proof.replace(/report: .*/, `report: ${mark}`);
+  expect(forged).not.toBe(proof);
+  writeFileSync(join(root, 'docs/history.md'), other);
+  writeFileSync(join(root, '.dummy-proof/proofs/brief-forged.yaml'), forged);
+  writeFileSync(list, said.replace(`proof: ${name}`, 'proof: brief-forged'));
+  const { atRead } = workspaces as unknown as { atRead: Map<string, { done: Promise<void> }> };
+  await atRead.get(root)?.done;
+  const now = await workspaces.checklist(root);
+  expect(now).toMatchObject({ open: false, missing: expect.arrayContaining(['brief']) });
+  expect(await workspaces.sign(root, now?.print ?? '')).toBe(false);
+});
+
 it('has the agent go on with a box that does not hold, and waits for the end of its turn to look', async () => {
   const say = vi.fn(() => true);
   Object.assign(workspaces, { say, hasAgent: () => true });
@@ -170,14 +197,14 @@ it('shows what was not done from here, and has it count once the person takes it
   const line = { at: new Date().toISOString(), by: 'the person', act: 'waive', place: stage, box: 'brief' };
   appendFileSync(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify({ ...line, reason: 'So' })}\n`);
   const found = await workspaces.strangers(root);
-  expect(found).toMatchObject({ lines: [{ act: 'waive', about: 'brief', words: 'So' }], isKeyKept: true });
+  expect(found).toMatchObject({ lines: [{ act: 'waive', about: 'brief', words: 'So' }], keyIs: 'kept' });
   expect((await workspaces.asked(root)).isToAgree).toBe(true);
   expect(await workspaces.answerStrangers(root, 'another', true)).toBe('changed');
   expect(await workspaces.answerStrangers(root, found?.print ?? '', true)).toBe('kept');
   expect(await workspaces.strangers(root)).toBeUndefined();
-  workspaces.isKeyKept = false;
+  workspaces.keyIs = 'not-kept';
   appendFileSync(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify({ ...line, reason: 'No' })}\n`);
-  expect(await workspaces.strangers(root)).toMatchObject({ isKeyKept: false });
+  expect(await workspaces.strangers(root)).toMatchObject({ keyIs: 'not-kept' });
 });
 
 it('stops what it runs when the project is closed, and says nothing of it', async () => {

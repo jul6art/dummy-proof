@@ -123,6 +123,7 @@ import {
   deliveryOf,
   fillIdentity,
   goOn,
+  hasToRun,
   imagesLeft,
   initRepository,
   isProvenHere,
@@ -192,6 +193,7 @@ import type {
   Given,
   Identity,
   Keeping,
+  KeyState,
   Language,
   Logs,
   Look,
@@ -707,9 +709,18 @@ export class Workspaces {
       if (!gate || !this.isToRead(path, gate)) return;
       if (await this.isToWait(path, project)) return;
       this.changed(path);
-      const lost = await proveAgain(project, place, { env: await this.environment(), signal: stop.signal });
-      if (stop.signal.aborted) return;
-      this.wasRead.set(path, (await gateOf(project, place)).print);
+      const options = { env: await this.environment(), signal: stop.signal };
+      const lost: string[] = [];
+      let now = gate;
+      // Another proof written meanwhile is not one that was read. Still another after that waits for the next change.
+      for (let turn = 0; turn < 2; turn++) {
+        lost.push(...(await proveAgain(project, place, options)));
+        if (stop.signal.aborted) return;
+        now = await gateOf(project, place);
+        if (now.open && !(await isProvenHere(project, place))) continue;
+        this.wasRead.set(path, now.print);
+        break;
+      }
       this.changed(path);
       await this.free(
         path,
@@ -724,7 +735,7 @@ export class Workspaces {
   /** Whether something is left to run, and an agent is at work: it changes the files meanwhile. */
   private async isToWait(path: string, project: Project): Promise<boolean> {
     if (!this.hasAgent(path) || this.doing(path, await turnOf(project)) === 'reading') return false;
-    return !(await isProvenHere(project, placeAtWork(await readState(project))));
+    return hasToRun(project, placeAtWork(await readState(project)));
   }
 
   /** Whether the gate at work is open, and the app has not read it as it is. */
@@ -769,14 +780,14 @@ export class Workspaces {
     return { pack: { name, version, description }, commands, print };
   }
 
-  /** Whether the system keeps the key that signs what the person does, or it is lost when the app closes. */
-  isKeyKept = true;
+  /** What the system does with the key that signs what the person does. */
+  keyIs: KeyState = 'kept';
 
   /** What says to be of the person in this project, or of the app, and was not done from here. */
   async strangers(path: string): Promise<StrangersSeen | undefined> {
     const project = await this.open(path);
     const found = project && (await strangersOf(project));
-    return found && { ...found, isKeyKept: this.isKeyKept };
+    return found && { ...found, keyIs: this.keyIs };
   }
 
   async answerStrangers(path: string, print: string, isTaken: boolean): Promise<Outcome> {

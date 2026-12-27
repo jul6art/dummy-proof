@@ -1,5 +1,6 @@
-// The key that signs what the person does. The system keeps it: a program of the agent that finds its file can do nothing
-// with it, and it is never given to another program.
+// The key that signs what the person does. The system locks its file, and the app gives it to no other program. How well it
+// is locked depends on the system: on macOS, from the other programs of the person too. On Windows, from the other people of
+// the computer alone, and on Linux, as its keyring does.
 import {
   createPrivateKey,
   createPublicKey,
@@ -9,6 +10,7 @@ import {
 } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { Keys } from '@dummy-proof/engine';
+import type { KeyState } from './api.ts';
 
 /** What the system does for the app: the keychain, or what stands for it. */
 export interface Vault {
@@ -37,20 +39,20 @@ async function keep(file: string, vault: Vault, secret: KeyObject): Promise<void
  * The keys of this installation, made the first time. When the system does not open the ones that are there, or keeps
  * nothing, they last as long as the app is open: the file stays as it is, for the day when it opens again.
  */
-export async function keysIn(file: string, vault: Vault): Promise<{ keys: Required<Keys>; isKept: boolean }> {
+export async function keysIn(file: string, vault: Vault): Promise<{ keys: Required<Keys>; keyIs: KeyState }> {
   try {
-    if (!(await vault.isThere())) return { keys: keysOf(make()), isKept: false };
+    if (!(await vault.isThere())) return { keys: keysOf(make()), keyIs: 'not-kept' };
     if (!existsSync(file)) {
       const secret = make();
       await keep(file, vault, secret);
-      return { keys: keysOf(secret), isKept: true };
+      return { keys: keysOf(secret), keyIs: 'kept' };
     }
     const { text, isOld } = await vault.open(readFileSync(file));
     const secret = createPrivateKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'pkcs8' });
     if (isOld) await keep(file, vault, secret).catch(console.error);
-    return { keys: keysOf(secret), isKept: true };
+    return { keys: keysOf(secret), keyIs: 'kept' };
   } catch (error) {
     console.error(error);
-    return { keys: keysOf(make()), isKept: false };
+    return { keys: keysOf(make()), keyIs: existsSync(file) ? 'closed' : 'not-kept' };
   }
 }

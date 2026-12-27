@@ -779,10 +779,10 @@ async function open(): Promise<void> {
     window.loadURL(`${origin}/index.html#project=${encodeURIComponent(path)}`).catch(console.error);
     return window;
   });
-  const { keys, isKept } = await keysIn(join(app.getPath('userData'), 'person.key'), vault);
+  const { keys, keyIs } = await keysIn(join(app.getPath('userData'), 'person.key'), vault);
   useKeys(keys);
   const projects = serveProjects(windows, language);
-  projects.workspaces.isKeyKept = isKept;
+  projects.workspaces.keyIs = keyIs;
   images = projects.workspaces.images;
   projects.workspaces.ring = ringIn(windows, projects.list, { language, hasNotices: serveAlerts() });
   const lineOf = serveCosts();

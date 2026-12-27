@@ -32,7 +32,7 @@ const signed = ({ key, sign }: { key: string; sign: (text: string) => string }) 
 it('makes the keys once, and has the system keep the one that signs', async () => {
   const first = await keysIn(file, vault);
   const again = await keysIn(file, vault);
-  expect(first.isKept).toBe(true);
+  expect(first.keyIs).toBe('kept');
   expect(again.keys.key).toBe(first.keys.key);
   expect(isSignedBy(signed(again.keys), first.keys.key)).toBe(true);
   const kept = readFileSync(file);
@@ -46,16 +46,19 @@ it('has other keys for as long as it is open when the system does not give them,
   const { keys } = await keysIn(file, vault);
   const before = readFileSync(file);
   const closed = { ...vault, open: async () => Promise.reject(new Error('The person said no')) };
-  for (const one of [closed, { ...vault, isThere: async () => false }]) {
+  for (const [one, keyIs] of [
+    [closed, 'closed'],
+    [{ ...vault, isThere: async () => false }, 'not-kept'],
+  ] as const) {
     const other = await keysIn(file, one);
-    expect(other.isKept).toBe(false);
+    expect(other.keyIs).toBe(keyIs);
     expect(other.keys.key).not.toBe(keys.key);
     expect(isSignedBy(signed(other.keys), other.keys.key)).toBe(true);
     expect(readFileSync(file)).toEqual(before);
   }
   expect((await keysIn(file, vault)).keys.key).toBe(keys.key);
   writeFileSync(file, 'Something else');
-  expect((await keysIn(file, vault)).isKept).toBe(false);
+  expect((await keysIn(file, vault)).keyIs).toBe('closed');
   expect(readFileSync(file, 'utf8')).toBe('Something else');
 });
 

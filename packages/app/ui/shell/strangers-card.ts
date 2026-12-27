@@ -20,13 +20,17 @@ const acts: Record<string, PlainKey> = {
   look: 'strangers.act.look',
   adopt: 'strangers.act.adopt',
   return: 'strangers.act.return',
+  'take-out': 'strangers.act.take-out',
+  deliver: 'strangers.act.deliver',
 };
 const origins = {
   nobody: 'strangers.from.nobody',
   elsewhere: 'strangers.from.elsewhere',
   changed: 'strangers.from.changed',
 } as const satisfies Record<Stranger['from'], PlainKey>;
-/** Enough to know what it is about. The others are counted. */
+/** What opens no gate, and lets nothing stand for proven. Each one of the others is shown, however many. */
+const quiet = ['answer', 'correct', 'refuse', 'refuse-change', 'remark', 'return'];
+/** Of these, enough to know what they are about: the rest is counted. */
 const most = 12;
 
 /**
@@ -41,7 +45,8 @@ const most = 12;
       <dp-card>
         <h2>{{ 'strangers.title' | t }}</h2>
         <p>{{ 'strangers.why' | t }}</p>
-        <ul class="strangers">
+        <!-- Long, it is gone through with the keyboard too. -->
+        <ul class="strangers" tabindex="0" [attr.aria-label]="'strangers.title' | t">
           @for (one of shown(); track one.print) {
             <li>
               <strong>{{ one.act }}</strong>
@@ -63,7 +68,9 @@ const most = 12;
         @if (state().length > 0) {
           <p>{{ 'strangers.closed' | t }}</p>
         }
-        @if (!found.isKeyKept) {
+        @if (found.keyIs === 'closed') {
+          <p>{{ 'strangers.key.closed' | t }}</p>
+        } @else if (found.keyIs === 'not-kept') {
           <p>{{ 'strangers.key' | t }}</p>
         }
         @if (hasFailed()) {
@@ -93,29 +100,34 @@ export class StrangersCard {
   private readonly translator = inject(Translator);
 
   /** The last ones first: what a program has just written is what the person did not expect. */
+  private readonly read = computed(() => {
+    const lines = (this.strangers()?.lines ?? []).toReversed();
+    const few = lines.filter(({ act }) => quiet.includes(act)).slice(0, most);
+    return lines.filter((one) => !quiet.includes(one.act) || few.includes(one));
+  });
   protected readonly shown = computed(() =>
-    (this.strangers()?.lines ?? [])
-      .toReversed()
-      .slice(0, most)
-      .map(({ print, at, act, from, place, about, words }) => {
-        const where = place && ('batch' in place ? place.batch : this.stage(place.stage));
-        const what = this.translator.text(acts[act] ?? 'strangers.act.other');
-        return {
-          print,
-          act: [what, ...[about, where].flatMap((one) => (one ? [drawn(one)] : []))].join(' · '),
-          words: words && drawn(words),
-          when: Number.isNaN(Date.parse(at)) ? '—' : this.translator.date(at),
-          from: origins[from],
-        };
-      }),
+    this.read().map(({ print, at, act, from, place, about, words }) => {
+      const where = place && ('batch' in place ? place.batch : this.stage(place.stage));
+      const what = this.translator.text(acts[act] ?? 'strangers.act.other');
+      return {
+        print,
+        act: [what, ...[about, where].flatMap((one) => (one ? [drawn(one)] : []))].join(' · '),
+        words: words && drawn(words),
+        when: Number.isNaN(Date.parse(at)) ? '—' : this.translator.date(at),
+        from: origins[from],
+      };
+    }),
   );
-  protected readonly more = computed(() => Math.max(0, (this.strangers()?.lines.length ?? 0) - most));
+  protected readonly more = computed(() => (this.strangers()?.lines.length ?? 0) - this.read().length);
   protected readonly state = computed(() => {
-    const { stages = [], batches = [], checklist } = this.strangers() ?? {};
+    const { stages = [], batches = [], checklist, out = [], reference, gone } = this.strangers() ?? {};
     return [
       ...stages.map((stage) => this.translator.text('strangers.stage', { stage: this.stage(stage) })),
       ...batches.map((batch) => this.translator.text('strangers.batch', { batch: drawn(batch) })),
       ...(checklist ? [this.translator.text('strangers.checklist')] : []),
+      ...out.map((batch) => this.translator.text('strangers.out', { batch: drawn(batch) })),
+      ...(reference ? [this.translator.text('strangers.reference')] : []),
+      ...(gone ? [this.translator.text('strangers.gone', { count: gone.length })] : []),
     ];
   });
 

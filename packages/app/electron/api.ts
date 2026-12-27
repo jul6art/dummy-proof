@@ -193,9 +193,14 @@ export interface Waiting {
 
 /** What was not done from this app, and that the person takes on or leaves out. */
 export interface StrangersSeen extends Strangers {
-  /** The system keeps the key that signs what they do. Otherwise, all of it is a stranger the next time. */
-  isKeyKept: boolean;
+  keyIs: KeyState;
 }
+
+/**
+ * What the system does with the key that signs what they do. `not-kept`: it has nowhere to put it. `closed`: it does not open
+ * the one that is there. In both, what they do now is a stranger the next time.
+ */
+export type KeyState = 'kept' | 'not-kept' | 'closed';
 
 /** The gate of a stage, or of a batch, as the engine reads it: a file that says a box is ticked is not believed. */
 export interface Checklist extends Gate {

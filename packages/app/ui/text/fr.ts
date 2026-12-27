@@ -428,7 +428,9 @@ export const fr: Catalogue = {
   'strangers.act.choose': 'Vous avez choisi une maquette',
   'strangers.act.look': 'Vous avez regardé des écrans',
   'strangers.act.adopt': 'Vous avez pris en charge le code présent',
-  'strangers.act.return': 'Retour à un lot',
+  'strangers.act.return': 'Vous êtes revenu à un lot',
+  'strangers.act.take-out': "Vous avez retiré des points d'un rapport",
+  'strangers.act.deliver': 'Vous avez produit le dossier de livraison',
   'strangers.act.other': 'Vous avez dit quelque chose',
   'strangers.from.nobody': 'signé par personne',
   'strangers.from.elsewhere': 'signé par une autre installation',
@@ -437,10 +439,16 @@ export const fr: Catalogue = {
   'strangers.stage': "Le projet dit que l'{stage} est finie, et vous ne l'avez pas signée ici",
   'strangers.batch': "Le projet dit que le lot {batch} est fini, et l'application ne l'a pas clos",
   'strangers.checklist': "La checklist de la porte en cours n'est pas celle que l'application a écrite",
+  'strangers.out': "Le lot {batch} ne sera pas fait, et vous ne l'avez pas retiré",
+  'strangers.reference':
+    "Ce qu'étaient les fichiers au début de cette étape n'est pas ce que l'application a écrit",
+  'strangers.gone': 'Des lignes que vous avez écrites ici manquent : {count}',
   'strangers.more': 'Et {count} de plus, avant celles-ci.',
   'strangers.closed': "La porte reste fermée tant que ce n'est pas réglé.",
   'strangers.key':
     "Ce système ne garde pas la clé qui signe vos gestes : la question reviendra au prochain démarrage de l'application.",
+  'strangers.key.closed':
+    "Le système n'a pas ouvert la clé de cette application : ce que vous faites est signé avec une clé qui dure jusqu'à sa fermeture. Autorisez l'accès au trousseau, puis relancez-la.",
   'strangers.take': "C'était moi : je le reprends",
   'strangers.leave': "Ce n'était pas moi : à laisser de côté",
   'strangers.failed': "Votre réponse n'a pas pu être gardée. Réessayez.",
