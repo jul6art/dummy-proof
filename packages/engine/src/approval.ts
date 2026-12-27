@@ -1,13 +1,12 @@
 import { chmod } from 'node:fs/promises';
 import type { Place } from './checklist.ts';
-import { EngineError, unlessOutside } from './errors.ts';
+import { EngineError } from './errors.ts';
 import { alone, append, inside, write } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import { kitOf, ownLicense } from './kit.ts';
 import { isLicense, lacksLicense } from './licenses.ts';
 import type { PackSources } from './packs.ts';
 import type { Project } from './project.ts';
-import { prove } from './prove.ts';
 import { isText } from './questions.ts';
 import { looksSecret } from './secrets.ts';
 import { settle } from './settle.ts';
