@@ -149,6 +149,8 @@ export const en = {
   'effort.max': 'maximum',
   'settings.project': 'Project',
   'settings.about': 'About',
+  'settings.about.versions': 'The app does not look for a new version by itself.',
+  'settings.about.see': 'See the versions',
   'settings.about.agent':
     'It runs the agent that you installed, with your own sign-in, and changes nothing in it.',
   'settings.about.private':
@@ -203,7 +205,8 @@ export const en = {
   'identity.local.clone': 'another computer that clones the repository does not have them.',
   'identity.failed': 'The identity sheet could not be read.',
   'refused.damaged': 'This is not something this field can hold. Nothing was recorded.',
-  'refused.secret': 'This looks like a key or a password, and the sheet is committed. Nothing was recorded.',
+  'refused.secret':
+    'This looks like a key or a password, and what you write here is committed. Nothing was recorded.',
   'refused.exists':
     'Git says something else already: the repository has another address, or it holds these documents. Nothing was changed.',
   'refused.not-at-work': 'The kickoff is over: this does not change any more.',

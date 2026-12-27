@@ -257,6 +257,9 @@ describe('the settings on screen', () => {
     await press(page, 'About');
     expect(page.textContent).toContain('Dummy-Proof 1.2.3');
     expect(page.textContent).toContain('no telemetry');
+    const versions = [...page.querySelectorAll('a')].find((one) => one.textContent === 'See the versions');
+    expect(versions?.getAttribute('href')).toMatch(/^https:\/\/github\.com\/.+\/releases$/);
+    expect(versions?.target).toBe('_blank');
     // Without a project behind, there is nothing of a project.
     workbench.leave();
     await settle();

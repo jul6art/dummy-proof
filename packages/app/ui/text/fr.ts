@@ -152,6 +152,8 @@ export const fr: Catalogue = {
   'effort.max': 'maximal',
   'settings.project': 'Projet',
   'settings.about': 'À propos',
+  'settings.about.versions': "L'application ne cherche pas de nouvelle version d'elle-même.",
+  'settings.about.see': 'Voir les versions',
   'settings.about.agent':
     "Il fait tourner l'agent que vous avez installé, avec votre connexion, et n'y change rien.",
   'settings.about.private':
@@ -209,7 +211,7 @@ export const fr: Catalogue = {
   'identity.failed': "La fiche d'identité n'a pas pu être lue.",
   'refused.damaged': "Ce champ ne peut pas contenir cela. Rien n'a été enregistré.",
   'refused.secret':
-    "Cela ressemble à une clé ou à un mot de passe, et la fiche est commitée. Rien n'a été enregistré.",
+    "Cela ressemble à une clé ou à un mot de passe, et ce que vous écrivez ici est commité. Rien n'a été enregistré.",
   'refused.exists':
     "Git dit déjà autre chose : le dépôt a une autre adresse, ou il contient ces documents. Rien n'a changé.",
   'refused.not-at-work': "L'accueil est terminé : cela ne change plus.",

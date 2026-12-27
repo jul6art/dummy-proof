@@ -122,6 +122,10 @@ import { Workbench } from './workbench';
           @case ('about') {
             <dp-card class="settings-card">
               <p><strong>Dummy-Proof {{ version() }}</strong></p>
+              <p>
+                {{ 'settings.about.versions' | t }}
+                <a [href]="versions" target="_blank" rel="noopener">{{ 'settings.about.see' | t }}</a>
+              </p>
               <p>{{ 'settings.about.agent' | t }}</p>
               <p>{{ 'settings.about.private' | t }}</p>
               <p>
@@ -157,6 +161,8 @@ export class SettingsPage {
     { signal: 'waits', label: 'settings.event.waits' },
     { signal: 'blocked', label: 'settings.event.blocked' },
   ];
+  /** Opened in the browser of the person: the app itself asks the network nothing. */
+  protected readonly versions = 'https://github.com/jul6art/dummy-proof/releases';
   /** Its name is the same everywhere. */
   protected readonly license = 'PolyForm Strict 1.0.0';
   /** Each one in its own words, for who does not read the other. */
