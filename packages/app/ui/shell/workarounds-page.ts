@@ -9,9 +9,10 @@ import { BRIDGE } from './preferences';
 import { refusalOf } from './requests';
 import { Workbench } from './workbench';
 
-type Rank = 'ready' | 'failed' | 'in-place';
-const ranks: Rank[] = ['ready', 'failed', 'in-place'];
-const rankOf = ({ looked }: Standing): Rank => looked?.state ?? 'in-place';
+/** Unknown: the app has not looked, or no program can. It is not said to be in place. */
+type Rank = 'ready' | 'failed' | 'unknown' | 'in-place';
+const ranks: Rank[] = ['ready', 'failed', 'unknown', 'in-place'];
+const rankOf = ({ looked }: Standing): Rank => looked?.state ?? 'unknown';
 
 const whys: Record<NonNullable<NonNullable<Standing['looked']>['why']>, PlainKey> = {
   'not-agreed': 'workarounds.why.not-agreed',
@@ -33,6 +34,9 @@ const whys: Record<NonNullable<NonNullable<Standing['looked']>['why']>, PlainKey
       @if (all()) {
         <p class="workaround-counts" role="status">
           <dp-chip>{{ 'workarounds.count' | t: { count: counts().standing } }}</dp-chip>
+          @if (counts().unknown; as count) {
+            <dp-chip>{{ 'workarounds.count.unknown' | t: { count } }}</dp-chip>
+          }
           @if (counts().ready; as count) {
             <dp-chip tone="accent">{{ 'workarounds.count.ready' | t: { count } }}</dp-chip>
           }
@@ -149,7 +153,12 @@ export class WorkaroundsPage {
   );
   protected readonly counts = computed(() => {
     const count = (rank: Rank) => this.sorted().filter((one) => rankOf(one) === rank).length;
-    return { standing: count('in-place'), ready: count('ready'), failed: count('failed') };
+    return {
+      standing: count('in-place'),
+      unknown: count('unknown'),
+      ready: count('ready'),
+      failed: count('failed'),
+    };
   });
   protected readonly hasLookups = computed(() => (this.all() ?? []).some(({ lookup }) => lookup));
   protected readonly isLooking = signal(false);
@@ -194,13 +203,15 @@ export class WorkaroundsPage {
     const rank = rankOf(one);
     if (rank === 'ready') return 'workarounds.ready';
     if (one.status === 'to-check') return 'workarounds.to-check';
-    return rank === 'failed' ? 'workarounds.no-answer' : 'workarounds.in-place';
+    if (rank === 'failed') return 'workarounds.no-answer';
+    if (rank === 'in-place') return 'workarounds.in-place';
+    return one.lookup ? 'workarounds.unchecked' : 'workarounds.registered';
   }
 
   protected toneOf(one: Standing): 'accent' | 'bad' | 'quiet' {
     const state = this.stateOf(one);
     if (state === 'workarounds.no-answer') return 'bad';
-    return state === 'workarounds.in-place' ? 'quiet' : 'accent';
+    return state === 'workarounds.ready' || state === 'workarounds.to-check' ? 'accent' : 'quiet';
   }
 
   protected askOf({ looked }: Standing): PlainKey {

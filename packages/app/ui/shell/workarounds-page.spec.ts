@@ -94,10 +94,10 @@ async function show(
 describe('the register of the workarounds', () => {
   it('has a card for each one, with where it is and what it waits for, and the rest once it is asked for', async () => {
     const { page, cards, press } = await show([pinned, ignored]);
-    expect(page.querySelector('[role=status]')?.textContent).toContain('2 in place');
+    expect(page.querySelector('[role=status]')?.textContent).toMatch(/0 in place\s*2 not checked by the app/);
     const [first, second] = cards();
     expect(first).toBe(
-      'in place W-1 Cache <b>pinned</b> Where docker/Dockerfilecomposer.json Its check A version is published Last check no program can tell, somebody has to look View Have it checked',
+      'on the register W-1 Cache <b>pinned</b> Where docker/Dockerfilecomposer.json Its check A version is published Last check no program can tell, somebody has to look View Have it checked',
     );
     // Somebody waits for an answer already.
     expect(second).toMatch(/^to check W-3 .* View Looked at$/);
@@ -119,13 +119,13 @@ describe('the register of the workarounds', () => {
     // They looked by themselves.
     await press('Looked at W-1');
     expect(bridge.checkWorkaround).toHaveBeenLastCalledWith('/work/clinic', 'W-1', false);
-    expect(cards()[0]).toMatch(/^in place .* Have it checked$/);
+    expect(cards()[0]).toMatch(/^on the register .* Have it checked$/);
     expect(page.querySelector('[role=alert]')).toBeNull();
     TestBed.resetTestingModule();
     const other = await show([pinned], 'changed');
     await other.press('Have it checked W-1');
     expect(other.page.querySelector('[role=alert]')?.textContent?.trim()).toBeTruthy();
-    expect(other.cards()[0]).toMatch(/^in place/);
+    expect(other.cards()[0]).toMatch(/^on the register/);
   });
 
   const button = (page: HTMLElement, name: string) =>
@@ -133,12 +133,15 @@ describe('the register of the workarounds', () => {
 
   it('looks them all up again, and has one that is ready to go removed by the agent', async () => {
     const { page, bridge, cards, press } = await show([pinned, { ...ignored, status: 'in-place', lookup }]);
-    expect(cards()[1]).toContain('Last check not yet');
+    const waiting = cards().find((one) => one?.includes('W-3'));
+    expect(waiting).toMatch(/^not checked yet .* Last check not yet/);
     button(page, 'Run the check again')?.click();
     await vi.waitFor(() => expect(cards()[0]).toMatch(/^ready to remove W-3 .* View Have it removed$/));
     expect(bridge.lookUp).toHaveBeenCalledExactlyOnceWith('/work/clinic');
     expect(cards()[0]).toMatch(/Last check Jan 12, 2026, 9:30.AM: 2\.4\.0/);
-    expect(page.querySelector('[role=status]')?.textContent).toMatch(/1 in place\s*1 ready to remove/);
+    expect(page.querySelector('[role=status]')?.textContent).toMatch(
+      /1 not checked by the app\s*1 ready to remove/,
+    );
     await press('View W-3');
     expect(cards()[0]).toContain('Checked with git "a b"');
     await press('Have it removed W-3');
@@ -158,7 +161,9 @@ describe('the register of the workarounds', () => {
       /^check failed W-3 .*its command ended with an error.* Not there any more composer\.json/,
     );
     expect(cards()[0]).not.toContain('in place');
-    expect(page.querySelector('[role=status]')?.textContent).toMatch(/1 in place\s*1 not checked/);
+    expect(page.querySelector('[role=status]')?.textContent).toMatch(
+      /1 not checked by the app\s*1 with a failed check/,
+    );
   });
 
   it('has nothing to run again when no program can tell', async () => {
@@ -171,7 +176,7 @@ describe('the register of the workarounds', () => {
     expect(cards()).toEqual(['None. The agent writes one down the day it puts it in the code.']);
     await change([pinned]);
     expect(cards()).toHaveLength(1);
-    expect(page.querySelector('[role=status]')?.textContent).toContain('1 in place');
+    expect(page.querySelector('[role=status]')?.textContent).toContain('1 not checked by the app');
     await change({ line: 12 });
     expect(cards()).toEqual([]);
     expect(page.querySelector('[role=alert]')?.textContent).toContain('line 12 of docs/workarounds.md');
@@ -183,7 +188,7 @@ describe('the register of the workarounds', () => {
     const { page, cards } = await show([pinned], 'kept', 'fr');
     expect(page.querySelector('h2')?.textContent).toBe('Registre des contournements');
     expect(cards()[0]).toMatch(
-      /^en place W-1 .*Son contrôle A version is published Dernier contrôle aucun programme ne peut le dire, quelqu'un doit regarder Voir Faire vérifier$/,
+      /^au registre W-1 .*Son contrôle A version is published Dernier contrôle aucun programme ne peut le dire, quelqu'un doit regarder Voir Faire vérifier$/,
     );
   });
 });
