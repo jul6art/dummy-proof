@@ -134,7 +134,9 @@ describe('what the agent writes', () => {
     expect(await refusalToTouch(project, costs)).toContain(theirs);
     // What it is started with, where its hooks could be turned off for the next time.
     const session = join(dirname(file), 'session.json');
-    expect(await refusalToWrite(project, session)).toContain(theirs);
+    // And what decides of what they spend.
+    const chosen = join(dirname(file), 'models.json');
+    for (const one of [session, chosen]) expect(await refusalToWrite(project, one), one).toContain(theirs);
     expect(await refusalToWrite(project, file)).toContain(theirs);
     expect(await refusalToTouch(project, file)).toContain(theirs);
     for (const command of [
@@ -145,6 +147,8 @@ describe('what the agent writes', () => {
       `echo '{}' > "${costs}"`,
       'cat $DUMMY_PROOF_COSTS',
       `cp other.json "${session}"`,
+      `echo '{}' > "${chosen}"`,
+      'cat $DUMMY_PROOF_MODELS',
     ]) {
       expect(await refusalToRun(project, command), command).toContain(theirs);
     }

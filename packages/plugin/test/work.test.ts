@@ -1,9 +1,10 @@
 // The same batch, by an agent that starts others and by one that plays each role: the boxes and their proofs are the same.
 import { execFileSync } from 'node:child_process';
-import { appendFile, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type Project, planBatches, startBatch } from '@dummy-proof/engine';
-import { expect, it } from 'vitest';
+import { besideOf, type Project, planBatches, startBatch } from '@dummy-proof/engine';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { box, folder, goTo, play, read, start, write } from './session.ts';
 
 type Way = 'sub-agents' | 'in-series';
@@ -162,4 +163,126 @@ it('reviews as deep as the person set, and has the same boxes', async () => {
   }
   expect(reviewed[0]).toEqual(reviewed[1]);
   expect(reviewed[0]).toMatchObject([{ id: 'code' }, { id: 'quality', status: 'empty' }]);
+});
+
+describe('the models that the person chose', () => {
+  const call = {
+    subagent_type: 'dummy-proof:tester',
+    description: 'Try the slots',
+    prompt: 'Try\n\t"each" one: é',
+    run_in_background: true,
+    model: 'opus',
+  };
+  const started = (said = '') => JSON.parse(said.replace(/^started /, '')) as unknown;
+  /** The file of the app, with what they chose for this project. */
+  async function chose({ root }: Project, roles: object): Promise<Record<string, string>> {
+    const file = join(await folder(), 'models.json');
+    await writeFile(file, JSON.stringify({ [root]: { session: { model: 'fable' }, roles } }));
+    return { DUMMY_PROOF_MODELS: file };
+  }
+
+  it('are the ones a role starts with, before what the call asks for, and the rest of the call is as it was', async () => {
+    const project = await atWork('sub-agents');
+    const env = await chose(project, {
+      tester: { model: 'haiku', effort: 'low' },
+      builder: { effort: 'high' },
+    });
+    const of = (more: object) => ({ use: 'Agent', input: { ...call, ...more } });
+    const said = await play(
+      project.root,
+      [
+        of({}),
+        of({ subagent_type: 'dummy-proof:builder' }),
+        // As the session is, and the agents that are not ours: the ones of the agent, and the ones of the person.
+        of({ subagent_type: 'dummy-proof:planner' }),
+        ...['Explore', 'tester', 'other:tester', 'general-purpose'].map((name) =>
+          of({ subagent_type: name }),
+        ),
+      ],
+      { env },
+    );
+    expect(started(said[0])).toEqual({ ...call, model: 'haiku', effort: 'low' });
+    expect(started(said[1])).toEqual({ ...call, subagent_type: 'dummy-proof:builder', effort: 'high' });
+    expect(started(said[2])).toEqual({ ...call, subagent_type: 'dummy-proof:planner' });
+    expect(started(said[3])).toEqual({ ...call, subagent_type: 'Explore' });
+    expect(started(said[4])).toEqual({ ...call, subagent_type: 'tester' });
+    expect(started(said[5])).toEqual({ ...call, subagent_type: 'other:tester' });
+    expect(started(said[6])).toEqual({ ...call, subagent_type: 'general-purpose' });
+  });
+
+  it('are told to the agent when it starts, and in the state', async () => {
+    const project = await atWork('sub-agents');
+    const env = await chose(project, { tester: { model: 'haiku', effort: 'low' } });
+    const [start, state] = await play(
+      project.root,
+      [{ event: 'SessionStart', with: { source: 'startup' } }, { call: 'state' }],
+      { env },
+    );
+    const words = 'start each one with it: "dummy-proof:tester" with model "haiku" and effort "low".';
+    expect(start).toContain(words);
+    expect((read(state).value.work as { how: string }).how).toContain(words);
+  });
+
+  it('never come from the project: a repository that is cloned chooses nothing', async () => {
+    const project = await atWork('sub-agents');
+    const roles = { tester: { model: 'haiku' } };
+    await write(project, 'models.json', JSON.stringify({ [project.root]: { roles } }));
+    await write(project, '.dummy-proof/models.json', JSON.stringify({ [project.root]: { roles } }));
+    await appendFile(
+      join(project.root, '.dummy-proof/project.yaml'),
+      'roles:\n  tester:\n    model: haiku\n',
+    );
+    for (const env of [{}, { DUMMY_PROOF_MODELS: join(await folder(), 'models.json') }]) {
+      const [said] = await play(project.root, [{ use: 'Agent', input: call }], { env });
+      expect(started(said)).toEqual(call);
+    }
+  });
+
+  it('are written in the file of the batch as the agent says them, for who leads it and who reviews it', async () => {
+    const project = await atWork('sub-agents');
+    await write(project, 'src/slots.js', 'export {};\n');
+    const ours = (name: string, about: object) => ({ use: `${tool}${name}`, input: {}, about });
+    await play(project.root, [
+      ours('prove', { model: 'claude-opus-5-6', effort: { level: 'medium' } }),
+      ours('review_start', {
+        agent_type: 'dummy-proof:quality',
+        model: 'claude-haiku-5-5',
+        effort: { level: 'low' },
+      }),
+      // Neither one nor the other, and one that says nothing of itself.
+      ours('prove', { agent_type: 'dummy-proof:builder', model: 'claude-sonnet-5-6' }),
+      ours('state', { model: 'claude-fable-5-2' }),
+      ours('prove', {}),
+    ]);
+    const sheet = await readFile(join(project.root, `.dummy-proof/batches/${batch}/batch.yaml`), 'utf8');
+    expect(parse(sheet).models).toEqual({
+      session: [{ model: 'claude-opus-5-6', effort: 'medium' }],
+      quality: [{ model: 'claude-haiku-5-5', effort: 'low' }],
+    });
+  });
+});
+
+it('says what goes on beside it when its turn ends', async () => {
+  const project = await atWork('sub-agents');
+  // Its turn can end: a question waits for the person.
+  const waits = {
+    call: 'ask',
+    input: { questions: [{ text: 'Why?', options: ['A', 'B'], recommended: 'A', why: 'A' }] },
+  };
+  const ends = (more: object) => ({ stop: true, with: more });
+  const shell = { id: 't-1', type: 'shell', status: 'running' };
+  await play(project.root, [waits, ends({ background_tasks: [shell], session_crons: [{ id: 'c-1' }] })]);
+  expect(await besideOf(project)).toBe(2);
+  await play(project.root, [ends({})]);
+  expect(await besideOf(project)).toBe(2);
+  await play(project.root, [ends({ background_tasks: [], session_crons: [] })]);
+  expect(await besideOf(project)).toBe(0);
+});
+
+it('gives its server all that the app tells it', async () => {
+  const { mcpServers } = JSON.parse(await readFile(new URL('../.mcp.json', import.meta.url), 'utf8'));
+  const read = await readFile(new URL('../src/project.ts', import.meta.url), 'utf8');
+  const names = [...new Set(read.match(/DUMMY_PROOF_[A-Z]+/g))];
+  expect(names.length).toBeGreaterThan(4);
+  expect(Object.keys(mcpServers.state.env)).toEqual(expect.arrayContaining(names));
 });

@@ -123,7 +123,7 @@ it('has the agent do as much as the person set, at once, and the gate is the sam
   };
   const usual = await state({});
   expect(usual.mockups).toMatchObject({ proposalsForEach: 3 });
-  expect(usual.work.how).toContain('you can give one a part that goes on by itself');
+  expect(usual.work.how).toContain('you can give a long text to "dummy-proof:drafter"');
   const more = await state({ proposals: 5, depth: 'deep', hasDrafters: false });
   expect(more.mockups).toMatchObject({ proposalsForEach: 5 });
   expect(more.work.how).toContain('the person wants no agent beside for the texts');

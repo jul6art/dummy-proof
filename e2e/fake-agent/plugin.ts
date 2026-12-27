@@ -20,6 +20,8 @@ export interface Outcome {
   refused?: string;
   /** A hook gave the permission: the real one does not ask the person. */
   isAllowed?: true;
+  /** What a hook puts in the place of all that the tool was given. */
+  input?: Json;
   /** What the hooks tell the agent. */
   context?: string;
 }
@@ -90,6 +92,7 @@ export class Plugin {
       if (own.permissionDecision === 'deny') return { refused: String(own.permissionDecisionReason) };
       if (said.decision === 'block') return { refused: String(said.reason) };
       if (own.permissionDecision === 'allow') return { isAllowed: true };
+      if (own.updatedInput) return { input: Object(own.updatedInput) };
       return typeof own.additionalContext === 'string' ? { context: own.additionalContext } : {};
     } catch {
       // Most failures let the action go on. A hook that is a gate says so.

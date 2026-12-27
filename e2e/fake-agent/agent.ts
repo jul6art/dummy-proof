@@ -47,7 +47,7 @@ function statusLine(numbers: object): string {
 /**
  * Does one thing the real agent does, and says what came of it:
  *   { "use": "Write", "input": {…} }       uses one of its own tools, if no hook refuses; "about": what it tells of its session
- *   { "stop": true }                       ends its turn, if no hook sends it back
+ *   { "stop": true, "with": {} }           ends its turn, if no hook sends it back
  *   { "event": "SessionStart", "with": {} } tells the hooks of anything else
  *   { "status": {…} }                       has its status line run, with these numbers
  *   { "tools": true }                      lists the tools of the server
@@ -64,10 +64,15 @@ async function act(step: Record<string, unknown>): Promise<string> {
     if (outcome.refused !== undefined) return told(outcome, '');
     if (step.use === 'Write') await writeFile(String(input.file_path), String(input.content));
     if (step.use === 'Bash') execSync(String(input.command), { stdio: 'ignore' });
+    // Nobody is started: it says with what one would have been.
+    if (step.use === 'Agent') return `started ${JSON.stringify(outcome.input ?? input)}`;
     const done = outcome.isAllowed ? 'done, and nobody was asked' : 'done';
     return told(await plugin().tell('PostToolBatch', { tool_calls: [] }), done);
   }
-  if (step.stop) return told(await plugin().tell('Stop', { stop_hook_active: false }), 'stopped');
+  if (step.stop) {
+    const about = { stop_hook_active: false, ...Object(step.with) };
+    return told(await plugin().tell('Stop', about), 'stopped');
+  }
   if (typeof step.event === 'string') return told(await plugin().tell(step.event, Object(step.with)), 'told');
   if (step.status) return statusLine(Object(step.status));
   if (step.tools) return JSON.stringify(await plugin().request('tools/list', {}));

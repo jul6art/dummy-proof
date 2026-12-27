@@ -52,7 +52,7 @@ import {
   workOf,
   writableNow,
 } from '@dummy-proof/engine';
-import { costsNow, packSources } from './project.ts';
+import { costsNow, modelsNow, packSources } from './project.ts';
 import { wayOf } from './reviewing.ts';
 
 interface Tool {
@@ -70,7 +70,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
   const { open, strays, boxes } = await gateOf(project, place);
-  const [work, costs] = await Promise.all([workOf(project), costsNow()]);
+  const [work, costs, models] = await Promise.all([workOf(project), costsNow(), modelsNow(project)]);
   return {
     stage,
     status,
@@ -90,7 +90,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
-    work: { way: work, how: wayOf(work, costs.hasDrafters) },
+    work: { way: work, how: wayOf(work, costs.hasDrafters, models.roles) },
     // What the person opened to it, out of the project.
     readings: (await readingsOf(project)).flatMap(({ path, as, state }) =>
       state === 'open' ? [{ path, as }] : [],

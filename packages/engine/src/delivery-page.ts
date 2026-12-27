@@ -3,6 +3,7 @@ import type { Place } from './checklist.ts';
 import type { DeliveredBatch, Delivery } from './delivery.ts';
 import type { Count } from './junit.ts';
 import { type Block, blocksOf, drawn, type Inline } from './markdown.ts';
+import type { Ran } from './models.ts';
 
 const en = {
   title: 'Delivery record',
@@ -47,6 +48,9 @@ const en = {
   work: 'The work',
   'work.sub-agents': 'by agents of their own',
   'work.in-series': 'each role in turn, in one session',
+  'ran.session': 'Written with',
+  'ran.quality': 'Reviewed with',
+  effort: 'effort',
   finished: 'Done on',
   findings: 'What the review found',
   'findings.none': 'The review found nothing.',
@@ -123,6 +127,9 @@ const fr: Record<Key, string> = {
   work: 'Le travail',
   'work.sub-agents': 'par des agents distincts',
   'work.in-series': 'chaque rôle à son tour, dans une seule session',
+  'ran.session': 'Écrit avec',
+  'ran.quality': 'Relu avec',
+  effort: 'effort',
   finished: 'Fait le',
   findings: 'Ce que la relecture a trouvé',
   'findings.none': "La relecture n'a rien trouvé.",
@@ -282,6 +289,12 @@ export function pageOf(delivery: Delivery): string {
   };
   const facts = (all: [string, string][]): string =>
     `<dl>${all.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
+  const ran = (all: Ran[]): string =>
+    all
+      .map(({ model, effort }) =>
+        effort ? `<code>${esc(model)}</code> (${t('effort')} ${esc(effort)})` : `<code>${esc(model)}</code>`,
+      )
+      .join(', ');
   const places = (place: Place): string =>
     'batch' in place ? `${t('batch')} ${esc(nameOf(place.batch))}` : t('stage', { stage: place.stage });
   const picture = (src: string, about: string): string => {
@@ -312,6 +325,9 @@ export function pageOf(delivery: Delivery): string {
             [t('acceptance'), countOf(one.acceptance)],
             [t('suite'), countOf(one.suite)],
             ...(one.work ? [[t('work'), t(`work.${one.work}`)] as [string, string]] : []),
+            ...(['session', 'quality'] as const).flatMap((who): [string, string][] =>
+              one.models?.[who] ? [[t(`ran.${who}`), ran(one.models[who])]] : [],
+            ),
           ])
         : '',
       ...its.map(({ number, at }) => `<p>${t('batch.reopened')} ${day(at)} (ADR ${esc(number)})</p>`),

@@ -12,13 +12,38 @@ export interface Turn {
 const over = ['Stop', 'StopFailure', 'Interrupt', 'SessionStart', 'SessionEnd'];
 const inside = ['UserPromptSubmit', 'Question', 'PermissionRequest', 'PostToolBatch'];
 
-/** The turn of the agent the app started last, or nothing when nothing was written of it. */
-export async function turnOf({ root }: Project): Promise<Turn | undefined> {
+/** What the plugin wrote of the agent that the app started last. */
+async function sinceStart({ root }: Project): Promise<Record<string, unknown>[]> {
   const events = await readLines(root, '.dummy-proof/journal.jsonl');
+  return events.slice(events.findLastIndex(({ event }) => event === 'session/start') + 1);
+}
+
+/**
+ * How much goes on beside the agent, and would be lost with its session: agents of its own, programs, what it is to wake up
+ * for. The end of a turn says all of it. In between, only the agents say when they start and when they end.
+ */
+export async function besideOf(project: Project): Promise<number> {
+  let running = 0;
+  for (const { event, running: said } of await sinceStart(project)) {
+    if (event === 'session/SubagentStart') running++;
+    else if (event === 'session/SubagentStop') running = Math.max(0, running - 1);
+    else if (event === 'session/Stop' && typeof said === 'number') running = said;
+  }
+  return running;
+}
+
+/** Whether something was said to the agent the app started last: before that, there is no conversation to go on with. */
+export async function hasTalked(project: Project): Promise<boolean> {
+  return (await sinceStart(project)).some(
+    ({ event, source }) =>
+      event === 'session/UserPromptSubmit' || (event === 'session/SessionStart' && source === 'resume'),
+  );
+}
+
+/** The turn of the agent the app started last, or nothing when nothing was written of it. */
+export async function turnOf(project: Project): Promise<Turn | undefined> {
   let turn: Turn | undefined;
-  for (const { event, at, type, source, asks } of events.slice(
-    events.findLastIndex(({ event }) => event === 'session/start') + 1,
-  )) {
+  for (const { event, at, type, source, asks } of await sinceStart(project)) {
     const name = String(event).replace(/^session\//, '');
     const isIdle = name === 'Notification' && type === 'idle_prompt';
     // A conversation that is made shorter starts again in the middle of a turn.

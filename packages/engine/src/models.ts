@@ -1,0 +1,118 @@
+import { readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { parseDocument } from 'yaml';
+import { fileOf, format } from './checklist.ts';
+import { alone, read, write } from './files.ts';
+import type { Project } from './project.ts';
+import { placeAtWork, readState } from './state.ts';
+
+/** The models that the person can choose, by the names that the agent has for the latest of each. */
+export const models: readonly ['fable', 'opus', 'sonnet', 'haiku'] = ['fable', 'opus', 'sonnet', 'haiku'];
+export type Model = (typeof models)[number];
+/** How much a model thinks before it answers, by the names that the agent has for it. */
+export const efforts: readonly ['low', 'medium', 'high', 'xhigh', 'max'] = [
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
+export type Effort = (typeof efforts)[number];
+/** What the plugin gives to an agent beside, when the work goes with sub-agents. */
+export const roles: readonly ['quality', 'drafter', 'planner', 'builder', 'tester'] = [
+  'quality',
+  'drafter',
+  'planner',
+  'builder',
+  'tester',
+];
+export type Role = (typeof roles)[number];
+
+/** What is missing is not chosen: it stays what it would have been. */
+export interface ModelChoice {
+  model?: Model;
+  effort?: Effort;
+}
+
+/**
+ * What the person chose for the agent of a project, on this machine. Not in the project: a repository that is cloned
+ * would choose what they spend. No gate has a box more or less for it.
+ */
+export interface ModelsChosen {
+  session: ModelChoice;
+  /** A role that is not there works as the session does. */
+  roles: Partial<Record<Role, ModelChoice>>;
+}
+
+/** The file of the app that keeps them, for each project, beside what the person agreed to. */
+export const modelsFile = 'models.json';
+
+function choiceIn(value: unknown): ModelChoice {
+  const said = Object(value) as Record<string, unknown>;
+  const model = models.find((one) => one === said.model);
+  const effort = efforts.find((one) => one === said.effort);
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+}
+
+/** Reads what it can: what is not one of the choices is not chosen. */
+export function modelsIn(value: unknown): ModelsChosen {
+  const { session, roles: said } = Object(value) as Record<string, unknown>;
+  const all = Object(said) as Record<string, unknown>;
+  const chosen = roles.map((role) => [role, choiceIn(all[role])] as const);
+  return {
+    session: choiceIn(session),
+    roles: Object.fromEntries(chosen.filter(([, choice]) => Object.keys(choice).length > 0)),
+  };
+}
+
+/** By hand there is no app, and no choice. */
+export async function modelsAt(
+  file: string | undefined,
+  { root }: Pick<Project, 'root'>,
+): Promise<ModelsChosen> {
+  try {
+    const all = Object(file && JSON.parse(await readFile(file, 'utf8'))) as Record<string, unknown>;
+    return modelsIn(Object.hasOwn(all, root) ? all[root] : undefined);
+  } catch {
+    return modelsIn(undefined);
+  }
+}
+
+/** The model and the effort that really worked, as the agent says them. */
+export interface Ran {
+  model: string;
+  effort?: string;
+}
+/** Who worked on a batch: who leads it, and who reviews it. */
+export type Worker = 'session' | 'quality';
+
+const plain = (value: unknown): string | undefined =>
+  typeof value === 'string' && /^[\w.:@/[\]-]{1,120}$/.test(value) ? value : undefined;
+
+export function ranIn(value: unknown): Ran[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((one) => {
+    const [model, effort] = [plain(Object(one).model), plain(Object(one).effort)];
+    return model ? [{ model, ...(effort ? { effort } : {}) }] : [];
+  });
+}
+
+/** Writes in the file of the batch at work what worked on it: it is known, later, who wrote it and who reviewed it. */
+export async function noteModel(
+  project: Project,
+  who: Worker,
+  { model, effort }: { model?: unknown; effort?: unknown },
+): Promise<void> {
+  const [ran] = ranIn([{ model, effort }]);
+  if (!ran) return;
+  await alone(project.root, async () => {
+    const place = placeAtWork(await readState(project));
+    if (!('batch' in place)) return;
+    const document = parseDocument((await read(project.root, fileOf(place))) ?? '');
+    const { models: before } = Object(document.toJS()) as { models?: Partial<Record<Worker, unknown>> };
+    const known = ranIn(before?.[who]);
+    if (document.errors.length > 0 || known.some((one) => isDeepStrictEqual(one, ran))) return;
+    document.setIn(['models', who], [...known, ran]);
+    await write(project.root, fileOf(place), document.toString(format));
+  });
+}

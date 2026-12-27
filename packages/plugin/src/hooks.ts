@@ -11,6 +11,7 @@ import {
   lineOf,
   note,
   noteCommits,
+  noteModel,
   noteStrays,
   noteTold,
   type Pending,
@@ -31,8 +32,8 @@ import {
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
-import { costsNow, findProject } from './project.ts';
-import { isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
+import { costsNow, findProject, modelsNow } from './project.ts';
+import { callFor, isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
 const ours = 'mcp__plugin_dummy-proof_';
@@ -124,6 +125,26 @@ async function rolesOf(project: Project): Promise<Roles> {
   const reading =
     work === 'in-series' && 'batch' in place && (await findingsOf(project, place.batch)).reading;
   return { work, isReviewing: Boolean(reading) };
+}
+
+/**
+ * Who leads a batch proves its boxes, and who reviews it starts the review: that is when the model that works is known, as the
+ * agent says it. Nothing is held back when it cannot be written.
+ */
+async function noteWorker(project: Project, event: HookInput): Promise<void> {
+  const tool = String(event.tool_name);
+  if (!tool.startsWith(ours)) return;
+  const { model, effort } = event;
+  const ran = { model, effort: Object(effort).level };
+  if (tool.endsWith('__review_start')) await noteModel(project, 'quality', ran).catch(() => {});
+  else if (tool.endsWith('__prove') && !event.agent_type)
+    await noteModel(project, 'session', ran).catch(() => {});
+}
+
+/** What goes on beside the agent when its turn ends, as it says it. Nothing when it does not say it. */
+function besideIn({ background_tasks: tasks, session_crons: wakes }: HookInput): object {
+  if (!Array.isArray(tasks)) return {};
+  return { running: tasks.length + (Array.isArray(wakes) ? wakes.length : 0) };
 }
 
 /** The text a file will have once a tool has written it, or nothing when nobody can say. */
@@ -282,7 +303,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
-    `How the work goes here. ${wayOf(await workOf(project), (await costsNow()).hasDrafters)} ` +
+    `How the work goes here. ${wayOf(await workOf(project), (await costsNow()).hasDrafters, (await modelsNow(project)).roles)} ` +
     // At the kickoff there was no session before this one.
     (state.stage > 0
       ? `Read ${handoff} before anything else: what the session before learned is there, and the person does not say it again. ` +
@@ -325,7 +346,15 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       });
       if (reason) return deny(reason);
       // The person opened it in the app: their agent does not ask them again.
-      return (await isAskedAlready(project, input)) ? allow : undefined;
+      if (await isAskedAlready(project, input)) return allow;
+      await noteWorker(project, input);
+      const call = callFor(
+        input.tool_name,
+        Object(input.tool_input) as Record<string, unknown>,
+        (await modelsNow(project)).roles,
+      );
+      // No permission is given with it: that is still for the agent and the person to decide.
+      return call && { hookSpecificOutput: { hookEventName: event, updatedInput: call } };
     }
     case 'PostToolBatch': {
       // The person answered what it asked in its terminal: it is at work again.
@@ -347,7 +376,7 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       const isAnswered = (await turnOf(project))?.isQuestion;
       const reason = isAnswered ? undefined : await refusalToStop(project);
       if (reason) return { decision: 'block', reason };
-      await note(project, event);
+      await note(project, event, besideIn(input));
       return undefined;
     }
     case 'SessionStart': {

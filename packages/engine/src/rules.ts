@@ -10,6 +10,7 @@ import { gateOf, lineOf } from './gate.ts';
 import { refusalOfSecrets } from './guard.ts';
 import { acceptanceFolder, testFilesIn } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
+import { modelsFile } from './models.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
 import { specs } from './sections.ts';
@@ -124,7 +125,7 @@ const theirs =
 /** What the app keeps for the person: beside, there is a command of theirs, and what holds the agent when it starts. */
 const keptBy = (agreements: string): string[] => [
   agreements,
-  ...[costsFile, sessionFile].map((name) => agreements.replace(/[^\\/]*$/, name)),
+  ...[costsFile, modelsFile, sessionFile].map((name) => agreements.replace(/[^\\/]*$/, name)),
 ];
 
 /** Whether a path leads to what the person agreed to. It is out of the project, and the app tells where to its plugin. */
@@ -343,7 +344,8 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   const files = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const names = files.flatMap((file) => (file ? keptBy(file) : []));
   const isTheirs =
-    /DUMMY_PROOF_(AGREEMENTS|COSTS|LINE)/i.test(said) || names.some((name) => said.includes(plain(name)));
+    /DUMMY_PROOF_(AGREEMENTS|COSTS|LINE|MODELS)/i.test(said) ||
+    names.some((name) => said.includes(plain(name)));
   if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);
   const allowed = allowedAt(stage, await readSheet(project.root));

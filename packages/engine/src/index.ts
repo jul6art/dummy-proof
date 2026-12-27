@@ -73,6 +73,23 @@ export {
   type Theme,
 } from './mockups.ts';
 export {
+  type Effort,
+  efforts,
+  type Model,
+  type ModelChoice,
+  type ModelsChosen,
+  models,
+  modelsAt,
+  modelsFile,
+  modelsIn,
+  noteModel,
+  type Ran,
+  type Role,
+  ranIn,
+  roles,
+  type Worker,
+} from './models.ts';
+export {
   type Checklists,
   commandsOf,
   compose,
@@ -148,7 +165,7 @@ export {
 } from './stages.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
 export { refusalToStop, strayed } from './stop.ts';
-export { type Doing, doingOf, isAtRest, type Turn, turnOf } from './turn.ts';
+export { besideOf, type Doing, doingOf, hasTalked, isAtRest, type Turn, turnOf } from './turn.ts';
 export { type Repository, type Where, whereOf } from './where.ts';
 export { type Work, workOf } from './work.ts';
 export {

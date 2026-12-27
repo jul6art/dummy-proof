@@ -10,6 +10,7 @@ import {
   gateOf,
   lookOf,
   mockupsOf,
+  noteModel,
   noteStrays,
   noteTold,
   openFinding,
@@ -173,6 +174,8 @@ async function madeAt(more: object = {}, documents: Project['documents'] = 'repo
   commit(agreed, 'The breakdown');
   await noteStrays(agreed);
   await startBatch(agreed, 'base', batch);
+  await noteModel(agreed, 'session', { model: 'claude-opus-5-6', effort: 'medium' });
+  await noteModel(agreed, 'quality', { model: 'claude-haiku-5-5' });
   await write(agreed, 'src/base.js', 'export const slot = 1;\n');
   const its = { batch: 'base' };
   for (const one of ['green', 'suite']) expect((await prove(agreed, its, one)).reason).toBeUndefined();
@@ -288,6 +291,10 @@ describe('the delivery record', () => {
           finishedAt: day,
           commit: id,
           work: 'sub-agents',
+          models: {
+            session: [{ model: 'claude-opus-5-6', effort: 'medium' }],
+            quality: [{ model: 'claude-haiku-5-5' }],
+          },
           acceptance: { tests: 3, failures: 0 },
           suite: { tests: 12, skipped: 2 },
           findings: [
@@ -336,6 +343,8 @@ describe('the delivery record', () => {
     expect(words).toContain('<strong>1 / 1</strong> The batches');
     expect(words).toContain('<strong>10</strong> tests in the last suite');
     expect(words).toContain('10 green, 2 skipped');
+    expect(words).toContain('<dt>Written with</dt><dd><code>claude-opus-5-6</code> (effort medium)</dd>');
+    expect(words).toContain('<dt>Reviewed with</dt><dd><code>claude-haiku-5-5</code></dd>');
     expect(words).toContain('It is for one client, who has their own');
     expect(words).toContain('No workaround is in place.');
     expect(words).not.toContain('said in private');

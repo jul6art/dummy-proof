@@ -564,8 +564,12 @@ test('a batch that was cut goes on to its end, and the person only says to conti
   const app = await launch(data(), { env: { DUMMY_PROOF_FAKE_AGENT_OWN: own } });
   const window = await app.firstWindow();
   await project(window, 'clinic').click();
-  await expect(screen(window)).toContainText('ready');
+  const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
+  const rereads = 'Readdocs/handoff.mdbeforeanythingelse';
+  // All that it is told as it starts is long: printed after what is asked here, it would take that out of sight.
+  await expect.poll(printed).toContain(rereads);
   const { pid } = await whereabouts(window, 1);
+  await tell(window, 'lines 80');
   await tell(window, JSON.stringify(write('src/booking.js', 'export {};\n')));
   await expect.poll(() => existsSync(join(root, 'src/booking.js'))).toBe(true);
   process.kill(pid, 'SIGKILL');
@@ -573,8 +577,7 @@ test('a batch that was cut goes on to its end, and the person only says to conti
   await window.getByRole('button', { name: 'Resume' }).click();
 
   // It has nothing of what was said before, and all of where the project is.
-  const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
-  await expect.poll(printed).toContain('Readdocs/handoff.mdbeforeanythingelse');
+  await expect.poll(printed).toContain(rereads);
   expect(await printed()).toContain('-handoff:Thehandoffwaswrittenagain');
   await window.getByRole('button', { name: 'Continue', exact: true }).click();
   const gate = async () => gateOf(made, { batch: 'booking' });

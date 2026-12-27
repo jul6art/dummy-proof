@@ -17,6 +17,7 @@ import { isGuarded } from './guard.ts';
 import { identityOf } from './identity.ts';
 import type { Count } from './junit.ts';
 import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
+import { type Ran, ranIn, type Worker } from './models.ts';
 import type { Project } from './project.ts';
 import { type Device, screensOf } from './screens.ts';
 import { looksSecret } from './secrets.ts';
@@ -94,6 +95,8 @@ export interface DeliveredBatch {
   finishedAt?: string;
   commit?: string;
   work?: Work;
+  /** What worked on it, as the agent said it: who led it, and who reviewed it. */
+  models?: Partial<Record<Worker, Ran[]>>;
   /** Its acceptance tests, then the whole suite, as its gate counted them. */
   acceptance?: Count;
   suite?: Count;
@@ -123,6 +126,13 @@ async function commitOf(root: string): Promise<Delivery['commit']> {
   return id ? { id, at: new Date(at).toISOString(), subject } : undefined;
 }
 
+function modelsOf(value: unknown): Pick<DeliveredBatch, 'models'> {
+  const said = Object(value) as Record<string, unknown>;
+  const ran = (['session', 'quality'] as const).map((who) => [who, ranIn(said[who])] as const);
+  const known = ran.filter(([, all]) => all.length > 0);
+  return known.length > 0 ? { models: Object.fromEntries(known) } : {};
+}
+
 async function batchesOf(project: Project, titles: Map<string, string>): Promise<DeliveredBatch[]> {
   const { root } = project;
   const all: DeliveredBatch[] = [];
@@ -146,6 +156,7 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
       ...(typeof plan.finished === 'string' ? { finishedAt: plan.finished } : {}),
       ...(commit ? { commit } : {}),
       ...(plan.work === 'sub-agents' || plan.work === 'in-series' ? { work: plan.work } : {}),
+      ...modelsOf(plan.models),
       ...(acceptance ? { acceptance } : {}),
       ...(suite ? { suite } : {}),
       findings: findings.map(({ rule, proof, expected, turns }) => {
