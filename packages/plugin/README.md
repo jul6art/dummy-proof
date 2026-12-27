@@ -12,6 +12,10 @@ settings of the agent or of the person.
 - **A command**, `/dummy-proof:where`, has the agent say where the project is. While it answers, it writes, commits and
   starts nothing. A project can have a shorter name for it, `/?`, in a file of its own.
 
+The hooks read the events of Codex too, with `DUMMY_PROOF_AGENT=codex`: a patch is checked file by file, each role is
+played in the session, and the skills are read as files. This follows its documentation, and was not tried with the real
+one: the app does not offer it yet.
+
 ## What it holds, and what it does not
 
 - Each stage has its list of what is written there. The tool `state` gives the one of now.

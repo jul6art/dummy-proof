@@ -954,6 +954,7 @@ describe('the server', () => {
     // The agent can keep its environment from the servers: what they need is named there.
     const { env } = mcpServers.state;
     expect(Object.keys(env)).toEqual([
+      'DUMMY_PROOF_AGENT',
       'DUMMY_PROOF_AGREEMENTS',
       'DUMMY_PROOF_CORE',
       'DUMMY_PROOF_COSTS',

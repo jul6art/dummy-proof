@@ -16,6 +16,10 @@
       "types": "./dist/answering.d.ts",
       "default": "./dist/answering.js"
     },
+    "./codex": {
+      "types": "./dist/codex.d.ts",
+      "default": "./dist/codex.js"
+    },
     "./reviewing": {
       "types": "./dist/reviewing.d.ts",
       "default": "./dist/reviewing.js"

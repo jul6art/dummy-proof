@@ -29,11 +29,10 @@ import {
   turnOf,
   untold,
   workaroundsOf,
-  workOf,
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
-import { costsNow, findProject, modelsNow } from './project.ts';
+import { costsNow, findProject, modelsNow, skillOf, workHere } from './project.ts';
 import { callFor, isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
@@ -121,7 +120,7 @@ async function isAskedAlready(project: Project, event: HookInput): Promise<boole
 
 /** Who plays which role now: read when a tool depends on it. */
 async function rolesOf(project: Project): Promise<Roles> {
-  const [place, work] = [placeAtWork(await readState(project)), await workOf(project)];
+  const [place, work] = [placeAtWork(await readState(project)), await workHere(project)];
   // Another agent reviews while the work goes on: nothing of it depends on that.
   const reading =
     work === 'in-series' && 'batch' in place && (await findingsOf(project, place.batch)).reading;
@@ -284,6 +283,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
   const place = placeAtWork(state);
   const { missing, boxes, strays } = await gateOf(project, place);
   const handoff = handoffIn(boxes);
+  const lead = leads[state.stage] && skillOf(leads[state.stage] ?? '');
   const about = { ...place, stage: state.stage, status: state.status };
   const empty = boxes.filter(({ id }) => missing.includes(id)).map((one) => short(lineOf(one)));
   const waiting = (await pendingOf(project)).map((one) => `- ${short(waitsFor(one))}`);
@@ -309,7 +309,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
-    `How the work goes here. ${wayOf(await workOf(project), (await costsNow()).hasDrafters, (await modelsNow(project)).roles)} ` +
+    `How the work goes here. ${wayOf(await workHere(project), (await costsNow()).hasDrafters, (await modelsNow(project)).roles)} ` +
     // At the kickoff there was no session before this one.
     (state.stage > 0
       ? `Read ${handoff} before anything else: what the session before learned is there, and the person does not say it again. ` +
@@ -319,7 +319,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
       ? `This conversation was made shorter: write in ${handoff} what it had learned and that is not there, when it can be written. `
       : '') +
     'Then start with the tool "state" of the plugin dummy-proof. ' +
-    (leads[state.stage] ? `The skill "dummy-proof:${leads[state.stage]}" leads this stage. ` : '') +
+    (lead ? `${lead.charAt(0).toUpperCase()}${lead.slice(1)} leads this stage. ` : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
   return { words, read };
 }

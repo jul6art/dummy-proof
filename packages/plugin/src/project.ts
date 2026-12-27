@@ -1,4 +1,5 @@
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   type Costs,
   costsAt,
@@ -8,7 +9,21 @@ import {
   openProject,
   type PackSources,
   type Project,
+  type Work,
+  workOf,
 } from '@dummy-proof/engine';
+
+/** The agent of this session, as the app says it. By hand, it is the one that this plugin is made for. */
+export const isCodex: boolean = process.env.DUMMY_PROOF_AGENT === 'codex';
+
+/** The agents of this plugin are the ones of Claude Code: with another one, each role is played in the session. */
+export const workHere = async (project: Project): Promise<Work> => (isCodex ? 'in-series' : workOf(project));
+
+const ownFolder = fileURLToPath(new URL('..', import.meta.url));
+
+/** Where the way to lead something is written. Codex has no skill of this plugin: it reads the file. */
+export const skillOf = (name: string): string =>
+  isCodex ? `the file ${join(ownFolder, 'skills', name, 'SKILL.md')}` : `the skill "dummy-proof:${name}"`;
 
 /** Where the app keeps what the person agreed to. By hand, there is no app, and no agreement. */
 const agreements = process.env.DUMMY_PROOF_AGREEMENTS;

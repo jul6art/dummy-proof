@@ -69,10 +69,9 @@ import {
   versionOf,
   wantScreens,
   whereOf,
-  workOf,
   writableNow,
 } from '@dummy-proof/engine';
-import { costsNow, modelsNow, packSources } from './project.ts';
+import { costsNow, modelsNow, packSources, workHere } from './project.ts';
 import { wayOf } from './reviewing.ts';
 
 interface Tool {
@@ -92,7 +91,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
   const { open, strays, boxes } = await gateOf(project, place);
-  const [work, costs, models] = await Promise.all([workOf(project), costsNow(), modelsNow(project)]);
+  const [work, costs, models] = await Promise.all([workHere(project), costsNow(), modelsNow(project)]);
   return {
     stage,
     status,
@@ -225,7 +224,7 @@ async function screensIn(project: Project, batch: string): Promise<Record<string
 
 /** Starts a review. In series, the one who developed plays the role: it is told what the agent that reviews is told. */
 async function review(project: Project): Promise<Record<string, unknown>> {
-  const isPlayedHere = (await workOf(project)) === 'in-series';
+  const isPlayedHere = (await workHere(project)) === 'in-series';
   const card = isPlayedHere ? await readFile(new URL('../agents/quality.md', import.meta.url), 'utf8') : '';
   const given = await startReview(project, (await costsNow()).depth);
   if (!isPlayedHere) return { ...given };
