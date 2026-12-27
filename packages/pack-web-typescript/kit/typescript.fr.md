@@ -21,6 +21,8 @@ depuis : une version plus récente est un changement comme un autre, avec la sui
 - `src/main.ts` démarre le produit, à l'adresse `http://localhost:3000`, et ne fait rien d'autre : aucun test ne l'exécute.
   Ce qui démarre seul ailleurs, dans une page ou un worker, a aussi son `main.ts`, dans son dossier : `src/page/main.ts`.
 - Ce que seule une page possède, comme `document`, est donné à une fonction par ce `main.ts` : un test lui en donne un autre.
+- Un navigateur n'exécute pas le TypeScript, et rien ici n'en fait une page : le premier lot qui en a une décide comment,
+  et le demande. Aucun code ne s'écrit à la main dans ce qui est servi tel quel.
 - Un test est à côté de son fichier, `src/<nom>.test.ts`, ou dans `tests/`. Les tests d'acceptation sont dans
   `tests/acceptance/`, dans un dossier par lot. Ce qui ne sert qu'aux tests va aussi dans `tests/`. Un test nommé autrement
   n'est pas joué, et compte comme du code.

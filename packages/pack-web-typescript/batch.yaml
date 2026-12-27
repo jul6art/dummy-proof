@@ -27,4 +27,5 @@ boxes:
       command: [npx, --no, --, vitest, run, --coverage]
       lines: var/coverage/lcov.info
       of: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"]
-      except: ["**/*.d.{ts,mts,cts}", "**/*.config.{ts,mts,cts,js,mjs,cjs}", "src/**/main.{ts,tsx}"]
+      except:
+        ["**/*.d.{ts,mts,cts}", "**/*.config.{ts,mts,cts,js,mjs,cjs}", "src/**/main.{ts,tsx,js,jsx,mjs}"]

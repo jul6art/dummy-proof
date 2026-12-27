@@ -21,6 +21,8 @@ a newer one is a change like any other, with the suite green after it.
 - `src/main.ts` starts the product, at `http://localhost:3000`, and does nothing else: no test runs it. What starts by
   itself elsewhere, in a page or in a worker, has a `main.ts` too, in its own folder: `src/page/main.ts`.
 - What only a page has, as `document`, is given to a function by its `main.ts`: a test gives it another one.
+- A browser runs no TypeScript, and nothing here makes a page of it: the first batch that has one decides how, and asks.
+  No code is written by hand in what is served as it is.
 - A test is beside its file, as `src/<name>.test.ts`, or in `tests/`. The acceptance tests are in `tests/acceptance/`, in a
   folder for each batch. What only the tests use goes in `tests/` too. A test that has another name is not run, and counts
   as code.
