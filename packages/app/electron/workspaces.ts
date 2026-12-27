@@ -28,6 +28,7 @@ import {
   isLeft,
   type Kit,
   kitOf,
+  leftForAgent,
   lookOf,
   markWorkaround,
   mockupsOf,
@@ -278,6 +279,7 @@ type Message =
   | Quick
   | { kit: string }
   | { skill: string }
+  | { goOn: string[] }
   | { workaround: Workaround }
   | { returned: Returned }
   | { notTaken: NotTakenYet };
@@ -313,6 +315,8 @@ export class Workspaces {
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
+  /** What the agent can fill since the person signed or agreed, as long as it was not told. */
+  private readonly freed = new Map<string, string[]>();
   /** What the person said on the launch screen that they would have the agent take after. */
   private readonly after = new Map<string, ReadingFor>();
   /** What was tried last for each project: what cannot be drawn is not tried again and again. */
@@ -361,6 +365,7 @@ export class Workspaces {
           this.listen(path).catch(console.error);
           // Its turn may be over: what the person answered meanwhile is for it.
           this.tell(path).catch(console.error);
+          this.wake(path).catch(console.error);
           this.fetch(path);
         }, 100);
       });
@@ -420,6 +425,7 @@ export class Workspaces {
 
   leave(path: string): void {
     this.heard.delete(path);
+    this.freed.delete(path);
     this.watchers.get(path)?.close();
     this.watchers.delete(path);
   }
@@ -491,7 +497,15 @@ export class Workspaces {
   /** Keeps the agreement of the person to what they read. If it is something else since then, nothing is agreed to. */
   async agree(path: string, print: string): Promise<boolean> {
     const project = await this.open(path);
-    return project !== undefined && agree(project, this.packs, print);
+    if (!project) return false;
+    const isAgreed = await agree(project, this.packs, print);
+    // The ones that the agent asked for: what comes with a project is read before it does anything.
+    const left = isAgreed ? await leftForAgent(project) : [];
+    await this.free(
+      path,
+      left.filter(({ last }) => last?.reason === 'not-agreed'),
+    );
+    return isAgreed;
   }
 
   async where(path: string): Promise<Where | undefined> {
@@ -960,9 +974,35 @@ export class Workspaces {
     return made.done;
   }
 
-  signBox(path: string, place: Place, box: string, print: string): Promise<Outcome> {
-    return this.act(path, async (project) => {
-      await signBox(project, place, box, print);
+  async signBox(path: string, place: Place, box: string, print: string): Promise<Outcome> {
+    const project = await this.open(path);
+    if (!project) return 'changed';
+    const before = new Set((await leftForAgent(project)).map(({ id }) => id));
+    const outcome = await outcomeOf(signBox(project, place, box, print));
+    if (outcome === 'kept')
+      await this.free(
+        path,
+        (await leftForAgent(project)).filter(({ id }) => !before.has(id)),
+      );
+    return outcome;
+  }
+
+  /** The agent had stopped for the person: it goes on with these. */
+  private async free(path: string, boxes: { id: string }[]): Promise<void> {
+    if (boxes.length === 0) return;
+    this.freed.set(path, [...(this.freed.get(path) ?? []), ...boxes.map(({ id }) => id)]);
+    await this.wake(path);
+  }
+
+  /** Has the agent go on, once it reads a message. In the middle of its turn, it can fill them by itself. */
+  private wake(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const freed = this.freed.get(path);
+      const project = freed && (await this.open(path));
+      if (!project || this.doing(path, await turnOf(project)) !== 'reading') return;
+      const left = (await leftForAgent(project)).map(({ id }) => id);
+      const isLeft = left.some((id) => freed.includes(id));
+      if (!isLeft || (await this.type(path, project, { goOn: left }))) this.freed.delete(path);
     });
   }
 

@@ -188,6 +188,65 @@ it('sends the agent on once the person signed a stage, when it reads a message',
   expect(say.mock.calls[0]?.[1]).toEqual({ skill: 'planning' });
 });
 
+it('has the agent go on once the person signed what it waited for, and does not wake it for nothing', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  await openStage(7);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  const write = (text: string) => writeFileSync(join(root, 'docs/showcase.md'), text);
+  const place = { stage: 7 };
+  const signIt = async () => {
+    const { print = '' } = (await workspaces.toSign(root, place, 'showcase-read')) ?? {};
+    expect(await workspaces.signBox(root, place, 'showcase-read', print)).toBe('kept');
+  };
+  write('# Clinic\n');
+  await workspaces.starting(root);
+  // In the middle of its turn, it waits for the end of it.
+  await signIt();
+  expect(say).not.toHaveBeenCalled();
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  const left = ['showcase', 'showcase-images', 'changelog', 'readme', 'tag'];
+  expect(say).toHaveBeenCalledExactlyOnceWith(root, { goOn: left }, undefined);
+  // Signed again, nothing more is for the agent to do than before.
+  await note(project, 'Stop');
+  const first = await workspaces.toSign(root, place, 'showcase-read');
+  expect(first?.isToSign).toBe(false);
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say).toHaveBeenCalledOnce();
+});
+
+it('has the agent go on once the person agreed to the command it asked for, and only then', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  const label = { en: 'The lint', fr: 'Le lint' };
+  const lint = (name: string): BoxTemplate => ({
+    id: name,
+    label,
+    expects: { type: 'command', command: [process.execPath, '-e', `console.log('${name}')`], prints: name },
+  });
+  root = join(work, 'dentist');
+  mkdirSync(root);
+  project = await createProject(root, { documents: 'repository', checklist: [lint('one')] });
+  project = { ...project, agreements: join(work, 'agreements.json') };
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  const agreeIt = async () => workspaces.agree(root, (await workspaces.waiting(root))?.print ?? '');
+  // They read what a project brings before anything is asked: the agent does not start for that.
+  const before = readFileSync(join(root, '.dummy-proof/stages/0.yaml'), 'utf8');
+  expect(await agreeIt()).toBe(true);
+  expect(say).not.toHaveBeenCalled();
+  writeFileSync(join(root, '.dummy-proof/stages/0.yaml'), before.replaceAll("'one'", "'two'"));
+  expect((await prove(project, { stage: 0 }, 'one')).reason).toBe('not-agreed');
+  expect((await workspaces.asked(root)).isToAgree).toBe(true);
+  expect(await agreeIt()).toBe(true);
+  expect(say).toHaveBeenCalledExactlyOnceWith(root, { goOn: ['one'] }, undefined);
+  expect((await workspaces.asked(root)).isToAgree).toBeUndefined();
+});
+
 it('takes no signature when the next stage cannot be opened', async () => {
   await proveBrief();
   const sheet = join(root, '.dummy-proof/project.yaml');

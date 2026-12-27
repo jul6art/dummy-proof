@@ -41,8 +41,9 @@ its name, and where the person puts it.
    They sign.
 2. `server`: write the deployment files, with a comment for what a person has to know. Tell them that they read and sign them.
 3. `variables`: prove it. `not-filled` says how many are there: name the ones that are missing, never a value.
-4. `deployment`: the engine refuses it as long as a box before it is empty. Prove it: it comes back `not-agreed`, and the app asks the
-   person. Once they agreed, prove it again, and it starts. Their agreement is for that time only. When it fails, read what it
+4. `deployment`: the engine refuses it as long as a box before it is empty. While the person has something to sign, end your turn:
+   the app tells you when they have. Prove it then: it comes back `not-agreed`, and the app asks the
+   person. End your turn: the app tells you when they agreed. Prove it again, and it starts. Their agreement is for that time only. When it fails, read what it
    printed, say what you saw, and repair the cause before you prove it again: they are asked again. Once it is full, it starts
    nothing as long as the code is the same.
 5. `domain`: prove it.

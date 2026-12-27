@@ -1,6 +1,6 @@
 import type { Answer } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
-import { changeOf, failureOf, lookOf, messageOf, returnOf } from '../electron/answers.ts';
+import { changeOf, failureOf, goOnOf, lookOf, messageOf, returnOf } from '../electron/answers.ts';
 
 const en = { language: 'en', answer: '' } as const;
 const fr = { language: 'fr', answer: 'Réponds en français.' } as const;
@@ -137,6 +137,15 @@ it('says what the person undid, and to read it all again', () => {
   );
   expect(returnOf(fr, returned)).toMatch(
     /^J'ai ramené le projet .*« base ».*slots, booking\.\n\n.*\n\nRéponds en français\.$/s,
+  );
+});
+
+it('says that the person did what the agent waited for, and what is left', () => {
+  expect(goOnOf(en, ['deployment', 'domain'])).toBe(
+    'I have done what waited for me in the app. You can go on: deployment, domain.',
+  );
+  expect(goOnOf(fr, ['tag'])).toBe(
+    "J'ai fait ce qui m'attendait dans l'application. Tu peux continuer : tag.\n\nRéponds en français.",
   );
 });
 

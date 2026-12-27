@@ -25,7 +25,7 @@ import {
 } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
-import { changeOf, failureOf, lookOf, messageOf, returnOf } from './answers.ts';
+import { changeOf, failureOf, goOnOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -381,6 +381,7 @@ function serveSessions(
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
     if ('skill' in message) return sessions.send(path, `/dummy-proof:${message.skill}`);
+    if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn));
     if ('returned' in message) return sessions.send(path, returnOf(speech, message.returned));
     if ('notTaken' in message) return sessions.send(path, failureOf(speech, message.notTaken));
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));

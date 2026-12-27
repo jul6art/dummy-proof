@@ -43,6 +43,7 @@ const texts = {
     returned: (batch: string, undone: string) =>
       `I returned the project to the end of the batch "${batch}", in a new commit. To be done again: ${undone}.`,
     readAgain: 'The files are not as you knew them: read the state again. I start the next batch.',
+    goOn: (boxes: string) => `I have done what waited for me in the app. You can go on: ${boxes}.`,
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
     changed: (record: string) => `I accept the change of decision ${record}.`,
     reopened: (batches: string) => `Batches to be done again: ${batches}.`,
@@ -79,6 +80,7 @@ const texts = {
     returned: (batch: string, undone: string) =>
       `J'ai ramené le projet à la fin du lot « ${batch} », dans un nouveau commit. À refaire : ${undone}.`,
     readAgain: "Les fichiers ne sont plus comme tu les connaissais : relis l'état. Je lance le lot suivant.",
+    goOn: (boxes: string) => `J'ai fait ce qui m'attendait dans l'application. Tu peux continuer : ${boxes}.`,
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
     changed: (record: string) => `J'accepte le changement de décision ${record}.`,
     reopened: (batches: string) => `Lots à refaire : ${batches}.`,
@@ -133,6 +135,10 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
 /** What the person wants otherwise in the starter kit. The words are theirs. */
 export const changeOf = ({ language, answer }: Speech, words: string): string =>
   [texts[language].kit, words, ...(answer ? [answer] : [])].join('\n\n');
+
+/** The person signed, or agreed: the boxes that the agent can fill now. */
+export const goOnOf = ({ language, answer }: Speech, boxes: string[]): string =>
+  [texts[language].goOn(boxes.join(', ')), ...(answer ? [answer] : [])].join('\n\n');
 
 /** What the person wants to know of a workaround, as the message they would have typed. */
 export const lookOf = ({ language, answer }: Speech, one: Workaround): string =>

@@ -28,7 +28,7 @@ The project is made. What is left is to say what it is, for somebody who has nev
 
 ## The version
 
-1. Once they have signed the card, commit all of it, with the rule of the identity sheet for a commit. The tag names this commit:
+1. End your turn until they have signed the card: the app tells you when they have. Then commit all of it, with the rule of the identity sheet for a commit. The tag names this commit:
    nothing changes after it.
 2. Tag it with the number, like `v1.0.0`. What leaves this computer is what `showcase.push` says: `never`, nothing. `on-request`,
    not before the person asks for it. `each-batch`, you push the commit, and the tag when `showcase.tag` says so too.
