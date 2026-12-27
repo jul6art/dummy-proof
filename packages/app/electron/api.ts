@@ -41,6 +41,8 @@ import type {
   Signal,
   Standing,
   State,
+  Stranger,
+  Strangers,
   ToRead,
   Where,
   Work,
@@ -87,6 +89,7 @@ export type {
   Sheet,
   Signal,
   Standing,
+  Stranger,
   Where,
   Work,
 };
@@ -184,10 +187,18 @@ export interface Waiting {
   print: string;
 }
 
+/** What was not done from this app, and that the person takes on or leaves out. */
+export interface StrangersSeen extends Strangers {
+  /** The system keeps the key that signs what they do. Otherwise, all of it is a stranger the next time. */
+  isKeyKept: boolean;
+}
+
 /** The gate of a stage, or of a batch, as the engine reads it: a file that says a box is ticked is not believed. */
 export interface Checklist extends Gate {
   place: Place;
   stage: number;
+  /** It is open, and the app runs its proofs by itself before anybody signs it. `later`: once the agent has ended its turn. */
+  beingRead?: 'now' | 'later';
   /** What is behind is shown as it was. */
   isAtWork: boolean;
   status: State['status'];
@@ -664,6 +675,10 @@ export interface Bridge {
   waiting(path: string): Promise<Waiting | undefined>;
   /** Agrees to what was shown. Says no when it is not the same any more. */
   agree(path: string, print: string): Promise<boolean>;
+  /** What says to be of the person, and was not done from here. Nothing when all of it was. */
+  strangers(path: string): Promise<StrangersSeen | undefined>;
+  /** Takes on what was shown, or leaves it out. */
+  answerStrangers(path: string, print: string, isTaken: boolean): Promise<Outcome>;
   /** The gate at work, or the one of a stage. Nothing when the project has none yet. */
   checklist(path: string, stage?: number): Promise<Checklist | undefined>;
   /** What the last run of a box printed, as it is. Nothing when it is not on this machine any more. */

@@ -1,0 +1,66 @@
+// The keys of the installation that the tests start: known here, for a project that a test makes to be of the same person.
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openProject, strangersOf, useKeys } from '@dummy-proof/engine';
+import { answerStrangers } from '@dummy-proof/engine/person';
+import { _electron as electron } from '@playwright/test';
+
+const variable = 'DUMMY_PROOF_E2E_KEY';
+const app = createRequire(fileURLToPath(new URL('../packages/app/package.json', import.meta.url)));
+
+/** Once for all the tests: the key as the app writes it, locked by the keychain that Chromium pretends to have. */
+export default async function setup(): Promise<void> {
+  const secret = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' });
+  const folder = await mkdtemp(join(tmpdir(), 'keys-'));
+  const main = join(folder, 'main.cjs');
+  await writeFile(main, "require('electron').app.on('window-all-closed', () => {});");
+  const one = await electron.launch({
+    executablePath: app('electron') as string,
+    args: ['--use-mock-keychain', main, `--user-data-dir=${join(folder, 'data')}`],
+  });
+  try {
+    const locked = await one.evaluate(async ({ safeStorage, app }, text) => {
+      await app.whenReady();
+      return (await safeStorage.encryptStringAsync(text)).toString('base64');
+    }, secret.toString('base64'));
+    process.env[variable] = JSON.stringify({ secret: secret.toString('base64'), locked });
+  } finally {
+    await one.close();
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+const said = process.env[variable];
+const { secret, locked } = JSON.parse(said ?? '{}') as { secret?: string; locked?: string };
+if (secret) {
+  const key = createPrivateKey({ key: Buffer.from(secret, 'base64'), format: 'der', type: 'pkcs8' });
+  useKeys({
+    key: String(createPublicKey(key).export({ format: 'jwk' }).x),
+    sign: (text) => sign(null, Buffer.from(text), key).toString('base64url'),
+  });
+}
+
+/** Takes on what a test wrote by hand in a project, as the person does. */
+export async function takeOn(root: string): Promise<void> {
+  if (!existsSync(join(root, '.dummy-proof/project.yaml'))) return;
+  // Some are damaged on purpose.
+  const project = await openProject(root).catch(() => undefined);
+  const found = project && (await strangersOf(project).catch(() => undefined));
+  if (project && found) await answerStrangers(project, { print: found.print, isTaken: true });
+}
+
+/** Gives an installation these keys, unless it has some, and has its projects be of the same person. */
+export async function settleIn(userData: string): Promise<void> {
+  const file = join(userData, 'person.key');
+  if (!locked || existsSync(file)) return;
+  await mkdir(userData, { recursive: true });
+  await writeFile(file, Buffer.from(locked, 'base64'));
+  const list = await readFile(join(userData, 'projects.json'), 'utf8').catch(() => '[]');
+  for (const one of JSON.parse(list) as (string | { path: string })[])
+    await takeOn(typeof one === 'string' ? one : one.path);
+}

@@ -31,6 +31,12 @@ const rules = [
 ];
 const named = /\.claude\\?\/(settings|commands)/gi;
 
+/**
+ * The app has a key of its own, that signs what the person does. It has the system keep it from here, and from nowhere
+ * else: this opens only what the app itself has locked. The other one makes the key of the tests, with no real keychain.
+ */
+const vaults = ['packages/app/electron/vault.ts', 'e2e/keys.ts'];
+
 it('would see the code read them', () => {
   for (const code of [
     "join(homedir(), '.claude', 'settings.json')",
@@ -47,6 +53,7 @@ it('would see the code read them', () => {
     'process.env.AWS_BEARER_TOKEN_BEDROCK',
     'process.env.AWS_SECRET_ACCESS_KEY',
     'process.env.GOOGLE_APPLICATION_CREDENTIALS',
+    'safeStorage.decryptString(locked)',
   ]) {
     expect(touches(code), code).toBe(true);
   }
@@ -78,6 +85,7 @@ it('reads no file and no variable of the sign-in of the agent, anywhere in the r
       return [];
     }
     if (rules.includes(file)) text = text.replace(named, '');
+    if (vaults.includes(file)) text = text.replaceAll('safeStorage', '');
     return text.split('\n').flatMap((line, i) => (touches(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
   });
   expect(found).toEqual([]);

@@ -15,6 +15,10 @@ import { BRIDGE } from './preferences';
       <dl class="sheet-facts">
         <dt>{{ 'sheet.when' | t }}</dt>
         <dd>{{ when() }}</dd>
+        @if (proof.command && proof.signature) {
+          <dt>{{ 'sheet.by' | t }}</dt>
+          <dd>{{ 'sheet.by.app' | t }}</dd>
+        }
         @if (proof.command; as command) {
           <dt>{{ 'sheet.command' | t }}</dt>
           <dd><code>{{ commandLine(command) }}</code></dd>

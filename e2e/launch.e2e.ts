@@ -248,7 +248,8 @@ for (const [theme, language] of [
     await window.keyboard.press('Enter');
     await expect(window.getByRole('heading', { name: 'Corner shop', exact: true })).toBeVisible();
     const person = await readFile(join(folder, '.dummy-proof/person.jsonl'), 'utf8');
-    expect(JSON.parse(person.split('\n')[0] ?? '')).toMatchObject({ act: 'adopt', commit, files: 3 });
+    // The first line is of the app, that gives the project its name.
+    expect(JSON.parse(person.split('\n')[1] ?? '')).toMatchObject({ act: 'adopt', commit, files: 3 });
     expect((await gateOf(await openProject(folder), { stage: 0 })).open).toBe(false);
     // Nothing of theirs has changed.
     expect(git('diff', '--stat', 'HEAD')).toBe('');

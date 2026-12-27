@@ -48,6 +48,7 @@ import { SessionPanel } from './session-panel';
 import { SignPage } from './sign-page';
 import { Signature } from './signature';
 import { StagesPanel } from './stages-panel';
+import { StrangersCard } from './strangers-card';
 import { Terminals } from './terminals';
 import { WaitingBanner } from './waiting-banner';
 import { WaitingCard } from './waiting-card';
@@ -84,6 +85,7 @@ import { afterOf, Workbench } from './workbench';
     StagesPanel,
     T,
     Tabs,
+    StrangersCard,
     WaitingBanner,
     WaitingCard,
     WherePanel,
@@ -350,6 +352,7 @@ import { afterOf, Workbench } from './workbench';
                     />
                   </dp-card>
                 }
+                <dp-strangers-card [path]="project().path" />
                 <dp-waiting-card [path]="project().path" />
                 @if (progress.stage === 0 && !isWhere()) {
                   <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />

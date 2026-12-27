@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: 'packaged.check.ts',
+  globalSetup: './keys.ts',
   outputDir: '../test-results/packaged',
   // An installer has a disk to fill.
   timeout: 120_000,

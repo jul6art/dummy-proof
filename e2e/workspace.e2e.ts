@@ -237,7 +237,12 @@ test('the person signs an open gate, and the project goes to its next stage', as
   await expect(window.locator('.header')).toContainText('Stage 1 · Planning');
   expect(await readState(made)).toMatchObject({ stage: 1, status: 'open' });
   const said = await readFile(join(made.root, '.dummy-proof/person.jsonl'), 'utf8');
-  expect(said).toMatch(/^\{[^\n]*"by":"the person","act":"sign","place":\{"stage":0\}[^\n]*\n$/);
+  const lines = said
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const theirs = lines.filter(({ by }) => by === 'the person');
+  expect(theirs).toMatchObject([{ act: 'sign', place: { stage: 0 }, signature: expect.any(String) }]);
 
   // The gate behind can be read again, and not signed again.
   await window

@@ -5,6 +5,7 @@ import {
   choiceAt,
   costsFile,
   demoOf,
+  type Keys,
   markOfLine,
   modelsFile,
   type PackSources,
@@ -13,6 +14,7 @@ import {
   readState,
   type Signal,
   sessionFile,
+  useKeys,
 } from '@dummy-proof/engine';
 import {
   app,
@@ -55,6 +57,7 @@ import { writeJson } from './files.ts';
 import { Gauges } from './gauges.ts';
 import { Hearing } from './hearing.ts';
 import type { Images } from './images.ts';
+import { keysIn } from './keys.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
@@ -68,6 +71,7 @@ import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 import { speechOf } from './speech.ts';
+import { vault } from './vault.ts';
 import { Windows } from './windows.ts';
 import {
   checkAnswers,
@@ -329,6 +333,10 @@ function serveProjects(
     previews.forget(path);
   });
   answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
+  answer('project:strangers', (path) => workspaces.strangers(list.check(path)));
+  answer('project:answer-strangers', (path, print, isTaken) =>
+    workspaces.answerStrangers(list.check(path), checkText(print), isTaken === true),
+  );
   answer('project:agree', (path, print) => workspaces.agree(list.check(path), checkText(print)));
   answer('project:checklist', (path, stage) =>
     workspaces.checklist(list.check(path), stage === undefined ? undefined : checkStage(stage)),
@@ -471,7 +479,7 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 function serveSessions(
   windows: Windows,
   { list, workspaces, gauges, models, agents }: ReturnType<typeof serveProjects>,
-  { language, lineOf }: { language: () => Language; lineOf: () => string },
+  { language, lineOf, keys }: { language: () => Language; lineOf: () => string; keys: Keys },
 ): Sessions {
   const settings = join(app.getPath('userData'), sessionFile);
   // Above the settings of the project, which came with it: it could turn off the hooks that hold the agent, have them
@@ -480,6 +488,8 @@ function serveSessions(
     // The hooks and the server of the plugin run with this program: nothing else has to be installed.
     DUMMY_PROOF_RUNTIME: process.execPath,
     DUMMY_PROOF_AGREEMENTS: agreementsFile(),
+    // It tells what the person did from what another program writes. The key that signs stays here.
+    DUMMY_PROOF_PERSON: keys.key,
     // The starter kit is read there, for the agent to propose its own words.
     DUMMY_PROOF_CORE: packSources().core,
     DUMMY_PROOF_PACKS: packSources().packs,
@@ -765,11 +775,14 @@ async function open(): Promise<void> {
     window.loadURL(`${origin}/index.html#project=${encodeURIComponent(path)}`).catch(console.error);
     return window;
   });
+  const { keys, isKept } = await keysIn(join(app.getPath('userData'), 'person.key'), vault);
+  useKeys(keys);
   const projects = serveProjects(windows, language);
+  projects.workspaces.isKeyKept = isKept;
   images = projects.workspaces.images;
   projects.workspaces.ring = ringIn(windows, projects.list, { language, hasNotices: serveAlerts() });
   const lineOf = serveCosts();
-  askBeforeLeaving(windows, serveSessions(windows, projects, { language, lineOf }), language);
+  askBeforeLeaving(windows, serveSessions(windows, projects, { language, lineOf, keys }), language);
   // The base components have a page of their own. An installed app never goes to it.
   const screen = app.isPackaged ? '' : (process.env.DUMMY_PROOF_SCREEN ?? '');
   await windows.main.loadURL(`${origin}/index.html${screen && `#${screen}`}`);

@@ -114,7 +114,7 @@ const isOfRecord = (expects: Expected): boolean =>
               <button
                 dpButton="primary"
                 aria-describedby="gate-why"
-                [disabled]="!gate.open || gate.batchesLeft > 0 || signing()"
+                [disabled]="!gate.open || !!gate.beingRead || gate.batchesLeft > 0 || signing()"
                 (click)="sign(gate)"
               >
                 @if (gate.stage < 7) {
@@ -130,6 +130,12 @@ const isOfRecord = (expects: Expected): boolean =>
               }
               @if (isOver()) {
                 <p>{{ 'stage.over' | t }}</p>
+              }
+              @if (gate.beingRead; as when) {
+                <p role="status">{{ (when === 'now' ? 'gate.read' : 'gate.read.later') | t }}</p>
+              }
+              @if (gate.moved) {
+                <p>{{ 'gate.moved' | t }}</p>
               }
               @if (missing().length === 1) {
                 <p>{{ 'gate.missing.one' | t }} {{ missing()[0] }}</p>

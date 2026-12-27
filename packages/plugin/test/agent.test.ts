@@ -971,6 +971,21 @@ it('has who develops and who reviews keep to their part, by what the session say
     expect(read(one)).toMatchObject({ isError: true, value: { refused: 'not-at-work' } });
 });
 
+it('tells the agent that something else than the app changed the state, and has it leave it', async () => {
+  const { root } = await start();
+  // Signed by nobody, for a program that has the key to read with.
+  const env = { DUMMY_PROOF_PERSON: 'x'.repeat(43) };
+  const state = join(root, '.dummy-proof/state.json');
+  const kept = await readFile(state, 'utf8');
+  await writeFile(state, kept.replace(/"stage": \d/, '"stage": 1'));
+  await cp(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/1.yaml'));
+  const said = await play(root, [{ event: 'SessionStart' }, { call: 'state' }], { env });
+  for (const one of said) expect(one).toContain('Tell the person, who looks at it in the app');
+  expect(read(said[1]).value).toMatchObject({ gate: { open: false } });
+  // By hand, there is nothing to tell.
+  expect((await play(root, [{ event: 'SessionStart' }]))[0]).not.toContain('something else than');
+});
+
 describe('the server', () => {
   it('is told by its file where the agreements and the packs are, and what runs it', async () => {
     const { mcpServers } = JSON.parse(await readFile(join(pluginFolder, '.mcp.json'), 'utf8'));
@@ -983,6 +998,7 @@ describe('the server', () => {
       'DUMMY_PROOF_COSTS',
       'DUMMY_PROOF_MODELS',
       'DUMMY_PROOF_PACKS',
+      'DUMMY_PROOF_PERSON',
       'DUMMY_PROOF_RUNTIME',
     ]);
     for (const [name, value] of Object.entries(env)) expect(value).toBe(`\${${name}:-}`);

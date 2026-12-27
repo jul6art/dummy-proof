@@ -56,6 +56,7 @@ async function open(
           version: async () => '1.2.3',
           gates: async () => [],
           waiting: async () => undefined,
+          strangers: async () => undefined,
           onProject: () => {},
           onPreview: () => {},
           preview: async () => undefined,

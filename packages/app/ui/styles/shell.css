@@ -937,6 +937,19 @@ button.project {
 }
 
 /* Whole, whatever their number: the button that agrees to them comes after the last one. */
+.strangers {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strangers li {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
 .commands {
   margin: 0;
   padding: 0;

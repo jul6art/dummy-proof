@@ -92,6 +92,8 @@ async function start(data: string, more: string[] = [], env: object = {}): Promi
   const port = join(data, 'DevToolsActivePort');
   const args = [
     `--user-data-dir=${data}`,
+    // The keychain of the person is left alone.
+    '--use-mock-keychain',
     '--remote-debugging-port=0',
     '--mute-audio',
     // Not the one of the person who runs this.

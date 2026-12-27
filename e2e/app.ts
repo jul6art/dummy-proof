@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { State } from '@dummy-proof/engine';
 import { type ElectronApplication, _electron as electron, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
+import { settleIn } from './keys.ts';
 
 export const appFolder: string = fileURLToPath(new URL('../packages/app', import.meta.url));
 export const fakeAgent: string = fileURLToPath(new URL('./fake-agent/bin', import.meta.url));
@@ -97,6 +98,7 @@ export async function launch(userData: string, options: Options = {}): Promise<E
   const alerts = join(userData, 'alerts.json');
   if (options.alerts || !existsSync(alerts))
     await writeFile(alerts, JSON.stringify(options.alerts ?? { notices: false }));
+  await settleIn(userData);
   const network = options.network ?? ['--host-resolver-rules=MAP * ~NOTFOUND'];
   const app = await electron.launch({
     executablePath: electronPath,
@@ -107,6 +109,8 @@ export async function launch(userData: string, options: Options = {}): Promise<E
       quiet,
       // Nobody hears the tests.
       '--mute-audio',
+      // The keychain of the person is left alone: this one is a word that Chromium knows.
+      '--use-mock-keychain',
       ...(options.before ?? []),
       ...network,
       options.folder ?? appFolder,

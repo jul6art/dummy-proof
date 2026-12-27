@@ -1,0 +1,192 @@
+// What the app believes, with its key: the agent works under the same account, and can write any file of the project.
+import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync, sign as signWith } from 'node:crypto';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  type BoxTemplate,
+  createProject,
+  type Expected,
+  gateOf,
+  type Keys,
+  note,
+  type Project,
+  prove,
+  readState,
+  useKeys,
+} from '@dummy-proof/engine';
+import { waive } from '@dummy-proof/engine/person';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Workspaces } from '../electron/workspaces.ts';
+
+const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+const soon = { timeout: 10_000, interval: 50 };
+const stage = { stage: 0 };
+const box = (id: string, expects: Expected): BoxTemplate => ({ id, label: { en: id, fr: id }, expects });
+
+let work: string;
+let root: string;
+let keys: Required<Keys>;
+let project: Project;
+let workspaces: Workspaces;
+let changed: ReturnType<typeof vi.fn<(path: string) => void>>;
+
+/** Counts its runs out of what it covers, and is green as long as nobody wrote the word that breaks it. */
+const program = `
+const fs = require('node:fs');
+fs.appendFileSync(process.argv[1], 'x');
+console.log(fs.existsSync(process.argv[1] + '-broken') ? 'red' : 'green');`;
+const runs = () => readFileSync(join(work, 'runs'), 'utf8').length;
+
+beforeEach(async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  keys = {
+    key: String(publicKey.export({ format: 'jwk' }).x),
+    sign: (text) => signWith(null, Buffer.from(text), privateKey).toString('base64url'),
+  };
+  useKeys(keys);
+  work = realpathSync(mkdtempSync(join(tmpdir(), 'strangers-')));
+  root = join(work, 'clinic');
+  mkdirSync(root);
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(join(work, 'runs'), '');
+  const command = [process.execPath, '-e', program, join(work, 'runs')];
+  project = await createProject(root, {
+    documents: 'repository',
+    checklist: [
+      box('check', { type: 'command', command, prints: 'green' }),
+      box('brief', { type: 'file', path: 'docs/history.md' }),
+    ],
+  });
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'docs/history.md'), 'A clinic');
+  const agreements = join(work, 'agreements.json');
+  writeFileSync(agreements, JSON.stringify({ [root]: { commands: [command] } }));
+  project = { ...project, agreements };
+  changed = vi.fn<(path: string) => void>();
+  workspaces = new Workspaces(agreements, { core, packs: join(work, 'packs') }, changed);
+});
+afterEach(() => {
+  workspaces.leave(root);
+  useKeys(undefined);
+  rmSync(work, { recursive: true, force: true });
+});
+
+/** What the server of the agent does: it has the key to read with, and not the one to sign. */
+async function byAgent<T>(act: () => Promise<T>): Promise<T> {
+  useKeys({ key: keys.key });
+  try {
+    return await act();
+  } finally {
+    useKeys(keys);
+  }
+}
+const proveAll = () =>
+  byAgent(async () => {
+    for (const id of ['check', 'brief'])
+      expect(await prove(project, stage, id)).toMatchObject({ passed: true });
+  });
+
+it('runs the proofs of an open gate by itself, once, before the person signs it', async () => {
+  await proveAll();
+  expect(runs()).toBe(1);
+  // Read for the first time, the gate waits for the app.
+  const shown = await workspaces.checklist(root);
+  expect(shown).toMatchObject({ open: true, beingRead: 'now' });
+  // Quicker than the app, they are not on the proof that they are asked to sign.
+  expect(await workspaces.sign(root, shown?.print ?? '')).toBe(false);
+  await vi.waitFor(async () => {
+    const now = await workspaces.checklist(root);
+    expect(now?.open).toBe(true);
+    expect(now?.beingRead).toBeUndefined();
+  }, soon);
+  expect(changed).toHaveBeenCalledWith(root);
+  expect(runs()).toBe(2);
+  const now = await workspaces.checklist(root);
+  expect(now?.boxes[0]?.last?.signature).toBeTruthy();
+  // The person signs the one that the app read, and nothing runs once more.
+  expect(await workspaces.sign(root, now?.print ?? '')).toBe(true);
+  expect((await readState(project)).stage).toBe(1);
+  expect(runs()).toBe(2);
+});
+
+it('has the agent go on with a box that does not hold, and waits for the end of its turn to look', async () => {
+  const say = vi.fn(() => true);
+  Object.assign(workspaces, { say, hasAgent: () => true });
+  await note(project, 'start');
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await workspaces.checklist(root);
+  await proveAll();
+  expect(await workspaces.checklist(root)).toMatchObject({ open: true, beingRead: 'later' });
+  // Green when the agent ran it, and not any more: nothing of what it covers has changed.
+  writeFileSync(join(work, 'runs-broken'), '');
+  await new Promise((done) => setTimeout(done, 500));
+  expect(runs()).toBe(1);
+  await note(project, 'Stop', { running: 0 });
+  await vi.waitFor(() => expect(say).toHaveBeenCalledWith(root, { goOn: ['check'] }, undefined), soon);
+  expect(await workspaces.checklist(root)).toMatchObject({ open: false, missing: ['check'] });
+  expect(runs()).toBe(2);
+});
+
+it('has a signature wait for the gate to be read, and take it when nothing had to run', async () => {
+  await waive(project, stage, 'check', 'It is a sample');
+  await byAgent(() => prove(project, stage, 'brief'));
+  const { print } = await gateOf(project, stage);
+  expect(await workspaces.sign(root, print)).toBe(true);
+  expect((await readState(project)).stage).toBe(1);
+});
+
+it('has nobody wait for the agent when there is nothing to run', async () => {
+  Object.assign(workspaces, { say: () => true, hasAgent: () => true });
+  await note(project, 'start');
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await waive(project, stage, 'check', 'It is a sample');
+  await byAgent(() => prove(project, stage, 'brief'));
+  await vi.waitFor(async () => {
+    const now = await workspaces.checklist(root);
+    expect(now?.open).toBe(true);
+    expect(now?.beingRead).toBeUndefined();
+  }, soon);
+  expect(runs()).toBe(0);
+});
+
+it('shows what was not done from here, and has it count once the person takes it on', async () => {
+  await proveAll();
+  await waive(project, stage, 'check', 'It is a sample');
+  expect(await workspaces.strangers(root)).toBeUndefined();
+  expect((await workspaces.asked(root)).isToAgree).toBeUndefined();
+  const line = { at: new Date().toISOString(), by: 'the person', act: 'waive', place: stage, box: 'brief' };
+  appendFileSync(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify({ ...line, reason: 'So' })}\n`);
+  const found = await workspaces.strangers(root);
+  expect(found).toMatchObject({ lines: [{ act: 'waive', about: 'brief', words: 'So' }], isKeyKept: true });
+  expect((await workspaces.asked(root)).isToAgree).toBe(true);
+  expect(await workspaces.answerStrangers(root, 'another', true)).toBe('changed');
+  expect(await workspaces.answerStrangers(root, found?.print ?? '', true)).toBe('kept');
+  expect(await workspaces.strangers(root)).toBeUndefined();
+  workspaces.isKeyKept = false;
+  appendFileSync(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify({ ...line, reason: 'No' })}\n`);
+  expect(await workspaces.strangers(root)).toMatchObject({ isKeyKept: false });
+});
+
+it('stops what it runs when the project is closed, and says nothing of it', async () => {
+  await proveAll();
+  await workspaces.checklist(root);
+  const { atRead } = workspaces as unknown as { atRead: Map<string, { done: Promise<void> }> };
+  await vi.waitFor(() => expect(atRead.size).toBe(1), soon);
+  const { done } = atRead.get(root) ?? {};
+  workspaces.leave(root);
+  await done;
+  expect((await readState(project)).status).toBe('gate-ready');
+});

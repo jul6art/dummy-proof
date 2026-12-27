@@ -56,6 +56,7 @@ import {
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge, Settings } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
+import { takeOn } from './keys.ts';
 
 const closed = {
   text: 'Without an account?',
@@ -214,6 +215,7 @@ async function developing(root: string, titles: string, needs?: Record<string, s
   await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
   git('add', '-A');
   git('commit', '-qm', 'The breakdown');
+  await takeOn(root);
   return { git, made, command };
 }
 
@@ -343,6 +345,8 @@ test('opening a project starts the agent in its folder, with three options and n
     env: {
       DUMMY_PROOF_RUNTIME: electronPath,
       DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
+      // The public one: what an agent starts can read a signature, and make none.
+      DUMMY_PROOF_PERSON: expect.stringMatching(/^[\w-]{43}$/),
       DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
       DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
@@ -1127,6 +1131,58 @@ test('only the person waives a box, for a reason that stays written', async () =
   });
   await quit(app);
 });
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`what a program writes for the person opens nothing, until they take it on: ${theme}`, async () => {
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const forged = await kickoff('forged');
+    const { root } = forged;
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 1200 });
+    await project(window, 'forged').click();
+    await expect(screen(window)).toContainText('ready');
+    await expect(window.locator('dp-strangers-card')).toHaveText('');
+
+    // It never went through the agent, and no rule of the plugin could see it.
+    const place = { stage: 0 };
+    const line = { at: '2026-12-27T21:00:00.000Z', by: 'the person', act: 'waive', place, box: 'brief' };
+    const lines = join(root, '.dummy-proof/person.jsonl');
+    await appendFile(lines, `${JSON.stringify({ ...line, reason: 'It is a <i>small</i> tool' })}\n`);
+    const checklist = join(root, '.dummy-proof/stages/0.yaml');
+    await writeFile(
+      checklist,
+      (await readFile(checklist, 'utf8')).replace('status: empty', 'status: waived'),
+    );
+    const card = window.locator('dp-strangers-card');
+    await expect(card.getByRole('heading')).toHaveText(
+      said('This was not done from here', "Ceci n'a pas été fait ici"),
+    );
+    await expect(card.getByRole('listitem')).toHaveCount(1);
+    await expect(card.getByRole('listitem')).toContainText('It is a <i>small</i> tool');
+    await expect(card.getByRole('listitem')).toContainText(said('signed by nobody', 'signé par personne'));
+    const isOpen = async () => (await gateOf(forged, { stage: 0 })).open;
+    expect(await isOpen()).toBe(false);
+    await window.screenshot({ path: test.info().outputPath(`forged-${theme}.png`), scale: 'css' });
+
+    // Left out, it is not shown again, and still opens nothing.
+    await card.getByRole('button').last().click();
+    await expect(card).toHaveText('');
+    expect(await isOpen()).toBe(false);
+    // The state itself is something else: they take it on, or the gate stays closed.
+    const state = join(root, '.dummy-proof/state.json');
+    const kept = await readFile(state, 'utf8');
+    await writeFile(state, kept.replace(/"stage": \d/, '"stage": 1'));
+    await writeFile(join(root, '.dummy-proof/stages/1.yaml'), await readFile(checklist, 'utf8'));
+    await expect(card.getByRole('listitem').first()).toContainText(said('stage 0', 'étape 0'));
+    await expect(card.getByRole('button')).toHaveCount(1);
+    await window.screenshot({ path: test.info().outputPath(`forged-state-${theme}.png`), scale: 'css' });
+    await quit(app);
+  });
+}
 
 for (const [theme, language] of [
   ['dark', 'en'],
@@ -2490,9 +2546,18 @@ for (const [theme, language] of [
     await act({ use: 'Write', input: changed });
     await expect(screen(window)).toContainText('does not change any more');
     await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
-    await window
-      .getByRole('button', { name: said('Sign and move to stage 4', "Signer et passer à l'étape 4") })
-      .click();
+    // The app runs the proofs by itself once the agent does nothing, and the person signs after that.
+    const next = window.getByRole('button', {
+      name: said('Sign and move to stage 4', "Signer et passer à l'étape 4"),
+    });
+    await expect(next).toBeDisabled();
+    await expect(next).toHaveAccessibleDescription(
+      new RegExp(said('as soon as the agent has ended its turn', "dès que l'agent aura fini son tour")),
+    );
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await act({ event: 'Stop' });
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await next.click();
     await expect.poll(async () => (await readState(await openProject(root))).stage).toBe(4);
     await quit(app);
   });
@@ -3956,6 +4021,9 @@ for (const [theme, language] of [
     await seen();
     await expect(line(after)).toContainText(said('with your image', 'avec votre image'));
     await picture('gate');
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await act({ event: 'Stop' });
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
     await window
       .getByRole('button', { name: said('Sign and move to stage 7', "Signer et passer à l'étape 7") })
       .click();

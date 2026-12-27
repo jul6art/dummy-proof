@@ -1,0 +1,56 @@
+// The key that signs what the person does. The system keeps it: a program of the agent that finds its file can do nothing
+// with it, and it is never given to another program.
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  type KeyObject,
+  sign as signWith,
+} from 'node:crypto';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import type { Keys } from '@dummy-proof/engine';
+
+/** What the system does for the app: the keychain, or what stands for it. */
+export interface Vault {
+  isThere(): Promise<boolean>;
+  lock(text: string): Promise<Buffer>;
+  /** `isOld`: it is to be locked again. */
+  open(locked: Buffer): Promise<{ text: string; isOld: boolean }>;
+}
+
+const keysOf = (secret: KeyObject): Required<Keys> => ({
+  key: String(createPublicKey(secret).export({ format: 'jwk' }).x),
+  sign: (text) => signWith(null, Buffer.from(text), secret).toString('base64url'),
+});
+
+const make = (): KeyObject => generateKeyPairSync('ed25519').privateKey;
+
+async function keep(file: string, vault: Vault, secret: KeyObject): Promise<void> {
+  const text = secret.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+  const locked = await vault.lock(text);
+  const draft = `${file}.new`;
+  writeFileSync(draft, locked, { mode: 0o600 });
+  renameSync(draft, file);
+}
+
+/**
+ * The keys of this installation, made the first time. When the system does not open the ones that are there, or keeps
+ * nothing, they last as long as the app is open: the file stays as it is, for the day when it opens again.
+ */
+export async function keysIn(file: string, vault: Vault): Promise<{ keys: Required<Keys>; isKept: boolean }> {
+  try {
+    if (!(await vault.isThere())) return { keys: keysOf(make()), isKept: false };
+    if (!existsSync(file)) {
+      const secret = make();
+      await keep(file, vault, secret);
+      return { keys: keysOf(secret), isKept: true };
+    }
+    const { text, isOld } = await vault.open(readFileSync(file));
+    const secret = createPrivateKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'pkcs8' });
+    if (isOld) await keep(file, vault, secret).catch(console.error);
+    return { keys: keysOf(secret), isKept: true };
+  } catch (error) {
+    console.error(error);
+    return { keys: keysOf(make()), isKept: false };
+  }
+}

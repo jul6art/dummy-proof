@@ -9,6 +9,7 @@ import {
   gateOf,
   isOpened,
   lineOf,
+  movedElsewhere,
   note,
   noteAgent,
   noteBeside,
@@ -283,7 +284,7 @@ const handoffIn = (boxes: BoxSeen[]): string =>
 async function welcome(project: Project, isShortened: boolean): Promise<{ words: string; read: Answer[] }> {
   const state = await readState(project);
   const place = placeAtWork(state);
-  const { missing, boxes, strays } = await gateOf(project, place);
+  const { missing, boxes, strays, moved } = await gateOf(project, place);
   const handoff = handoffIn(boxes);
   const lead = leads[state.stage] && skillOf(leads[state.stage] ?? '');
   const about = { ...place, stage: state.stage, status: state.status };
@@ -298,6 +299,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
   );
   const news = [
     ...(empty.length > 0 ? ['Its boxes that are empty:', ...some(empty, 15)] : ['No box is empty.']),
+    ...(moved ? [movedElsewhere] : []),
     ...(strays.length > 0 ? [`${strayed} ${short(JSON.stringify(strays))}`] : []),
     ...(waiting.length > 0 ? ['What waits for the person:', ...some(waiting, 10)] : []),
     `What is written now: ${now.length > 600 ? `${now.slice(0, 600)}…` : now}.`,

@@ -26,6 +26,7 @@ import {
   fieldsToAsk,
   filesToSign,
   findingsOf,
+  type Gate,
   gateOf,
   gatesOf,
   hasTalked,
@@ -34,6 +35,7 @@ import {
   isCopy,
   isLeft,
   isLookDue,
+  isSigning,
   type Kit,
   kitOf,
   leftForAgent,
@@ -84,6 +86,7 @@ import {
   signalsSince,
   slugOf,
   standingOf,
+  strangersOf,
   type There,
   type Turn,
   tellAway,
@@ -102,6 +105,7 @@ import {
   acceptRecords,
   agree,
   answerRule,
+  answerStrangers,
   answerWaiver,
   approveKit,
   type Choice,
@@ -119,6 +123,7 @@ import {
   goOn,
   imagesLeft,
   initRepository,
+  isProvenHere,
   isToGoOn,
   joinImage,
   keepBrief,
@@ -140,6 +145,7 @@ import {
   pageOf,
   printOfShots,
   projectRules,
+  proveAgain,
   readImage,
   refuseChange,
   removeJoined,
@@ -194,6 +200,7 @@ import type {
   RuleAnswered,
   Sent,
   ShowcaseSeen,
+  StrangersSeen,
   ToChoose,
   ToSee,
   ToSign,
@@ -539,7 +546,9 @@ export class Workspaces {
 
   /** What the app does by itself: the images that are missing, and the batches that follow each other. */
   private fetch(path: string): void {
-    this.goOn(path).catch(console.error);
+    this.readAgain(path)
+      .then(() => this.goOn(path))
+      .catch(console.error);
     this.makeImages(path).catch(console.error);
     this.takeLeft(path).catch(console.error);
     this.takeTheirs(path).catch(console.error);
@@ -602,6 +611,8 @@ export class Workspaces {
   }
 
   leave(path: string): void {
+    this.atRead.get(path)?.stop.abort();
+    this.wasRead.delete(path);
     this.heard.delete(path);
     this.freed.delete(path);
     this.toLead.delete(path);
@@ -623,13 +634,16 @@ export class Workspaces {
     const state = await readState(project);
     const now = placeAtWork(state);
     const place = stage === undefined || stage === state.stage ? now : { stage };
+    const gate = await gateOf(project, place);
+    const isBeingRead = place === now && this.isToRead(path, gate);
     const batch = 'batch' in place ? place.batch : undefined;
     const position = state.batches.findIndex(({ id }) => id === batch) + 1;
     return {
-      ...(await gateOf(project, place)),
+      ...gate,
       place,
       stage: 'stage' in place ? place.stage : state.stage,
       isAtWork: place === now,
+      ...(isBeingRead ? { beingRead: (await this.isToWait(path, project)) ? 'later' : 'now' } : {}),
       status: state.status,
       batchesLeft: 'stage' in place && place === now ? leftIn(state) : 0,
       ...(batch
@@ -665,6 +679,52 @@ export class Workspaces {
     return project && 'batch' in place ? (await findingsOf(project, place.batch)).findings : [];
   }
 
+  /** The open gates that the app has read by itself, each by its mark. */
+  private readonly wasRead = new Map<string, string>();
+  private readonly atRead = new Map<string, { stop: AbortController; done: Promise<void> }>();
+
+  /**
+   * An open gate rests on what the agent had run: the app runs it once more by itself, before it ends a batch, and before
+   * the person signs a stage. Never under an agent at work, that changes the files meanwhile.
+   */
+  private readAgain(path: string): Promise<void> {
+    const running = this.atRead.get(path);
+    if (running) return running.done;
+    const stop = new AbortController();
+    const read = async () => {
+      const project = await this.open(path);
+      if (!project || !isSigning()) return;
+      const place = placeAtWork(await readState(project));
+      // One that cannot be read is said by what comes next.
+      const gate = await gateOf(project, place).catch(() => undefined);
+      if (!gate || !this.isToRead(path, gate)) return;
+      if (await this.isToWait(path, project)) return;
+      this.changed(path);
+      const lost = await proveAgain(project, place, { env: await this.environment(), signal: stop.signal });
+      if (stop.signal.aborted) return;
+      this.wasRead.set(path, (await gateOf(project, place)).print);
+      this.changed(path);
+      await this.free(
+        path,
+        lost.map((id) => ({ id })),
+      );
+    };
+    const done = read().finally(() => this.atRead.delete(path));
+    this.atRead.set(path, { stop, done });
+    return done;
+  }
+
+  /** Whether something is left to run, and an agent is at work: it changes the files meanwhile. */
+  private async isToWait(path: string, project: Project): Promise<boolean> {
+    if (!this.hasAgent(path) || this.doing(path, await turnOf(project)) === 'reading') return false;
+    return !(await isProvenHere(project, placeAtWork(await readState(project))));
+  }
+
+  /** Whether the gate at work is open, and the app has not read it as it is. */
+  private isToRead(path: string, { open, print }: Gate): boolean {
+    return isSigning() && open && this.wasRead.get(path) !== print;
+  }
+
   /** The person signs what they had in front of them, and the project goes on. The last stage ends it. */
   async sign(path: string, print: string): Promise<boolean> {
     const project = await this.open(path);
@@ -675,6 +735,12 @@ export class Workspaces {
     const next = stage < 7 ? (await packsOf(project, this.packs)).stages[stage + 1] : undefined;
     const gate = await gateOf(project, { stage });
     if (!gate.open || gate.print !== print || leftIn(state) > 0) return false;
+    // Between the last box and its reading, the person can be quicker than the app.
+    if (this.isToRead(path, gate)) {
+      await this.readAgain(path);
+      const now = await gateOf(project, { stage });
+      if (now.print !== print || this.isToRead(path, now)) return false;
+    }
     await sign(project, print);
     if (next) await advance(project, next);
     // An agent that reads a message goes on with the next stage. Another one learns of it when its session starts.
@@ -694,6 +760,22 @@ export class Workspaces {
     if (!pack) return { commands, print, ...(launch ? { launch } : {}) };
     const { name, version, description } = pack;
     return { pack: { name, version, description }, commands, print };
+  }
+
+  /** Whether the system keeps the key that signs what the person does, or it is lost when the app closes. */
+  isKeyKept = true;
+
+  /** What says to be of the person in this project, or of the app, and was not done from here. */
+  async strangers(path: string): Promise<StrangersSeen | undefined> {
+    const project = await this.open(path);
+    const found = project && (await strangersOf(project));
+    return found && { ...found, isKeyKept: this.isKeyKept };
+  }
+
+  async answerStrangers(path: string, print: string, isTaken: boolean): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => answerStrangers(project, { print, isTaken }));
+    if (outcome === 'kept') this.fetch(path);
+    return outcome;
   }
 
   /** Keeps the agreement of the person to what they read. If it is something else since then, nothing is agreed to. */
@@ -755,7 +837,7 @@ export class Workspaces {
         ? [{ batch: one.screens.place.batch, images: one.screens.images }]
         : [],
     );
-    const isToAgree = pending.some((one) => 'agreement' in one);
+    const isToAgree = pending.some((one) => 'agreement' in one) || (await strangersOf(project)) !== undefined;
     const toKeep = pending.filter((one) => 'rule' in one).length;
     const isHeld = (await untold(project)).length > 0;
     const state = await readState(project);
@@ -958,7 +1040,13 @@ export class Workspaces {
       isAtWork,
       left: 'files' in found ? found.files : [],
       ...(made
-        ? { made: { at: made.at, brief: made.brief, ...(made.commit ? { commit: made.commit } : {}) } }
+        ? {
+            made: {
+              at: made.at,
+              brief: made.brief,
+              ...(made.commit ? { commit: made.commit } : {}),
+            },
+          }
         : {}),
       ...(box && print !== undefined
         ? {

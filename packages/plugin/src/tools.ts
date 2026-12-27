@@ -33,6 +33,7 @@ import {
   lookupsIn,
   markWorkaround,
   mockupsOf,
+  movedElsewhere,
   offeredOf,
   openFinding,
   type PackSources,
@@ -93,7 +94,7 @@ interface Tool {
 async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
-  const { open, strays, boxes } = await gateOf(project, place);
+  const { open, strays, boxes, moved } = await gateOf(project, place);
   const [work, costs, models] = await Promise.all([workHere(project), costsNow(), modelsNow(project)]);
   return {
     stage,
@@ -104,6 +105,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       open,
       // They changed, and the stage does not allow it.
       strays,
+      ...(moved ? { notDoneFromTheApp: movedElsewhere } : {}),
       boxes: boxes.map(({ id, label, expects, status, last, stale }) => ({
         id,
         label,

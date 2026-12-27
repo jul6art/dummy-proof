@@ -35,6 +35,9 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
   waiting: (path) => ipcRenderer.invoke('project:waiting', path),
   agree: (path, print) => ipcRenderer.invoke('project:agree', path, print),
+  strangers: (path) => ipcRenderer.invoke('project:strangers', path),
+  answerStrangers: (path, print, isTaken) =>
+    ipcRenderer.invoke('project:answer-strangers', path, print, isTaken),
   checklist: (path, stage) => ipcRenderer.invoke('project:checklist', path, stage),
   askForMessage: (path, to) => ipcRenderer.invoke('project:ask-for-message', path, to),
   proposedMessage: (path, to) => ipcRenderer.invoke('project:proposed-message', path, to),
