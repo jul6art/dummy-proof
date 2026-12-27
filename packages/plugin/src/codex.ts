@@ -110,7 +110,7 @@ export async function eventsOf(input: HookInput): Promise<HookInput[]> {
   if (event === 'PreCompact') return [];
   if (event !== 'PreToolUse') return [input];
   const tool = String(input.tool_name);
-  const { command } = Object(input.tool_input) as Record<string, unknown>;
+  const { command, workdir } = Object(input.tool_input) as Record<string, unknown>;
   if (tool === 'apply_patch') {
     const writes = typeof command === 'string' ? await writesIn(input, command) : [];
     return writes.length > 0 ? writes : [{ ...input, tool_name: 'Edit', tool_input: {} }];
@@ -120,7 +120,8 @@ export async function eventsOf(input: HookInput): Promise<HookInput[]> {
   // The shell applies a patch too, that it is given.
   const isPatch = name === 'Bash' && typeof command === 'string' && command.includes('*** Begin Patch');
   if (!isPatch) return [one];
-  return [...(await writesIn(input, command, folderBefore(command, String(input.cwd)))), one];
+  const from = resolve(String(input.cwd), typeof workdir === 'string' ? workdir : '');
+  return [...(await writesIn(input, command, folderBefore(command, from))), one];
 }
 
 /** The answer in the words of Codex, or nothing: a permission that is only given again is none of its answers. */

@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { note, type Project, readState, turnOf } from '@dummy-proof/engine';
-import { changesIn } from '@dummy-proof/plugin/codex';
+import { answerFor, changesIn } from '@dummy-proof/plugin/codex';
 import { describe, expect, it } from 'vitest';
 import { box, goTo, node, pluginFolder, start, write } from './session.ts';
 
@@ -14,23 +14,28 @@ type Said = {
   answer: Record<string, unknown> | undefined;
 };
 
-/** What the program of the hooks answers to an event of Codex. */
-function tell({ root }: Project, event: string, more: object = {}): Said {
+/** The program of the hooks, in the hands of Codex. */
+function tellRaw({ root }: Project, input: string) {
   const { DUMMY_PROOF_AGREEMENTS: _, CLAUDE_PROJECT_DIR: __, ...own } = process.env;
+  return spawnSync(node, [join(pluginFolder, 'dist/hook.mjs')], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...own, DUMMY_PROOF_AGENT: 'codex' },
+    input,
+  });
+}
+
+/** What the program of the hooks answers to an event of Codex. */
+function tell(project: Project, event: string, more: object = {}): Said {
   const input = {
     session_id: 's-1',
-    cwd: root,
+    cwd: project.root,
     hook_event_name: event,
     model: 'a-model',
     turn_id: 't-1',
     ...more,
   };
-  const { status, stdout, stderr } = spawnSync(node, [join(pluginFolder, 'dist/hook.mjs')], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { ...own, DUMMY_PROOF_AGENT: 'codex' },
-    input: JSON.stringify(input),
-  });
+  const { status, stdout, stderr } = tellRaw(project, JSON.stringify(input));
   return { exitCode: status, said: stdout, errors: stderr, answer: stdout ? JSON.parse(stdout) : undefined };
 }
 const use = (project: Project, tool: string, input: object) =>
@@ -126,6 +131,12 @@ describe('a patch', () => {
     ])
       expect(given(before), before).toBe('');
     expect(given('cd src && ')).toContain('"src/history.md"');
+    // The tool can be told its folder too.
+    const [bare, inDocs] = [`apply_patch <<'EOF'\n${command}\nEOF`, { workdir: 'docs' }];
+    expect(whyOf(use(project, 'exec_command', { command: bare, ...inDocs }))).toBe('');
+    expect(whyOf(use(project, 'exec_command', { command: `cd .. && ${bare}`, ...inDocs }))).toContain(
+      '"history.md"',
+    );
     // The folder of a patch is said before it, and not in what it writes.
     const text = patch('*** Add File: history.md', '+cd docs && ls').command;
     expect(whyOf(use(project, 'Bash', { command: `apply_patch <<'EOF'\n${text}\nEOF` }))).toContain(
@@ -197,6 +208,10 @@ describe('the other events', () => {
     const failed = use(project, 'apply_patch', patch('*** Add File: docs/a\0.md', '+A'));
     expect(failed).toMatchObject({ exitCode: 2, said: '' });
     expect(failed.errors).toContain('Dummy-Proof could not check this');
+    // Not even what is asked can be read.
+    const { status, stdout, stderr } = tellRaw(project, 'an event of another form');
+    expect({ status, stdout }).toEqual({ status: 2, stdout: '' });
+    expect(stderr).toContain('Dummy-Proof could not check this');
     const person = join(project.root, '.dummy-proof/person.jsonl');
     await rm(person, { force: true });
     await mkdir(person);
@@ -210,5 +225,11 @@ describe('the other events', () => {
         exitCode: 0,
         said: '',
       });
+    // The other agent is told that a tool of the plugin can run. This one is given a refusal, or nothing.
+    const allowed = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };
+    const input = { hook_event_name: 'PreToolUse' };
+    expect(answerFor(input, allowed)).toBeUndefined();
+    const denied = { hookSpecificOutput: { ...allowed.hookSpecificOutput, permissionDecision: 'deny' } };
+    expect(answerFor(input, denied)).toEqual(denied);
   });
 });

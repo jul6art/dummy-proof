@@ -4,25 +4,37 @@ import { answerFor, eventsOf } from './codex.ts';
 import { answer, type HookInput } from './hooks.ts';
 import { isCodex } from './project.ts';
 
-const input = Object(JSON.parse(await text(process.stdin))) as HookInput;
-const folder = process.env.CLAUDE_PROJECT_DIR || String(input.cwd);
+const said = await text(process.stdin);
 
-async function answerOfCodex(): Promise<object | undefined> {
+async function answerOfCodex(input: HookInput, folder: string): Promise<object | undefined> {
   for (const event of await eventsOf(input)) {
-    const said = answerFor(input, await answer(event, folder));
+    const one = answerFor(input, await answer(event, folder));
     // One of its files is refused: the patch is.
-    if (said) return said;
+    if (one) return one;
   }
   return undefined;
 }
 
-/** A hook that fails lets the tool go on there, unless it ends with this code. */
-function holdBack(error: unknown): undefined {
-  if (input.hook_event_name !== 'PreToolUse') throw error;
+/** A hook that fails lets the tool go on there, unless it ends with this code. An event that nobody can read could be one. */
+function holdBack(error: unknown, event = 'PreToolUse'): undefined {
+  if (event !== 'PreToolUse') throw error;
   console.error(`Dummy-Proof could not check this, and nothing is done without it. ${error}`);
   process.exitCode = 2;
 }
 
-const output = isCodex ? await answerOfCodex().catch(holdBack) : await answer(input, folder);
+async function answerNow(): Promise<object | string | undefined> {
+  let event: string | undefined;
+  try {
+    const input = Object(JSON.parse(said)) as HookInput;
+    event = String(input.hook_event_name);
+    const folder = process.env.CLAUDE_PROJECT_DIR || String(input.cwd);
+    return await (isCodex ? answerOfCodex(input, folder) : answer(input, folder));
+  } catch (error) {
+    if (!isCodex) throw error;
+    return holdBack(error, event);
+  }
+}
+
+const output = await answerNow();
 // What is said of a conversation to sum up is read as it is.
 if (output) process.stdout.write(typeof output === 'string' ? output : JSON.stringify(output));
