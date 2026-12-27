@@ -1,7 +1,7 @@
 // What is of one agent and of no other: the names of its program, how it says its version, and what it is started with. The
 // hooks, the state and the gates are the same behind each of them.
 import { join } from 'node:path';
-import { efforts, models } from '@dummy-proof/engine';
+import { effortsOf, modelsOf } from '@dummy-proof/engine';
 import type { NamedChoice } from './api.ts';
 
 export interface Files {
@@ -78,8 +78,8 @@ export const claudeCode: Adapter = {
   programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
   version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
   env: {},
-  models,
-  efforts,
+  models: modelsOf['claude-code'],
+  efforts: effortsOf['claude-code'],
   argumentsOf({ plugin, settings }, id, isResumed, { lead, chosen: all } = {}) {
     const { model, effort } = ofIts(claudeCode, all);
     const chosen = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
@@ -142,9 +142,8 @@ export const codex: Adapter = {
   programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
   version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
   env: { DUMMY_PROOF_AGENT: 'codex' },
-  // Its models, and what each is for, read on 2026-12-27. Some of them know fewer efforts, and take the nearest one.
-  models: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
-  efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  models: modelsOf.codex,
+  efforts: effortsOf.codex,
   argumentsOf({ plugin, env }, _id, isResumed, { lead, current, chosen: all } = {}) {
     const { model, effort } = ofIts(codex, all);
     const chosen = [

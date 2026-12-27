@@ -1,11 +1,11 @@
-import type { AgentId } from '../../electron/api';
+import type { AgentName } from '../../electron/api';
 import type { PlainKey } from './en';
 
 /**
  * The agents, as their own documentation writes them, and where it says how to install each: the same in every language. `limits`:
  * what is a rule with the usual one, and only a request with this one.
  */
-export const agentNames: Record<AgentId, { name: string; install: string; limits?: PlainKey }> = {
+export const agentNames: Record<AgentName, { name: string; install: string; limits?: PlainKey }> = {
   'claude-code': { name: 'Claude Code', install: 'https://code.claude.com/docs/en/setup' },
   codex: {
     name: 'Codex',

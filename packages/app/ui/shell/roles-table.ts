@@ -102,7 +102,11 @@ function put<K extends PropertyKey, V>(all: Partial<Record<K, V>>, name: K, one:
         }
       </table>
       <p class="hint">{{ 'roles.stages' | t }}</p>
-      <p class="hint">{{ 'roles.hint' | t: { date: day } }}</p>
+      @if (agent() === 'codex') {
+        <p class="hint">{{ 'roles.hint.codex' | t }}</p>
+      } @else {
+        <p class="hint">{{ 'roles.hint' | t: { date: day } }}</p>
+      }
     }
   `,
 })
@@ -113,6 +117,7 @@ export class RolesTable {
   private readonly translator = inject(Translator);
   protected readonly hasFailed = signal(false);
   protected readonly models = computed(() => this.all.of(this.workbench.current()?.path));
+  protected readonly agent = computed(() => this.workbench.agentOf(this.workbench.current()?.path));
   protected readonly name = computed(() => this.workbench.current()?.name ?? '');
   /** Each role is played in the session, and nobody else is started. */
   protected readonly isInSeries = computed(() => this.models()?.work === 'in-series');
@@ -148,10 +153,12 @@ export class RolesTable {
     ];
   });
   protected readonly modelOptions = computed(() =>
-    this.each(modelsToChoose.map((value) => ({ value, label: modelNames[value] }))),
+    this.each(modelsToChoose[this.agent()].map((value) => ({ value, label: modelNames[value] }))),
   );
   protected readonly effortOptions = computed(() =>
-    this.each(effortsToChoose.map((value) => ({ value, label: effortName(this.translator, value) }))),
+    this.each(
+      effortsToChoose[this.agent()].map((value) => ({ value, label: effortName(this.translator, value) })),
+    ),
   );
   /** The model of the project: the one that is chosen, or what the agent says that it has when no stage has its own. */
   private readonly session = computed(() => {
@@ -159,10 +166,15 @@ export class RolesTable {
     if (seen?.session.model || path === undefined) return seen?.session.model;
     return seen?.stages[seen.stage ?? -1]?.model ? undefined : modelIn(this.gauges.of(path)?.model);
   });
+  /** The models that are recommended are the ones of the usual agent. */
+  private readonly adviceLeft = computed(() => {
+    const seen = this.models();
+    return seen && this.agent() === 'claude-code' ? adviceFor(seen, this.isInSeries()) : undefined;
+  });
   /** What the button would choose, said before it is pressed. Nothing when there is nothing left to take. */
   protected readonly advice = computed(() => {
     const seen = this.models();
-    const left = seen && adviceFor(seen, this.isInSeries());
+    const left = this.adviceLeft();
     if (!seen || !left) return undefined;
     const { translator: t } = this;
     const { project, strongest, role } = advised;
@@ -209,8 +221,8 @@ export class RolesTable {
   /** Chooses what is recommended, by the names that are written beside, and only where nothing is chosen. */
   protected async take(): Promise<void> {
     const seen = this.models();
-    const left = seen && adviceFor(seen, this.isInSeries());
-    if (!left) return;
+    const left = this.adviceLeft();
+    if (!seen || !left) return;
     const { project, strongest, role } = advised;
     const ofStages = left.stages.map(
       (stage) => [stage, { ...seen.stages[stage], model: strongest }] as const,

@@ -42,6 +42,8 @@ describe('the models that the person chose', () => {
       roles: { tester: { model: 'haiku', effort: 'low' }, quality: { effort: 'max' } },
     };
     expect(modelsIn(chosen)).toEqual(chosen);
+    const others = { session: { model: 'gpt-6.2-sol', effort: 'ultra' }, stages: {}, roles: {} };
+    expect(modelsIn(others)).toEqual(others);
     for (const wrong of [
       undefined,
       null,

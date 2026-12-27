@@ -1,5 +1,5 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
-import type { Agent, AgentId, Chosen, Project, ReadingFor } from '../../electron/api';
+import type { Agent, AgentName, Chosen, Project, ReadingFor } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 
@@ -59,6 +59,11 @@ export class Workbench {
     });
   }
 
+  /** The agent that works on a project. */
+  agentOf(path: string | undefined): AgentName {
+    return this.projects()?.find((one) => one.path === path)?.agent ?? 'claude-code';
+  }
+
   /** How many times the state of a project has changed: what reads it in an effect reads it again. */
   changesOf(path: string): number {
     return this.changes()[path] ?? 0;
@@ -92,7 +97,7 @@ export class Workbench {
   }
 
   /** `agent`: who would work on it, when it was never opened here. */
-  async open(path: string, start?: Start, agent?: AgentId): Promise<void> {
+  async open(path: string, start?: Start, agent?: AgentName): Promise<void> {
     await this.attempt('projects.failed', async () => {
       const isElsewhere = !this.own && this.projects()?.some((one) => one.path === path && one.isApart);
       if (isElsewhere) return this.bridge.showWindow(path);

@@ -218,6 +218,8 @@ export const fr: Catalogue = {
   'roles.effort.of': 'Effort : {role}',
   'roles.series':
     "Ce projet travaille en série : chaque rôle se joue dans la session, avec le modèle et l'effort de la session.",
+  'roles.hint.codex':
+    "Le prix des modèles de Codex n'est pas connu ici : rien n'est estimé. Un choix ne touche ni une case ni une preuve. Une relecture vaut ce que vaut son modèle.",
   'roles.hint':
     "Par rapport au modèle du projet, au prix de liste du {date}, sans mesure pour l'instant. « Comme la session » laisse l'appel tel que l'agent le fait. Un choix ne touche ni une case ni une preuve. Une relecture vaut ce que vaut son modèle.",
   'roles.stages':
@@ -236,6 +238,7 @@ export const fr: Catalogue = {
   'effort.high': 'élevé',
   'effort.xhigh': 'très élevé',
   'effort.max': 'maximal',
+  'effort.ultra': 'ultra',
   'settings.project': 'Projet',
   'settings.about': 'À propos',
   'settings.about.versions': "L'application ne cherche pas de nouvelle version d'elle-même.",

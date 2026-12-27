@@ -43,7 +43,7 @@ import {
   messageOf,
   returnOf,
 } from './answers.ts';
-import type { Agent, AgentId, Begun, Language, Project, Settings } from './api.ts';
+import type { Agent, AgentName, Begun, Language, Project, Settings } from './api.ts';
 import { checkChannel, Phones } from './away.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -530,8 +530,8 @@ function serveSessions(
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };
-  const found = new Map<AgentId, Promise<Installed | undefined>>();
-  const locate = (id: AgentId) => {
+  const found = new Map<AgentName, Promise<Installed | undefined>>();
+  const locate = (id: AgentName) => {
     const installed = locateAgent(adapters[id]);
     found.set(id, installed);
     return installed;
@@ -542,7 +542,7 @@ function serveSessions(
     return (await found.get(id)) ?? (await locate(id));
   };
   answer('agent:detect', async (): Promise<Agent> => {
-    const its = async (id: AgentId) => [id, await describeAgent(await locate(id))] as const;
+    const its = async (id: AgentName) => [id, await describeAgent(await locate(id))] as const;
     const others = agentsHere().filter((id) => id !== 'claude-code');
     const [[, usual], ...rest] = await Promise.all([its('claude-code'), ...others.map(its)]);
     return { ...usual, ...(rest.length > 0 ? { others: Object.fromEntries(rest) } : {}) };

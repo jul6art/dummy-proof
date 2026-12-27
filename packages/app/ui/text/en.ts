@@ -216,6 +216,8 @@ export const en = {
   'roles.effort.of': 'Effort: {role}',
   'roles.series':
     'This project works in series: each role is played in the session, with the model and the effort of the session.',
+  'roles.hint.codex':
+    'The prices of the models of Codex are not known here: nothing is estimated. A choice changes no box and no proof. A review is worth what its model is worth.',
   'roles.hint':
     'Beside the model of the project, by the price list of {date}, and not measured yet. “As the session” leaves the call as the agent makes it. A choice changes no box and no proof. A review is worth what its model is worth.',
   'roles.stages':
@@ -234,6 +236,7 @@ export const en = {
   'effort.high': 'high',
   'effort.xhigh': 'very high',
   'effort.max': 'maximum',
+  'effort.ultra': 'ultra',
   'settings.project': 'Project',
   'settings.about': 'About',
   'settings.about.versions': 'The app does not look for a new version by itself.',

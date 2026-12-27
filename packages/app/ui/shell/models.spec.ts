@@ -117,6 +117,22 @@ describe('the model and the effort of the session', () => {
     expect(document.activeElement).toBe(line);
   });
 
+  it('have the names that the agent of the project knows, and no other', async () => {
+    const codex = { ...clinic, agent: 'codex' as const };
+    const { panel } = await open(
+      { session: { model: 'gpt-6-luna' } },
+      { model: 'gpt-6.2-sol' },
+      { openProject: async () => codex, listProjects: async () => [codex] },
+    );
+    const names = [...(panel()?.querySelectorAll('label') ?? [])].map((one) => one.textContent?.trim());
+    expect(names).toEqual([
+      ...['My settings', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+      ...['My settings', 'Low', 'Medium', 'High', 'Very high', 'Maximum', 'Ultra'],
+    ]);
+    // Their prices are not known here: none is made up.
+    expect(panel()?.textContent).not.toContain('times');
+  });
+
   it('change now, with what it costs said before, and what it does', async () => {
     const { button, press, pick, panel, saveModels, changeSession } = await open(
       { session: {}, roles: { tester: { model: 'haiku' } } },
@@ -446,6 +462,22 @@ describe('the models of the project, of its stages and of its roles', () => {
     expect(advice()).toContain(
       'Fable pour : Accueil, Planification. Il coûte environ 16 fois plus que Haiku.',
     );
+  });
+
+  it('are the ones of the agent of the project, with no price and no advice when they are not known', async () => {
+    const codex = { ...clinic, agent: 'codex' as const };
+    const { type, lists, page, rows, saveModels } = await open(
+      { work: 'in-series', session: { model: 'gpt-6.2-sol', effort: 'ultra' } },
+      {},
+      { openProject: async () => codex, listProjects: async () => [codex] },
+    );
+    expect(rows()[0]).toEqual(['The project', 'gpt-6.2-sol', 'Ultra', '—']);
+    expect(page.querySelector('#advice')).toBeNull();
+    expect(page.textContent).toContain('The prices of the models of Codex are not known here');
+    await type(lists()[2], 'ArrowDown', 'ArrowDown', 'Enter');
+    expect(saveModels.mock.lastCall?.[1].stages).toEqual({ 0: { model: 'gpt-6.3-astra' } });
+    expect(rows()[1]).toEqual(['Kickoff', 'gpt-6.3-astra', 'As the project', '—']);
+    expect(page.textContent).not.toMatch(/Fable|Opus|Sonnet|Haiku/);
   });
 
   it('are beside no model when the one of the project is not known', async () => {

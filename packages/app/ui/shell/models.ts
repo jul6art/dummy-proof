@@ -139,6 +139,8 @@ export class ModelsPanel {
   private readonly translator = inject(Translator);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly seen = computed(() => this.all.of(this.path()));
+  private readonly workbench = inject(Workbench);
+  private readonly agent = computed(() => this.workbench.agentOf(this.path()));
   /** What is picked and not kept yet. */
   protected readonly picked = signal<{ model: Model | undefined; effort: Effort | undefined } | undefined>(
     undefined,
@@ -165,11 +167,11 @@ export class ModelsPanel {
   protected readonly failure = signal<PlainKey | undefined>(undefined);
   protected readonly models = computed(() => [
     { value: undefined, label: this.translator.text(this.same()) },
-    ...modelsToChoose.map((value) => ({ value, label: modelNames[value] })),
+    ...modelsToChoose[this.agent()].map((value) => ({ value, label: modelNames[value] })),
   ]);
   protected readonly efforts = computed(() => [
     { value: undefined, label: this.translator.text(this.same()) },
-    ...effortsToChoose.map((value) => ({ value, label: effortName(this.translator, value) })),
+    ...effortsToChoose[this.agent()].map((value) => ({ value, label: effortName(this.translator, value) })),
   ]);
   protected readonly estimate = computed(() =>
     estimateOf(this.translator, this.current(), this.asked().model),

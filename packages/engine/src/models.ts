@@ -6,18 +6,24 @@ import { alone, read, write } from './files.ts';
 import type { Project } from './project.ts';
 import { placeAtWork, readState, stages } from './state.ts';
 
-/** The models that the person can choose, by the names that the agent has for the latest of each. */
-export const models: readonly ['fable', 'opus', 'sonnet', 'haiku'] = ['fable', 'opus', 'sonnet', 'haiku'];
-export type Model = (typeof models)[number];
-/** How much a model thinks before it answers, by the names that the agent has for it. */
-export const efforts: readonly ['low', 'medium', 'high', 'xhigh', 'max'] = [
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-];
-export type Effort = (typeof efforts)[number];
+/** The agents, by the name of their program. The first one is the usual one. */
+export type AgentName = 'claude-code' | 'codex';
+export type ClaudeModel = 'fable' | 'opus' | 'sonnet' | 'haiku';
+export type CodexModel = 'gpt-6.3-astra' | 'gpt-6.2-sol' | 'gpt-6.1-terra' | 'gpt-6-luna';
+export type Model = ClaudeModel | CodexModel;
+/** The models that the person can choose with each agent, by the names that it has for them. */
+export const modelsOf: Readonly<Record<AgentName, readonly Model[]>> = {
+  'claude-code': ['fable', 'opus', 'sonnet', 'haiku'],
+  // After its documentation, read on 2026-12-27.
+  codex: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+};
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+/** How much a model thinks before it answers, by the names that each agent has for it. */
+export const effortsOf: Readonly<Record<AgentName, readonly Effort[]>> = {
+  'claude-code': ['low', 'medium', 'high', 'xhigh', 'max'],
+  // Some of its models know fewer of them, and take the nearest one.
+  codex: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+};
 /** What the plugin gives to an agent beside, when the work goes with sub-agents. */
 export const roles: readonly ['quality', 'drafter', 'planner', 'builder', 'tester'] = [
   'quality',
@@ -51,8 +57,12 @@ export const modelsFile = 'models.json';
 
 function choiceIn(value: unknown): ModelChoice {
   const said = Object(value) as Record<string, unknown>;
-  const model = models.find((one) => one === said.model);
-  const effort = efforts.find((one) => one === said.effort);
+  const model = Object.values(modelsOf)
+    .flat()
+    .find((one) => one === said.model);
+  const effort = Object.values(effortsOf)
+    .flat()
+    .find((one) => one === said.effort);
   return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
 }
 
@@ -108,11 +118,9 @@ export function ranIn(value: unknown): Ran[] {
   });
 }
 
-/** The agents that are not the usual one, by the name that the app gives them. */
-const otherAgents = ['codex'] as const;
-export type OtherAgent = (typeof otherAgents)[number];
+export type OtherAgent = Exclude<AgentName, 'claude-code'>;
 export const otherAgentIn = (value: unknown): OtherAgent | undefined =>
-  otherAgents.find((one) => one === value);
+  value === 'codex' ? value : undefined;
 
 /** Changes the file of the batch at work, when there is one that can be read. */
 async function noteInBatch(project: Project, change: (document: Document) => boolean): Promise<void> {
