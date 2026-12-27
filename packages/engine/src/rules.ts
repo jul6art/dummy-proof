@@ -6,7 +6,7 @@ import { noPushOf } from './commits.ts';
 import { costsFile, sessionFile } from './costs.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
-import { gateOf, lineOf } from './gate.ts';
+import { boxOfGate, gateOf, lineOf } from './gate.ts';
 import { refusalOfSecrets } from './guard.ts';
 import { acceptanceFolder, testFilesIn } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
@@ -236,8 +236,12 @@ async function refusalOfCode(
   const folder = acceptanceFolder(sheet);
   if ([...testFilesIn(sheet), ...(folder ? [folder] : [])].some((pattern) => isOne(name, pattern)))
     return undefined;
-  const { boxes } = await gateOf(project, place);
-  const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
+  // This one only: it is asked at each file that is written.
+  const box = await boxOfGate(
+    project,
+    place,
+    ({ expects }) => expects.type === 'acceptance' && expects.holds === 'red',
+  );
   if (box?.status !== 'empty' || box.expects.type !== 'acceptance') return undefined;
   const { installs = [] } = box.expects;
   if (installs.some((pattern) => isOne(name, pattern))) return undefined;

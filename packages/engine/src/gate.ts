@@ -147,33 +147,54 @@ export function isAtWork({ stage, status, batches }: State, place: Place): boole
   return batch?.status === 'in-progress' || batch?.status === 'gate-ready';
 }
 
-/** Reads the boxes, and believes none of them: a ticked box has its proof, a waived one the word of the person. */
-export async function gateOf(project: Project, place: Place): Promise<Gate> {
-  const { root } = project;
+/** Reads one box, and does not believe it: a ticked one has its proof, a waived one the word of the person. */
+async function readBox(
+  root: string,
+  place: Place,
+  { proof: name, ...box }: Box,
+  { since, atWork, waivers }: { since: string; atWork: boolean; waivers: Record<string, unknown>[] },
+): Promise<BoxSeen> {
+  const waiver = box.status === 'waived' && waivers.findLast((one) => one.box === box.id);
+  if (waiver) {
+    const [at, by, reason] = [waiver.at, waiver.by, waiver.reason].map(String) as [string, string, string];
+    return { ...box, waiver: { at, by, reason } };
+  }
+  const proof = await proofOf(root, place, { ...box, ...(name ? { proof: name } : {}) }, since);
+  if (proof && name && !(atWork && (await isStale(root, box.expects, proof))))
+    return { ...box, proof: name, last: proof };
+  const last = proof ?? (await proofIn(root, lastRunOf(place, box.id).attempt, place, box, since));
+  return { ...box, status: 'empty', ...(last ? { last } : {}), ...(proof ? { stale: true } : {}) };
+}
+
+/** What it takes to read the boxes of a gate. */
+async function toRead(project: Project, place: Place) {
   const checklist = await readChecklist(project, place);
   // What is behind is shown as it was: the project has moved on since.
   const atWork = isAtWork(await readState(project), place);
-  const waivers = (await wordsOf(root, place, checklist)).filter(({ act }) => act === 'waive');
+  const waivers = (await wordsOf(project.root, place, checklist)).filter(({ act }) => act === 'waive');
+  return { ...checklist, atWork, waivers };
+}
+
+/** One box of a gate, without the time that it takes to read the others. */
+export async function boxOfGate(
+  project: Project,
+  place: Place,
+  isIt: (box: Box) => boolean,
+): Promise<BoxSeen | undefined> {
+  const { boxes, ...known } = await toRead(project, place);
+  const box = boxes.find(isIt);
+  return box && readBox(project.root, place, box, known);
+}
+
+/** Reads all the boxes, and the files that nobody let go. */
+export async function gateOf(project: Project, place: Place): Promise<Gate> {
+  const { root } = project;
+  const { boxes: all, ...known } = await toRead(project, place);
   // The first ones: they say what is known of each file, and the boxes do not read it again.
-  const strays = atWork ? [...(await straysOf(project)).keys()] : [];
+  const strays = known.atWork ? [...(await straysOf(project)).keys()] : [];
   const boxes: BoxSeen[] = [];
   // One after the other: they read the same files, and the second one finds them read.
-  for (const { proof: name, ...box } of checklist.boxes) {
-    const waiver = box.status === 'waived' && waivers.findLast((one) => one.box === box.id);
-    if (waiver) {
-      const [at, by, reason] = [waiver.at, waiver.by, waiver.reason].map(String) as [string, string, string];
-      boxes.push({ ...box, waiver: { at, by, reason } });
-      continue;
-    }
-    const proof = await proofOf(root, place, { ...box, ...(name ? { proof: name } : {}) }, checklist.since);
-    if (proof && name && !(atWork && (await isStale(root, box.expects, proof)))) {
-      boxes.push({ ...box, proof: name, last: proof });
-      continue;
-    }
-    const last =
-      proof ?? (await proofIn(root, lastRunOf(place, box.id).attempt, place, box, checklist.since));
-    boxes.push({ ...box, status: 'empty', ...(last ? { last } : {}), ...(proof ? { stale: true } : {}) });
-  }
+  for (const box of all) boxes.push(await readBox(root, place, box, known));
   const missing = boxes.filter(({ status }) => status === 'empty').map(({ id }) => id);
   const print = createHash('sha256').update(JSON.stringify(boxes)).digest('hex');
   return { open: missing.length === 0 && strays.length === 0, missing, strays, boxes, print };
