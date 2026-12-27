@@ -5,7 +5,7 @@
 //   { "expect": "text" }  waits for a line, and fails if it is another one
 //   and what an agent does with the plugin of its command line, see act()
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -139,7 +139,16 @@ function talk(): void {
     return Array.isArray(all[0]) ? (all.shift() as object[]) : all;
   };
   const goOn = async (steps: object[]) => {
-    for (const step of steps) print(await act(step as Record<string, unknown>));
+    for (const step of steps) {
+      const answered = await act(step as Record<string, unknown>);
+      print(answered);
+      // The terminal scrolls: what a tool said is found again beside the file.
+      if (file)
+        appendFileSync(
+          `${file}.log`,
+          `${JSON.stringify(step).slice(0, 300)}\n→ ${answered.slice(0, 1_500)}\n`,
+        );
+    }
   };
 
   const answer = (): void => {
