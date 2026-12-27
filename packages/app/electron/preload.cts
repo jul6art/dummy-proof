@@ -30,7 +30,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   chooseBrief: () => ipcRenderer.invoke('brief:choose'),
   beginProject: (path, idea, brief, after, adopts) =>
     ipcRenderer.invoke('projects:begin', path, idea, brief, after, adopts),
-  openProject: (path) => ipcRenderer.invoke('projects:open', path),
+  openProject: (path, agent) => ipcRenderer.invoke('projects:open', path, agent),
   forgetProject: (path) => ipcRenderer.invoke('projects:forget', path),
   waiting: (path) => ipcRenderer.invoke('project:waiting', path),
   agree: (path, print) => ipcRenderer.invoke('project:agree', path, print),

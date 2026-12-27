@@ -9,16 +9,19 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import type { AgentId } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
 import { Mark } from '../kit/mark';
 import { stages } from '../kit/stage-rail';
+import { agentNames } from '../text/agents';
 import type { PlainKey } from '../text/en';
 import { T } from '../text/translator';
 import { Signature } from './signature';
 import { codeReader, lasts } from './wall';
 import { Workbench } from './workbench';
 
+const ids = Object.keys(agentNames) as AgentId[];
 /** As the style sheet draws it. */
 const wallWidth = 18;
 
@@ -41,38 +44,47 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
         <p>{{ (crash() === 'said' ? 'launch.wall' : 'launch.promise') | t }}</p>
       </div>
       <div class="agents">
-        @if (found(); as agent) {
-          <button type="button" class="agent agent-chosen" aria-pressed="true">
-            <dp-icon name="terminal" [size]="22" />
-            <span class="agent-text">
-              <strong>Claude Code</strong>
-              <span>{{ agent.version ? agent.version + ' · ' : '' }}{{ 'agent.sign-in' | t }}</span>
-            </span>
-            <span class="agent-check"><dp-icon name="check" [size]="12" [stroke]="4" /></span>
-          </button>
-        } @else {
-          <div class="agent">
-            <dp-icon name="terminal" [size]="22" />
-            <span class="agent-text">
-              <strong>Claude Code</strong>
-              @if (workbench.agent()) {
-                <span>{{ 'agent.missing' | t }}</span>
-                <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">{{
-                  'agent.install' | t
-                }}</a>
-              } @else {
-                <span>{{ 'agent.searching' | t }}</span>
+        @for (one of agents(); track one.id) {
+          @if (one.found; as agent) {
+            <button
+              type="button"
+              class="agent"
+              [class.agent-chosen]="one.id === chosen()"
+              [attr.aria-pressed]="one.id === chosen()"
+              (click)="picked.set(one.id)"
+            >
+              <dp-icon name="terminal" [size]="22" />
+              <span class="agent-text">
+                <strong>{{ one.name }}</strong>
+                <span>{{ agent.version ? agent.version + ' · ' : '' }}{{ 'agent.sign-in' | t }}</span>
+              </span>
+              @if (one.id === chosen()) {
+                <span class="agent-check"><dp-icon name="check" [size]="12" [stroke]="4" /></span>
               }
-            </span>
-          </div>
+            </button>
+          } @else if (one.isOffered) {
+            <div class="agent">
+              <dp-icon name="terminal" [size]="22" />
+              <span class="agent-text">
+                <strong>{{ one.name }}</strong>
+                @if (workbench.agent()) {
+                  <span>{{ 'agent.missing' | t }}</span>
+                  <a [href]="one.install" target="_blank" rel="noopener">{{ 'agent.install' | t }}</a>
+                } @else {
+                  <span>{{ 'agent.searching' | t }}</span>
+                }
+              </span>
+            </div>
+          } @else {
+            <button type="button" class="agent" disabled>
+              <dp-icon name="terminal" [size]="22" />
+              <span class="agent-text">
+                <strong>{{ one.name }}</strong>
+                <span>{{ 'agent.later' | t }}</span>
+              </span>
+            </button>
+          }
         }
-        <button type="button" class="agent" disabled>
-          <dp-icon name="terminal" [size]="22" />
-          <span class="agent-text">
-            <strong>Codex</strong>
-            <span>{{ 'agent.later' | t }}</span>
-          </span>
-        </button>
       </div>
       <form class="idea ring" (submit)="$event.preventDefault(); begin()">
         <label class="unseen" for="idea">{{ 'launch.idea' | t }}</label>
@@ -137,7 +149,7 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
           <button dpButton (click)="begin(shortcut)">{{ shortcut | t }}</button>
         }
       </div>
-      @if (found()) {
+      @if (chosen()) {
         <p class="launch-line">{{ 'launch.line' | t }}</p>
       }
     </main>
@@ -165,10 +177,21 @@ export class LaunchPage {
   /** They took it on without a word of what they want of it. */
   protected readonly isMute = signal(false);
   protected readonly brief = signal<string | undefined>(undefined);
-  protected readonly found = computed(() => {
-    const agent = this.workbench.agent();
-    return agent?.found ? agent : undefined;
+  protected readonly agents = computed(() => {
+    const seen = this.workbench.agent();
+    return ids.map((id) => {
+      const one = id === 'claude-code' ? seen : seen?.others?.[id];
+      return {
+        id,
+        ...agentNames[id],
+        isOffered: id === 'claude-code' || one !== undefined,
+        found: one?.found ? one : undefined,
+      };
+    });
   });
+  protected readonly picked = signal<AgentId | undefined>(undefined);
+  /** The one that they picked, or the first that is on this computer. */
+  protected readonly chosen = computed(() => this.picked() ?? this.agents().find(({ found }) => found)?.id);
   private readonly injector = inject(Injector);
   private readonly adopt = viewChild<string, ElementRef<HTMLButtonElement>>('adopt', { read: ElementRef });
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
@@ -210,7 +233,7 @@ export class LaunchPage {
     if (!chosen) return;
     // It is there already: there is nothing to start. What they have typed goes there with them.
     if (chosen.holds === 'project' && !this.idea().trim() && !this.brief())
-      return this.workbench.open(chosen.path);
+      return this.workbench.open(chosen.path, undefined, this.chosen());
     this.folder.set(chosen.path);
     this.isCopy.set(chosen.holds === 'copy');
     this.files.set(chosen.holds === 'code' ? chosen.files : undefined);
@@ -248,11 +271,12 @@ export class LaunchPage {
       afterNextRender(() => this.adopt()?.nativeElement.focus(), { injector: this.injector });
       return;
     }
-    await this.workbench.open(folder, {
+    const start = {
       idea,
       ...(brief && { brief }),
       ...(shortcut && { shortcut }),
       ...(adopts && { adopts }),
-    });
+    };
+    await this.workbench.open(folder, start, this.chosen());
   }
 }

@@ -3,7 +3,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { type Adapter, claudeCode } from './adapters.ts';
-import type { Agent } from './api.ts';
+import type { Found } from './api.ts';
 
 const longest = 1024 * 1024;
 
@@ -128,7 +128,7 @@ export async function locateAgent(adapter: Adapter = claudeCode): Promise<Instal
   return file ? { file, env, adapter } : undefined;
 }
 
-export async function describeAgent(installed: Installed | undefined): Promise<Agent> {
+export async function describeAgent(installed: Installed | undefined): Promise<Found> {
   if (!installed) return { found: false };
   const version = await versionOf(installed.file, installed.env, undefined, installed.adapter);
   return version ? { found: true, version } : { found: true };

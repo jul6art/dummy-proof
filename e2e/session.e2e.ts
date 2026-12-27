@@ -4017,3 +4017,55 @@ for (const [theme, language] of [
     await quit(app);
   });
 }
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  // Until its contract is played with the real one, an installed app does not offer it.
+  test(`a project is given to another agent, that is held and found again as the first one: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const folder = test.info().outputPath('Clinic');
+    await mkdir(folder);
+    const start = () =>
+      launch(data(), { settings: { theme, language }, env: { DUMMY_PROOF_AGENTS: 'codex' } });
+    const app = await start();
+    await app.evaluate(({ dialog }, picked) => {
+      Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) });
+    }, folder);
+    const window = await app.firstWindow();
+    const card = window.getByRole('button', { name: /^Codex/ });
+    await card.click();
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await window.screenshot({ path: test.info().outputPath(`agents-${theme}.png`), scale: 'css' });
+    await window.getByLabel(said('Your idea', 'Votre idée')).fill('A booking tool');
+    await window.keyboard.press('Enter');
+    // It has no skill of the plugin: it is given the file.
+    await expect(screen(window)).toContainText(
+      /begins with "Read the file \S+skills\/kickoff\/SKILL\.md and follow it/,
+    );
+    const act = async (step: object) => {
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await expect(screen(window)).toContainText('leads this stage');
+    await act({ patch: '*** Begin Patch\n*** Add File: app.js\n+Too early\n*** End Patch' });
+    await expect(screen(window)).toContainText('"app.js" is not written now');
+    await act({ stop: true });
+    await expect(screen(window)).toContainText('refused: The gate is closed');
+    expect(existsSync(join(folder, 'app.js'))).toBe(false);
+    // It named its conversation by itself: it is the one that goes on.
+    await tell(window, 'bye');
+    await window.getByRole('button', { name: said('Resume', 'Reprendre') }).click();
+    await expect(screen(window)).toContainText(/goes on with [\da-f-]{36}/);
+    await quit(app);
+
+    const again = await start();
+    const other = await again.firstWindow();
+    await project(other, 'Clinic').click();
+    await expect(screen(other)).toContainText('begins with "Read the file ');
+    await quit(again);
+  });
+}

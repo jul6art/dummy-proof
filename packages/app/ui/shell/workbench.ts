@@ -1,5 +1,5 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
-import type { Agent, Chosen, Project, ReadingFor } from '../../electron/api';
+import type { Agent, AgentId, Chosen, Project, ReadingFor } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 
@@ -77,7 +77,9 @@ export class Workbench {
 
   async refresh(): Promise<void> {
     const projects = this.bridge.listProjects().then((list) => this.projects.set(list));
-    const agent = this.agent()?.found ? undefined : this.findAgent();
+    const known = this.agent();
+    const isMissing = [known, ...Object.values(known?.others ?? {})].some((one) => !one?.found);
+    const agent = isMissing ? this.findAgent() : undefined;
     await Promise.all([projects, agent]).catch(console.error);
   }
 
@@ -89,7 +91,8 @@ export class Workbench {
     return this.attempt('launch.attach.failed', () => this.bridge.chooseBrief());
   }
 
-  async open(path: string, start?: Start): Promise<void> {
+  /** `agent`: who would work on it, when it was never opened here. */
+  async open(path: string, start?: Start, agent?: AgentId): Promise<void> {
     await this.attempt('projects.failed', async () => {
       const isElsewhere = !this.own && this.projects()?.some((one) => one.path === path && one.isApart);
       if (isElsewhere) return this.bridge.showWindow(path);
@@ -99,7 +102,10 @@ export class Workbench {
         this.failure.set('launch.attach.text');
         return;
       }
-      await this.bridge.openProject(path);
+      // What nobody says is the usual one.
+      await (agent && agent !== 'claude-code'
+        ? this.bridge.openProject(path, agent)
+        : this.bridge.openProject(path));
       this.projects.set(await this.bridge.listProjects());
       if (start) this.starts.update((starts) => ({ ...starts, [path]: start }));
       this.path.set(path);

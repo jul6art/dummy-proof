@@ -1,8 +1,7 @@
-import { realpathSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { type ModelChoice, type ModelsChosen, modelsIn } from '@dummy-proof/engine';
 import type { NamedChoice } from './api.ts';
-import { readJson, writeJson } from './files.ts';
+import { readJson, rootOf, writeJson } from './files.ts';
 
 /** Accepts exactly that: the interface is not a trusted source, and some of it goes on the command line of the agent. */
 export function checkModels(value: unknown): ModelsChosen {
@@ -20,15 +19,6 @@ export function isOther(asked: ModelChoice, given: NamedChoice | undefined, said
   const { model, effort } = asked;
   const hasModel = !model || model === given.model || said.model?.toLowerCase().includes(model);
   return !hasModel || !(!effort || effort === given.effort || effort === said.effort);
-}
-
-/** The folder as the plugin names it. One that is gone keeps its name. */
-function rootOf(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
 }
 
 /** What the person chose for the agent of each project. The plugin reads the file, and never writes in it. */

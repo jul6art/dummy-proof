@@ -36,6 +36,8 @@ export interface Beginning {
 export interface Adapter {
   /** As its own documentation writes it. */
   name: string;
+  /** Its contract was played with the real one, and each of its refusals was seen. Without that, nobody is offered it. */
+  isProven: boolean;
   /** Its program, on Windows and on the other systems. */
   programs: { win32: string[]; other: string[] };
   /** The line that says its version. Anything else it prints can hold another number. */
@@ -67,6 +69,7 @@ const commandOf = ({ skill, about }: Lead): string => `/dummy-proof:${skill}${ab
  */
 export const claudeCode: Adapter = {
   name: 'Claude Code',
+  isProven: true,
   programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
   version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
   env: {},
@@ -119,6 +122,7 @@ const events: Record<string, number> = {
  */
 export const codex: Adapter = {
   name: 'Codex',
+  isProven: false,
   programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
   version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
   env: { DUMMY_PROOF_AGENT: 'codex' },

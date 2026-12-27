@@ -151,7 +151,11 @@ export interface Settings {
 }
 
 /** The agent on this machine. Its version is missing when it would not say it. */
-export type Agent = { found: false } | { found: true; version?: string };
+export type Found = { found: false } | { found: true; version?: string };
+/** The agents that the app knows, by the name of their program. */
+export type AgentId = 'claude-code' | 'codex';
+/** The usual one. `others`: the ones that a project can be started with too. */
+export type Agent = Found & { others?: Partial<Record<AgentId, Found>> };
 
 export interface Project {
   path: string;
@@ -160,6 +164,8 @@ export interface Project {
   progress?: Progress;
   /** It is in a window of its own. */
   isApart?: true;
+  /** The agent that works on it, when it is not the usual one. */
+  agent?: AgentId;
 }
 
 /** What came with a project, and that waits for the person: the pack it carries, and what it would have run here. */
@@ -639,8 +645,8 @@ export interface Bridge {
     after?: ReadingFor,
     adopts?: boolean,
   ): Promise<Begun>;
-  /** Opens a folder the person chose, now or before. */
-  openProject(path: string): Promise<Project>;
+  /** Opens a folder the person chose, now or before. `agent`: who works on it, for one that was never opened here. */
+  openProject(path: string, agent?: AgentId): Promise<Project>;
   forgetProject(path: string): Promise<void>;
   /** What this project brings and would have run, that the person has not agreed to. */
   waiting(path: string): Promise<Waiting | undefined>;

@@ -200,7 +200,7 @@ export class Sessions {
   }
 
   start(path: string, how: Start, size: Size, agent: Installed, beginning: Beginning = {}): void {
-    // NamedChoice for before the app left, and ready after: nobody would end this one.
+    // Asked for before the app left, and ready after: nobody would end this one.
     if (this.leaving) return;
     const before = this.sessions.get(path);
     if (before?.terminal) {

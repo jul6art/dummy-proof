@@ -29,6 +29,7 @@ import {
   shell,
 } from 'electron';
 import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
+import { Agents, adapters, checkAgent, offered } from './agents.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
 import {
   askOf,
@@ -41,7 +42,7 @@ import {
   messageOf,
   returnOf,
 } from './answers.ts';
-import type { Begun, Language, Project, Settings } from './api.ts';
+import type { Agent, AgentId, Begun, Language, Project, Settings } from './api.ts';
 import { checkChannel, Phones } from './away.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -132,6 +133,8 @@ function serveAlerts(): () => boolean {
 /** The plugin reads this file too: what changes there is true at once. */
 const costsPath = () => join(app.getPath('userData'), costsFile);
 const modelsPath = () => join(app.getPath('userData'), modelsFile);
+/** The agents that a project can be started with. An installed app has no other than the proven ones. */
+const agentsHere = () => offered(app.isPackaged ? '' : process.env.DUMMY_PROOF_AGENTS);
 
 /** Gives what a session starts with: the file as the person left it, whatever was written there since, and its mark. */
 function serveCosts(): () => string {
@@ -178,13 +181,16 @@ function ringIn(
 function serveProjects(
   windows: Windows,
   language: () => Language,
-): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models } {
+): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models; agents: Agents } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
+  const agents = new Agents(join(app.getPath('userData'), 'agents.json'));
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
     const progress = await progresses.of(path);
     const isApart = windows.isApart(path) ? { isApart: true as const } : {};
-    return { path, name, ...(progress ? { progress } : {}), ...isApart };
+    const agent = agents.of(path);
+    const its = agent === 'claude-code' ? {} : { agent };
+    return { path, name, ...(progress ? { progress } : {}), ...isApart, ...its };
   };
   const pick = async (property: 'openDirectory' | 'openFile', ...more: 'noResolveAliases'[]) => {
     const { filePaths } = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? windows.main, {
@@ -300,13 +306,19 @@ function serveProjects(
     if (!pieces) return 'not-text';
     return workspaces.begin(path, pieces, after === undefined ? undefined : checkAs(after), adopts === true);
   });
-  answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
+  answer('projects:open', (message, agent) => {
+    const path = list.check(message);
+    const isKnown = list.all().some((one) => one.path === path);
+    if (agent !== undefined && !isKnown) agents.choose(path, checkAgent(agent, agentsHere()));
+    return describe(list.opened(path, new Date()));
+  });
   answer('projects:forget', (message) => {
     const path = list.check(message);
     workspaces.leave(path);
     list.forget(path);
     gauges.forget(path);
     models.forget(path);
+    agents.forget(path);
     phones.choose(path, undefined);
     previews.forget(path);
   });
@@ -434,7 +446,7 @@ function serveProjects(
   answer('project:gates', (path) => workspaces.gates(list.check(path)));
   answer('app:version', () => app.getVersion());
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
-  return { list, workspaces, gauges, models };
+  return { list, workspaces, gauges, models, agents };
 }
 
 /** Where the packs are: the one that comes with the app, and the ones the person added. */
@@ -452,7 +464,7 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
 function serveSessions(
   windows: Windows,
-  { list, workspaces, gauges, models }: ReturnType<typeof serveProjects>,
+  { list, workspaces, gauges, models, agents }: ReturnType<typeof serveProjects>,
   { language, lineOf }: { language: () => Language; lineOf: () => string },
 ): Sessions {
   const settings = join(app.getPath('userData'), sessionFile);
@@ -511,16 +523,26 @@ function serveSessions(
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };
-  let agent: Promise<Installed | undefined> | undefined;
-  const locate = () => {
-    agent = locateAgent();
-    return agent;
+  const found = new Map<AgentId, Promise<Installed | undefined>>();
+  const locate = (id: AgentId) => {
+    const installed = locateAgent(adapters[id]);
+    found.set(id, installed);
+    return installed;
   };
-  answer('agent:detect', async () => describeAgent(await locate()));
+  /** The agent of a project. Looked for once more when it was missing: the person may have installed it since. */
+  const agentOf = async (path: string) => {
+    const id = agents.of(path);
+    return (await found.get(id)) ?? (await locate(id));
+  };
+  answer('agent:detect', async (): Promise<Agent> => {
+    const its = async (id: AgentId) => [id, await describeAgent(await locate(id))] as const;
+    const others = agentsHere().filter((id) => id !== 'claude-code');
+    const [[, usual], ...rest] = await Promise.all([its('claude-code'), ...others.map(its)]);
+    return { ...usual, ...(rest.length > 0 ? { others: Object.fromEntries(rest) } : {}) };
+  });
   answer('session:start', async (project, start, box) => {
     const [path, how, size] = [list.check(project), checkStart(start), checkSize(box)];
-    // Looked for once more when it was missing: the person may have installed it since.
-    const installed = (await agent) ?? (await locate());
+    const installed = await agentOf(path);
     if (installed) {
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
@@ -564,13 +586,13 @@ function serveSessions(
   };
   answer('session:change', async (project) => {
     const path = list.check(project);
-    const installed = (await agent) ?? (await locate());
+    const installed = await agentOf(path);
     if (!installed) return false;
     return workspaces.startAgain(path, (how) => replace(path, how, installed, true));
   });
   workspaces.again = async (path, stage, how) => {
     if (!isOther(choiceAt(models.of(path), stage), sessions.chosenFor(path), gauges.of(path))) return false;
-    const installed = await agent;
+    const installed = await agentOf(path);
     if (!installed) return false;
     // It is led once it reads a message, as after any other stage.
     await replace(path, how, installed, false);

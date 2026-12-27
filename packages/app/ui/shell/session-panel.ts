@@ -14,11 +14,13 @@ import {
 import type { Other } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
+import { agentNames } from '../text/agents';
 import { T, Translator } from '../text/translator';
 import { MessageCards } from './message-cards';
 import { QuickBar } from './quick-bar';
 import type { Step } from './session-terminal';
 import { Terminals } from './terminals';
+import { Workbench } from './workbench';
 
 /** The real agent, in its terminal, for the project on screen. */
 @Component({
@@ -42,8 +44,8 @@ import { Terminals } from './terminals';
           <button dpButton (click)="start('new')">{{ 'session.new' | t }}</button>
         }
         @case ('missing') {
-          <span role="status">Claude Code · {{ 'agent.missing' | t }}</span>
-          <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">{{ 'agent.install' | t }}</a>
+          <span role="status">{{ agent().name }} · {{ 'agent.missing' | t }}</span>
+          <a [href]="agent().install" target="_blank" rel="noopener">{{ 'agent.install' | t }}</a>
           <button dpButton (click)="start('open')" #first>{{ 'session.retry' | t }}</button>
         }
         @case ('failed') {
@@ -93,6 +95,12 @@ export class SessionPanel {
   readonly write = output<Other>();
   /** They clicked the address of a page. */
   readonly follow = output<string>();
+  private readonly workbench = inject(Workbench);
+  /** The one that works on this project. */
+  protected readonly agent = computed(() => {
+    const its = this.workbench.projects()?.find(({ path }) => path === this.path())?.agent;
+    return agentNames[its ?? 'claude-code'];
+  });
   protected readonly session = computed(() => this.terminals.of(this.path()));
   protected readonly searching = signal(false);
   protected readonly result = signal<{ position: number; count: number } | undefined>(undefined);

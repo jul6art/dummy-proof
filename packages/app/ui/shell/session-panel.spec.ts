@@ -4,8 +4,9 @@ import { BRIDGE } from './preferences';
 import { SessionPanel } from './session-panel';
 import type { SessionState } from './session-terminal';
 import { Terminals } from './terminals';
+import { Workbench } from './workbench';
 
-async function panel(state: SessionState) {
+async function panel(state: SessionState, agent?: 'codex') {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -33,7 +34,8 @@ async function panel(state: SessionState) {
         useValue: {
           buttons: async () => ({ doing: 'reading' }),
           onProject: () => {},
-          listProjects: async () => [],
+          listProjects: async () => [{ path: '/work/clinic', name: 'Clinic', ...(agent ? { agent } : {}) }],
+          detectAgent: async () => ({ found: false }),
           messages: async () => [],
         },
       },
@@ -77,6 +79,26 @@ describe('the panel of a session', () => {
       expect(buttons(), state).toEqual(names);
       expect(page.querySelector('dp-quick-bar') !== null, state).toBe(state === 'running');
     }
+  });
+
+  it('names the agent of the project that is not there, and says where to find it', async () => {
+    const said = async (agent?: 'codex') => {
+      const { page, stable } = await panel('missing', agent);
+      await TestBed.inject(Workbench).refresh();
+      await stable();
+      const link = page.querySelector('.session-foot a')?.getAttribute('href');
+      const words = page.querySelector('.session-foot [role=status]')?.textContent;
+      TestBed.resetTestingModule();
+      return [words, link];
+    };
+    expect(await said()).toEqual([
+      'Claude Code · Not found on this computer',
+      'https://code.claude.com/docs/en/setup',
+    ]);
+    expect(await said('codex')).toEqual([
+      'Codex · Not found on this computer',
+      'https://developers.openai.com/codex/cli/',
+    ]);
   });
 
   it('starts the way each button says', async () => {

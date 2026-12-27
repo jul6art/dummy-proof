@@ -464,6 +464,52 @@ describe('the card of the agent', () => {
     await vi.waitFor(() => expect(page.querySelector('.agent-chosen')?.textContent).toContain('2.1.7'));
     expect(page.querySelector('.agent-check')).not.toBeNull();
   });
+
+  const cards = (page: HTMLElement) =>
+    [...page.querySelectorAll('.agent')].map((one) => one.textContent?.replace(/\s+/g, ' ').trim());
+
+  it('says that another one comes later, as long as it is not offered', async () => {
+    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+      detectAgent: async () => ({ found: true, version: '2.1.7' }),
+    });
+    expect(cards(page)).toEqual(['Claude Code2.1.7 · Your own sign-in', 'CodexComing next']);
+    expect(page.querySelector<HTMLButtonElement>('.agent:disabled')?.textContent).toContain('Codex');
+  });
+
+  it('has a project start with the one that is picked, and with the usual one otherwise', async () => {
+    const openProject = vi.fn(async () => clinic);
+    const { page, press } = await open({ theme: 'dark', language: 'en' }, undefined, {
+      detectAgent: async () => ({
+        found: true,
+        version: '2.1.7',
+        others: { codex: { found: true, version: '0.150.1' } },
+      }),
+      openProject,
+      chooseFolder: async () => ({ path: '/work/clinic', holds: 'project' }),
+      listProjects: async () => [],
+    });
+    const pressed = () => page.querySelector('.agent[aria-pressed=true]')?.textContent;
+    expect(cards(page)[1]).toBe('Codex0.150.1 · Your own sign-in');
+    expect(pressed()).toContain('Claude Code');
+    await press('Choose the repository');
+    expect(openProject).toHaveBeenLastCalledWith('/work/clinic');
+    await press('New project');
+    await press('Codex');
+    expect(pressed()).toContain('Codex');
+    expect(page.querySelectorAll('.agent-check')).toHaveLength(1);
+    await press('Choose the repository');
+    expect(openProject).toHaveBeenLastCalledWith('/work/clinic', 'codex');
+  });
+
+  it('is the one that is there when the usual one is not, and says where to find each', async () => {
+    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+      detectAgent: async () => ({ found: false, others: { codex: { found: true } } }),
+    });
+    expect(page.querySelector('.agent[aria-pressed=true]')?.textContent).toContain('Codex');
+    expect(page.querySelector('.agent a')?.getAttribute('href')).toBe(
+      'https://code.claude.com/docs/en/setup',
+    );
+  });
 });
 
 describe('the window of one project', () => {
