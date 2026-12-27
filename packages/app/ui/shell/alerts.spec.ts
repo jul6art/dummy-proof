@@ -68,6 +68,8 @@ async function open(said: Said = usual, bridge: Partial<Bridge> = {}) {
         provide: BRIDGE,
         useValue: {
           readAlerts: async () => said,
+          onGauges: () => {},
+          gauges: async () => ({ stages: {} }),
           saveAlerts,
           saveSettings,
           fillField,
@@ -261,6 +263,7 @@ describe('the settings on screen', () => {
     expect([...page.querySelectorAll('[role=tab]')].map((one) => one.textContent.trim())).toEqual([
       'Appearance',
       'Sounds and notifications',
+      'Costs',
       'About',
     ]);
   });

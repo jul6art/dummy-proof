@@ -32,9 +32,10 @@ answer, ask nothing else and draw nothing: prove each box with the tool `prove`,
 
 ## The proposals
 
-Give each proposal with the tool `mockup_propose`, three for each element at least, and more only when they ask.
+Give each proposal with the tool `mockup_propose`, for each element as many as `proposalsForEach` says in the tool `state`: three,
+or more when the person set it so. Draw others only when they ask.
 
-- Three that differ for good: where things are, how much is on the screen, what comes first. Three colors of the same page are
+- They differ for good: where things are, how much is on the screen, what comes first. Other colors of the same page are
   one proposal. Its title says what makes it different: `Two columns`, `The calendar first`.
 - A screen is a whole HTML page, its style in it, drawn once for each theme. It shows the true words of the product, in its
   language, with data that could be true: a full list, a long name, an empty day. Never "Lorem ipsum", nor the name of a real

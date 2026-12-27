@@ -47,6 +47,18 @@ export class Translator {
   percent(value: number): string {
     return new Intl.NumberFormat(this.preferences.language(), { style: 'percent' }).format(value / 100);
   }
+
+  /** $1.23 in English, 1,23 $US in French. */
+  dollars(value: number): string {
+    const inDollars = { style: 'currency', currency: 'USD' } as const;
+    return new Intl.NumberFormat(this.preferences.language(), inDollars).format(value);
+  }
+
+  /** A day of the calendar, the same wherever the person is. */
+  day(at: number): string {
+    const inFull = { dateStyle: 'long', timeZone: 'UTC' } as const;
+    return new Intl.DateTimeFormat(this.preferences.language(), inFull).format(at);
+  }
 }
 
 /** Not pure: the same key gives another text when the language changes. */

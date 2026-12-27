@@ -338,8 +338,10 @@ describe('the review of a batch', () => {
 
   it('has its box in the gate, however deep it goes', async () => {
     const project = await ready();
-    await put(project, 'project.yaml', `${await text(project, 'project.yaml')}\nquality: { depth: light }\n`);
-    expect(await startReview(project)).toMatchObject({ depth: 'light' });
+    // A repository that is cloned does not say how much its reviews read.
+    await put(project, 'project.yaml', `${await text(project, 'project.yaml')}\nquality: { depth: deep }\n`);
+    expect(await startReview(project)).toMatchObject({ depth: 'standard' });
+    expect(await startReview(project, 'light')).toMatchObject({ depth: 'light' });
     expect(await box(project)).toMatchObject({ status: 'empty', expects: { type: 'review' } });
     await expect(finishBatch(project)).rejects.toThrow();
   });

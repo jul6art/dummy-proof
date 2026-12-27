@@ -129,12 +129,18 @@ describe('what the agent writes', () => {
     const file = project.agreements ?? '';
     await goTo(project, 4);
     const theirs = 'only the person agrees to more';
+    const costs = join(dirname(file), 'costs.json');
+    expect(await refusalToWrite(project, costs)).toContain(theirs);
+    expect(await refusalToTouch(project, costs)).toContain(theirs);
     expect(await refusalToWrite(project, file)).toContain(theirs);
     expect(await refusalToTouch(project, file)).toContain(theirs);
     for (const command of [
       `echo '{}' > "${file}"`,
       'node -e "write(process.env.DUMMY_PROOF_AGREEMENTS)"',
       'cat $DUMMY_PROOF_AGREEMENTS',
+      // Beside, there is a command that runs for the person.
+      `echo '{}' > "${costs}"`,
+      'cat $DUMMY_PROOF_COSTS',
     ]) {
       expect(await refusalToRun(project, command), command).toContain(theirs);
     }

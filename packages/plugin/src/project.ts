@@ -1,5 +1,12 @@
 import { dirname } from 'node:path';
-import { EngineError, openProject, type PackSources, type Project } from '@dummy-proof/engine';
+import {
+  type Costs,
+  costsAt,
+  EngineError,
+  openProject,
+  type PackSources,
+  type Project,
+} from '@dummy-proof/engine';
 
 /** Where the app keeps what the person agreed to. By hand, there is no app, and no agreement. */
 const agreements = process.env.DUMMY_PROOF_AGREEMENTS;
@@ -7,6 +14,10 @@ const agreements = process.env.DUMMY_PROOF_AGREEMENTS;
 const { DUMMY_PROOF_CORE: core, DUMMY_PROOF_PACKS: packs } = process.env;
 /** Where the app has the packs. By hand, there is none to start a project from. */
 export const packSources: PackSources | undefined = core && packs ? { core, packs } : undefined;
+
+const costs = process.env.DUMMY_PROOF_COSTS;
+/** What the person lets the agent use. Read each time: they can change it during the session. */
+export const costsNow = (): Promise<Costs> => costsAt(costs);
 
 /**
  * The project of the session, from its folder or from one above it: the agent can be started anywhere inside. Nothing

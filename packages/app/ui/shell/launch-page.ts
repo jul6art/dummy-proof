@@ -112,6 +112,9 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
           <button dpButton (click)="begin(shortcut)">{{ shortcut | t }}</button>
         }
       </div>
+      @if (found()) {
+        <p class="launch-line">{{ 'launch.line' | t }}</p>
+      }
     </main>
     <footer class="footer footer-launch">
       <ol class="steps">

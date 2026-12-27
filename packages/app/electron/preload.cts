@@ -6,6 +6,12 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   readAlerts: () => ipcRenderer.invoke('alerts:read'),
   saveAlerts: (alerts) => ipcRenderer.invoke('alerts:save', alerts),
+  readCosts: () => ipcRenderer.invoke('costs:read'),
+  saveCosts: (costs) => ipcRenderer.invoke('costs:save', costs),
+  gauges: (path) => ipcRenderer.invoke('project:gauges', path),
+  onGauges: (listener) => {
+    ipcRenderer.on('project:gauged', (_event, path) => listener(path));
+  },
   onSignal: (listener) => {
     ipcRenderer.on('project:signal', (_event, path, signal) => listener(path, signal));
   },

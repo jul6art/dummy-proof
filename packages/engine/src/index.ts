@@ -29,11 +29,22 @@ export {
 export type { Box, BoxTemplate, Place } from './checklist.ts';
 export { type NoPush, noPushOf, versionOf } from './commits.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
+export {
+  type Costs,
+  costsAt,
+  costsFile,
+  costsIn,
+  type Depth,
+  depths,
+  proposalsToAsk,
+  usualCosts,
+} from './costs.ts';
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
 export type { Expected, ProofType, Topic } from './expected.ts';
 export { type Finding, type Findings, findingsOf } from './findings.ts';
 export { type BoxSeen, type Gate, gateOf, lineOf, note, noteStrays, type Proof } from './gate.ts';
+export { type Gauge, gaugeFile, gaugeIn, keepGauge, type Used } from './gauges.ts';
 export { type Found, gatesIn, refusalAtCommit, secretPlaces } from './guard.ts';
 export {
   fieldsOfOnline,

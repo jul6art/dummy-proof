@@ -17,6 +17,7 @@
   --done: light-dark(#101418, #ffc400);
   --current: light-dark(#e0a800, #8a6c0a);
   --todo: light-dark(#c6ccd3, #2a3340);
+  --high: light-dark(#b45309, #ff9f45);
   --ok: light-dark(#0b6b45, #6ee7a8);
   --bad: light-dark(#b42318, #ff8a80);
   --terminal: light-dark(#ffffff, #0b0e11);

@@ -52,7 +52,7 @@ import {
   workOf,
   writableNow,
 } from '@dummy-proof/engine';
-import { packSources } from './project.ts';
+import { costsNow, packSources } from './project.ts';
 import { wayOf } from './reviewing.ts';
 
 interface Tool {
@@ -70,7 +70,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
   const { open, strays, boxes } = await gateOf(project, place);
-  const work = await workOf(project);
+  const [work, costs] = await Promise.all([workOf(project), costsNow()]);
   return {
     stage,
     status,
@@ -90,7 +90,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
-    work: { way: work, how: wayOf(work) },
+    work: { way: work, how: wayOf(work, costs.hasDrafters) },
     // What the person opened to it, out of the project.
     readings: (await readingsOf(project)).flatMap(({ path, as, state }) =>
       state === 'open' ? [{ path, as }] : [],
@@ -98,7 +98,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     // The fields that nobody has filled: ask for these, and for no other.
     ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
-    ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
+    ...(stage === 2 ? { mockups: { proposalsForEach: costs.proposals, ...(await drawnIn(project)) } } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
     ...(stage === 4 ? { development: await madeIn(project, place) } : {}),
     ...(stage === 6 ? { online: await onlineIn(project) } : {}),
@@ -159,7 +159,7 @@ async function screensIn(project: Project, batch: string): Promise<Record<string
 async function review(project: Project): Promise<Record<string, unknown>> {
   const isPlayedHere = (await workOf(project)) === 'in-series';
   const card = isPlayedHere ? await readFile(new URL('../agents/quality.md', import.meta.url), 'utf8') : '';
-  const given = await startReview(project);
+  const given = await startReview(project, (await costsNow()).depth);
   if (!isPlayedHere) return { ...given };
   const text = card.replace(/^\s*---\n.*?\n---\n/s, '');
   // It is written for an agent of its own. What only that one does is not for this session.

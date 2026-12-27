@@ -1232,7 +1232,7 @@ it('has a skill for the planning, that asks for the fields of the stack and prov
 it('has a skill for the mockups, that asks for the list and the themes, and proposes what the app draws', async () => {
   const text = await readFile(join(pluginFolder, 'skills/mockups/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'mockups' });
-  expect(text).toContain('three for each element at least');
+  expect(text).toContain('`proposalsForEach` says in the tool `state`: three,\nor more');
   const { stages } = await readPack(join(pluginFolder, '../pack-core'));
   const project = await start(...(stages[2] ?? []));
   await goTo(project, 2);
@@ -1285,6 +1285,7 @@ it('has a skill for the mockups, that asks for the list and the themes, and prop
   expect(read(drawn[0]).value).toEqual({ proposed: 'home-page/1' });
   expect(read(drawn[1])).toMatchObject({ isError: true, value: { refused: 'damaged' } });
   expect(read(drawn[2]).value.mockups).toEqual({
+    proposalsForEach: 3,
     themes: ['light'],
     elements: [
       {

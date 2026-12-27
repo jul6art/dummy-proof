@@ -11,12 +11,14 @@ import { Component, computed, input } from '@angular/core';
       [attr.aria-label]="label()"
       [attr.aria-valuenow]="shown()"
     >
-      <div class="meter-value" [style.width.%]="shown()"></div>
+      <div class="meter-value" [class.meter-high]="isHigh()" [style.width.%]="shown()"></div>
     </div>
   `,
 })
 export class Meter {
   readonly label = input.required<string>();
   readonly value = input.required<number>();
+  /** Nearly full: its color says it, and nothing else does. */
+  readonly isHigh = input(false);
   protected readonly shown = computed(() => Math.min(100, Math.max(0, this.value())));
 }

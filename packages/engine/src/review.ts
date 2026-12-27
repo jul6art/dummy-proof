@@ -2,11 +2,12 @@ import { stringify } from 'yaml';
 import { breakdownOf } from './breakdown.ts';
 import { type Changes, changedBy, whyNotWritten, written } from './changes.ts';
 import { format, readChecklist } from './checklist.ts';
+import { type Depth, usualCosts } from './costs.ts';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
 import { type Finding, type Findings, findingsFile, findingsOf, printOfAll } from './findings.ts';
 import { gateOf, log } from './gate.ts';
-import { type Project, readSheet } from './project.ts';
+import type { Project } from './project.ts';
 import { addQuestions, checkQuestion, type Question } from './questions.ts';
 import { printToReview, type Screen, screensOf } from './screens.ts';
 import { isSecretFile, looksSecret } from './secrets.ts';
@@ -109,15 +110,6 @@ function mayGoOn(all: Findings): void {
     );
 }
 
-/** How much a review reads. None of them takes its box out of the gate. */
-type Depth = (typeof depths)[number];
-const depths = ['light', 'standard', 'deep'] as const;
-
-async function depthOf(root: string): Promise<Depth> {
-  const { depth } = Object((await readSheet(root)).quality) as Record<string, unknown>;
-  return depths.find((one) => one === depth) ?? 'standard';
-}
-
 export interface ToReview extends Changes {
   batch: string;
   record: string;
@@ -129,6 +121,7 @@ export interface ToReview extends Changes {
   workarounds?: Pick<Left, 'left' | 'removed'>;
   /** The documents that each batch writes again: what they say is to be checked against what changed. */
   documents?: string[];
+  /** How much it reads. */
   depth: Depth;
   /** What was corrected since the last review, for this one to confirm. */
   toConfirm: Finding[];
@@ -136,7 +129,7 @@ export interface ToReview extends Changes {
 }
 
 /** Starts a review: what there is to read. The code stays as it is until its end, or it is reviewed again. */
-export async function startReview(project: Project): Promise<ToReview> {
+export async function startReview(project: Project, depth: Depth = usualCosts.depth): Promise<ToReview> {
   return change(project, async (all, batch) => {
     const { boxes } = await gateOf(project, { batch });
     const green = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'green');
@@ -184,7 +177,7 @@ export async function startReview(project: Project): Promise<ToReview> {
       ...(said ? { screens: said.screens } : {}),
       ...(stand ? { workarounds: { left: stand.left, removed: stand.removed } } : {}),
       ...(documents.length > 0 ? { documents } : {}),
-      depth: await depthOf(project.root),
+      depth,
       toConfirm: all.findings.filter(({ status }) => status === 'to-confirm'),
       open,
     };

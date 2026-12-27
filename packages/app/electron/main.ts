@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type PackSources, readProgress, type Signal } from '@dummy-proof/engine';
+import { costsFile, type PackSources, readProgress, type Signal } from '@dummy-proof/engine';
 import {
   app,
   BrowserWindow,
@@ -21,9 +21,11 @@ import { changeOf, failureOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
+import { checkCosts, readCosts } from './costs.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { draw } from './drawing.ts';
 import { writeJson } from './files.ts';
+import { Gauges } from './gauges.ts';
 import type { Images } from './images.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
@@ -94,6 +96,19 @@ function serveAlerts(): () => boolean {
   return () => alerts.notices;
 }
 
+/** The plugin reads this file too: what changes there is true at once. */
+const costsPath = () => join(app.getPath('userData'), costsFile);
+
+function serveCosts(): void {
+  let costs = readCosts(costsPath());
+  answer('costs:read', () => costs);
+  answer('costs:save', (message) => {
+    const asked = checkCosts(message);
+    writeJson(costsPath(), asked);
+    costs = asked;
+  });
+}
+
 /** Tells the interface what happens in a project, and the system when the person looks elsewhere. */
 function ringIn(
   window: BrowserWindow,
@@ -126,7 +141,7 @@ function ringIn(
 function serveProjects(
   window: BrowserWindow,
   language: () => Language,
-): { list: ProjectList; workspaces: Workspaces } {
+): { list: ProjectList; workspaces: Workspaces; gauges: Gauges } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
@@ -156,6 +171,14 @@ function serveProjects(
     if (!window.isDestroyed()) window.webContents.send('project:changed', path);
   };
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
+  const data = app.getPath('userData');
+  const gauges = new Gauges(
+    { folder: join(data, 'gauges'), file: join(data, 'spent.json') },
+    async (path) => (await progresses.of(path))?.stage,
+    (path) => {
+      if (!window.isDestroyed()) window.webContents.send('project:gauged', path);
+    },
+  );
   workspaces.draw = draw;
   workspaces.take = take;
   workspaces.print = printRecord;
@@ -174,6 +197,7 @@ function serveProjects(
     const path = list.check(message);
     workspaces.leave(path);
     list.forget(path);
+    gauges.forget(path);
   });
   answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
   answer('project:agree', (path, print) => workspaces.agree(list.check(path), checkText(print)));
@@ -280,7 +304,7 @@ function serveProjects(
   answer('project:gates', (path) => workspaces.gates(list.check(path)));
   answer('app:version', () => app.getVersion());
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
-  return { list, workspaces };
+  return { list, workspaces, gauges };
 }
 
 /** Where the packs are: the one that comes with the app, and the ones the person added. */
@@ -298,7 +322,7 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
 function serveSessions(
   window: BrowserWindow,
-  { list, workspaces }: { list: ProjectList; workspaces: Workspaces },
+  { list, workspaces, gauges }: { list: ProjectList; workspaces: Workspaces; gauges: Gauges },
   language: () => Language,
 ): Sessions {
   const settings = join(app.getPath('userData'), 'session.json');
@@ -311,8 +335,16 @@ function serveSessions(
     // The starter kit is read there, for the agent to propose its own words.
     DUMMY_PROOF_CORE: packSources().core,
     DUMMY_PROOF_PACKS: packSources().packs,
+    DUMMY_PROOF_COSTS: costsPath(),
+    // The status line leaves there what the agent says of itself.
+    DUMMY_PROOF_GAUGES: join(app.getPath('userData'), 'gauges'),
   };
-  writeJson(settings, { disableAllHooks: false, env });
+  // Of the settings, only this one is a line for a shell.
+  const quoted = ['launcher/run', 'dist/status.mjs'].map(
+    (file) => `'${join(pluginFolder(), file).replaceAll("'", "'\\''")}'`,
+  );
+  const statusLine = { type: 'command', command: quoted.join(' ') };
+  writeJson(settings, { disableAllHooks: false, env, statusLine });
   const sessions = new Sessions({ plugin: pluginFolder(), settings, env }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
@@ -341,10 +373,12 @@ function serveSessions(
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
       const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
+      if (!sessions.open.includes(path)) gauges.start(path);
       sessions.start(path, how, size, installed, prompt);
     }
     return installed !== undefined;
   });
+  answer('project:gauges', (project) => gauges.of(list.check(project)));
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));
   answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
   answer('session:send', (project, text) => sessions.send(list.check(project), checkText(text)));
@@ -422,6 +456,7 @@ async function open(): Promise<void> {
   const projects = serveProjects(window, language);
   images = projects.workspaces.images;
   projects.workspaces.ring = ringIn(window, projects.list, { language, hasNotices: serveAlerts() });
+  serveCosts();
   askBeforeLeaving(window, serveSessions(window, projects, language), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());

@@ -24,6 +24,8 @@ export const fr: Catalogue = {
   'launch.folder': 'Choisir le dépôt',
   'launch.copy':
     "« {name} » a été conduit par Dummy-Proof sur un autre ordinateur, et son état comme ses documents sont restés hors de git : cette copie ne les a pas. Rapportez-en les dossiers .dummy-proof et docs pour continuer, ou recommencez ici, depuis l'accueil.",
+  'launch.line':
+    "Dans ses sessions ici, la ligne d'état de l'agent est celle de Dummy-Proof. La vôtre se remet dans les réglages, onglet Coûts.",
   'launch.enter': 'Entrée pour démarrer',
   'launch.start': 'Démarrer',
   'launch.model': "Partir d'un projet modèle",
@@ -108,6 +110,46 @@ export const fr: Catalogue = {
     "Quand une autre application est devant, et que l'agent attend une réponse ou est bloqué. Elles nomment le projet, et rien de ce qui se dit.",
   'settings.gates.hint':
     'Pour le projet « {name} ». Une porte que vous activez ou coupez vaut pour les lots qui commencent à partir de maintenant, et tout de suite pour les commits.',
+  'settings.costs': 'Coûts',
+  'costs.hint':
+    'Plus ou moins de votre forfait, pour tous vos projets. Quel que soit votre choix, une porte a les mêmes cases et demande les mêmes preuves.',
+  'costs.failed': "Ce choix n'a pas été enregistré. Le précédent reste.",
+  'costs.proposals': 'Propositions pour chaque maquette',
+  'costs.proposals.3': 'Ce que la porte demande.',
+  'costs.proposals.4': 'Environ un quart de plus sur cette étape.',
+  'costs.proposals.5': 'Environ une moitié de plus sur cette étape.',
+  'costs.depth': "Profondeur de la relecture d'un lot",
+  'costs.depth.light': 'Légère',
+  'costs.depth.light.about':
+    "Ce qui a changé, face à ses tests et à ses cases. Environ la moitié d'une relecture normale.",
+  'costs.depth.standard': 'Normale',
+  'costs.depth.standard.about': "Aussi l'ADR, les specs qu'elle cite et vos standards.",
+  'costs.depth.deep': 'Profonde',
+  'costs.depth.deep.about':
+    "Aussi les fichiers voisins et les lots d'avant. Environ le double d'une relecture normale.",
+  'costs.drafters': 'Un agent à côté rédige les specs et les ADR',
+  'costs.drafters.hint':
+    "Vous continuez à parler pendant qu'il rédige. Environ un dixième de plus sur ces étapes : il relit les mêmes documents. Quand les rôles se jouent en série, tout s'écrit dans la session.",
+  'costs.estimated': 'Ordres de grandeur, estimés le {date} et pas encore mesurés.',
+  'costs.line': "La ligne d'état de l'agent",
+  'costs.line.hint':
+    'Dans vos sessions ici, Dummy-Proof y lit ses jauges, et affiche le modèle et le contexte. Vous en aviez une à vous ? Donnez sa commande : elle est lancée telle quelle, et affichée à la place.',
+  'costs.line.command': 'Votre commande',
+  'costs.line.keep': "L'utiliser",
+  'gauges.title': 'Jauges',
+  'gauges.plan': 'Forfait',
+  'gauges.used': '{part} utilisés',
+  'gauges.again': 'Il repart à {time}.',
+  'gauges.week': 'Cette semaine : {part}.',
+  'gauges.model': '{model}, effort {effort}',
+  'gauges.context': 'Contexte utilisé : {part}.',
+  'gauges.cost': "Coût estimé de l'étape {n} : {amount}",
+  'gauges.cost.about': "Ce que dit l'agent, au prix de liste. Avec un forfait, vous ne payez pas ce montant.",
+  'effort.low': 'faible',
+  'effort.medium': 'moyen',
+  'effort.high': 'élevé',
+  'effort.xhigh': 'très élevé',
+  'effort.max': 'maximal',
   'settings.project': 'Projet',
   'settings.about': 'À propos',
   'settings.about.agent':

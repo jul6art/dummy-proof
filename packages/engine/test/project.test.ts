@@ -353,6 +353,16 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'madeOf',
       'makeDelivery',
       'secretIn',
+      // What the app keeps in its own data: see costs.test.ts and gauges.test.ts.
+      'costsAt',
+      'costsFile',
+      'costsIn',
+      'depths',
+      'proposalsToAsk',
+      'usualCosts',
+      'gaugeFile',
+      'gaugeIn',
+      'keepGauge',
     ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),

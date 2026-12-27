@@ -67,13 +67,23 @@ export const write = async (project: Project, path: string, content = 'Written\n
 export async function play(
   where: string,
   steps: object[],
-  { plugin = pluginFolder, env = {} }: { plugin?: string; env?: Record<string, string> } = {},
+  {
+    plugin = pluginFolder,
+    env = {},
+    settings,
+  }: { plugin?: string; env?: Record<string, string>; settings?: string } = {},
 ): Promise<string[]> {
   const scenario = join(await folder(), 'scenario.json');
   const between = '\u001e';
   await writeFile(scenario, JSON.stringify(steps.flatMap((step) => [step, { say: between }])));
   const { DUMMY_PROOF_RUNTIME: _, DUMMY_PROOF_AGREEMENTS: __, ...own } = process.env;
-  const result: SpawnSyncReturns<string> = spawnSync(node, [agent, '--plugin-dir', plugin], {
+  const line = [
+    agent,
+    '--plugin-dir',
+    plugin,
+    ...(settings ? ['--settings', settings, '--session-id', 's-1'] : []),
+  ];
+  const result: SpawnSyncReturns<string> = spawnSync(node, line, {
     cwd: where,
     encoding: 'utf8',
     env: { ...own, ...env, DUMMY_PROOF_FAKE_AGENT_SCENARIO: scenario },

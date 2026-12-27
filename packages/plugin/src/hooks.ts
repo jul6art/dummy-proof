@@ -30,7 +30,7 @@ import {
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
-import { findProject } from './project.ts';
+import { costsNow, findProject } from './project.ts';
 import { isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
@@ -281,7 +281,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
     'engine reads, never by what you say, and only the person signs. ' +
     (await languageOf(project)) +
-    `How the work goes here. ${wayOf(await workOf(project))} ` +
+    `How the work goes here. ${wayOf(await workOf(project), (await costsNow()).hasDrafters)} ` +
     // At the kickoff there was no session before this one.
     (state.stage > 0
       ? `Read ${handoff} before anything else: what the session before learned is there, and the person does not say it again. ` +

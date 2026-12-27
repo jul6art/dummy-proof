@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Checklist } from '../../electron/api';
+import type { Checklist, GaugesSeen } from '../../electron/api';
 import { BRIDGE } from './preferences';
 import { StagesPanel } from './stages-panel';
 
@@ -47,6 +47,7 @@ const gate = (more: object = {}): Checklist =>
 
 async function panel(first: Checklist | undefined, more: object = {}) {
   let change = (_path: string) => {};
+  let gauged = (_path: string) => {};
   const bridge = {
     checklist: vi.fn(async (_path: string, _stage?: number) => first),
     output: vi.fn(async (): Promise<string | undefined> => 'green'),
@@ -57,6 +58,10 @@ async function panel(first: Checklist | undefined, more: object = {}) {
     },
     readSettings: async () => ({ theme: 'dark', language: 'en' }),
     onSession: () => {},
+    onGauges: (listener: typeof gauged) => {
+      gauged = listener;
+    },
+    gauges: async (): Promise<GaugesSeen> => ({ stages: {} }),
     ...more,
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });
@@ -74,7 +79,15 @@ async function panel(first: Checklist | undefined, more: object = {}) {
     button(name).click();
     await fixture.whenStable();
   };
-  return { bridge, button, change: () => change('/work/clinic'), fixture, page, press };
+  return {
+    bridge,
+    button,
+    gauge: () => gauged('/work/clinic'),
+    change: () => change('/work/clinic'),
+    fixture,
+    page,
+    press,
+  };
 }
 
 describe('the gate of a stage', () => {
@@ -102,6 +115,16 @@ describe('the gate of a stage', () => {
     }
     const { page } = await panel(gate());
     expect(page.querySelector('.gate-way')).toBeNull();
+  });
+
+  it('has what its stage has cost, and a dash until the agent says it', async () => {
+    const gauges = vi.fn(async (): Promise<GaugesSeen> => ({ stages: { 2: 0.5, 3: 1.234 } }));
+    const { page, gauge, fixture } = await panel(gate(), { gauges });
+    const said = () => page.querySelector('.stage-cost')?.textContent?.trim();
+    expect(said()).toBe('Estimated cost of stage 3: —');
+    gauge();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(said()).toBe('Estimated cost of stage 3: $1.23'));
   });
 
   it('has the card of the project beside it, at the last two stages', async () => {

@@ -1,10 +1,10 @@
 // The same batch, by an agent that starts others and by one that plays each role: the boxes and their proofs are the same.
 import { execFileSync } from 'node:child_process';
-import { appendFile } from 'node:fs/promises';
+import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Project, planBatches, startBatch } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
-import { box, goTo, play, read, start, write } from './session.ts';
+import { box, folder, goTo, play, read, start, write } from './session.ts';
 
 type Way = 'sub-agents' | 'in-series';
 const tool = 'mcp__plugin_dummy-proof_state__';
@@ -146,4 +146,20 @@ it('writes a workaround down with its tools alone, and is told of the ones to lo
     { call: 'workaround_mark', input: { workaround: 'W-2', isToCheck: true } },
   ]);
   expect((await play(project.root, [starts])).join('')).toContain('check is to be looked at: W-2');
+});
+
+it('reviews as deep as the person set, and has the same boxes', async () => {
+  const project = await atWork('sub-agents');
+  await write(project, 'src/slots.js', 'export {};\n');
+  const costs = join(await folder(), 'costs.json');
+  const env = { DUMMY_PROOF_COSTS: costs };
+  const reviewed = [];
+  for (const depth of ['light', 'deep']) {
+    await writeFile(costs, JSON.stringify({ depth }));
+    const [said, state] = await play(project.root, [{ call: 'review_start' }, { call: 'state' }], { env });
+    expect(read(said).value).toMatchObject({ depth });
+    reviewed.push((read(state).value.gate as { boxes: object }).boxes);
+  }
+  expect(reviewed[0]).toEqual(reviewed[1]);
+  expect(reviewed[0]).toMatchObject([{ id: 'code' }, { id: 'quality', status: 'empty' }]);
 });

@@ -10,6 +10,8 @@ delete process.env.DUMMY_PROOF_RUNTIME;
 delete process.env.DUMMY_PROOF_AGREEMENTS;
 delete process.env.DUMMY_PROOF_CORE;
 delete process.env.DUMMY_PROOF_PACKS;
+delete process.env.DUMMY_PROOF_COSTS;
+delete process.env.DUMMY_PROOF_GAUGES;
 
 const folder = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 // For the app to show that it is there. Nothing here depends on it.

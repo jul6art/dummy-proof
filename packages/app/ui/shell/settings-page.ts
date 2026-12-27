@@ -8,6 +8,7 @@ import type { PlainKey } from '../text/en';
 import { valueText } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { Alerts } from './alerts';
+import { CostsSettings } from './costs-settings';
 import { IdentityPanel } from './identity-panel';
 import { BRIDGE, Preferences } from './preferences';
 import { refusalOf } from './requests';
@@ -17,7 +18,7 @@ import { Workbench } from './workbench';
 /** What the person sets for the app, and for the project they come from. */
 @Component({
   selector: 'dp-settings-page',
-  imports: [Button, Card, Choices, IdentityPanel, Signature, Slider, T, Tabs, Toggle],
+  imports: [Button, Card, Choices, CostsSettings, IdentityPanel, Signature, Slider, T, Tabs, Toggle],
   host: { class: 'content' },
   template: `
     <header class="header project-head">
@@ -93,6 +94,9 @@ import { Workbench } from './workbench';
                 />
               </dp-card>
             }
+          }
+          @case ('costs') {
+            <dp-costs-settings />
           }
           @case ('gates') {
             <dp-card class="settings-card">
@@ -171,6 +175,7 @@ export class SettingsPage {
     return [
       { id: 'appearance', label: t('settings.appearance') },
       { id: 'sounds', label: t('settings.sounds') },
+      { id: 'costs', label: t('settings.costs') },
       ...(this.workbench.current()?.progress
         ? [
             { id: 'gates', label: t('field.gates') },

@@ -56,13 +56,20 @@ export function refusalByRole(
   );
 }
 
+const drafted =
+  'you can give one a part that goes on by itself, like a long text, while you talk with the person.';
+/** The person would rather not pay for another one to read the same documents. */
+const written =
+  'the person wants no agent beside for the texts. Write the specs and the decision records here, between two answers ' +
+  'of the person.';
+
 /** What the agent does otherwise from one way to the other. The boxes, the proofs and the gates are the same. */
-export const wayOf = (work: Work): string =>
+export const wayOf = (work: Work, hasDrafters: boolean): string =>
   work === 'in-series'
     ? 'In series: you play each role in this session, one after the other, and you start no other agent. Write a long text ' +
       'here, between two answers of the person. Once the acceptance tests of a batch are green, call the tool ' +
       '"review_start": it gives you the role of the review. Play it up to "review_end" without a change to the code, then ' +
       'correct what it found, and review again.'
-    : 'With sub-agents: you can give one a part that goes on by itself, like a long text, while you talk with the person. ' +
+    : `With sub-agents: ${hasDrafters ? drafted : written} ` +
       `Once the acceptance tests of a batch are green, start the agent "${reviewer}", and again after what you corrected: ` +
       'it reviews, and you correct.';

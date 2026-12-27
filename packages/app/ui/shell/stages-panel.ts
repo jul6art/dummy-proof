@@ -17,6 +17,7 @@ import { Card, Chip } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { summaryOf } from '../text/proofs';
 import { T, Translator } from '../text/translator';
+import { Gauges } from './gauges';
 import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
 import { ShowcaseCard } from './showcase-card';
@@ -36,6 +37,7 @@ const isOfRecord = (expects: Expected): boolean =>
     <dp-card class="eight gates-stages">
       <h2 class="overline">{{ 'project.stages' | t }}</h2>
       <dp-stage-rail class="rail-down" [current]="stage()" [shown]="picked() ?? stage()" (pick)="choose($event)" />
+      <p class="stage-cost" [title]="'gauges.cost.about' | t">{{ cost(picked() ?? stage()) }}</p>
     </dp-card>
     <dp-card class="gate">
       @if (failed()) {
@@ -190,6 +192,7 @@ export class StagesPanel {
   protected readonly refused = signal<PlainKey | undefined>(undefined);
   private readonly now = signal(Date.now());
   private reads = 0;
+  private readonly gauges = inject(Gauges);
   private readonly translator = inject(Translator);
   private readonly bridge = inject(BRIDGE);
   private readonly workbench = inject(Workbench);
@@ -239,6 +242,13 @@ export class StagesPanel {
       this.workbench.changesOf(path);
       untracked(() => this.load(path, picked));
     });
+  }
+
+  /** Never a zero for what the agent did not say. */
+  protected cost(stage: number): string {
+    const cost = this.gauges.of(this.path())?.stages[stage];
+    const amount = cost === undefined ? '—' : this.translator.dollars(cost);
+    return this.translator.text('gauges.cost', { n: stage, amount });
   }
 
   protected choose(stage: number): void {

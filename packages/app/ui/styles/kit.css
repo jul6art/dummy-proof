@@ -408,3 +408,7 @@ input[type="checkbox"] {
   border-radius: 3px;
   background: var(--done);
 }
+
+.meter-high {
+  background: var(--high);
+}

@@ -47,6 +47,8 @@ async function open(
           readSettings: async () => settings,
           saveSettings,
           readAlerts: async () => alerts,
+          onGauges: () => {},
+          gauges: async () => ({ stages: {} }),
           saveAlerts: async () => {},
           onSignal: () => {},
           onShow: () => {},

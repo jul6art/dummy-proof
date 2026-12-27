@@ -7,12 +7,13 @@ import { StageRail, stages } from '../kit/stage-rail';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
 import { Alerts } from './alerts';
+import { GaugesPanel } from './gauges';
 import { Preferences } from './preferences';
 import { Workbench } from './workbench';
 
 @Component({
   selector: 'dp-column',
-  imports: [Button, Icon, Mark, StageRail, T],
+  imports: [Button, GaugesPanel, Icon, Mark, StageRail, T],
   template: `
     <nav class="column" [attr.aria-label]="'projects.title' | t">
       <div class="brand"><dp-mark [size]="26" />Dummy-Proof</div>
@@ -63,6 +64,9 @@ import { Workbench } from './workbench';
           <p class="projects-none">{{ (search() ? 'projects.unmatched' : 'projects.none') | t }}</p>
         }
       </div>
+      @if (workbench.current()?.progress) {
+        <dp-gauges />
+      }
       <div class="column-foot">
         <button
           dpButton

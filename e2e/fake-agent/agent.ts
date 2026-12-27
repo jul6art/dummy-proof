@@ -26,11 +26,30 @@ function plugin(): Plugin {
 const told = ({ refused, context }: Outcome, otherwise: string): string =>
   refused === undefined ? (context ?? otherwise) : `refused: ${refused}`;
 
+const after = (option: string) => {
+  const at = process.argv.indexOf(option);
+  return at < 0 ? undefined : process.argv[at + 1];
+};
+
+/** What the line of the settings of its command line prints, after its documentation (statusline, read on 2026-12-27). */
+function statusLine(numbers: object): string {
+  const { statusLine } = JSON.parse(readFileSync(after('--settings') ?? '', 'utf8'));
+  const [folder, session_id] = [process.cwd(), after('--session-id') ?? after('--resume')];
+  const said = {
+    session_id,
+    cwd: folder,
+    workspace: { current_dir: folder, project_dir: folder },
+    ...numbers,
+  };
+  return execSync(statusLine.command, { input: JSON.stringify(said), encoding: 'utf8' }).trimEnd();
+}
+
 /**
  * Does one thing the real agent does, and says what came of it:
  *   { "use": "Write", "input": {…} }       uses one of its own tools, if no hook refuses; "about": what it tells of its session
  *   { "stop": true }                       ends its turn, if no hook sends it back
  *   { "event": "SessionStart", "with": {} } tells the hooks of anything else
+ *   { "status": {…} }                       has its status line run, with these numbers
  *   { "tools": true }                      lists the tools of the server
  *   { "call": "prove", "input": {…} }      calls one of them
  */
@@ -50,6 +69,7 @@ async function act(step: Record<string, unknown>): Promise<string> {
   }
   if (step.stop) return told(await plugin().tell('Stop', { stop_hook_active: false }), 'stopped');
   if (typeof step.event === 'string') return told(await plugin().tell(step.event, Object(step.with)), 'told');
+  if (step.status) return statusLine(Object(step.status));
   if (step.tools) return JSON.stringify(await plugin().request('tools/list', {}));
   if (typeof step.call === 'string') {
     return JSON.stringify(await plugin().request('tools/call', { name: step.call, arguments: input }));

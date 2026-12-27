@@ -70,12 +70,18 @@ describe('in series', () => {
   });
 
   it('is said in words of its own, and the gates are not one of the differences', () => {
-    expect(wayOf('sub-agents')).toMatchInlineSnapshot(
+    expect(wayOf('sub-agents', true)).toMatchInlineSnapshot(
       `"With sub-agents: you can give one a part that goes on by itself, like a long text, while you talk with the person. Once the acceptance tests of a batch are green, start the agent "dummy-proof:quality", and again after what you corrected: it reviews, and you correct."`,
     );
-    expect(wayOf('in-series')).toMatchInlineSnapshot(
+    expect(wayOf('in-series', true)).toMatchInlineSnapshot(
       `"In series: you play each role in this session, one after the other, and you start no other agent. Write a long text here, between two answers of the person. Once the acceptance tests of a batch are green, call the tool "review_start": it gives you the role of the review. Play it up to "review_end" without a change to the code, then correct what it found, and review again."`,
     );
+    // Who writes the texts changes nothing of who reviews, and in series nobody else ever works.
+    const alone = wayOf('sub-agents', false);
+    expect(alone).toContain('no agent beside for the texts');
+    expect(alone).not.toContain('goes on by itself');
+    expect(alone).toContain('start the agent "dummy-proof:quality"');
+    expect(wayOf('in-series', false)).toBe(wayOf('in-series', true));
   });
 });
 

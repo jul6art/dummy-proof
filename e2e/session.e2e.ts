@@ -16,7 +16,8 @@ import {
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { type AddressInfo, createServer as createListener, type Server as Listener } from 'node:net';
 import { devNull, tmpdir } from 'node:os';
-import { basename, delimiter, join, relative } from 'node:path';
+import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   type BoxTemplate,
   brandFiles,
@@ -340,6 +341,14 @@ test('opening a project starts the agent in its folder, with three options and n
       DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
       DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
+      DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
+      DUMMY_PROOF_GAUGES: join(data(), 'gauges'),
+    },
+    statusLine: {
+      type: 'command',
+      command: ['launcher/run', 'dist/status.mjs']
+        .map((file) => `'${join(appFolder, '../plugin', file)}'`)
+        .join(' '),
     },
   });
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
@@ -1131,6 +1140,94 @@ for (const [theme, language] of [
     // What is kept in the project never says the key.
     const kept = git('grep', '-l', '--untracked', key.slice(0, 20)).trim();
     expect(kept).toBe('docs/history.md');
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the gauges follow the agent, and the person says how much it uses: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    await kickoff('clinic');
+    // What is in the home of the person is neither read nor changed, their own settings least of all.
+    const home = test.info().outputPath('home');
+    const theirs = join(home, '.agent/settings.json');
+    await mkdir(dirname(theirs), { recursive: true });
+    await writeFile(theirs, '{ "statusLine": { "type": "command", "command": "echo mine" } }');
+    const app = await launch(data(), {
+      settings: { theme, language },
+      env: { HOME: home },
+      before: ['-r', fileURLToPath(new URL('./reads.cjs', import.meta.url))],
+    });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    const picture = (name: string) =>
+      window.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`), scale: 'css' });
+    await expect(window.getByText('0.0.0')).toBeVisible();
+    await picture('launch');
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const gauges = window.getByRole('group', { name: said('Gauges', 'Jauges') });
+    const act = (step: object) => tell(window, JSON.stringify(step));
+    await expect(gauges.locator('.gauge-value')).toHaveText('—');
+
+    // A young conversation, or one without a plan.
+    const numbers = {
+      model: { id: 'claude-opus-5-5', display_name: 'Opus' },
+      effort: { level: 'medium' },
+      context_window: { used_percentage: 8 },
+    };
+    await act({ status: { ...numbers, cost: { total_cost_usd: 1 } } });
+    await expect(screen(window)).toContainText('Opus · medium effort · context 8%');
+    // In less than a second: longer than that, and this fails.
+    const soon = { timeout: 1_000 };
+    await expect(gauges).toContainText(said('Opus, medium effort', 'Opus, effort moyen'), soon);
+    await expect(gauges.locator('.gauge-value')).toHaveText('—');
+    const rate_limits = {
+      five_hour: { used_percentage: 38, resets_at: Math.round(Date.now() / 1_000) + 3_600 },
+      seven_day: { used_percentage: 41 },
+    };
+    await act({ status: { ...numbers, rate_limits, cost: { total_cost_usd: 1.25 } } });
+    await expect(gauges.locator('.gauge-value')).toHaveText(said('38% used', '38\u202f% utilisés'));
+    await expect(gauges.getByRole('meter')).toHaveAttribute('aria-valuenow', '38');
+    await expect(gauges).toContainText(said('This week: 41%.', 'Cette semaine : 41\u202f%.'));
+    await expect(gauges).toContainText(said('Context used: 8%.', 'Contexte utilisé : 8\u202f%.'));
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await expect(window.locator('.stage-cost')).toContainText(
+      said('Estimated cost of stage 0: $0.25', "Coût estimé de l'étape 0 : 0,25\u00a0$US"),
+    );
+    await picture('gauges');
+
+    // More proposals, and the status line they had.
+    await window.getByRole('button', { name: said('Settings', 'Réglages'), exact: true }).click();
+    await window.getByRole('tab', { name: said('Costs', 'Coûts') }).click();
+    await window.getByRole('radio', { name: /^4/ }).check();
+    await window
+      .getByRole('textbox', { name: said('Your command', 'Votre commande') })
+      .fill(`"${process.execPath}" -p "'mine: ' + require('node:fs').readFileSync(0, 'utf8').length"`);
+    await window.getByRole('button', { name: said('Use it', "L'utiliser") }).click();
+    await expect(window.getByRole('button', { name: said('Use it', "L'utiliser") })).toBeDisabled();
+    await picture('costs');
+    expect(JSON.parse(await readFile(join(data(), 'costs.json'), 'utf8'))).toMatchObject({
+      proposals: 4,
+      depth: 'standard',
+      hasDrafters: true,
+    });
+    await window.getByRole('button', { name: said('Close the settings', 'Fermer les réglages') }).click();
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await keys(window).focus();
+    await act({ status: { ...numbers, rate_limits: { five_hour: { used_percentage: 92 } } } });
+    await expect(screen(window)).toContainText(/mine: \d{3}/);
+    await expect(gauges.locator('.gauge-value')).toHaveText(said('92% used', '92\u202f% utilisés'));
+    await picture('nearly-full');
+
+    const touched = await app.evaluate(() => (globalThis as unknown as { touched: string[] }).touched);
+    expect(touched.filter((path) => path.startsWith(home + sep))).toEqual([]);
+    expect(await readFile(theirs, 'utf8')).toContain('echo mine');
+    expect(await readdir(home, { recursive: true })).toEqual(['.agent', join('.agent', 'settings.json')]);
     await quit(app);
   });
 }

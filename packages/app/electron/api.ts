@@ -2,11 +2,14 @@
 import type {
   Amendment,
   BoxSeen,
+  Costs,
   DecisionRecord,
+  Depth,
   Doing,
   Expected,
   Finding,
   Gate,
+  Gauge,
   IdentityField,
   Kit,
   KitFile,
@@ -37,6 +40,7 @@ export type {
   BoxSeen,
   Choice,
   DecisionRecord,
+  Depth,
   Expected,
   Failure,
   Finding,
@@ -65,6 +69,15 @@ export interface Alerts {
   events: Record<Signal, boolean>;
   /** The notifications of the system, when the app is not in front. */
   notices: boolean;
+}
+/** What the person lets the agents use, and the command of the status line they had before. */
+export interface CostSettings extends Costs {
+  /** Empty when they have none, or want the one of the app. */
+  statusLine: string;
+}
+/** What the agent of a project says of itself, without what it does not say, and what each stage has cost, in dollars. */
+export interface GaugesSeen extends Omit<Gauge, 'session' | 'cost'> {
+  stages: Record<string, number>;
 }
 /** A gate in option that a pack of the project has, or that its sheet names. */
 export interface GateSeen {
@@ -357,6 +370,11 @@ export interface Bridge {
   saveSettings(settings: Settings): Promise<void>;
   readAlerts(): Promise<Alerts>;
   saveAlerts(alerts: Alerts): Promise<void>;
+  readCosts(): Promise<CostSettings>;
+  saveCosts(costs: CostSettings): Promise<void>;
+  gauges(path: string): Promise<GaugesSeen>;
+  /** The gauges of a project say something else. */
+  onGauges(listener: (path: string) => void): void;
   /** Something happened in a project that was opened since the app started. */
   onSignal(listener: (path: string, signal: Signal) => void): void;
   /** The person came back by a notification: this project is the one to show. */

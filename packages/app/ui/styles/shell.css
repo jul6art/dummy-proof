@@ -59,6 +59,24 @@ code {
   font: 800 17px / 1.45 var(--title);
 }
 
+.gauges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 4px;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.gauges p {
+  margin: 0;
+}
+
+.gauge-line {
+  display: flex;
+  justify-content: space-between;
+}
+
 .column-foot {
   display: flex;
   gap: 6px;
@@ -355,6 +373,15 @@ button.project {
   gap: 8px 24px;
 }
 
+.settings-command {
+  align-items: flex-end;
+}
+
+.settings-command dp-field {
+  flex: 1;
+  min-width: 260px;
+}
+
 .settings-volume {
   flex: 1;
   min-width: 260px;
@@ -423,6 +450,19 @@ button.project {
   gap: 12px;
   width: 100%;
   max-width: 560px;
+}
+
+/* Under the rest, which stays where it is with or without it. */
+.launch-line {
+  position: relative;
+  top: 18px;
+  height: 0;
+  max-width: 560px;
+  margin: -28px 0 0;
+  color: var(--text-quiet);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .agent {
@@ -1559,6 +1599,13 @@ button.project {
 .card.gate {
   flex: 1;
   gap: 10px;
+}
+
+.stage-cost {
+  margin: auto 0 0;
+  padding-top: 12px;
+  color: var(--text-quiet);
+  font-size: 13px;
 }
 
 .gate-head {
