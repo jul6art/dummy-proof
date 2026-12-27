@@ -664,7 +664,7 @@ test('what the agent prints cannot reach the clipboard, the title or an unsafe a
   const link = (address: string, text: string) => `\u001b]8;;${address}\u0007${text}\u001b]8;;\u0007`;
   await say(
     window,
-    `\r\n${link('https://example.test/page', 'safe-one')}\r\n${link('file:///etc/hosts', 'file-one')}\r\n${link('javascript:alert(1)', 'script-one')}\r\n`,
+    `\r\n${link('https://outside.example/page', 'safe-one')}\r\n${link('file:///etc/hosts', 'file-one')}\r\n${link('javascript:alert(1)', 'script-one')}\r\n`,
   );
   await expect(screen(window)).toContainText('script-one');
   // Asked without reading it: what the person copied stays theirs.
@@ -689,10 +689,10 @@ test('what the agent prints cannot reach the clipboard, the title or an unsafe a
       await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
   }
   // Another machine is not reached before the person says so, here or in their browser.
-  await expect(window.getByText('This page is on another machine: example.test. Load it?')).toBeVisible();
+  await expect(window.getByText('This page is on another machine: outside.example. Load it?')).toBeVisible();
   expect(await opened()).toEqual([]);
   await window.locator('.preview-say').getByRole('button', { name: 'Open in the browser' }).click();
-  await expect.poll(opened).toEqual(['https://example.test/page']);
+  await expect.poll(opened).toEqual(['https://outside.example/page']);
   await quit(app);
 });
 
