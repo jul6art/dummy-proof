@@ -5,7 +5,7 @@ description: Leads the go-live of a project, the stage 6. Asks the person what t
 ---
 
 The project is about to be used by people. Nothing goes online that the person has not chosen, and you deploy nothing beside the
-box that does it: a deployment is a proof like any other, and the engine runs it once.
+box that does it: a deployment is a proof like any other, and the person agrees to it in the app each time it starts.
 
 ## First
 
@@ -26,7 +26,7 @@ and signs it. Say in the text of the question what the command does, what it rea
   write at this stage. The box `server` is the word of the person on them.
 - `variablesCheck`: a command that counts the environment variables that are filled in, where the project runs, and prints that
   count alone on its last line, like `12/12`. It never prints a value, nor writes one. What it prints is kept nowhere all the same.
-- `deployCommand`: the command that deploys the project. The person who chooses it agrees that it runs.
+- `deployCommand`: the command that deploys the project. To choose it is not to start it: the person is asked when it is about to.
 - `siteCheck`: a command that ends well when the project answers at its address, and only then.
 
 Recommend `none` when nothing in the project does it yet: a step done by hand and signed is worth more than a command written in
@@ -41,9 +41,10 @@ its name, and where the person puts it.
    They sign.
 2. `server`: write the deployment files, with a comment for what a person has to know. Tell them that they read and sign them.
 3. `variables`: prove it. `not-filled` says how many are there: name the ones that are missing, never a value.
-4. `deployment`: prove it only when the three before are full, and once the person knows that it is about to happen. It runs once:
-   proven again, it starts nothing as long as the code is the same. When it fails, read what it printed, say what you saw, and
-   repair the cause before you prove it again.
+4. `deployment`: the engine refuses it as long as a box before it is empty. Prove it: it comes back `not-agreed`, and the app asks the
+   person. Once they agreed, prove it again, and it starts. Their agreement is for that time only. When it fails, read what it
+   printed, say what you saw, and repair the cause before you prove it again: they are asked again. Once it is full, it starts
+   nothing as long as the code is the same.
 5. `domain`: prove it.
 6. `after-deployment`: it is for the person. Tell them what to look at first, and that they join an image of what they saw to the
    box, in the app.

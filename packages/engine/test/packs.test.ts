@@ -154,6 +154,20 @@ describe('a pack', () => {
       { type: 'tests', minutes: 19 },
     ],
     [{ type: 'tests' }, { type: 'tests', minutes: 15 }, { type: 'tests', minutes: 0.001 }],
+    [{ type: 'step', is: 'site' }, { type: 'command', command: ['a'], prints: 'x' }, { type: 'signature' }],
+    // What the person reads there is not what a command says.
+    [
+      { type: 'step', is: 'files' },
+      { type: 'signature', of: ['deploy/'] },
+      { type: 'command', command: ['a'], prints: 'x' },
+    ],
+    [{ type: 'step', is: 'files' }, { type: 'signature', of: ['deploy/'] }, { type: 'signature' }],
+    // The person agrees to it each time it starts.
+    [
+      { type: 'step', is: 'deployment' },
+      { type: 'step', is: 'deployment' },
+      { type: 'command', command: ['a'], prints: 'x' },
+    ],
   ])('can ask for more in a box, never for less: %j', async (before, more, less) => {
     const at = async (name: string, expects: unknown, said: object = label) =>
       readPack(
@@ -172,6 +186,21 @@ describe('a pack', () => {
     expect(() => compose([first, second])).toThrow(
       expect.objectContaining({ code: 'weaker', message: expect.stringMatching(/second.*box it/) }),
     );
+  });
+
+  it('cannot have a box for fewer projects than before', async () => {
+    const boxed = async (name: string, when: object) =>
+      readPack(
+        await pack({
+          'pack.yaml': { ...about, name },
+          'batch.yaml': { boxes: [{ id: 'it', label, expects: { type: 'signature' }, when }] },
+        }),
+      );
+    const [first, second] = [
+      await boxed('first', { goesOnline: 'yes' }),
+      await boxed('second', { goesOnline: 'no' }),
+    ];
+    expect(compose([first, second]).batch).toMatchObject([{ id: 'it', when: { goesOnline: 'yes' } }]);
   });
 });
 

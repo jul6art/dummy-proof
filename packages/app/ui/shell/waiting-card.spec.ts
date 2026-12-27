@@ -83,6 +83,18 @@ describe('what a project brings', () => {
     expect(page.querySelector('button')?.textContent).toContain('Agree to these commands');
   });
 
+  it('asks about a deployment as what it is, each time', async () => {
+    const launch = ['npm', 'run', 'deploy'];
+    const { bridge, page } = await card(async () => ({ commands: [], launch, print: 'p4' }));
+    expect(page.querySelector('h2')?.textContent).toBe('The project is about to go online');
+    expect(page.querySelector('code')?.textContent).toBe('npm run deploy');
+    expect(page.textContent).toContain('you will be asked again each time');
+    expect(page.textContent).not.toContain('runs nothing');
+    expect(page.querySelector('button')?.textContent).toContain('Put it online now');
+    page.querySelector('button')?.click();
+    await vi.waitFor(() => expect(bridge.agree).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p4'));
+  });
+
   it('shows what the agent has just added, without being opened again', async () => {
     let waiting: Waiting = { commands: [['npm', 'test']], print: 'p2' };
     const { page } = await card(async () => waiting);

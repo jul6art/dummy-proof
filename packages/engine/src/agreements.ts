@@ -14,6 +14,8 @@ export interface Agreement {
   pack?: string;
   /** The commands its files can have run, to the last argument. */
   commands: string[][];
+  /** The ones it can have run one time, that the person has just agreed to: see launch.ts. */
+  launches: string[][];
   /** The folders and the files out of the project that its agent can read. */
   reads: string[];
 }
@@ -45,10 +47,11 @@ export async function agreementOf(project: Project): Promise<Agreement> {
   const file = await agreementsFile(project).catch(() => undefined);
   const all = file ? await agreementsIn(file).catch((): Record<string, unknown> => ({})) : {};
   const found = Object(Object.hasOwn(all, root) ? all[root] : {}) as Record<string, unknown>;
-  const { pack, commands, reads } = found;
+  const { pack, commands, launches, reads } = found;
   return {
     ...(typeof pack === 'string' ? { pack } : {}),
     commands: Array.isArray(commands) ? commands.filter(isCommand) : [],
+    launches: Array.isArray(launches) ? launches.filter(isCommand) : [],
     reads: Array.isArray(reads) ? reads.filter((one) => typeof one === 'string') : [],
   };
 }
@@ -72,7 +75,7 @@ export async function changeAgreement(
   return true;
 }
 
-const holds = (commands: string[][], command: string[]) =>
+export const holds = (commands: string[][], command: string[]): boolean =>
   commands.some((one) => isDeepStrictEqual(one, command));
 
 export const isAgreed = async (project: Project, command: string[]): Promise<boolean> =>
@@ -90,14 +93,12 @@ export function commandFor(expected: Expected, sheet: Record<string, unknown>): 
   return isCommand(command) ? command : undefined;
 }
 
-/** The commands the files of the project can have run, that the person has not agreed to. */
+/** The commands the files of the project can have run, that the person has not agreed to. A deployment is asked each time. */
 export async function commandsToAgree(project: Project): Promise<string[][]> {
   const { root } = project;
   const { commands: agreed } = await agreementOf(project);
   const sheet = await readSheet(root);
-  const online = (['siteCheck', 'variablesCheck', 'deployCommand'] as const).map((one) =>
-    fieldIn(sheet, one),
-  );
+  const online = (['siteCheck', 'variablesCheck'] as const).map((one) => fieldIn(sheet, one));
   const found: unknown[] = [Object(sheet.tests).command, ...online];
   for (const path of await filesAt(root, ['.dummy-proof/stages', '.dummy-proof/batches'])) {
     if (!path.endsWith('.yaml')) continue;

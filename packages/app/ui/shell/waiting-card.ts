@@ -21,11 +21,13 @@ import { Workbench } from './workbench';
           <h2>{{ 'pack.title' | t }}</h2>
           <p><strong>{{ pack.name }} {{ pack.version }}</strong> · {{ description() }}</p>
         } @else {
-          <h2>{{ 'commands.title' | t }}</h2>
+          <h2>{{ (waiting.launch ? 'launch.title' : 'commands.title') | t }}</h2>
         }
         @if (commands().length > 0) {
           <p>
-            @if (commands().length === 1) {
+            @if (waiting.launch) {
+              {{ 'launch.command' | t }}
+            } @else if (commands().length === 1) {
               {{ 'commands.list.one' | t }}
             } @else {
               {{ 'commands.list' | t: { count: commands().length } }}
@@ -39,12 +41,12 @@ import { Workbench } from './workbench';
         } @else {
           <p>{{ 'pack.commands.none' | t }}</p>
         }
-        <p>{{ (waiting.pack ? 'pack.waits' : 'commands.waits') | t }}</p>
+        <p>{{ (waiting.pack ? 'pack.waits' : waiting.launch ? 'launch.waits' : 'commands.waits') | t }}</p>
         @if (refused()) {
           <p class="failed" role="alert">{{ 'commands.failed' | t }}</p>
         }
         <button dpButton="primary" (click)="agree(waiting)">
-          {{ (waiting.pack ? 'pack.take' : 'commands.agree') | t }}
+          {{ (waiting.pack ? 'pack.take' : waiting.launch ? 'launch.agree' : 'commands.agree') | t }}
         </button>
       </dp-card>
     }
@@ -56,7 +58,10 @@ export class WaitingCard {
   protected readonly failed = signal(false);
   /** They agreed to what is still on screen, and it could not be written down. */
   protected readonly refused = signal(false);
-  protected readonly commands = computed(() => [...new Set(this.waiting()?.commands.map(commandLine))]);
+  protected readonly commands = computed(() => {
+    const { launch, commands = [] } = this.waiting() ?? {};
+    return [...new Set((launch ? [launch] : commands).map(commandLine))];
+  });
   protected readonly description = computed(() => {
     const said = this.waiting()?.pack?.description;
     return said?.[this.preferences.language()] ?? said?.en;

@@ -1,13 +1,15 @@
 // What the person does with the decision records: the plugin has no way here.
+import { rm } from 'node:fs/promises';
 import { parseDocument, stringify } from 'yaml';
 import { type Amendment, amendmentsOf, boxForSpecs, type Changed, partsOfSpecs } from './amendments.ts';
 import { settle } from './approval.ts';
 import { type DecisionRecord, recordsOf, statusLine } from './breakdown.ts';
 import { emptied, fileOf, format, type Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read, wholly, write } from './files.ts';
+import { alone, append, inside, read, wholly, write } from './files.ts';
 import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
+import { joinedTo } from './online.ts';
 import type { Project } from './project.ts';
 import { specs } from './sections.ts';
 import { readState, type State, writeState } from './state.ts';
@@ -172,6 +174,10 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
         else await takeFiles(project, names);
       }
     });
+    // What the person joined to the gates that are empty again shows the product as it was.
+    const stages = change?.goesBack ? [4, 5, 6, 7].map((stage) => ({ stage })) : [];
+    for (const place of [...stages, ...(change?.reopens ?? []).map((batch) => ({ batch }))])
+      await rm(await inside(root, joinedTo(place)), { recursive: true, force: true });
     await log(project, 'accepted', { records: paths });
   });
   if ((await readState(project)).stage === 3) await settle(project, { stage: 3 });

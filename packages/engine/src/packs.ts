@@ -7,10 +7,12 @@ import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { read } from './files.ts';
+import { gateOf } from './gate.ts';
 import { gatesIn } from './guard.ts';
 import { fieldIn, fieldTakes, type IdentityField, isField, usualIn } from './identity.ts';
+import { launchIn } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
-import { checkName } from './state.ts';
+import { checkName, placeAtWork, readState } from './state.ts';
 import { filesAt, printOf, treeOf } from './tree.ts';
 
 /** The form of the files of a pack that this engine reads. */
@@ -227,8 +229,12 @@ function isAsStrong(before: Expected, now: Expected): boolean {
     before.type === 'license'
   )
     return before.type === now.type;
-  // What was left to each project, a pack can do for all of its own.
-  if (before.type === 'step') return now.type === 'command';
+  // What was left to each project, a pack can do for all of its own. The person reads the files all the same, and only the
+  // sheet says how a project is deployed: they are asked each time.
+  if (before.type === 'step') {
+    if (before.is === 'files') return now.type === 'signature' && now.of !== undefined;
+    return before.is !== 'deployment' && now.type === 'command';
+  }
   if (before.type === 'version') return now.type === 'version';
   return (
     before.type === 'signature' &&
@@ -357,6 +363,8 @@ export async function packsOf(project: Project, { core, packs: kept }: PackSourc
 export interface Waiting {
   pack?: Pack;
   commands: string[][];
+  /** A deployment that is about to start, once the person agrees to it, this time. It waits for the rest. */
+  launch?: string[];
   /** The mark of all this: the person agrees to what they were shown, and nothing else. */
   print: string;
 }
@@ -367,7 +375,13 @@ export async function waitingIn(project: Project, sources: PackSources): Promise
   for (const command of await commandsToAgree(project)) {
     if (!commands.some((one) => isDeepStrictEqual(one, command))) commands.push(command);
   }
-  if (!pack && commands.length === 0) return undefined;
+  if (!pack && commands.length === 0) {
+    const { boxes } = await gateOf(project, placeAtWork(await readState(project)));
+    const launch = launchIn(boxes, await agreementOf(project));
+    if (!launch) return undefined;
+    const print = printOf(new Map([[launch.at, JSON.stringify(launch)]]));
+    return { commands, launch: launch.command, print };
+  }
   return {
     ...(pack ? { pack } : {}),
     commands,

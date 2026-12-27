@@ -108,6 +108,8 @@ export interface Project {
 export interface Waiting {
   pack?: { name: string; version: string; description: Record<string, string> };
   commands: string[][];
+  /** What puts the project online: the person agrees to it each time it starts. */
+  launch?: string[];
   /** The mark of all this, to agree to what was shown and to nothing else. */
   print: string;
 }

@@ -227,7 +227,9 @@ export async function rule(project: Project, answers: { id: string; answer: stri
       if (field === 'reads') isToRead = value !== 'none';
       else if (field) fields[field] = value;
       if (about === 'mockups') elementsFrom(answer);
-      if (field && isCommandField(field) && Array.isArray(value)) commands.push(value);
+      // To say how the project is deployed is not to have it deployed.
+      const isKept = field && isCommandField(field) && field !== 'deployCommand';
+      if (isKept && Array.isArray(value)) commands.push(value);
       return { question: id, text, answer, ...(about ? { about } : {}) };
     });
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
@@ -291,6 +293,12 @@ const agreeTo = (project: Project, given: string[][]): Promise<boolean> =>
 export async function agree(project: Project, sources: PackSources, print: string): Promise<boolean> {
   const waiting = await waitingIn(project, sources);
   if (waiting?.print !== print) return false;
+  const { launch } = waiting;
+  if (launch)
+    return changeAgreement(project, ({ launches, ...rest }) => ({
+      ...rest,
+      launches: [...launches, launch],
+    }));
   return changeAgreement(project, ({ pack, commands, ...rest }) => {
     const others = commands.filter((one) => !waiting.commands.some((other) => isDeepStrictEqual(one, other)));
     const taken = waiting.pack?.print ?? pack;

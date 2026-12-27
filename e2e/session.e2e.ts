@@ -3089,19 +3089,27 @@ for (const [theme, language] of [
       join(root, 'deploy/variables.mjs'),
       "import{existsSync}from'node:fs';console.log((existsSync('deploy/.env')?12:11)+'/12')",
     );
+    await writeFile(
+      join(root, 'deploy/deploy.mjs'),
+      "import{appendFileSync}from'node:fs';appendFileSync(process.argv[2],'deployed\\n')",
+    );
     await writeFile(join(root, '.gitignore'), 'report.xml\ndeploy/.env\n');
     const count = [process.execPath, 'deploy/variables.mjs'];
+    // Out of the project, like a server.
+    const server = test.info().outputPath('server.log');
+    const deploy = [process.execPath, 'deploy/deploy.mjs', server];
     await fillIdentity(made, {
       goesOnline: 'yes',
       deploymentFiles: ['deploy/server.conf'],
       variablesCheck: count,
       siteCheck: 'none',
+      deployCommand: deploy,
     });
     git('add', '-A');
     git('commit', '-qm', 'chore: the deployment');
     await writeFile(
       join(data(), 'agreements.json'),
-      JSON.stringify({ [await realpath(root)]: { commands: [count] } }),
+      JSON.stringify({ [await realpath(root)]: { commands: [count, [process.execPath, 'run-tests.mjs']] } }),
     );
     const app = await launch(data(), { settings: { theme, language } });
     const window = await app.firstWindow();
@@ -3157,7 +3165,27 @@ for (const [theme, language] of [
       word,
     );
     await sign(said('The configuration of the server', 'La configuration du serveur'), word);
-    await sign(said('The project is deployed', 'Le projet est déployé'), word);
+    // They agree to it when it is about to start: to say how was not to start it.
+    const launching = window.locator('dp-waiting-card');
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await expect(launching).toHaveText('');
+    await act({ call: 'prove', input: { box: 'deployment' } });
+    await expect(screen(window)).toContainText('not-agreed');
+    await expect(launching).toContainText(
+      said('The project is about to go online', 'Le projet est sur le point de partir en ligne'),
+    );
+    await picture('launch');
+    expect(existsSync(server)).toBe(false);
+    await launching
+      .getByRole('button', { name: said('Put it online now', 'Mettre en ligne maintenant') })
+      .click();
+    await expect(launching).toHaveText('');
+    await act({ call: 'prove', input: { box: 'deployment' } });
+    await expect.poll(() => readFile(server, 'utf8').catch(() => '')).toBe('deployed\n');
+    await seen();
+    await expect(line(said('The project is deployed', 'Le projet est déployé'))).toContainText(
+      said('the command ended well', "la commande s'est bien terminée"),
+    );
     await sign(said('The domain answers', 'Le domaine répond'), word);
 
     const after = said(

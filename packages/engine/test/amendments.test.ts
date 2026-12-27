@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -514,9 +515,14 @@ describe('a batch that is opened again', () => {
     // At the last one, the project is delivered.
     await rm(join(project.root, '.dummy-proof/proofs/raw/reference.json'));
     if (stage === 7) await sign(project, (await gateOf(project, { stage })).print);
+    // What the person saw of it, and joined to its boxes.
+    const seen = [`stages/${stage}/ready`, 'batches/notes/ready', 'batches/base/ready'];
+    for (const one of seen) await write(project, `.dummy-proof/joined/${one}/image.png`, 'an image');
     await write(project, change, said({ Reopens: '`notes`' }));
     expect(await amendmentsOf(project)).toMatchObject([{ goesBack: true, unnamed: [] }]);
     await accept(project);
+    const isThere = (one: string) => existsSync(join(project.root, `.dummy-proof/joined/${one}/image.png`));
+    expect(seen.map(isThere)).toEqual([false, false, true]);
     // What was proven on the way spoke of another product.
     for (const one of [4, stage])
       expect(await text(project, `stages/${one}.yaml`)).not.toMatch(/ticked|proof:/);

@@ -46,7 +46,7 @@ it('shows the pack of a project with its commands until it is taken, as it was s
   expect(await packs.waiting(root)).toBeUndefined();
   // Kept by the app, not by the project: a clone does not bring its own agreement.
   expect(JSON.parse(readFileSync(join(work, 'agreements.json'), 'utf8'))).toEqual({
-    [root]: { pack: expect.any(String), commands: [['node', 'audit.mjs']], reads: [] },
+    [root]: { pack: expect.any(String), commands: [['node', 'audit.mjs']], launches: [], reads: [] },
   });
   expect(await keeper().waiting(root)).toBeUndefined();
 

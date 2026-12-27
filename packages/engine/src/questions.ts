@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { agreementOf, commandFor } from './agreements.ts';
+import { agreementOf, commandFor, holds } from './agreements.ts';
 import { amendmentsOf, boxForSpecs, type Changed, specsOpen } from './amendments.ts';
 import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
@@ -13,6 +13,7 @@ import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log } from './gate.ts';
 import { isGuarded, secretsLeft } from './guard.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
+import { launchIn } from './launch.ts';
 import { elementsFrom, least, mockupsOf } from './mockups.ts';
 import { type Project, readSheet } from './project.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
@@ -233,11 +234,16 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     const files = Object.fromEntries(stillThere(waiver.secret ? keys : strays, waiver));
     return Object.keys(files).length > 0 ? [{ ...one, waiver: { ...waiver, files } }] : [];
   });
-  const { commands } = await agreementOf(project);
+  const agreement = await agreementOf(project);
+  const launch = launchIn(boxes, agreement);
   const sheet = await readSheet(root);
   const toAgree = empty.flatMap(({ id: box, expects }): Pending[] => {
     const command = commandFor(expects, sheet);
-    if (!command || commands.some((one) => isDeepStrictEqual(one, command))) return [];
+    if (!command) return [];
+    // A deployment is asked when it is about to start, each time.
+    const isKnown =
+      expects.type === 'command' && expects.once ? launch?.box !== box : holds(agreement.commands, command);
+    if (isKnown) return [];
     return [{ agreement: { place, box, command } }];
   });
   const toSign: Pending[] = [];

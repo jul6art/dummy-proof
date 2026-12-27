@@ -482,8 +482,8 @@ export class Workspaces {
     const project = await this.open(path);
     const found = project && (await waitingIn(project, this.packs));
     if (!found) return undefined;
-    const { pack, commands, print } = found;
-    if (!pack) return { commands, print };
+    const { pack, commands, launch, print } = found;
+    if (!pack) return { commands, print, ...(launch ? { launch } : {}) };
     const { name, version, description } = pack;
     return { pack: { name, version, description }, commands, print };
   }

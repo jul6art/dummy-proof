@@ -18,8 +18,10 @@ export const isStep = (value: unknown): value is Step =>
   typeof value === 'string' && Object.hasOwn(steps, value);
 
 /** Where the images that the person joins to a box are kept. */
-export const joinedFolder = (place: Place, box: string): string =>
-  `.dummy-proof/joined/${'batch' in place ? `batches/${place.batch}` : `stages/${place.stage}`}/${box}`;
+export const joinedFolder = (place: Place, box: string): string => `${joinedTo(place)}/${box}`;
+/** The ones of all the boxes of a gate. */
+export const joinedTo = (place: Place): string =>
+  `.dummy-proof/joined/${'batch' in place ? `batches/${place.batch}` : `stages/${place.stage}`}`;
 
 /** What a box expects in this project: a step that the sheet says nothing of is for the person to sign. */
 export function ownIn(

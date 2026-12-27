@@ -22,6 +22,7 @@ import { agreeTo, git, repository, script } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+const sources = { core, packs: '' };
 const signed = { type: 'signature', joined: true } as const;
 
 /** A PNG of one point, whose colour makes another image of it. */
@@ -93,23 +94,57 @@ describe('a step of the go-live', () => {
     expect((await gateOf(project, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
   });
 
-  it('deploys once: another proof of the box starts nothing as long as this one holds', async () => {
+  it('deploys when the person agrees, each time, and once', async () => {
     const project = await repository({ one: step('deployment') });
     // Out of the project, like a server.
     const there = join(dirname(project.agreements ?? file(project, '')), `${Date.now()}.log`);
-    const command = script("fs.appendFileSync(process.argv[1], 'deployed\\n')", there);
+    const command = script(
+      "fs.appendFileSync(process.argv[1], 'deployed\\n'); process.exit(fs.existsSync('broken') ? 1 : 0)",
+      there,
+    );
     await fillIdentity(project, { deployCommand: command });
-    const agreed = await agreeTo(project, command);
-    const times = async () => (await readFile(there, 'utf8')).split('\n').length - 1;
-    const first = await prove(agreed, stage, 'one');
+    // What they agreed to have run for the proofs does not have it start.
+    const known = await agreeTo(project, command);
+    const times = async () => (await readFile(there, 'utf8').catch(() => '')).split('\n').length - 1;
+    const waits = () => waitingIn(known, sources);
+    const proven = () => prove(known, stage, 'one');
+    const accept = async () => agree(known, sources, (await waits())?.print ?? '');
+    // Nobody asked for it yet.
+    expect(await waits()).toBeUndefined();
+    expect(await pendingOf(known)).toEqual([]);
+
+    expect(await proven()).toMatchObject({ passed: false, reason: 'not-agreed', command });
+    expect(await pendingOf(known)).toEqual([{ agreement: { place: stage, box: 'one', command } }]);
+    expect(await waits()).toMatchObject({ commands: [], launch: command });
+    const asked = (await waits())?.print ?? '';
+    expect(await accept()).toBe(true);
+    expect(await waits()).toBeUndefined();
+    const first = await proven();
     expect(first.passed).toBe(true);
-    expect(await prove(agreed, stage, 'one')).toEqual(first);
+    expect(await proven()).toEqual(first);
     expect(await times()).toBe(1);
+
     // The code is another one: what is online is not it.
-    await write(project, 'code/new.ts', 'export {};\n');
-    expect((await gateOf(agreed, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
-    expect((await prove(agreed, stage, 'one')).passed).toBe(true);
+    await write(project, 'broken', '');
+    expect((await gateOf(known, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
+    expect((await proven()).reason).toBe('not-agreed');
+    // What they said yes to was the time before.
+    expect(await agree(known, sources, asked)).toBe(false);
+    expect(await accept()).toBe(true);
+    expect((await proven()).reason).toBe('exit-code');
+    expect((await proven()).reason).toBe('not-agreed');
     expect(await times()).toBe(2);
+  });
+
+  it('deploys after what comes before it in the gate', async () => {
+    const project = await repository({ first: { type: 'signature' }, one: step('deployment') });
+    await fillIdentity(project, { deployCommand: script('') });
+    await expect(prove(project, stage, 'one')).rejects.toMatchObject({
+      code: 'too-soon',
+      message: expect.stringContaining('first'),
+    });
+    await signBox(project, stage, 'first', await toSign(project, stage, 'first'));
+    expect((await prove(project, stage, 'one')).reason).toBe('not-agreed');
   });
 
   it('is asked as a command, that the person reads, or as none', () => {
@@ -353,8 +388,6 @@ Patients book \`online\`; the clinic sees its day.
 });
 
 describe('the last two stages of the neutral pack', () => {
-  const sources = { core, packs: '' };
-
   it('are one box to sign for a project that does not go online', async () => {
     const project = await start();
     const ids = async () => (await packsOf(project, sources)).stages[6]?.map(({ id }) => id);
@@ -368,9 +401,9 @@ describe('the last two stages of the neutral pack', () => {
   });
 
   it('have what the project runs shown to the person before it runs for the first time', async () => {
-    const project = await repository({ one: step('deployment') });
-    const command = script("console.log('deployed')");
-    await fillIdentity(project, { deployCommand: command });
+    const project = await repository({ one: step('site') });
+    const command = script("console.log('It answers')");
+    await fillIdentity(project, { siteCheck: command });
     const waiting = await waitingIn(project, sources);
     expect(waiting?.commands).toEqual([command]);
     const own = { ...project, agreements: join(await folder(), 'agreements.json') };

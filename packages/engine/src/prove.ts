@@ -8,6 +8,7 @@ import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
 import { alone, endOf, inside, isLocked, read, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf } from './gate.ts';
+import { checkOrder, takeLaunch } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
 import { acceptTests } from './stages.ts';
 import { readState } from './state.ts';
@@ -83,6 +84,7 @@ export async function prove(
     box: { expects: expected },
     checklist,
   } = await boxAtWork(project, place, id);
+  const isOnce = expected.type === 'command' && expected.once === true;
   const work = async (): Promise<Proof> => {
     const at = new Date().toISOString();
     const evidence: Evidence = await evidenceOf(root, expected, {
@@ -97,7 +99,7 @@ export async function prove(
         const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
         return box?.status === 'ticked' ? box.last?.at : undefined;
       },
-      isAgreed: (command) => isAgreed(project, command),
+      isAgreed: (command) => (isOnce ? takeLaunch : isAgreed)(project, command),
       isSigned: async (print) =>
         (await wordsOf(root, place, checklist)).some(
           ({ act, box, files }) => act === 'sign' && box === id && files === print,
@@ -116,9 +118,11 @@ export async function prove(
     if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));
     return proof;
   };
-  if (expected.type === 'command' && expected.once) {
-    const seen = (await gateOf(project, place)).boxes.find((one) => one.id === id);
+  if (isOnce) {
+    const { boxes } = await gateOf(project, place);
+    const seen = boxes.find((one) => one.id === id);
     if (seen?.status === 'ticked' && seen.last) return seen.last;
+    checkOrder(boxes, id);
   }
   const isRun =
     expected.type === 'tests' ||
