@@ -250,6 +250,44 @@ const boxAt = async (project: Project, id = 'made') =>
 const at0 = { ...made, at: '2026-12-27T01:02:03.000Z' };
 
 describe('the delivery record', () => {
+  it('lists what still stands for something else to follow, with its check, and not what was removed', async () => {
+    const project = await delivered();
+    const register = 'docs/workarounds.md';
+    const one = (id: number, what: string) =>
+      [
+        `## W-${id} — ${what}\n`,
+        '- **Where**: `src/base.js`',
+        '- **Why**: The <b>next</b> version is not out',
+        '- **How to remove it**: Take the version that has it',
+        '- **Its check**: Version 2 is published',
+        '- **Since**: 2026-12-27, batch `base`',
+        '- **State**: in place',
+      ].join('\n');
+    const about = 'What stands until something else follows. The tools of the project write this file.';
+    const says = (...all: string[]) =>
+      write(project, register, `${['# Workarounds', about, ...all].join('\n\n')}\n`);
+    await says(one(1, 'The version is pinned'), one(2, 'A rule is off'));
+    const check = 'Version 2 is published';
+    expect((await deliveryOf(project, at0)).workarounds).toMatchObject([
+      { id: 'W-1', what: 'The version is pinned', check, batch: 'base' },
+      { id: 'W-2', what: 'A rule is off', check },
+    ]);
+    commit(project, 'docs: the register');
+    await make(project);
+    const words = await page(project);
+    for (const said of [
+      'W-1 · The version is pinned',
+      'W-2 · A rule is off',
+      check,
+      'The &lt;b&gt;next&lt;/b&gt; version',
+    ])
+      expect(words).toContain(said);
+    await says(one(2, 'A rule is off'));
+    commit(project, 'fix: the version is not pinned any more');
+    await make(project);
+    expect(await page(project)).not.toContain('The version is pinned');
+  });
+
   it('says nothing of its own gate: what the person signs there is the record itself', async () => {
     const project = await delivered();
     const before = await deliveryOf(project, at0);
