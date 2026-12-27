@@ -218,6 +218,29 @@ it('has the agent go on once the person signed what it waited for, and does not 
   expect(say).toHaveBeenCalledOnce();
 });
 
+it('types nothing by itself while the person writes to the agent, and does it after', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  let isWriting = true;
+  workspaces.isWriting = () => isWriting;
+  await openStage(7);
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'docs/showcase.md'), '# Clinic\n');
+  const place = { stage: 7 };
+  const { print = '' } = (await workspaces.toSign(root, place, 'showcase-read')) ?? {};
+  expect(await workspaces.signBox(root, place, 'showcase-read', print)).toBe('kept');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say).not.toHaveBeenCalled();
+  // Nothing else happens in the project: the end of what they write is enough.
+  isWriting = false;
+  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);
+  expect(say.mock.calls[0]?.[1]).toHaveProperty('goOn');
+});
+
 it('has the agent go on once the person agreed to the command it asked for, and only then', async () => {
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;

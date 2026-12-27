@@ -3382,7 +3382,20 @@ for (const [theme, language] of [
       said('You read the workarounds still in place', 'Vous avez relu les contournements encore en place'),
       word,
     );
+    // They were writing to the agent: what the app has to say comes after, and not in the middle.
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await keys(window).focus();
+    await window.keyboard.type('{"call":"st');
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
     await sign(said('The configuration of the server', 'La configuration du serveur'), word);
+    await window.getByRole('tab', { name: 'Session' }).click();
+    const goesOn = said('You can go on: deployment', 'Tu peux continuer : deployment');
+    await window.waitForTimeout(1_500);
+    await expect(screen(window)).not.toContainText(goesOn);
+    await keys(window).focus();
+    await window.keyboard.type('ate"}');
+    await window.keyboard.press('Enter');
+    await expect(screen(window)).toContainText(goesOn);
     // They agree to it when it is about to start: to say how was not to start it.
     const launching = window.locator('dp-waiting-card');
     await window.getByRole('tab', { name: 'Session' }).click();

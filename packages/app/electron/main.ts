@@ -376,6 +376,7 @@ function serveSessions(
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
   workspaces.hasAgent = (path) => sessions.open.includes(path);
+  workspaces.isWriting = (path) => sessions.isWriting(path);
   workspaces.say = (path, message, conversation) => {
     if (!sessions.open.includes(path)) return false;
     const speech = speechOf(conversation, language());

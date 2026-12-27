@@ -347,6 +347,33 @@ describe('the sessions', () => {
     }
   });
 
+  it('know when the person is in the middle of a text', async () => {
+    const [path = ''] = folders;
+    sessions.start(path, 'open', size, agent);
+    await until('ready');
+    const after = (keys: string) => {
+      sessions.type(path, keys);
+      return sessions.isWriting(path);
+    };
+    expect(sessions.isWriting(path)).toBe(false);
+    expect(after('a')).toBe(true);
+    // What the terminal answers by itself, and the keys that write nothing, change nothing to it.
+    expect(after('\x1b[I')).toBe(true);
+    expect(after('\r')).toBe(false);
+    for (const nothing of ['\x1b[I', '\x1b[?1;2c', '\x1b[A', '\x1bOP', '\x1b]11;rgb:0/0/0\x07']) {
+      expect(after(nothing)).toBe(false);
+    }
+    // The lines of a paste are one text, that waits for its end.
+    expect(after('\x1b[200~two\rlines\r\x1b[201~')).toBe(true);
+    expect(after('\x03')).toBe(false);
+    expect(after('sent\rand more')).toBe(true);
+    // A key that answers the agent has no end: it does not hold the messages for ever.
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 31_000);
+    expect(sessions.isWriting(path)).toBe(false);
+    vi.restoreAllMocks();
+    expect(sessions.isWriting('/nowhere')).toBe(false);
+  });
+
   it('do not hide an agent that cannot start', async () => {
     const [path = ''] = folders;
     const gone = { ...agent, file: join(path, 'gone') };

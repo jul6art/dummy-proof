@@ -48,6 +48,28 @@ export function asPaste(text: string): string {
   return `\x1b[200~${plain.replaceAll('\n', '\r')}\x1b[201~`;
 }
 
+/** Longer than a pause in a text. A key that answered a question of the agent holds nothing after that. */
+const pauseInText = 30_000;
+/** What the terminal says by itself, and the keys that write nothing, without the control character that begins them. */
+const notText = /^(?:\][^\p{Cc}]*(?:\p{Cc}\\?)?|\[[0-?]*[ -/]*[@-~]|O?.)/su;
+
+/** Whether a text is left without its end, after these keys. */
+function isLeftOpen(before: boolean, keys: string): boolean {
+  const [typed = '', ...sequences] = keys.split('\x1b');
+  let isOpen = before;
+  let isPasted = false;
+  for (const [i, part] of [typed, ...sequences].entries()) {
+    if (part.startsWith('[200~')) isPasted = true;
+    if (part.startsWith('[201~')) isPasted = false;
+    const text = i === 0 ? part : part.replace(notText, '');
+    // The ends of the lines of a paste do not send it.
+    const end = isPasted ? -1 : Math.max(text.lastIndexOf('\r'), text.lastIndexOf('\x03'));
+    if (end >= 0) isOpen = false;
+    if (end < text.length - 1) isOpen = true;
+  }
+  return isOpen;
+}
+
 /** Far more than anybody types or pastes. */
 const longest = 8 * 1024 * 1024;
 
@@ -110,6 +132,8 @@ interface Session {
   marked: boolean;
   /** The end of what it printed last, where a sequence can be cut in two. */
   end: string;
+  /** When the person last wrote in it, as long as they did not send their text. */
+  writing?: number;
   /** When it was last interrupted. */
   stopped: number;
   /** What it was started with, of what the person chose. */
@@ -222,7 +246,16 @@ export class Sessions {
 
   /** The keys of the person, as they press them. */
   type(path: string, keys: string): void {
-    this.running(path).terminal.write(keys);
+    const session = this.running(path);
+    session.terminal.write(keys);
+    if (isLeftOpen(false, keys)) session.writing = performance.now();
+    else if (!isLeftOpen(true, keys)) delete session.writing;
+  }
+
+  /** Whether the person is in the middle of a text: a message typed now would be mixed with it, and send it. */
+  isWriting(path: string): boolean {
+    const writing = this.sessions.get(path)?.writing;
+    return writing !== undefined && performance.now() - writing < pauseInText;
   }
 
   /**
@@ -230,10 +263,12 @@ export class Sessions {
    * the marks and the end of a line would be keys, and could answer a question in the place of the person.
    */
   send(path: string, text: string): boolean {
-    const { terminal, marked } = this.running(path);
-    if (!marked) return false;
-    terminal.write(asPaste(text));
-    terminal.write('\r');
+    const session = this.running(path);
+    if (!session.marked) return false;
+    session.terminal.write(asPaste(text));
+    session.terminal.write('\r');
+    // What the person had begun went with it.
+    delete session.writing;
     return true;
   }
 

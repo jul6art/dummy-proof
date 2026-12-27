@@ -315,6 +315,8 @@ export class Workspaces {
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
+  /** Tries again what waits for the end of a text of the person. */
+  private readonly retries = new Map<string, NodeJS.Timeout>();
   /** What the agent can fill since the person signed or agreed, as long as it was not told. */
   private readonly freed = new Map<string, string[]>();
   /** What the person said on the launch screen that they would have the agent take after. */
@@ -342,6 +344,7 @@ export class Workspaces {
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
+  isWriting: (path: string) => boolean = () => false;
 
   /** The agreements of the person are kept in a file of the app, never in a project. */
   constructor(agreements: string, packs: PackSources, changed: (path: string) => void) {
@@ -426,6 +429,8 @@ export class Workspaces {
   leave(path: string): void {
     this.heard.delete(path);
     this.freed.delete(path);
+    clearTimeout(this.retries.get(path));
+    this.retries.delete(path);
     this.watchers.get(path)?.close();
     this.watchers.delete(path);
   }
@@ -1002,7 +1007,7 @@ export class Workspaces {
       if (!project || this.doing(path, await turnOf(project)) !== 'reading') return;
       const left = (await leftForAgent(project)).map(({ id }) => id);
       const isLeft = left.some((id) => freed.includes(id));
-      if (!isLeft || (await this.type(path, project, { goOn: left }))) this.freed.delete(path);
+      if (!isLeft || (await this.typeAlone(path, project, { goOn: left }))) this.freed.delete(path);
     });
   }
 
@@ -1115,7 +1120,7 @@ export class Workspaces {
       if (!project || this.doing(path, await turnOf(project)) !== 'reading') return;
       const answers = await untold(project);
       if (answers.length === 0) return;
-      if (await this.type(path, project, answers)) await noteTold(project, answers);
+      if (await this.typeAlone(path, project, answers)) await noteTold(project, answers);
     });
   }
 
@@ -1127,12 +1132,34 @@ export class Workspaces {
   }
 
   /** Types a message, when the agent reads one. */
-  private async type(path: string, project: Project, message: Message): Promise<boolean> {
+  private async type(
+    path: string,
+    project: Project,
+    message: Message,
+    isHeld = () => false,
+  ): Promise<boolean> {
     const turn = await turnOf(project);
     if (this.doing(path, turn) !== 'reading') return false;
-    if (!this.say(path, message, await conversationOf(project))) return false;
+    const conversation = await conversationOf(project);
+    // Looked at last: nothing comes between that and the message.
+    if (isHeld() || !this.say(path, message, conversation)) return false;
     this.typed.set(path, turn);
     return true;
+  }
+
+  /** Types what nobody asks for right now: never in the middle of what the person writes, but after it. */
+  private typeAlone(path: string, project: Project, message: Message): Promise<boolean> {
+    return this.type(path, project, message, () => {
+      if (!this.isWriting(path)) return false;
+      clearTimeout(this.retries.get(path));
+      const retry = setTimeout(() => {
+        this.retries.delete(path);
+        this.tell(path).catch(console.error);
+        this.wake(path).catch(console.error);
+      }, 500);
+      this.retries.set(path, retry);
+      return true;
+    });
   }
 
   /**
