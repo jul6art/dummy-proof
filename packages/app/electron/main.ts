@@ -1,7 +1,14 @@
 import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { costsFile, type PackSources, readProgress, type Signal } from '@dummy-proof/engine';
+import {
+  costsFile,
+  markOfLine,
+  type PackSources,
+  readProgress,
+  type Signal,
+  sessionFile,
+} from '@dummy-proof/engine';
 import {
   app,
   BrowserWindow,
@@ -99,7 +106,8 @@ function serveAlerts(): () => boolean {
 /** The plugin reads this file too: what changes there is true at once. */
 const costsPath = () => join(app.getPath('userData'), costsFile);
 
-function serveCosts(): void {
+/** Gives what a session starts with: the file as the person left it, whatever was written there since, and its mark. */
+function serveCosts(): () => string {
   let costs = readCosts(costsPath());
   answer('costs:read', () => costs);
   answer('costs:save', (message) => {
@@ -107,6 +115,10 @@ function serveCosts(): void {
     writeJson(costsPath(), asked);
     costs = asked;
   });
+  return () => {
+    writeJson(costsPath(), costs);
+    return markOfLine(costs.statusLine);
+  };
 }
 
 /** Tells the interface what happens in a project, and the system when the person looks elsewhere. */
@@ -323,9 +335,9 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 function serveSessions(
   window: BrowserWindow,
   { list, workspaces, gauges }: { list: ProjectList; workspaces: Workspaces; gauges: Gauges },
-  language: () => Language,
+  { language, lineOf }: { language: () => Language; lineOf: () => string },
 ): Sessions {
-  const settings = join(app.getPath('userData'), 'session.json');
+  const settings = join(app.getPath('userData'), sessionFile);
   // Above the settings of the project, which came with it: it could turn off the hooks that hold the agent, have them
   // run by another program, or bring agreements of its own.
   const env = {
@@ -336,6 +348,8 @@ function serveSessions(
     DUMMY_PROOF_CORE: packSources().core,
     DUMMY_PROOF_PACKS: packSources().packs,
     DUMMY_PROOF_COSTS: costsPath(),
+    // The only status line of the person that this session runs.
+    DUMMY_PROOF_LINE: lineOf(),
     // The status line leaves there what the agent says of itself.
     DUMMY_PROOF_GAUGES: join(app.getPath('userData'), 'gauges'),
   };
@@ -344,7 +358,11 @@ function serveSessions(
     (file) => `'${join(pluginFolder(), file).replaceAll("'", "'\\''")}'`,
   );
   const statusLine = { type: 'command', command: quoted.join(' ') };
-  writeJson(settings, { disableAllHooks: false, env, statusLine });
+  const getReady = () => {
+    env.DUMMY_PROOF_LINE = lineOf();
+    writeJson(settings, { disableAllHooks: false, env, statusLine });
+  };
+  getReady();
   const sessions = new Sessions({ plugin: pluginFolder(), settings, env }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
@@ -373,7 +391,10 @@ function serveSessions(
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
       const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
-      if (!sessions.open.includes(path)) gauges.start(path);
+      if (!sessions.open.includes(path)) {
+        gauges.start(path);
+        getReady();
+      }
       sessions.start(path, how, size, installed, prompt);
     }
     return installed !== undefined;
@@ -456,8 +477,8 @@ async function open(): Promise<void> {
   const projects = serveProjects(window, language);
   images = projects.workspaces.images;
   projects.workspaces.ring = ringIn(window, projects.list, { language, hasNotices: serveAlerts() });
-  serveCosts();
-  askBeforeLeaving(window, serveSessions(window, projects, language), language);
+  const lineOf = serveCosts();
+  askBeforeLeaving(window, serveSessions(window, projects, { language, lineOf }), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {

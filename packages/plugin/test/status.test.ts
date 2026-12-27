@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type Gauge, gaugeFile } from '@dummy-proof/engine';
+import { type Gauge, gaugeFile, markOfLine } from '@dummy-proof/engine';
 import { expect, it } from 'vitest';
 import { agreeTo, box, folder, goTo, node, play, pluginFolder, read, start } from './session.ts';
 
@@ -19,14 +20,18 @@ const numbers = {
 };
 
 /** Has the agent run its status line, with what the app tells its plugin and what the person set. */
-async function shown(status: object, costs?: object, program = 'dist/status.mjs') {
+async function shown(status: object, costs?: { statusLine?: unknown }, given = costs?.statusLine) {
   const [work, data] = [await folder(), await folder()];
   const file = join(data, 'costs.json');
   if (costs) await writeFile(file, JSON.stringify(costs));
   const settings = join(data, 'session.json');
-  const command = `'${node}' '${join(pluginFolder, program)}'`;
+  const command = `'${node}' '${join(pluginFolder, 'dist/status.mjs')}'`;
   await writeFile(settings, JSON.stringify({ statusLine: { type: 'command', command } }));
-  const env = { DUMMY_PROOF_GAUGES: join(data, 'gauges'), DUMMY_PROOF_COSTS: file };
+  const env = {
+    DUMMY_PROOF_GAUGES: join(data, 'gauges'),
+    DUMMY_PROOF_COSTS: file,
+    DUMMY_PROOF_LINE: markOfLine(String(given)),
+  };
   const [printed] = await play(work, [{ status }], { settings, env });
   const [kept, ...more] = await readdir(env.DUMMY_PROOF_GAUGES).catch(() => []);
   expect(more).toEqual([]);
@@ -78,6 +83,27 @@ it('prints its own when the one of the person fails', async () => {
       'Opus · medium effort · context 8%',
     );
 });
+
+it('runs no line but the one that the session was started with', async () => {
+  const said = 'Opus · medium effort · context 8%';
+  expect((await shown(numbers, { statusLine: 'echo other' }, 'echo mine')).printed).toBe(said);
+  expect((await shown(numbers, { statusLine: 'echo other' }, '')).printed).toBe(said);
+});
+
+it.skipIf(process.platform === 'win32')(
+  'stops all that the line of the person started, after a while',
+  async () => {
+    const left = join(await folder(), 'left');
+    const start = performance.now();
+    // The shell is over at once, and what it started keeps the line open.
+    const { printed } = await shown(numbers, { statusLine: `(sleep 6; echo > '${left}') & echo late` });
+    expect(performance.now() - start).toBeLessThan(5_900);
+    expect(printed).toBe('late');
+    await new Promise((done) => setTimeout(done, 1_500));
+    expect(existsSync(left)).toBe(false);
+  },
+  20_000,
+);
 
 it('has the agent do as much as the person set, at once, and the gate is the same', async () => {
   const project = await start(

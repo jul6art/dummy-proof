@@ -36,7 +36,9 @@ export {
   costsIn,
   type Depth,
   depths,
+  markOfLine,
   proposalsToAsk,
+  sessionFile,
   usualCosts,
 } from './costs.ts';
 export { EngineError, type Refusal } from './errors.ts';

@@ -134,7 +134,7 @@ export const en = {
   'costs.estimated': 'Orders of magnitude, estimated on {date} and not measured yet.',
   'costs.line': 'The status line of the agent',
   'costs.line.hint':
-    'In your sessions here, Dummy-Proof reads its gauges from it, and shows the model and the context. You had one of your own? Give its command: it is run as it is, and shown in its place.',
+    'In your sessions here, Dummy-Proof reads its gauges from it, and shows the model and the context. You had one of your own? Give its command: it is run as it is, and shown in its place, from the next session on.',
   'costs.line.command': 'Your command',
   'costs.line.keep': 'Use it',
   'gauges.title': 'Gauges',

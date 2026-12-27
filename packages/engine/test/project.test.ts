@@ -358,6 +358,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       // What the app keeps in its own data: see costs.test.ts and gauges.test.ts.
       'costsAt',
       'costsFile',
+      'markOfLine',
+      'sessionFile',
       'costsIn',
       'depths',
       'proposalsToAsk',

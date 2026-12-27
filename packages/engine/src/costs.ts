@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 /** How much a review reads. None of them takes its box out of the gate. */
@@ -22,6 +23,14 @@ export const usualCosts: Costs = { proposals: 3, depth: 'standard', hasDrafters:
 
 /** The file of the app that keeps them, beside what the person agreed to. */
 export const costsFile = 'costs.json';
+/** What it gives the agent when a session starts, in the same place. */
+export const sessionFile = 'session.json';
+
+/**
+ * The mark of the status line of the person. A session is given it when it starts: a command of the agent can write in the
+ * file, and the line that it would put there is not run.
+ */
+export const markOfLine = (line: string): string => createHash('sha256').update(line).digest('hex');
 
 /** Reads what it can: what is missing, or is not one of the choices, is as usual. */
 export function costsIn(value: unknown): Costs {

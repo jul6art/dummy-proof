@@ -132,6 +132,9 @@ describe('what the agent writes', () => {
     const costs = join(dirname(file), 'costs.json');
     expect(await refusalToWrite(project, costs)).toContain(theirs);
     expect(await refusalToTouch(project, costs)).toContain(theirs);
+    // What it is started with, where its hooks could be turned off for the next time.
+    const session = join(dirname(file), 'session.json');
+    expect(await refusalToWrite(project, session)).toContain(theirs);
     expect(await refusalToWrite(project, file)).toContain(theirs);
     expect(await refusalToTouch(project, file)).toContain(theirs);
     for (const command of [
@@ -141,6 +144,7 @@ describe('what the agent writes', () => {
       // Beside, there is a command that runs for the person.
       `echo '{}' > "${costs}"`,
       'cat $DUMMY_PROOF_COSTS',
+      `cp other.json "${session}"`,
     ]) {
       expect(await refusalToRun(project, command), command).toContain(theirs);
     }

@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   access,
@@ -342,6 +343,7 @@ test('opening a project starts the agent in its folder, with three options and n
       DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
       DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
+      DUMMY_PROOF_LINE: createHash('sha256').update('').digest('hex'),
       DUMMY_PROOF_GAUGES: join(data(), 'gauges'),
     },
     statusLine: {
@@ -1218,6 +1220,13 @@ for (const [theme, language] of [
     });
     await window.getByRole('button', { name: said('Close the settings', 'Fermer les réglages') }).click();
     await window.getByRole('tab', { name: 'Session' }).click();
+    await keys(window).focus();
+    // The session at work goes on with the one it was started with: the agent could write another one there.
+    await act({ status: numbers });
+    await expect(screen(window)).not.toContainText('mine:');
+    await tell(window, 'bye');
+    await window.getByRole('button', { name: said('New session', 'Nouvelle session') }).click();
+    await expect(screen(window)).toHaveText(/^ready\s*$/);
     await keys(window).focus();
     await act({ status: { ...numbers, rate_limits: { five_hour: { used_percentage: 92 } } } });
     await expect(screen(window)).toContainText(/mine: \d{3}/);

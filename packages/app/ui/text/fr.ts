@@ -137,7 +137,7 @@ export const fr: Catalogue = {
   'costs.estimated': 'Ordres de grandeur, estimés le {date} et pas encore mesurés.',
   'costs.line': "La ligne d'état de l'agent",
   'costs.line.hint':
-    'Dans vos sessions ici, Dummy-Proof y lit ses jauges, et affiche le modèle et le contexte. Vous en aviez une à vous ? Donnez sa commande : elle est lancée telle quelle, et affichée à la place.',
+    'Dans vos sessions ici, Dummy-Proof y lit ses jauges, et affiche le modèle et le contexte. Vous en aviez une à vous ? Donnez sa commande : elle est lancée telle quelle, et affichée à la place, dès la prochaine session.',
   'costs.line.command': 'Votre commande',
   'costs.line.keep': "L'utiliser",
   'gauges.title': 'Jauges',

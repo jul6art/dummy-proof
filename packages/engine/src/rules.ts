@@ -3,7 +3,7 @@ import { agreementsFile } from './agreements.ts';
 import { specsOpen } from './amendments.ts';
 import { acceptedIn, breakdownOf } from './breakdown.ts';
 import { noPushOf } from './commits.ts';
-import { costsFile } from './costs.ts';
+import { costsFile, sessionFile } from './costs.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
 import { gateOf, lineOf } from './gate.ts';
@@ -121,15 +121,18 @@ const instead = 'Read the state with the tool "state", and prove a box with the 
 const theirs =
   'What the person agreed to have run is kept by the app: only the person agrees to more, there.';
 
-/** What the person lets the agent use is kept beside, with a command of theirs. */
-const costsBeside = (agreements: string) => agreements.replace(/[^\\/]*$/, costsFile);
+/** What the app keeps for the person: beside, there is a command of theirs, and what holds the agent when it starts. */
+const keptBy = (agreements: string): string[] => [
+  agreements,
+  ...[costsFile, sessionFile].map((name) => agreements.replace(/[^\\/]*$/, name)),
+];
 
 /** Whether a path leads to what the person agreed to. It is out of the project, and the app tells where to its plugin. */
 async function isAgreements(project: Project, path: unknown): Promise<boolean> {
   const file = await agreementsFile(project).catch(() => undefined);
   if (!file || typeof path !== 'string' || path.includes('\0')) return false;
   const real = await follow(resolve(project.root, path)).catch(() => undefined);
-  return real !== undefined && [file, costsBeside(file)].some((one) => folded(real) === folded(one));
+  return real !== undefined && keptBy(file).some((one) => folded(real) === folded(one));
 }
 
 /** The words of a decision that was taken, in English and in French, from their start. */
@@ -338,9 +341,9 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   if (isAsked(pushes) && (await noPushOf(project)) === 'never')
     return 'The identity sheet says that this project is never pushed: only the person changes that.';
   const files = [project.agreements, await agreementsFile(project).catch(() => undefined)];
-  const names = files.flatMap((file) => (file ? [file, costsBeside(file)] : []));
+  const names = files.flatMap((file) => (file ? keptBy(file) : []));
   const isTheirs =
-    /DUMMY_PROOF_(AGREEMENTS|COSTS)/i.test(said) || names.some((name) => said.includes(plain(name)));
+    /DUMMY_PROOF_(AGREEMENTS|COSTS|LINE)/i.test(said) || names.some((name) => said.includes(plain(name)));
   if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);
   const allowed = allowedAt(stage, await readSheet(project.root));
