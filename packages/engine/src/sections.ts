@@ -2,7 +2,7 @@
 export const specs = 'docs/specs.md';
 
 /** A title as it is compared: without its number, its marks, and the shape of its quotes. */
-const plain = (title: string): string =>
+export const titleOf = (title: string): string =>
   title
     .replace(/\s#+\s*$/, '')
     .replace(/[*_`]/g, '')
@@ -26,9 +26,9 @@ function sectionsOf(text: string): Map<string, boolean> {
     if (signs) {
       open = [
         ...open.filter(({ level }) => level < signs.length),
-        { level: signs.length, title: plain(title) },
+        { level: signs.length, title: titleOf(title) },
       ];
-      if (!found.has(plain(title))) found.set(plain(title), false);
+      if (!found.has(titleOf(title))) found.set(titleOf(title), false);
     } else if (/[\p{L}\p{N}]/u.test(line)) {
       for (const { title } of open) found.set(title, true);
     }
@@ -39,7 +39,7 @@ function sectionsOf(text: string): Map<string, boolean> {
 /** The sections that a document does not have, or that are empty. Each is known by its title, in any of its languages. */
 export function sectionsMissing(text: string, wanted: Record<string, string>[]): Record<string, string>[] {
   const found = wanted.length > 0 ? sectionsOf(text) : new Map<string, boolean>();
-  return wanted.filter((titles) => !Object.values(titles).some((title) => found.get(plain(title))));
+  return wanted.filter((titles) => !Object.values(titles).some((title) => found.get(titleOf(title))));
 }
 
 /** A part of a document, from its title to the next one: the titles it is under, and all its lines. */
@@ -68,7 +68,7 @@ export function partsOf(text: string): Map<string, Part> {
       keep();
       open = [
         ...open.filter(({ level }) => level < signs.length),
-        { level: signs.length, title: plain(title) },
+        { level: signs.length, title: titleOf(title) },
       ];
       part = { titles: open.map(({ title }) => title), text: '' };
     }
@@ -77,7 +77,3 @@ export function partsOf(text: string): Map<string, Part> {
   keep();
   return parts;
 }
-
-/** Whether a part is one of these sections, or in one of them. */
-export const isInSection = ({ titles }: Pick<Part, 'titles'>, sections: string[]): boolean =>
-  sections.some((one) => titles.includes(plain(one)));

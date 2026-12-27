@@ -106,6 +106,8 @@ describe('the code of a batch', () => {
     // Its tests can need one more program to run: what is around the code does not wait.
     for (const path of ['tests/slots.js', 'src/slots.test.js', 'docs/handoff.md', 'package.json'])
       expect(await refusalToWrite(project, path), path).toBeUndefined();
+    // And it is when a batch starts that a decision is seen not to hold.
+    expect(await refusalToWrite(project, 'docs/adr/0009-time-zones.md')).toBeUndefined();
 
     expect(await prove(project, place, 'acceptance-red')).toMatchObject({
       passed: true,

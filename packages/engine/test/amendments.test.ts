@@ -1,5 +1,8 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   amendmentsOf,
   type BoxTemplate,
@@ -8,6 +11,7 @@ import {
   gateOf,
   noteStrays,
   noteTold,
+  openProject,
   type Project,
   pendingOf,
   toSign as printOf,
@@ -311,6 +315,66 @@ describe('a change of decision', () => {
     await expect(accept(project)).rejects.toMatchObject({ code: 'changed' });
   });
 
+  /** All that the project keeps, but what git knows nothing of. */
+  const kept = async (project: Project) => {
+    const names = await readdir(join(project.root, '.dummy-proof'), { recursive: true, withFileTypes: true });
+    const files = names
+      .filter((one) => one.isFile() && !/^journal\.jsonl$|^lock$|\.tmp$/.test(one.name))
+      .map((one) => join(one.parentPath, one.name));
+    const all = [...files, ...four.map((id) => join(project.root, recordOf(id))), join(project.root, change)];
+    return Object.fromEntries(
+      await Promise.all(all.sort().map(async (one) => [one, await readFile(one, 'utf8')])),
+    );
+  };
+  const whole = {
+    Reopens: '`slots`',
+    Supersedes: 'ADR-0001 ("It has base.")',
+    Adds: '`zones` (needs `base`)',
+    Specs: '`The day`',
+  };
+  const effects = { base: 'done', slots: 'reopened', booking: 'todo', notes: 'todo', zones: 'todo' };
+
+  it('takes effect as a whole, or not at all', async () => {
+    const project = await developed('base', 'slots');
+    await write(project, change, said(whole));
+    const before = await kept(project);
+    // Its last batch cannot be written: the ones before it are.
+    const obstacle = join(project.root, '.dummy-proof/batches/zones/batch.yaml');
+    await mkdir(obstacle, { recursive: true });
+    await expect(accept(project)).rejects.toThrow();
+    expect(await kept(project)).toEqual(before);
+    expect((await pendingOf(project)).filter((one) => 'change' in one)).toHaveLength(1);
+    await rm(obstacle, { recursive: true });
+    await accept(project);
+    expect(await statusOf(project)).toEqual(effects);
+  });
+
+  it('is accepted again when the program was killed in the middle', async () => {
+    const project = await developed('base', 'slots');
+    await write(project, change, said(whole));
+    const before = await kept(project);
+    const here = (name: string) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url));
+    // Killed once the batches are written, and the word of the person.
+    const child = spawn(
+      process.execPath,
+      [
+        '--import',
+        here('killed.ts'),
+        here('accept.ts'),
+        project.root,
+        JSON.stringify(await marks(project, change)),
+      ],
+      { stdio: 'inherit' },
+    );
+    expect((await once(child, 'exit'))[1]).toBe('SIGKILL');
+    expect(await text(project, 'person.jsonl')).toContain('change-0009');
+    // Whoever opens it next, even to read, has it as it was.
+    const again = await openProject(project.root);
+    expect(await kept(project)).toEqual(before);
+    await accept(again);
+    expect(await statusOf(project)).toEqual(effects);
+  });
+
   it('is told to the agent, and the range waits for that', async () => {
     const project = await developed('base');
     await runBatches(project, ['slots', 'notes'], boxes);
@@ -347,6 +411,8 @@ describe('a batch that is opened again', () => {
     expect(await refusalToWrite(project, test)).toContain('was accepted with its decision record');
     await write(project, change, said({ Supersedes: 'ADR-0002', Reopens: '`slots`' }));
     await accept(project);
+    // Done, it starts from the commit where it starts again.
+    expect(await text(project, 'batches/slots/batch.yaml')).not.toMatch(/^(from|finished|accepted):/m);
     expect(await refusalToWrite(project, test)).toBeUndefined();
     // The ones of the others stay as they were accepted.
     expect(await refusalToWrite(project, 'tests/acceptance/base/works.js')).toContain('was accepted');
@@ -440,9 +506,13 @@ describe('a batch that is opened again', () => {
       'stages/5.yaml',
       (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 5'),
     );
+    expect(await prove(project, { stage: 5 }, 'ready')).toMatchObject({ passed: true });
     await write(project, change, said({ Reopens: '`notes`' }));
     expect(await amendmentsOf(project)).toMatchObject([{ goesBack: true, unnamed: [] }]);
     await accept(project);
+    // What was proven on the way spoke of another product.
+    for (const stage of [4, 5])
+      expect(await text(project, `stages/${stage}.yaml`)).not.toMatch(/ticked|proof:/);
     expect(await readState(project)).toMatchObject({ stage: 4, status: 'open' });
     const gate = await gateOf(project, { stage: 4 });
     expect(gate).toMatchObject({ open: false, strays: [] });
@@ -541,6 +611,13 @@ describe('the specs', () => {
     expect(await writes(project, specs.replace('One person', 'Two people'))).toContain('"clinic > booking"');
     expect(await writes(project, specs.replace(/## Booking[\s\S]*/, ''))).toContain('"clinic > booking"');
     expect(await writes(project, `${specs}\n## Payment\n\nBy card.\n`)).toContain('"clinic > payment"');
+    // The name of a section that is there is this one, and no other with the same title.
+    expect(await writes(project, `${specs}\n### The day\n\nBy card.\n`)).toContain(
+      '"clinic > booking > the day"',
+    );
+    expect(
+      await writes(project, specs.replace('### Its hours', '### Its hours\n\n#### In summer')),
+    ).toBeUndefined();
 
     const gate = async () => gateOf(project, { stage: 4 });
     const toSign = async () => (await pendingOf(project)).filter((one) => 'signature' in one);

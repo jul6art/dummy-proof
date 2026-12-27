@@ -5,7 +5,7 @@ import { settle } from './approval.ts';
 import { type DecisionRecord, recordsOf, statusLine } from './breakdown.ts';
 import { emptied, fileOf, format, type Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read, write } from './files.ts';
+import { alone, append, read, wholly, write } from './files.ts';
 import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
@@ -67,7 +67,9 @@ async function applyTo(project: Project, change: Amendment, state: State): Promi
   }
   const { blocked: _, next = [], ...rest } = state;
   const left = next.filter((id) => batches.some((one) => one.id === id && one.status !== 'dropped'));
-  if (goesBack) await emptyGate(root, { stage: 4 });
+  // What the stages after it had proven speaks of another product.
+  for (let stage = 4; goesBack && stage <= state.stage; stage++)
+    if ((await read(root, fileOf({ stage }))) !== undefined) await emptyGate(root, { stage });
   return {
     ...rest,
     stage: goesBack ? 4 : state.stage,
@@ -137,36 +139,39 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
         `${now} ; ${isFrench ? 'remplacée en partie par' : 'superseded in part by'} ${by} — ${day}`;
       texts.set(path, withStatus(record, part ? inPart : whole));
     }
-    for (const [path, text] of texts) await write(root, path, text);
-    const names = [...texts.keys()];
-    const records = Object.fromEntries(await treeOf(root, names));
-    const at = new Date().toISOString();
-    const about: Omit<Changed, 'at'> | undefined = change && {
-      record: change.path,
-      number: change.number,
-      replaced: change.replaces.map(({ path }) => path),
-      reopened: change.reopens,
-      added: change.adds,
-      dropped: change.drops,
-      specs: change.specs,
-      parts: change.specs.length > 0 ? await partsOfSpecs(root) : {},
-    };
-    await append(root, personFile, {
-      at,
-      by: 'the person',
-      act: 'accept',
-      records,
-      ...(about ? { request: `change-${about.number}`, change: about } : {}),
+    // The records, the word of the person, the batches and the state say the same thing, whatever happens.
+    await wholly(root, async () => {
+      for (const [path, text] of texts) await write(root, path, text);
+      const names = [...texts.keys()];
+      const records = Object.fromEntries(await treeOf(root, names));
+      const at = new Date().toISOString();
+      const about: Omit<Changed, 'at'> | undefined = change && {
+        record: change.path,
+        number: change.number,
+        replaced: change.replaces.map(({ path }) => path),
+        reopened: change.reopens,
+        added: change.adds,
+        dropped: change.drops,
+        specs: change.specs,
+        parts: change.specs.length > 0 ? await partsOfSpecs(root) : {},
+      };
+      await append(root, personFile, {
+        at,
+        by: 'the person',
+        act: 'accept',
+        records,
+        ...(about ? { request: `change-${about.number}`, change: about } : {}),
+      });
+      if (change) {
+        const strays = (await straysOf(project)).size;
+        const next = await applyTo(project, change, state);
+        if (change.specs.length > 0) await askForSpecs(root, next.stage, change.number);
+        await writeState(root, next);
+        // What the stage behind had written is known. A file that nobody let go still is not.
+        if (change.goesBack && strays === 0) await takeReference(project);
+        else await takeFiles(project, names);
+      }
     });
-    if (change) {
-      const strays = (await straysOf(project)).size;
-      const next = await applyTo(project, change, state);
-      if (change.specs.length > 0) await askForSpecs(root, next.stage, change.number);
-      await writeState(root, next);
-      // What the stage behind had written is known. A file that nobody let go still is not.
-      if (change.goesBack && strays === 0) await takeReference(project);
-      else await takeFiles(project, names);
-    }
     await log(project, 'accepted', { records: paths });
   });
   if ((await readState(project)).stage === 3) await settle(project, { stage: 3 });

@@ -12,7 +12,7 @@ import {
 } from './breakdown.ts';
 import { read, readLines } from './files.ts';
 import type { Project } from './project.ts';
-import { isInSection, partsOf, specs } from './sections.ts';
+import { partsOf, specs, titleOf } from './sections.ts';
 import { type BatchStatus, checkName, readState } from './state.ts';
 import { personFile } from './words.ts';
 
@@ -345,6 +345,9 @@ export async function partsOfSpecs(root: string): Promise<Record<string, string>
   return marksOf((await read(root, specs)) ?? '');
 }
 
+/** The titles that lead to a part, from its key: two parts with the same ones have a number after them. */
+const pathOf = (key: string): string[] => key.replace(/ \(\d+\)$/, '').split(' > ');
+
 /** The sections of the specs that are written again now, because a decision has changed, and that the person has not signed. */
 export interface SpecsOpen {
   sections: string[];
@@ -375,14 +378,23 @@ export async function specsOpen(root: string): Promise<SpecsOpen | undefined> {
     const marks = marksOf(now);
     return union(Object.keys(before), Object.keys(marks)).filter((key) => before[key] !== marks[key]);
   };
-  const isOf = (key: string, some: string[]) =>
-    isInSection({ titles: key.replace(/ \(\d+\)$/, '').split(' > ') }, some);
+  /** A section is the one that had this title when the change was accepted, with what is under it. A new one is anywhere. */
+  const isOf = (key: string, one: string, parts: Record<string, string>) => {
+    const [title, path] = [titleOf(one), pathOf(key)];
+    const known = Object.keys(parts)
+      .map(pathOf)
+      .filter((its) => its.at(-1) === title);
+    if (known.length === 0) return path.includes(title);
+    return known.some((its) => its.every((name, i) => path[i] === name));
+  };
+  const isNamed = (key: string) =>
+    open.some(({ specs, parts }) => specs.some((one) => isOf(key, one, parts)));
   return {
     sections,
     left: open.flatMap(({ specs, parts }) => {
       const now = changed(text, parts);
-      return specs.filter((one) => !now.some((key) => isOf(key, [one])));
+      return specs.filter((one) => !now.some((key) => isOf(key, one, parts)));
     }),
-    outside: (after) => changed(after).filter((key) => !isOf(key, sections)),
+    outside: (after) => changed(after).filter((key) => !isNamed(key)),
   };
 }

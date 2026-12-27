@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, inside, read, write } from './files.ts';
+import { alone, append, inside, read, whole, write } from './files.ts';
 import { findState, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
 import { filesAt, git } from './tree.ts';
@@ -159,6 +159,7 @@ export async function openProject(
 ): Promise<Project> {
   const root = await rootOf(folder);
   if (!(await findState(root))) throw new EngineError('no-project', `No project in this folder: ${root}`);
+  await whole(root);
   const { documents: kept } = await readSheet(root);
   if (kept !== 'repository' && kept !== 'local') {
     throw new EngineError(

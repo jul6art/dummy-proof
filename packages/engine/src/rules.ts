@@ -206,6 +206,8 @@ export async function refusalToWrite(
       const way = 'A decision that changes is a new record, that names this one.';
       return refusal(`"${name}" is ${status}: it does not change any more.`, stage, allowed, way);
     }
+    // It is no code: a batch that starts is when a decision is seen not to hold.
+    return undefined;
   }
   return refusalOfCode(project, name, sheet, allowed);
 }

@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   stat,
+  truncate,
   utimes,
   writeFile,
 } from 'node:fs/promises';
@@ -155,6 +156,7 @@ export async function writeImage(root: string, path: string, image: Uint8Array):
 
 async function put(root: string, path: string, content: string | Uint8Array): Promise<void> {
   const file = await inside(root, path);
+  await remember(root, path);
   await mkdir(dirname(file), { recursive: true });
   const draft = `${file}.${randomUUID()}.tmp`;
   try {
@@ -170,6 +172,7 @@ async function put(root: string, path: string, content: string | Uint8Array): Pr
 /** Adds a line to a file that only grows. */
 export async function append(root: string, path: string, line: object): Promise<void> {
   await stillAlone();
+  await remember(root, path, true);
   const flags = constants.O_RDWR | constants.O_APPEND | constants.O_CREAT;
   await withFile(root, path, { flags, most: longestLines }, async (file, size) => {
     const last = Buffer.alloc(1);
@@ -268,7 +271,7 @@ async function release(lock: string): Promise<void> {
 }
 
 /** The lock the change at work runs under. */
-const held = new AsyncLocalStorage<{ lock: string; token: string }>();
+const held = new AsyncLocalStorage<{ lock: string; token: string; before?: Before }>();
 
 /** Stopped for a while, as by a computer that sleeps, a program can have lost its lock: it writes nothing more. */
 async function stillAlone(): Promise<void> {
@@ -278,11 +281,86 @@ async function stillAlone(): Promise<void> {
   }
 }
 
+/** What the files of a change were before it: what they held, or how long they were for the ones that only grow. */
+type Before = Record<string, { held: string } | { size: number } | null>;
+/** While it is there, a change that goes in several files is not over. Git knows nothing of it. */
+const unfinished = '.dummy-proof/undo.tmp';
+
+/** Keeps what a file is before the change at work writes in it for the first time. */
+async function remember(root: string, path: string, grows = false): Promise<void> {
+  const before = held.getStore()?.before;
+  if (!before || Object.hasOwn(before, path)) return;
+  const file = await inside(root, path);
+  const missing = (error: unknown) => {
+    if (codeOf(error) !== 'ENOENT') throw error;
+    return null;
+  };
+  before[path] = grows
+    ? await stat(file).then(({ size }) => ({ size }), missing)
+    : await readFile(file, 'base64').then((held) => ({ held }), missing);
+  const kept = await inside(root, unfinished);
+  await writeFile(`${kept}.tmp`, JSON.stringify(before));
+  await replace(`${kept}.tmp`, kept);
+}
+
+/** Puts back what a change that was cut short had written. */
+async function undo(root: string): Promise<void> {
+  const kept = await inside(root, unfinished);
+  const said = await readFile(kept, 'utf8').catch(() => undefined);
+  if (said === undefined) return;
+  for (const [path, was] of Object.entries(JSON.parse(said) as Before)) {
+    const file = await inside(root, path);
+    if (!was) await rm(file, { force: true });
+    else if ('size' in was) await truncate(file, was.size);
+    else {
+      await writeFile(`${kept}.tmp`, was.held, 'base64');
+      await replace(`${kept}.tmp`, file);
+    }
+  }
+  await rm(kept, { force: true });
+}
+
+/**
+ * Runs a change that writes in several files, for all of them to be written, or none. What it removes is not put back.
+ * Its program can be killed in the middle: the next change of the project starts by undoing it.
+ */
+export async function wholly<T>(root: string, change: () => Promise<T>): Promise<T> {
+  const mine = held.getStore();
+  if (!mine) throw new Error('A change of several files runs alone');
+  mine.before = {};
+  try {
+    const done = await change();
+    await stillAlone();
+    await rm(await inside(root, unfinished), { force: true });
+    return done;
+  } catch (error) {
+    delete mine.before;
+    // Another program that took over has undone it already.
+    await stillAlone();
+    await undo(root);
+    throw error;
+  } finally {
+    delete mine.before;
+  }
+}
+
+/** Undoes a change whose program was killed in the middle, for the ones that only read. */
+export async function whole(root: string): Promise<void> {
+  const isCut = await stat(await inside(root, unfinished)).then(
+    () => true,
+    () => false,
+  );
+  if (isCut && !held.getStore()) await alone(root, async () => {});
+}
+
+/** The lock of a project, for all that changes it. */
+const ofProject = '.dummy-proof/lock';
+
 /** Runs one change of the project at a time, whatever the number of programs at work on it. */
 export async function alone<T>(
   root: string,
   change: () => Promise<T>,
-  { path = '.dummy-proof/lock', wait = patience }: { path?: string; wait?: number } = {},
+  { path = ofProject, wait = patience }: { path?: string; wait?: number } = {},
 ): Promise<T> {
   const lock = await inside(root, path);
   const token = `${process.pid} ${randomUUID()}`;
@@ -304,7 +382,10 @@ export async function alone<T>(
     utimes(lock, now, now).catch(() => {});
   }, beat).unref();
   try {
-    return await held.run({ lock, token }, change);
+    return await held.run({ lock, token }, async () => {
+      if (path === ofProject) await undo(root);
+      return change();
+    });
   } finally {
     clearInterval(beating);
     if ((await heldBy(lock))?.token === token) await rm(lock, { force: true });

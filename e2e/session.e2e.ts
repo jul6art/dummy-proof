@@ -19,6 +19,7 @@ import { basename, delimiter, join, relative } from 'node:path';
 import {
   brandFiles,
   createProject,
+  doingOf,
   type Project as EngineProject,
   finishBatch,
   gateOf,
@@ -2073,6 +2074,8 @@ for (const [theme, language] of [
     await board.getByRole('button', { name: said('Return to this batch', 'Revenir à ce lot') }).click();
     await expect(board).toContainText(said('To be done again: 2, 3.', 'À refaire : 2, 3.'));
     await picture('return');
+    // The gate is ready before the agent has ended its turn, and the project does not go back under its hands.
+    await expect.poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 }).toBe('reading');
     await board.getByRole('button', { name: said('Return to batch 1', 'Revenir au lot 1') }).click();
     await expect.poll(statuses).toBe('done todo todo');
     expect(existsSync(join(root, 'src/base.js'))).toBe(true);
@@ -2192,6 +2195,8 @@ for (const [theme, language] of [
       ),
     ]);
     await picture('read');
+    // Accepted before the agent has ended its turn, what it prints next would hide what the app tells it.
+    await expect.poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 }).toBe('reading');
     await board.getByRole('button', { name: said('I have read it', "Je l'ai lue") }).click();
 
     // The agent is told, and writes what follows from it: the specs where the change says, and nowhere else.
