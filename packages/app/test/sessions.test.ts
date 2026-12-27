@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { claudeCode } from '../electron/adapters.ts';
+import { claudeCode, codex } from '../electron/adapters.ts';
 import type { SessionEvent } from '../electron/api.ts';
 import { asPaste, checkKeys, checkSize, checkText, endOf, Sessions } from '../electron/sessions.ts';
 
@@ -360,6 +360,38 @@ describe('the sessions', () => {
     expect(last).toEqual(['--session-id', expect.not.stringMatching(id)]);
     expect(ends()).toBe(0);
     expect(sessions.open).toEqual([path]);
+  }, 20_000);
+
+  it('go on with the same conversation twice, when the agent said nothing of itself in between', async () => {
+    const [path = ''] = folders;
+    const current = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const its = {
+      ...agent,
+      adapter: {
+        ...codex,
+        // Its own words are for its own double: here, only what it goes on with is looked at.
+        argumentsOf: (...[files, id, isResumed, beginning]: Parameters<typeof codex.argumentsOf>) =>
+          codex.argumentsOf(files, id, isResumed, beginning).slice(0, isResumed ? 2 : 0),
+      },
+    };
+    const commands = () =>
+      [...said().matchAll(/"args":(\[[^\]]*\])/g)].map((m) => JSON.parse(m[1] ?? '') as string[]);
+    const where = async (times: number) => {
+      await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(times), { timeout: 4_000 });
+      sessions.type(path, 'where\r');
+      await vi.waitFor(() => expect(commands()).toHaveLength(times), { timeout: 4_000 });
+      return commands().at(-1);
+    };
+    sessions.start(path, 'open', size, its);
+    expect(sessions.goesOn(path)).toBe(false);
+    await where(1);
+    await sessions.replace(path, 'resume', its, async () => ({ current }));
+    expect(await where(2)).toEqual(['resume', current]);
+    expect(sessions.goesOn(path)).toBe(true);
+    await sessions.replace(path, 'resume', its, async () => ({}));
+    expect(await where(3)).toEqual(['resume', current]);
+    await sessions.replace(path, 'new', its, async () => ({}));
+    expect(sessions.goesOn(path)).toBe(false);
   }, 20_000);
 
   it('are over for the person when the one that takes over cannot start', async () => {

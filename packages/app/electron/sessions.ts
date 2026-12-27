@@ -109,6 +109,8 @@ interface Session {
   isEscaped?: boolean;
   /** When it was last interrupted. */
   stopped: number;
+  /** The conversation that it was started to go on with, by its name. */
+  current?: string;
   /** What it was started with, of what the person chose. */
   chosen: NamedChoice;
   /** It leaves for another one, that goes on with its conversation: that is no end. */
@@ -154,6 +156,11 @@ export class Sessions {
   printed(path: string): Printed | undefined {
     const session = this.sessions.get(path);
     return session && { data: session.printed, size: session.size, isOver: !session.terminal };
+  }
+
+  /** Whether the agent of a project was started to go on with a conversation that has a name. */
+  goesOn(path: string): boolean {
+    return this.sessions.get(path)?.current !== undefined;
   }
 
   /** What the running agent of a project was started with. Nothing when none runs. */
@@ -208,8 +215,12 @@ export class Sessions {
       return;
     }
     const resumed = how === 'resume' && before !== undefined;
+    // It may have left before it said anything of itself: what it went on with is still its conversation.
+    const said = isConversation(beginning.current) ? beginning.current : before?.current;
+    const current = resumed ? said : undefined;
     const session: Session = {
-      id: resumed ? (isConversation(beginning.current) ? beginning.current : before.id) : randomUUID(),
+      id: resumed ? (current ?? before.id) : randomUUID(),
+      ...(current ? { current } : {}),
       adapter: agent.adapter,
       marked: false,
       end: '',
@@ -221,7 +232,7 @@ export class Sessions {
     };
     const terminal = spawn(
       agent.file,
-      agent.adapter.argumentsOf(this.files, session.id, resumed, beginning),
+      agent.adapter.argumentsOf(this.files, session.id, resumed, { ...beginning, current }),
       {
         name: 'xterm-256color',
         cwd: path,

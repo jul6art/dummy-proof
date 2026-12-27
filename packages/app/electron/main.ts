@@ -633,7 +633,8 @@ function serveSessions(
     const installed = await agentOf(path);
     if (!installed || !agents.waiting.has(path) || !sessions.open.includes(path)) return;
     agents.approve(agents.of(path), files);
-    await replace(path, await workspaces.howAgain(path), installed, true);
+    // Without its hooks, it said nothing of what it went on with.
+    await replace(path, sessions.goesOn(path) ? 'resume' : await workspaces.howAgain(path), installed, true);
   });
   answer('session:change', async (project) => {
     const path = list.check(project);
