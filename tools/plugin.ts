@@ -1,11 +1,11 @@
-// Makes the two programs of the plugin, one file each: the agent runs them where nothing is installed.
+// Makes the three programs of the plugin, one file each: the agent runs them where nothing is installed.
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const dist = fileURLToPath(new URL('../packages/plugin/dist/', import.meta.url));
 
 await build({
-  entryPoints: { hook: `${dist}hook.js`, server: `${dist}server.js` },
+  entryPoints: { hook: `${dist}hook.js`, server: `${dist}server.js`, guard: `${dist}guard.js` },
   outdir: dist,
   outExtension: { '.js': '.mjs' },
   bundle: true,

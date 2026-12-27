@@ -39,7 +39,8 @@ export type IdentityField =
   | 'siteCheck'
   | 'deploymentFiles'
   | 'variablesCheck'
-  | 'deployCommand';
+  | 'deployCommand'
+  | 'gates';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -180,6 +181,8 @@ const fields: Record<IdentityField, Field> = {
   deploymentFiles: { holds: orNone(listOf(isOfCode, 1)), later: true, at: ['writes', 'deployment'] },
   variablesCheck: { holds: orNone(isCommand), later: true, at: ['online', 'variables'] },
   deployCommand: { holds: orNone(isCommand), later: true, at: ['online', 'deploy'] },
+  // The gates in option. `none`: the person said that there is none.
+  gates: { holds: orNone(listOf(isLine, 1)), usual: ['secrets'], optional: true },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
@@ -266,9 +269,16 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 
 /** Whether a field holds a list, that a person writes with commas. */
 const isList = (name: string): boolean =>
-  ['interfaceLanguages', 'packs', 'code', 'testFiles', 'themes', 'localAddress', 'deploymentFiles'].includes(
-    name,
-  );
+  [
+    'interfaceLanguages',
+    'packs',
+    'code',
+    'testFiles',
+    'themes',
+    'localAddress',
+    'deploymentFiles',
+    'gates',
+  ].includes(name);
 
 /**
  * The patterns of the files of tests. None when they take all that the code has: every file would be a test, and none
@@ -305,7 +315,8 @@ export function valueFrom(name: string, words: string): unknown {
       .split(/,(?![^{}]*\})/)
       .map((one) => one.trim())
       .filter(Boolean);
-  const isNone = words.trim() === 'none' && (fieldsOfOnline as readonly string[]).includes(name);
+  const isNone =
+    words.trim() === 'none' && (name === 'gates' || (fieldsOfOnline as readonly string[]).includes(name));
   const value = isNone
     ? 'none'
     : isCommandField(name)

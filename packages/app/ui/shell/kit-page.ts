@@ -82,6 +82,9 @@ const isHidden = ({ from, path }: KitFile): boolean => from === 'agent' && /(^|\
           <div class="starter-text" role="region" tabindex="0" [attr.aria-label]="drawn(file.path)">
             <p class="starter-name">
               {{ drawn(file.path) }} · {{ states[file.state] | t }}
+              @if (file.from === 'git') {
+                · {{ 'kit.file.git' | t }}
+              }
               @if (file.from === 'agent') {
                 · {{ 'kit.file.agent' | t }}
               }

@@ -1,0 +1,278 @@
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  type BoxTemplate,
+  gateOf,
+  noteStrays,
+  type Project,
+  packsOf,
+  pendingOf,
+  prove,
+  refusalAtCommit,
+  refusalToRun,
+  requestWaiver,
+  setBreakdown,
+  startBatch,
+} from '@dummy-proof/engine';
+import { answerWaiver } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { box, put, text } from './helpers/project.ts';
+import { git, repository } from './helpers/repository.ts';
+
+const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+async function write({ root }: Project, path: string, content: string): Promise<void> {
+  await mkdir(join(root, path, '..'), { recursive: true });
+  await writeFile(join(root, path), content);
+}
+
+// In pieces: a tool that looks for keys would find this one here.
+const key = `sk_live_${'aB3dE5fG'.repeat(3)}`;
+const commit = 'git commit -m "The code"';
+const config = 'code/config.ts';
+
+async function made(sheet = ''): Promise<Project> {
+  const project = await repository({ code: { type: 'file', path: 'code/a.ts' } });
+  await write(project, 'LICENSE', 'MIT License\n');
+  if (sheet) await put(project, 'project.yaml', `${await text(project, 'project.yaml')}${sheet}`);
+  for (const [name, value] of [
+    ['user.name', 'T'],
+    ['user.email', 't@example.com'],
+    ['commit.gpgsign', 'false'],
+  ])
+    git(project, 'config', name ?? '', value ?? '');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'The start');
+  return project;
+}
+const stage = async (project: Project, path: string, content: string) => {
+  await write(project, path, content);
+  git(project, 'add', '--', path);
+};
+/** All that the engine wrote, one text after the other. */
+async function kept({ root }: Project): Promise<string> {
+  const folder = join(root, '.dummy-proof');
+  const names = await readdir(folder, { recursive: true, withFileTypes: true });
+  const files = names.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+  return (await Promise.all(files.map((path) => readFile(path, 'utf8')))).join('\n');
+}
+
+describe('a commit that holds a key', () => {
+  it('is refused with the file, the line and the rule, and without the key', async () => {
+    const project = await made();
+    await stage(project, config, `export {};\n\nconst pay = "${key}";\n`);
+    const refused = await refusalToRun(project, commit);
+    expect(refused).toContain(`- ${config}:3: a key of a payment service (payment-key)`);
+    expect(refused).toContain('"waiver_request"');
+    expect(refused).not.toContain(key.slice(0, 12));
+    // Out of the file and staged again, it is made.
+    await stage(project, config, 'export const pay = process.env.PAY;\n');
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+  });
+
+  it('is refused for a file that keeps secrets, by its name', async () => {
+    const project = await made();
+    await stage(project, 'app/.env', 'A=1\n');
+    await stage(project, '.env.example', 'A=\n');
+    const refused = await refusalToRun(project, commit);
+    expect(refused).toContain('- app/.env: a file that keeps secrets, by its name (secret-file)');
+    expect(refused).not.toContain('.env.example:');
+  });
+
+  it('is read for the lines that it adds, and no other', async () => {
+    const project = await made();
+    await stage(project, config, `const pay = "${key}";\nconst a = 1;\n`);
+    git(project, 'commit', '-qm', 'It is there already');
+    await stage(project, config, `const pay = "${key}";\nconst a = 2;\n`);
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+    await stage(project, config, 'const a = 2;\n');
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+  });
+
+  it.each([
+    ['git add -A && git commit -m "The code"', true],
+    ['git commit -am "The code"', true],
+    ['git commit --all -m "The code"', true],
+    [`git commit -m "The code" ${config}`, true],
+    ['git commit -m "The code" -- code', true],
+    ['git "commit" -m x', true],
+    // What is not staged is not in this one.
+    [commit, false],
+    ['git commit -q --amend --no-edit', false],
+    ['git commit -m "$(cat <<\'EOF\'\nAdd all of it\n\nWith its tests\nEOF\n)"', false],
+    ['git commit --author "A <a@example.com>" -m x; git status', false],
+    ['git status', false],
+  ])('is all that the command takes: %s', async (command, isTaken) => {
+    const project = await made();
+    await write(project, config, `const pay = "${key}";\n`);
+    const refused = await refusalToRun(project, command);
+    if (isTaken) expect(refused).toContain(`${config}:1`);
+    else expect(refused).toBeUndefined();
+  });
+
+  it('is read in the first one too, and under any name', async () => {
+    const project = await made();
+    await rm(join(project.root, '.git'), { recursive: true });
+    git(project, 'init', '-q');
+    const names = ['code/é t.ts', 'code/+++ b.ts', 'code/"q".ts'];
+    for (const name of names) await write(project, name, `++ 1\nconst pay = "${key}";\n-- 2\n`);
+    git(project, 'add', '-A');
+    const refused = await refusalToRun(project, commit);
+    for (const name of names) expect(refused).toContain(`- ${name}:2:`);
+  });
+
+  it('is refused by hand too, with the index that git gives its hook', async () => {
+    const project = await made();
+    await stage(project, config, `const pay = "${key}";\n`);
+    const said = await refusalAtCommit(project);
+    expect(said).toContain(`${config}:1`);
+    expect(said).not.toContain(key);
+    const index = join(project.root, '.git/other-index');
+    git(project, 'read-tree', `--index-output=${index}`, 'HEAD');
+    expect(await refusalAtCommit(project, index)).toBeUndefined();
+  });
+});
+
+describe('something that looks like a key, and is none', () => {
+  it('is let go by the person, as it is there, and for no other', async () => {
+    const project = await made();
+    const place = { stage: 0 };
+    await stage(project, config, `const pay = "${key}";\n`);
+    await expect(requestWaiver(project, place, 'code/a.ts', 'why')).rejects.toThrow();
+    const id = await requestWaiver(project, place, config, 'It is the one of the documentation');
+    const [asked] = await pendingOf(project);
+    expect(asked).toMatchObject({ id, waiver: { file: config, secret: true } });
+    // Asking is no go-ahead.
+    expect(await refusalToRun(project, commit)).toContain(config);
+    await answerWaiver(project, id, { reason: 'It is public' });
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+    expect(await refusalAtCommit(project)).toBeUndefined();
+    expect(await pendingOf(project)).toEqual([]);
+    // Another content is another decision, and so is another file.
+    await stage(project, 'code/b.ts', `const pay = "${key}";\n`);
+    await stage(project, config, `const pay = "${key}";\nconst b = 1;\n`);
+    const refused = await refusalToRun(project, commit);
+    expect(refused).toContain(`${config}:1`);
+    expect(refused).toContain('code/b.ts:1');
+    expect(await kept(project)).not.toContain(key);
+  });
+
+  it('is another decision than a file that its stage does not allow', async () => {
+    const project = await made();
+    const place = { stage: 0 };
+    expect(await noteStrays(project)).toEqual([]);
+    await stage(project, config, `const pay = "${key}";\n`);
+    expect(await noteStrays(project)).toEqual([config]);
+    // To let the key go does not let the file be there.
+    const print = git(project, 'hash-object', config).trim();
+    const line = { at: new Date().toISOString(), by: 'the person', act: 'waive', place, file: config, print };
+    await put(project, 'person.jsonl', `${JSON.stringify({ ...line, secret: true, reason: 'A sample' })}\n`);
+    expect((await gateOf(project, place)).strays).toEqual([config]);
+    // And the other way round.
+    await put(project, 'person.jsonl', '');
+    const id = await requestWaiver(project, place, config, 'It is early');
+    expect((await pendingOf(project))[0]).not.toMatchObject({ waiver: { secret: true } });
+    await answerWaiver(project, id, { reason: 'Fine' });
+    expect((await gateOf(project, place)).strays).toEqual([]);
+    expect(await refusalToRun(project, commit)).toContain(config);
+    await requestWaiver(project, place, config, 'It is a sample');
+    expect((await pendingOf(project))[0]).toMatchObject({ waiver: { secret: true } });
+  });
+
+  it('waits for nobody once it is out of the file, and stays refused when they say no', async () => {
+    const project = await made();
+    await stage(project, config, `const pay = "${key}";\n`);
+    const id = await requestWaiver(project, { stage: 0 }, config, 'why');
+    await write(project, config, 'export {};\n');
+    expect(await pendingOf(project)).toEqual([]);
+    await expect(answerWaiver(project, id, { reason: 'yes' })).rejects.toMatchObject({ code: 'changed' });
+    await stage(project, config, `const pay = "${key}";\n`);
+    await answerWaiver(project, id, {});
+    expect(await refusalToRun(project, commit)).toContain(config);
+  });
+
+  it('is an exception that the sheet names, for its path and its rule', async () => {
+    const except =
+      'secrets:\n  except:\n    - { path: "tests/**", rule: payment-key }\n    - { path: code/a.ts }\n';
+    const project = await made(except);
+    await stage(project, 'tests/pay.ts', `const pay = "${key}";\n`);
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+    await stage(
+      project,
+      'tests/pay.ts',
+      `const pay = "${key}";\nconst host = "ghp_${'aB3dE5fG7h'.repeat(4)}";\n`,
+    );
+    const refused = await refusalToRun(project, commit);
+    expect(refused).toContain('tests/pay.ts:2');
+    expect(refused).not.toContain('tests/pay.ts:1');
+    await stage(project, 'code/a.ts', `const pay = "${key}";\n`);
+    expect(await refusalToRun(project, commit)).toContain('code/a.ts:1');
+  });
+
+  it('is not looked for when the person left the gate out', async () => {
+    const project = await made('gates: none\n');
+    await stage(project, config, `const pay = "${key}";\n`);
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+    expect(await refusalAtCommit(project)).toBeUndefined();
+  });
+});
+
+describe('the box of the secrets', () => {
+  const boxes: BoxTemplate[] = [box('secrets', { type: 'secrets' }), box('commit', { type: 'commit' })];
+
+  it('is proven by what the batch changed, and says where the rest is', async () => {
+    const project = await made();
+    // There before the batch, it is not its doing.
+    await stage(project, 'code/old.ts', `const pay = "${key}";\n`);
+    git(project, 'commit', '-qm', 'Before');
+    const at = async (stage: number) =>
+      put(
+        project,
+        'state.json',
+        (await text(project, 'state.json')).replace(/"stage": \d/, `"stage": ${stage}`),
+      );
+    await at(3);
+    await put(
+      project,
+      'stages/4.yaml',
+      (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 4'),
+    );
+    await write(project, 'docs/adr/0001-pay.md', '# Pay\n');
+    await put(
+      project,
+      'project.yaml',
+      `${await text(project, 'project.yaml')}tests: { acceptance: 'tests/{batch}/' }\n`,
+    );
+    await setBreakdown(project, [
+      { id: 'pay', record: 'docs/adr/0001-pay.md', needs: [], isFoundation: true },
+    ]);
+    await at(4);
+    await startBatch(project, 'pay', boxes);
+    const place = { batch: 'pay' };
+    expect(await prove(project, place, 'secrets')).toMatchObject({ passed: true });
+    await write(project, config, `const pay = "${key}";\n`);
+    const [seen] = (await gateOf(project, place)).boxes;
+    expect(seen).toMatchObject({ status: 'empty', stale: true });
+    const proof = await prove(project, place, 'secrets');
+    expect(proof).toMatchObject({
+      reason: 'secret-found',
+      files: [config],
+      found: [{ path: config, line: 1, rule: 'payment-key' }],
+    });
+    expect((await gateOf(project, place)).boxes[0]?.last?.found).toEqual(proof.found);
+    expect(await kept(project)).not.toContain(key);
+    const id = await requestWaiver(project, place, config, 'It is public');
+    await answerWaiver(project, id, { reason: 'It is public' });
+    expect(await prove(project, place, 'secrets')).toMatchObject({ passed: true });
+  });
+});
+
+describe('a gate in option', () => {
+  it('is the one of the secrets, unless the person says no', async () => {
+    const at = { core, packs: join(core, '../none') };
+    const ids = async (project: Project) => (await packsOf(project, at)).batch.map(({ id }) => id);
+    expect((await ids(await made())).slice(-2)).toEqual(['secrets', 'commit']);
+    expect(await ids(await made('gates: none\n'))).not.toContain('secrets');
+    await expect(ids(await made('gates: [other]\n'))).rejects.toMatchObject({ code: 'unknown' });
+  });
+});

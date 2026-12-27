@@ -36,6 +36,8 @@ ask about `documents` and `reads` too.
 - `url`, `domain` and `remote`: they are never missing. Ask only when the brief speaks of one.
 - `goesOnline`: never missing either, `yes` is the usual one. Ask it, with `yes` and `no`, when the brief is about something that
   people install or that other code uses: with `no`, the go-live is one box to sign.
+- `gates`: never missing. `secrets` is the usual one: a commit that holds something that looks like a key is stopped. Ask it, with
+  `secrets` and `none`, only when the person speaks of it.
 
 Each option is a value, as the sheet keeps it, and the text of the question says what it means. Recommend what the brief
 asks for; where it says nothing, recommend what `identitySheet.usual` says, and that it is the usual one is your why.

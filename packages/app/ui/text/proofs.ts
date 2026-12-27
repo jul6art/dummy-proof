@@ -115,6 +115,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.screens');
     case 'workarounds':
       return t.text('expects.workarounds');
+    case 'secrets':
+      return t.text('expects.secrets');
     case 'commit':
       return t.text('expects.commit');
     case 'delivery':
@@ -216,6 +218,8 @@ function provenText(proof: Proof, t: Translator): string {
       return screens.length === 1
         ? t.text('proof.screens.one')
         : t.text('proof.screens', { count: screens.length });
+    case 'secrets':
+      return t.text('proof.secrets');
     case 'commit':
       return t.text('proof.commit', { commit: commit.slice(0, 7) });
     case 'delivery':
@@ -316,6 +320,10 @@ function refusedText(proof: Proof, t: Translator): string {
       return files.length > 0
         ? t.text('reason.not-approved', { files: files.join(', ') })
         : t.text('expects.kit');
+    case 'secret-found': {
+      const places = (proof.found ?? []).map(({ path, line }) => (line ? `${path}:${line}` : path));
+      return t.text('reason.secret-found', { places: drawn(places.join(', ')) });
+    }
     case 'below':
       return t.text('reason.below', {
         score,

@@ -50,6 +50,8 @@ Say it before the review, that reads all of it:
 2. The app takes the screens, and the person looks at them. Prove `screens`: when it says that they are waited for, go on with
    what does not need them. What they say is wrong is corrected, and reviewed again.
 3. Prove `full-suite`, `workarounds` and `handoff`. The suite is the last one to be proven: any change after it asks for it again.
+4. When the gate has the box `secrets`, prove it. `found` says where something looks like a key: take it out, and read it from a
+   variable. Never write its value, in an answer either. When it is none, ask with `waiver_request`, the path of its file as the box.
 
 ## The commit
 

@@ -338,6 +338,29 @@ describe('the delivery record', () => {
     expect(await text(project, 'delivery/delivery-record.pdf')).toBe(`%PDF of ${Buffer.byteLength(words)}`);
   });
 
+  it('says whether something looked for keys, and what was let go', async () => {
+    const project = await madeAt();
+    await make(project);
+    expect(await page(project)).toContain('The gate of the secrets was active');
+    const line = { at: at0.at, by: 'the person', act: 'waive', place: { batch: 'base' }, secret: true };
+    const about = { file: 'src/base.js', print: 'a', reason: 'It is a sample' };
+    await put(
+      project,
+      'person.jsonl',
+      `${await text(project, 'person.jsonl')}${JSON.stringify({ ...line, ...about })}\n`,
+    );
+    await put(project, 'project.yaml', `${await text(project, 'project.yaml')}gates: none\n`);
+    expect((await deliveryOf(project, at0)).waivers.at(-1)).toMatchObject({
+      what: 'src/base.js',
+      secret: true,
+    });
+    await make(project);
+    const words = await page(project);
+    expect(words).toContain('The gate of the secrets was not active');
+    expect(words).toContain('It is a sample');
+    expect(words).toContain('Something in it looks like a key, and is none');
+  });
+
   it('speaks the language of the documents, and holds the brief once the person wants it', async () => {
     const project = await madeAt({ documentsLanguage: 'fr' });
     await make(project, { brief: true });

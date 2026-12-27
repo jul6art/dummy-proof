@@ -36,6 +36,7 @@ const labels: Record<IdentityField, PlainKey> = {
   deploymentFiles: 'field.deploymentFiles',
   variablesCheck: 'field.variablesCheck',
   deployCommand: 'field.deployCommand',
+  gates: 'field.gates',
 };
 /** What has its own place, or waits for the stack. */
 const elsewhere: IdentityField[] = [
@@ -69,6 +70,9 @@ export const fields: readonly IdentityField[] = (Object.keys(labels) as Identity
   (field) => !elsewhere.includes(field),
 );
 
+/** What is so for a field that nobody has to answer. */
+export const ordinary: Partial<Record<IdentityField, string>> = { goesOnline: 'yes', gates: 'secrets' };
+
 const often: Record<string, PlainKey> = {
   'on-request': 'value.on-request',
   'each-batch': 'value.each-batch',
@@ -91,6 +95,7 @@ const known: Partial<Record<IdentityField, Record<string, PlainKey | undefined>>
   push: often,
   tag: often,
   work: { 'sub-agents': 'value.sub-agents', 'in-series': 'value.in-series' },
+  gates: { secrets: 'value.gates.secrets', none: 'value.gates.none' },
   reads: { none: 'value.reads.none', rules: 'value.reads.rules', model: 'value.reads.model' },
 };
 
@@ -107,6 +112,7 @@ const abouts: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
   },
   goesOnline: { no: 'about.online.no' },
   work: { 'sub-agents': 'about.sub-agents', 'in-series': 'about.in-series' },
+  gates: { secrets: 'about.gates.secrets', none: 'about.gates.none' },
   reads: { none: 'about.reads.none', rules: 'about.reads.rules', model: 'about.reads.model' },
 };
 

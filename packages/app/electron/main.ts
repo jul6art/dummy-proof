@@ -241,7 +241,11 @@ function serveProjects(
 const packSources = (): PackSources => ({
   core: app.isPackaged ? join(process.resourcesPath, 'pack-core') : beside('../../../pack-core'),
   packs: join(app.getPath('userData'), 'packs'),
+  guard: [process.execPath, join(pluginFolder(), 'dist/guard.mjs')],
 });
+
+const pluginFolder = (): string =>
+  app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
 
 /** What the person agreed to, for each project. The plugin reads it too, to know what a proof can run. */
 const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
@@ -263,8 +267,7 @@ function serveSessions(
     DUMMY_PROOF_PACKS: packSources().packs,
   };
   writeJson(settings, { disableAllHooks: false, env });
-  const plugin = app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
-  const sessions = new Sessions({ plugin, settings, env }, (event) => {
+  const sessions = new Sessions({ plugin: pluginFolder(), settings, env }, (event) => {
     if (!window.isDestroyed()) window.webContents.send('session:event', event);
   });
   workspaces.hasAgent = (path) => sessions.open.includes(path);

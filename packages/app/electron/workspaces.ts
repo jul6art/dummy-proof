@@ -50,6 +50,7 @@ import {
   repositoryOf,
   type Shown,
   type State,
+  secretPlaces,
   showcaseOf,
   type Turn,
   turnOf,
@@ -459,7 +460,10 @@ export class Workspaces {
       if (!('waiver' in one)) continue;
       const { place, why, ...what } = one.waiver;
       if ('file' in what) {
-        waiting.push({ id: one.id, waiver: { place, why, file: what.file, files: Object.keys(what.files) } });
+        const { file, files, secret } = what;
+        const about = { file, files: Object.keys(files) };
+        const places = secret ? { secret: await secretPlaces(project, about.files) } : {};
+        waiting.push({ id: one.id, waiver: { place, why, ...about, ...places } });
         continue;
       }
       const box = (await gateOf(project, place)).boxes.find(({ id }) => id === what.box);

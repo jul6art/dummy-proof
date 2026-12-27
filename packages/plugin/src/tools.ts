@@ -797,7 +797,7 @@ export const tools: Record<string, Tool> = {
     title: 'Ask for a waiver',
     description:
       'Asks the person to let a box go without its proof, when it blocks by mistake, or a file stay as it is, when the ' +
-      'stage does not allow its change. Only they decide, and the gate stays closed until then.',
+      'stage does not allow its change or when something in it looks like a key and is none. Only they decide, and the gate stays closed until then.',
     takes: {
       box: text(
         'The id of the box, or the path of the file, as the tool "state" gives them. The path of a folder asks for the ' +

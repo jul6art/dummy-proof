@@ -1,7 +1,8 @@
+import { chmod } from 'node:fs/promises';
 import type { Place } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Context, evidenceOf } from './evidence.ts';
-import { alone, append, write } from './files.ts';
+import { alone, append, inside, write } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import { kitOf, ownLicense } from './kit.ts';
 import { isLicense, lacksLicense } from './licenses.ts';
@@ -68,8 +69,14 @@ export async function approveKit(
         throw new EngineError('damaged', 'The license is not complete');
       return file;
     });
-    for (const { path, text, state } of approved) if (state !== 'same') await write(root, path, text);
-    const names = approved.map(({ path }) => path);
+    for (const { path, text, state, from } of approved) {
+      if (state !== 'same') await write(root, path, text);
+      // Git runs it only then.
+      if (from === 'git') await chmod(await inside(root, path), 0o755);
+    }
+    // What git keeps for itself is in no commit, and nobody else has it.
+    const names = approved.filter(({ from }) => from !== 'git').map(({ path }) => path);
+    if (names.length === 0) return;
     const marks = Object.fromEntries(await treeOf(root, names));
     const about = { place: kickoff, files: marks };
     await append(root, personFile, {

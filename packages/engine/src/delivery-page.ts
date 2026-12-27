@@ -65,6 +65,9 @@ const en = {
   open: 'What is still open',
   waivers: 'Waived boxes',
   'waivers.none': 'No box was waived.',
+  'waivers.secret': 'Something in it looks like a key, and is none',
+  'guard.off': 'The gate of the secrets was not active: nothing looked for keys in the commits.',
+  'guard.on': 'The gate of the secrets was active: each commit of the agent was read before it was made.',
   workarounds: 'Workarounds still in place',
   'workarounds.none': 'No workaround is in place.',
   where: 'Where',
@@ -138,6 +141,9 @@ const fr: Record<Key, string> = {
   open: 'Ce qui reste ouvert',
   waivers: 'Cases levées',
   'waivers.none': "Aucune case n'a été levée.",
+  'waivers.secret': "Quelque chose y ressemble à une clé, et n'en est pas une",
+  'guard.off': "La porte des secrets n'était pas active : rien n'a cherché de clés dans les commits.",
+  'guard.on': "La porte des secrets était active : chaque commit de l'agent a été lu avant d'être fait.",
   workarounds: 'Contournements encore en place',
   'workarounds.none': "Aucun contournement n'est en place.",
   where: 'Où',
@@ -382,14 +388,16 @@ export function pageOf(delivery: Delivery): string {
         `<h3>${t('waivers')}</h3>`,
         waivers.length === 0 ? `<p>${t('waivers.none')}</p>` : '',
         ...waivers.map(
-          ({ at, place, label, what, reason }) =>
+          ({ at, place, label, what, reason, secret }) =>
             `<div class="card"><h4>${label === undefined ? `<code>${esc(what)}</code>` : own(label)}</h4>` +
             `${facts([
               [t('where'), places(place)],
               [t('since'), minute(at)],
+              ...(secret ? [[t('about'), t('waivers.secret')] as [string, string]] : []),
               [t('why'), esc(reason)],
             ])}</div>`,
         ),
+        `<p>${t(delivery.isGuarded ? 'guard.on' : 'guard.off')}</p>`,
         `<h3>${t('workarounds')}</h3>`,
         workarounds.length === 0 ? `<p>${t('workarounds.none')}</p>` : '',
         ...workarounds.map(

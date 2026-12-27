@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
   access,
@@ -1080,6 +1080,61 @@ test('only the person waives a box, for a reason that stays written', async () =
   await quit(app);
 });
 
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`a key does not go in a commit before the person says it is none: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const { root } = await kickoff('keys');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    for (const [key, value] of [
+      ['user.name', 'a'],
+      ['user.email', 'a@example.org'],
+      ['commit.gpgsign', 'false'],
+      ['maintenance.auto', 'false'],
+    ] as const)
+      git('config', key, value);
+    await writeFile(join(root, 'LICENSE'), 'MIT License\n');
+    git('add', 'LICENSE');
+    // In two parts: what looks for keys in this repository would find one.
+    const key = `ghp${'_'}${'a1B2'.repeat(9)}`;
+    await writeFile(join(root, 'docs/history.md'), `# Brief\n\nThe service answers ${key}\n`);
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'keys').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = (step: object) => tell(window, JSON.stringify(step));
+
+    const commit = { use: 'Bash', input: { command: 'git add -A && git commit -qm "docs: the brief"' } };
+    await act(commit);
+    await expect(screen(window)).toContainText('docs/history.md:3');
+    expect(() => git('rev-parse', '--verify', '-q', 'HEAD')).toThrow();
+    const why = said('It is the sample of their documentation', "C'est l'exemple de leur documentation");
+    await act({ call: 'waiver_request', input: { box: 'docs/history.md', why } });
+    const banner = window.locator('.banner');
+    await banner.getByRole('button', { name: said('Answer', 'Répondre') }).click();
+    const card = window.locator('dp-waiver-card');
+    await expect(card).toContainText(
+      said('The agent says that this is no key', "L'agent dit que ce n'est pas une clé"),
+    );
+    await expect(card).toContainText('docs/history.md:3');
+    await expect(card).not.toContainText(key);
+    await window.screenshot({ path: test.info().outputPath(`secret-${theme}.png`), scale: 'css' });
+    await card.getByRole('button', { name: said('Waive', 'Lever'), exact: true }).click();
+    await expect(window.locator('dp-questions-page')).toBeHidden();
+    await act(commit);
+    await expect.poll(() => git('log', '--all', '--format=%s').trim()).toBe('docs: the brief');
+    // What is kept in the project never says the key.
+    const kept = git('grep', '-l', '--untracked', key.slice(0, 20)).trim();
+    expect(kept).toBe('docs/history.md');
+    await quit(app);
+  });
+}
+
 test('where we are is read at this instant, and asks the agent nothing', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const seen = await kickoff('seen');
@@ -1947,6 +2002,7 @@ for (const [theme, language] of [
     await act({ call: 'review_start' });
     await expect(screen(window)).toContainText('The review reads docs/handoff.md');
     await write('docs/handoff.md', '# Handoff\n\nThe batch `booking`: the calendar loses the time zone.\n');
+    await expect.poll(() => existsSync(join(root, 'docs/handoff.md'))).toBe(true);
     await act({ call: 'prove', input: { box: 'handoff' } });
     await seen();
     await expect(line(said('The handoff was written again', 'La passation a été réécrite'))).toContainText(
@@ -2045,7 +2101,7 @@ for (const [theme, language] of [
       write('docs/handoff.md', `# Handoff\n\nThe batch ${id} is written.\n`),
       { call: 'review_start' },
       { call: 'review_end' },
-      ...['quality', 'screens', 'full-suite', 'workarounds', 'handoff'].map(prove),
+      ...['quality', 'screens', 'full-suite', 'workarounds', 'handoff', 'secrets'].map(prove),
       commit(`feat: the batch ${id}`),
       prove('commit'),
       { stop: true },
@@ -2112,7 +2168,8 @@ for (const [theme, language] of [
       .flatMap(({ event, place, box }) => (event === 'ticked' && place.batch === 'base' ? [box] : []));
     const { batch: boxes } = await readPack(join(appFolder, '../pack-core'));
     expect(proven.at(-1)).toBe('commit');
-    expect(new Set(proven)).toEqual(new Set(boxes.map(({ id }) => id)));
+    // With the gate in option that nobody turned off.
+    expect(new Set(proven)).toEqual(new Set([...boxes.map(({ id }) => id), 'secrets']));
     await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
     await expect(window.locator('.gate-boxes > li').first()).toBeVisible();
     await picture('batch');
@@ -2594,6 +2651,14 @@ for (const theme of ['dark', 'light'] as const) {
     const committed = git('ls-tree', '-r', '--name-only', 'HEAD').trim().split('\n');
     expect(committed).toEqual(['.gitignore', 'CLAUDE.md', 'LICENSE', 'docs/claude/core.md']);
     expect(existsSync(join(root, '.editorconfig'))).toBe(false);
+    // From now on, git looks for keys before a commit that they make by hand, with the program of the app.
+    await writeFile(join(root, 'note.md'), `One\nghp${'_'}${'a1B2'.repeat(9)}\n`);
+    git('add', 'note.md');
+    const byHand = spawnSync('git', ['commit', '-qm', 'By hand'], { cwd: root, encoding: 'utf8' });
+    expect(byHand.stderr).toContain('- note.md:2: a token of a code host');
+    expect(byHand.status).not.toBe(0);
+    git('rm', '-q', '--cached', 'note.md');
+    await rm(join(root, 'note.md'));
     expect(await readFile(join(root, 'README.md'), 'utf8')).toBe('# Mine\n\nBookings, without a phone.\n');
     expect(await readFile(join(root, 'LICENSE'), 'utf8')).toContain(`${new Date().getFullYear()} The Clinic`);
     // The four boxes of the kickoff have their proof: the stage waits for the person alone.

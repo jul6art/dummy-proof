@@ -16,7 +16,7 @@ import { Button } from '../kit/button';
 import { type Choice, Choices, Field } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
-import { aboutOf, choicesOf, fields, hintOf, labelOf, valueText, wordsOf } from '../text/identity';
+import { aboutOf, choicesOf, fields, hintOf, labelOf, ordinary, valueText, wordsOf } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
@@ -141,11 +141,18 @@ export class IdentityPanel {
         value: isMissing
           ? this.waits(field, usual[field])
           : values[field] === undefined
-            ? this.translator.text('identity.none')
+            ? this.usually(field)
             : valueText(field, values[field], this.translator),
       };
     });
   });
+  /** What holds as long as nobody says anything of a field that is not asked. */
+  private usually(field: IdentityField): string {
+    const what = ordinary[field];
+    return what
+      ? this.translator.text('identity.usually', { value: valueText(field, what, this.translator) })
+      : this.translator.text('identity.none');
+  }
   protected readonly options = computed((): Choice[] | undefined => {
     const field = this.editing();
     if (!field) return undefined;

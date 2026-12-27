@@ -17,7 +17,14 @@ export async function digestOf(path: string): Promise<string> {
 }
 
 /** The answer of git, or nothing when it has none to give: no git, or no repository here. */
-export function git(root: string, ...args: string[]): Promise<string | undefined> {
+export const git = (root: string, ...args: string[]): Promise<string | undefined> => gitWith({}, root, args);
+
+/** The same, with variables of its own: a hook of git is given the index of the commit that is being made. */
+export function gitWith(
+  own: Record<string, string>,
+  root: string,
+  args: string[],
+): Promise<string | undefined> {
   // A program started by git itself inherits variables that name another repository.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   return new Promise((done) => {
@@ -28,7 +35,7 @@ export function git(root: string, ...args: string[]): Promise<string | undefined
       ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`, ...args],
       {
         cwd: root,
-        env: { ...env, GIT_OPTIONAL_LOCKS: '0' },
+        env: { ...env, ...own, GIT_OPTIONAL_LOCKS: '0' },
         maxBuffer: 256 * 1024 * 1024,
         windowsHide: true,
       },

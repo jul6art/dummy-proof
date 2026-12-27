@@ -11,6 +11,7 @@ import { EngineError, unlessOutside } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, gateOf, log } from './gate.ts';
+import { isGuarded, secretsLeft } from './guard.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { elementsFrom, least, mockupsOf } from './mockups.ts';
 import { type Project, readSheet } from './project.ts';
@@ -44,6 +45,8 @@ export interface Question {
 export interface FilesToWaive {
   file: string;
   files: Record<string, string>;
+  /** What is there looks like a key, and the agent says that it is none. Without it: the stage does not allow a change. */
+  secret?: true;
 }
 
 /** What waits for the person: an answer, a waiver, their agreement or a signature. Only they give one, in the app. */
@@ -158,15 +161,28 @@ export async function requestWaiver(
   return alone(project.root, async () => {
     const strays = (await gateOf(project, place)).strays.length > 0 ? [...(await straysOf(project))] : [];
     const files = strays.filter(([name]) => isUnder(name, what));
-    if (files.length === 0) await boxAtWork(project, place, what);
+    const secrets = files.length === 0 ? await secretsUnder(project, what) : [];
+    if (files.length + secrets.length === 0) await boxAtWork(project, place, what);
     if (files.length > mostFiles) {
       const why = `${files.length} files changed there, and the person reads the name of each: ask for ${mostFiles} at most`;
       throw new EngineError('damaged', why);
     }
-    const about = files.length > 0 ? { file: what, files: Object.fromEntries(files) } : { box: what };
+    const its = files.length > 0 ? files : secrets;
+    const about =
+      its.length > 0
+        ? { file: what, files: Object.fromEntries(its), ...(secrets.length > 0 ? { secret: true } : {}) }
+        : { box: what };
     const [id = ''] = await addQuestions(project, [{ waiver: { place, ...about, why } }]);
     return id;
   });
+}
+
+/** The files where something looks like a key, each with its mark: a box of the gate has its own name. */
+async function secretsUnder(project: Project, what: string): Promise<[string, string][]> {
+  if (!(await isGuarded(project))) return [];
+  const { prints, found } = (await secretsLeft(project, 'all')) ?? { prints: new Map(), found: [] };
+  const names = new Set(found.map(({ path }) => path).filter((path) => isUnder(path, what)));
+  return [...names].map((name) => [name, prints.get(name) ?? '']);
 }
 
 /** The files of a request that are still as they were when the agent asked. */
@@ -206,13 +222,15 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     ...(await readLines(root, personFile)).map(({ request }) => request),
   ]);
   const asked = (await readLines(root, askedFile)) as unknown as Extract<Pending, { id: string }>[];
+  const isAboutKeys = asked.some((one) => 'waiver' in one && 'file' in one.waiver && one.waiver.secret);
+  const keys = isAboutKeys ? new Map(await secretsUnder(project, '.')) : new Map<string, string>();
   const left = asked.flatMap((one): Pending[] => {
     if (typeof one.id !== 'string' || answered.has(one.id)) return [];
     if (!('waiver' in one)) return [one];
     const { waiver } = one;
     if (!samePlace(place, waiver.place)) return [];
     if (!('file' in waiver)) return empty.some(({ id }) => id === waiver.box) ? [one] : [];
-    const files = Object.fromEntries(stillThere(strays, waiver));
+    const files = Object.fromEntries(stillThere(waiver.secret ? keys : strays, waiver));
     return Object.keys(files).length > 0 ? [{ ...one, waiver: { ...waiver, files } }] : [];
   });
   const { commands } = await agreementOf(project);

@@ -5,11 +5,12 @@ import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
 import { alone, isByLink, longestLines, read, write } from './files.ts';
 import { log } from './gate.ts';
+import { gatesIn } from './guard.ts';
 import { type Identity, identityOf } from './identity.ts';
 import { repositoryOf } from './kickoff.ts';
 import { isLicense, isSigned, type License, namesHolder, sign } from './licenses.ts';
 import { fill, type Pack, type PackSources, packsOf } from './packs.ts';
-import { documents, type Project } from './project.ts';
+import { documents, type Project, readSheet } from './project.ts';
 import { checkSource } from './readings.ts';
 import { settingsOf } from './rules.ts';
 import { looksSecret } from './secrets.ts';
@@ -20,7 +21,8 @@ import { git, isUnder, nameOf } from './tree.ts';
 export interface KitFile {
   path: string;
   text: string;
-  from: 'pack' | 'agent' | 'license';
+  /** `git`: a program that git runs on this computer. It is in no commit. */
+  from: 'pack' | 'agent' | 'license' | 'git';
   /** The files the agent says it took this from. Each one was there, and open to it. */
   takenFrom?: string[];
   /** `taken`: what is there is not a text, or is behind a link. Nothing is written over it. */
@@ -321,6 +323,38 @@ async function filesOf(
   return files;
 }
 
+/** Where git looks for what it runs before a commit. */
+const hookPath = '.git/hooks/pre-commit';
+const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+const mark = '# Dummy-Proof:';
+
+/**
+ * What stops a commit made by hand that holds a key, as the hooks of the agent do for its own. Nothing when the project is
+ * not a repository of its own, or when the person has their hooks elsewhere. A hook of theirs is never written over.
+ */
+async function hookOf(root: string, guard: PackSources['guard']): Promise<KitFile | undefined> {
+  if (!guard) return undefined;
+  const isOwn = (await lstat(join(root, '.git')).catch(() => undefined))?.isDirectory();
+  // Each call to git sets the last one, so that it runs none.
+  const elsewhere = (await git(root, 'config', '--get-all', 'core.hooksPath'))?.trimEnd().split('\n') ?? [];
+  if (!isOwn || elsewhere.length > 1) return undefined;
+  const [runtime, program] = guard;
+  const text = `#!/bin/sh
+${mark} before each commit made by hand here, it reads the lines that are added. It stops the commit when
+# one of them looks like a key, a password or a token. Git shares no hook: this one is on this computer only.
+runtime=${quoted(runtime)}
+program=${quoted(program)}
+if [ ! -f "$program" ] || [ ! -x "$runtime" ]; then
+  echo 'Dummy-Proof is not where it was: nobody looked for keys in this commit.' >&2
+  exit 0
+fi
+ELECTRON_RUN_AS_NODE=1 exec "$runtime" "$program"
+`;
+  const file = await seen(root, { path: hookPath, text, from: 'git' });
+  const isTheirs = file.state === 'changed' && !file.before?.includes(mark);
+  return isTheirs ? { path: hookPath, text, from: 'git', state: 'taken' } : file;
+}
+
 /** A document that the agent is about to write, as the pack has it, in the language of the documents of the project. */
 export async function templateOf(project: Project, sources: PackSources, path: string): Promise<string> {
   const [{ packs }, { values, usual }] = await Promise.all([packsOf(project, sources), identityOf(project)]);
@@ -401,6 +435,8 @@ export async function kitOf(
   const all = await Promise.all(
     [{ ...its, from: 'license' as const }, ...files.values()].map((one) => seen(root, one)),
   );
+  const hook = gatesIn(await readSheet(root)).includes('secrets') && (await hookOf(root, sources.guard));
+  if (hook) all.push(hook);
   const messages = packs.findLast(({ kit }) => kit.message)?.kit.message ?? {};
   const [repository, beside, head] = await Promise.all([
     repositoryOf(project),

@@ -779,6 +779,19 @@ it('returns to a batch as the person saw it, not under the agent, and tells it',
   expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' });
 }, 20_000);
 
+it('shows a file that looks like it holds a key, and lets it go as it is', async () => {
+  // In two parts: what looks for keys in this repository would find one.
+  const key = `ghp${'_'}${'a1B2'.repeat(9)}`;
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  writeFileSync(join(root, 'a.md'), `It answers ${key}\n`);
+  const id = await requestWaiver(project, { stage: 0 }, 'a.md', 'It is a sample');
+  const { waiting } = await workspaces.asked(root);
+  expect(waiting).toMatchObject([{ id, waiver: { file: 'a.md', files: ['a.md'], secret: ['a.md:1'] } }]);
+  expect(JSON.stringify(waiting)).not.toContain(key);
+  expect(await workspaces.answerWaiver(root, id, '', 'It is a sample')).toBe(true);
+  expect((await workspaces.asked(root)).waiting).toEqual([]);
+});
+
 it('shows a waiver with what failed, and takes the decision for that proof only', async () => {
   const id = await requestWaiver(project, { stage: 0 }, 'brief', 'There is no brief');
   const old = (await prove(project, { stage: 0 }, 'brief')).at;

@@ -166,6 +166,27 @@ describe('the line under a box', () => {
       '2 screens, right for you · 4 min ago',
     ],
     [
+      'where something looks like a key',
+      {
+        expects: { type: 'secrets' },
+        last: proof({
+          reason: 'secret-found',
+          found: [
+            { path: 'src/a.ts', line: 3, rule: 'payment-key' },
+            { path: '.env', rule: 'secret-file' },
+          ],
+        }),
+      },
+      'failed',
+      'something looks like a key or a password: src/a.ts:3, .env · 4 min ago',
+    ],
+    [
+      'that nothing looks like a key',
+      { status: 'ticked', last: proof({ expected: { type: 'secrets' } }) },
+      'ok',
+      'nothing in it looks like a key or a password · 4 min ago',
+    ],
+    [
       'which workarounds the batch leaves',
       { status: 'ticked', last: proof({ expected: { type: 'workarounds' }, workarounds: ['W-1', 'W-2'] }) },
       'ok',
@@ -388,6 +409,7 @@ describe('the line under a box', () => {
       'no-delivery': true,
       'delivery-changed': true,
       'delivery-old': true,
+      'secret-found': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

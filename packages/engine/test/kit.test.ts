@@ -278,6 +278,35 @@ describe('the starter kit', () => {
     expect(await onDisk(project, 'elsewhere.md')).toBe('Mine\n');
   });
 
+  it('has git look for keys before a commit made by hand, once the person approved it', async () => {
+    const hook = '.git/hooks/pre-commit';
+    const guard: [string, string] = [process.execPath, "/nowhere/it's $HOME/guard.mjs"];
+    const project = await kickedOff();
+    const seen = async (more: object = { guard }) => (await kitOf(project, { ...sources, ...more })) as Kit;
+    expect(fileIn(await seen({}), hook)).toBeUndefined();
+    const kit = await seen();
+    const file = fileIn(kit, hook);
+    expect(file).toMatchObject({ from: 'git', state: 'new' });
+    expect(file?.text).toContain(`program='/nowhere/it'\\''s $HOME/guard.mjs'`);
+    const files = kit.files.map(({ path }) => path);
+    await approveKit(project, { ...sources, guard }, { print: kit.print, files });
+    expect((await stat(join(project.root, hook))).mode & 0o111).toBe(0o111);
+    // It is on this computer only: the approval, the box and the commit are about the others.
+    expect((await statusOf(project, 'starter-kit'))?.status).toBe('ticked');
+    expect(await text(project, 'person.jsonl')).not.toContain('pre-commit');
+    // Without the program, the commit is made, and it is said.
+    await commitKit(project, { ...sources, guard }, 'The start');
+    expect(git(project, 'log', '--format=%s')).toBe('The start\n');
+    // The one of the person stays theirs, and so does the folder they keep theirs in.
+    await writeFile(join(project.root, hook), '#!/bin/sh\nmake lint\n');
+    expect(fileIn(await seen(), hook)?.state).toBe('taken');
+    git(project, 'config', 'core.hooksPath', 'tools/hooks');
+    expect(fileIn(await seen(), hook)).toBeUndefined();
+    git(project, 'config', '--unset', 'core.hooksPath');
+    await fillIdentity(project, { gates: ['none'] });
+    expect(fileIn(await seen(), hook)).toBeUndefined();
+  });
+
   it('is approved as it was shown, or not at all', async () => {
     const project = await kickedOff();
     const { print } = await shown(project);

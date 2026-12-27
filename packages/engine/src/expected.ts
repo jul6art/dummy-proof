@@ -95,6 +95,8 @@ export type Expected =
   | { type: 'screens' }
   /** The batch says which workarounds it leaves, or none, and the register says the same. The review reads that. */
   | { type: 'workarounds' }
+  /** Nothing that looks like a key, in what the batch changes. At a stage, in all of the project. */
+  | { type: 'secrets' }
   /** All of the project is in a commit that names the batch, and that is pushed when the identity sheet says so. */
   | { type: 'commit' }
   /** The delivery record, as the person had it made, and that is the one of the project as it is. */
@@ -188,6 +190,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   review: [{}, {}],
   screens: [{}, {}],
   workarounds: [{}, {}],
+  secrets: [{}, {}],
   commit: [{}, {}],
   delivery: [{}, {}],
   questions: [{}, {}],

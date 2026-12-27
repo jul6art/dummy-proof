@@ -6,6 +6,7 @@ import { decide } from './decision.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
 import { boxAtWork, changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
+import { secretsLeft } from './guard.ts';
 import { type Identity, isCommandField, valueFrom } from './identity.ts';
 import { fillIn } from './kickoff.ts';
 import { elementsFrom } from './mockups.ts';
@@ -169,6 +170,29 @@ export async function waiveStray(
   });
 }
 
+/**
+ * Lets a file be committed as it is now, though something in it looks like a key: the person read it, and says that it is
+ * none. Changed again, it needs another waiver.
+ */
+async function waiveSecret(
+  project: Project,
+  path: string,
+  reason: string,
+  { request, files }: Pick<Asked, 'request'> & Pick<FilesToWaive, 'files'>,
+): Promise<void> {
+  checkReason(reason);
+  await alone(project.root, async () => {
+    const place = placeAtWork(await readState(project));
+    const { prints } = (await secretsLeft(project, 'all')) ?? {};
+    const its = stillThere(prints ?? new Map(), { file: path, files });
+    if (its.length === 0) throw new EngineError('changed', `Nothing to let go in ${path}`);
+    const about = { reason, secret: true, ...(request ? { request, asked: path } : {}) };
+    for (const [file, print] of its) await write(project, 'waive', { place, file, print, ...about });
+    await follow(project, place, true);
+    await log(project, 'waived', { place, files: its.map(([file]) => file) });
+  });
+}
+
 /** Their first answer in a project that came without its journal: from here on, what they say is told to the agent. */
 async function begin(project: Project): Promise<void> {
   if ((await readLines(project.root, '.dummy-proof/journal.jsonl')).length === 0)
@@ -247,7 +271,8 @@ export async function answerWaiver(
   } else if ('box' in what) {
     await waive(project, place, what.box, reason, { request: id, ...(seen === undefined ? {} : { seen }) });
   } else {
-    await waiveStray(project, what.file, reason, { request: id, files: what.files });
+    const about = { request: id, files: what.files };
+    await (what.secret ? waiveSecret : waiveStray)(project, what.file, reason, about);
   }
 }
 

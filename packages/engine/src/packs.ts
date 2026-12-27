@@ -7,7 +7,8 @@ import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { read } from './files.ts';
-import { fieldTakes, type IdentityField, isField, usualIn } from './identity.ts';
+import { gatesIn } from './guard.ts';
+import { fieldIn, fieldTakes, type IdentityField, isField, usualIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { checkName } from './state.ts';
 import { filesAt, printOf, treeOf } from './tree.ts';
@@ -28,7 +29,7 @@ export interface Pack {
   /** The ones it adds to the gate of each batch. */
   batch: BoxTemplate[];
   /** The gates a project takes or leaves, by name. */
-  gates: Record<string, BoxTemplate[]>;
+  gates: Record<string, Checklists>;
   /** The files a project starts with, and the message of the commit that holds them. */
   kit: { files: KitTemplate[]; message?: Record<string, string> };
   /** The documents the agent writes after the kickoff, as they are before it does. */
@@ -89,17 +90,35 @@ export async function readPack(asked: string): Promise<Pack> {
 
   const boxesOf = async (path: string): Promise<BoxTemplate[]> => {
     const data = await readData(folder, path);
-    if (!data) return [];
-    const boxes = instantiate(data.boxes as BoxTemplate[], `${path} of the pack ${name}`);
+    return data ? checked(data.boxes, path) : [];
+  };
+  const checked = (given: unknown, path: string): BoxTemplate[] => {
+    const boxes = instantiate(given as BoxTemplate[], `${path} of the pack ${name}`);
     for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
     return boxes.map(({ status: _, ...box }, i) => {
-      const { when } = (data.boxes as BoxTemplate[])[i] ?? {};
+      const { when } = (given as BoxTemplate[])[i] ?? {};
       if (when === undefined) return box;
       const said = Object.entries(Object(when) as object);
       if (said.length === 0 || !said.every(([name, value]) => isField(name) && fieldTakes(name, value)))
         throw damaged(`In the pack ${name}, the box ${box.id} is for a project that cannot be`);
       return { ...box, when };
     });
+  };
+  /** A gate in option adds its boxes to each batch, to some of the stages, or to both. */
+  const gateOf = async (gate: string): Promise<Checklists> => {
+    const path = `gates/${gate}.yaml`;
+    const { boxes, stages = {} } = (await readData(folder, path)) ?? {};
+    const said = Object.entries(Object(stages) as object);
+    const isWrong = said.some(([stage]) => !/^[0-7]$/.test(stage));
+    if (isWrong || (boxes === undefined && said.length === 0))
+      throw damaged(`In the pack ${name}, the gate ${gate} has boxes, for each batch or for a stage`);
+    const its = new Map(said);
+    return {
+      batch: boxes === undefined ? [] : checked(boxes, path),
+      stages: Array.from({ length: 8 }, (_, stage) =>
+        its.has(String(stage)) ? checked(its.get(String(stage)), path) : [],
+      ),
+    };
   };
   const templatesOf = (kept: unknown = [], where: string): Promise<KitTemplate[]> => {
     if (!Array.isArray(kept)) throw damaged(`In the pack ${name}, ${where} has files`);
@@ -136,7 +155,7 @@ export async function readPack(asked: string): Promise<Pack> {
     stages: await Promise.all(Array.from({ length: 8 }, (_, stage) => boxesOf(`stages/${stage}.yaml`))),
     batch: await boxesOf('batch.yaml'),
     gates: Object.fromEntries(
-      await Promise.all(gates.map(async (gate) => [checkName(gate), await boxesOf(`gates/${gate}.yaml`)])),
+      await Promise.all(gates.map(async (gate) => [checkName(gate), await gateOf(gate)])),
     ),
     kit: await kitOf(),
     documents: await templatesOf((await readData(folder, 'documents.yaml'))?.files, 'the documents'),
@@ -250,7 +269,7 @@ function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemp
   return all;
 }
 
-/** Puts packs together, the first ones first. The gates in option that the project took add their boxes to each batch. */
+/** Puts packs together, the first ones first. The gates in option that the project took come after them. */
 export function compose(packs: Pack[], gates: string[] = []): Checklists {
   let stages: BoxTemplate[][] = Array.from({ length: 8 }, () => []);
   let batch: BoxTemplate[] = [];
@@ -261,17 +280,25 @@ export function compose(packs: Pack[], gates: string[] = []): Checklists {
   for (const gate of gates) {
     const from = packs.filter((pack) => Object.hasOwn(pack.gates, gate));
     if (from.length === 0) throw new EngineError('unknown', `No pack has the gate ${gate}`);
-    for (const pack of from) batch = add(batch, pack.gates[gate] ?? [], pack.name);
+    for (const pack of from) {
+      const its = pack.gates[gate];
+      stages = stages.map((boxes, stage) => add(boxes, its?.stages[stage] ?? [], pack.name));
+      batch = add(batch, its?.batch ?? [], pack.name);
+    }
   }
-  return { stages, batch };
+  // Whatever adds a box, the commit holds all that the others have proven: it is the last one.
+  const isCommit = ({ expects }: BoxTemplate) => expects.type === 'commit';
+  return { stages, batch: [...batch.filter((box) => !isCommit(box)), ...batch.filter(isCommit)] };
 }
 
 /** The programs a pack asks to run, each with its box: the person reads them before taking it. */
 export function commandsOf(pack: Pack): { box: string; command: string[] }[] {
-  return [...pack.stages.flat(), ...pack.batch, ...Object.values(pack.gates).flat()].flatMap(
-    ({ id, expects }) =>
+  const all = [pack, ...Object.values(pack.gates)];
+  return all
+    .flatMap(({ stages, batch }) => [...stages.flat(), ...batch])
+    .flatMap(({ id, expects }) =>
       'command' in expects && expects.command ? [{ box: id, command: expects.command }] : [],
-  );
+    );
 }
 
 export interface PackSources {
@@ -279,6 +306,8 @@ export interface PackSources {
   core: string;
   /** The folder where the person puts the ones they take, each in a folder of its name. */
   packs: string;
+  /** What git runs before a commit that the person makes by hand: a runtime, and the program that looks for keys. */
+  guard?: [string, string];
 }
 
 export interface Packs extends Checklists {
@@ -290,7 +319,7 @@ export interface Packs extends Checklists {
 /** The checklists of a project: the neutral pack, the ones its identity sheet names, then the one it carries. */
 export async function packsOf(project: Project, { core, packs: kept }: PackSources): Promise<Packs> {
   const sheet = await readSheet(project.root);
-  const { packs: named, gates } = sheet;
+  const { packs: named } = sheet;
   const names = Array.isArray(named)
     ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
     : [];
@@ -308,7 +337,11 @@ export async function packsOf(project: Project, { core, packs: kept }: PackSourc
   }
   const isTaken = own !== undefined && own.print === (await agreementOf(project)).pack;
   if (isTaken) packs.push(own);
-  const wanted = Array.isArray(gates) ? gates.map((gate) => checkName(gate)) : [];
+  const isSaid = fieldIn(sheet, 'gates') !== undefined;
+  // The one that is usual is there when a pack has it.
+  const wanted = gatesIn(sheet)
+    .map((gate) => checkName(gate))
+    .filter((gate) => isSaid || packs.some(({ gates }) => Object.hasOwn(gates, gate)));
   const { stages, batch } = compose(packs, wanted);
   const isFor = ({ when = {} }: BoxTemplate) =>
     Object.entries(when).every(([name, value]) => usualIn(sheet, name as IdentityField) === value);

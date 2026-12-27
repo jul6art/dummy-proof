@@ -101,8 +101,8 @@ export type Request = { id: string } & (
   | {
       waiver: { place: Place; why: string } & (
         | { box: BoxSeen }
-        /** What the agent named, and each file that changed there when it asked. */
-        | { file: string; files: string[] }
+        /** What the agent named, and each file that changed there when it asked. `secret`: where it looks like a key. */
+        | { file: string; files: string[]; secret?: string[] }
       );
     }
 );

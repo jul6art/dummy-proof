@@ -4,6 +4,7 @@ import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { Writing } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
+import type { PlainKey } from '../text/en';
 import { summaryOf } from '../text/proofs';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
@@ -18,7 +19,7 @@ type Asked = Extract<Request, { waiver: unknown }>;
   imports: [Box, Button, Card, ProofSheet, T, Writing],
   template: `
     <dp-card>
-      <h3>{{ (box() ? 'waiver.title.box' : 'waiver.title.file') | t }}</h3>
+      <h3>{{ title() | t }}</h3>
       @if (box(); as box) {
         <dp-box [state]="box.state" [title]="box.title" [proof]="box.text" />
         <dp-proof-sheet [path]="path()" [place]="request().waiver.place" [box]="box.seen" />
@@ -32,6 +33,9 @@ type Asked = Extract<Request, { waiver: unknown }>;
             }
           </ul>
         }
+      }
+      @if (places(); as places) {
+        <p class="hint">{{ 'waiver.secret' | t: { places } }}</p>
       }
       <p class="said"><strong>{{ 'waiver.why' | t }}</strong> {{ drawn(request().waiver.why) }}</p>
       <dp-writing
@@ -58,6 +62,15 @@ export class WaiverCard {
     () => this.requests.begunFor(this.request().id)?.own ?? this.request().waiver.why,
   );
   protected readonly drawn = drawn;
+  /** Where something looks like a key: the person reads it there. What is there is not shown. */
+  protected readonly places = computed(() => {
+    const { waiver } = this.request();
+    return 'file' in waiver && waiver.secret ? drawn(waiver.secret.join(', ')) : '';
+  });
+  protected readonly title = computed((): PlainKey => {
+    if (this.box()) return 'waiver.title.box';
+    return this.places() ? 'waiver.title.secret' : 'waiver.title.file';
+  });
   private readonly translator = inject(Translator);
   protected readonly box = computed(() => {
     const { waiver } = this.request();

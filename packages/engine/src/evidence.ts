@@ -16,13 +16,14 @@ import {
 } from './breakdown.ts';
 import { changedNames, whyNotWritten } from './changes.ts';
 import { fileOf } from './checklist.ts';
-import { commitOf, notCommitted, saysVersion, versionOf } from './commits.ts';
+import { commitOf, notCommitted, saysVersion, startedFrom, versionOf } from './commits.ts';
 import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink, read } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
+import { type Found, secretsLeft } from './guard.ts';
 import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
@@ -127,6 +128,8 @@ const reasons = [
   'to-redo',
   /** The batch has not said which workarounds it leaves, or the register says otherwise. */
   'no-workarounds',
+  /** Something looks like a key: `found` says where. */
+  'secret-found',
   /** These files are not in a commit as they are. */
   'not-committed',
   /** The commit of the batch is on this computer only, and the identity sheet says that each batch is pushed. */
@@ -197,6 +200,8 @@ export interface Evidence {
   /** The marks of what was read: the report, all that was printed, and the files it depends on. */
   report?: string;
   output?: string;
+  /** What looks like a key, by its file, its line and its rule. What is there is not here. */
+  found?: Found[];
   /** What a program counted: this many are filled in, of all of them. */
   filled?: { done: number; of: number };
   /** The number of the version that is tagged. */
@@ -240,6 +245,12 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
     const { done, of } = Object(value) as Record<string, unknown>;
     return [done, of].every(isNumber);
   },
+  found: (value) =>
+    Array.isArray(value) &&
+    value.every((one) => {
+      const { path, line, rule } = Object(one) as Record<string, unknown>;
+      return isText(path) && isText(rule) && (line === undefined || isNumber(line));
+    }),
   version: isText,
   tree: isText,
 };
@@ -866,6 +877,16 @@ const workarounds: Read<'workarounds'> = async (root, _, { batch }) => {
   return { workarounds: said.left.map(({ id }) => id), ...its };
 };
 
+const secrets: Read<'secrets'> = async (root, _, { batch }) => {
+  const its = batch ? { batches: [batch] } : {};
+  const since = batch ? await startedFrom(root, batch) : undefined;
+  const seen = await secretsLeft({ root }, since ? { since } : 'whole');
+  if (!seen) return { reason: 'no-repository', ...its };
+  if (seen.found.length === 0) return its;
+  const files = [...new Set(seen.found.map(({ path }) => path))].slice(0, 5);
+  return { reason: 'secret-found', found: seen.found.slice(0, 20), files, ...its };
+};
+
 const commit: Read<'commit'> = async (root, _, { batch }) =>
   batch ? { ...(await commitOf(root, batch)), batches: [batch] } : { reason: 'not-planned' };
 
@@ -921,6 +942,7 @@ const readers = {
   review,
   screens,
   workarounds,
+  secrets,
   commit,
   delivery,
   questions,
@@ -990,6 +1012,10 @@ async function hasChanged(
     const [batch = ''] = batches;
     const now = await workarounds(root, expected, { batch } as Context);
     return 'reason' in now || !isDeepStrictEqual(now.workarounds, left);
+  }
+  if (expected.type === 'secrets') {
+    const [batch] = batches;
+    return 'reason' in (await secrets(root, expected, { ...(batch ? { batch } : {}) } as Context));
   }
   if (expected.type === 'delivery') return 'reason' in (await deliveredIn({ root, documents: 'repository' }));
   if (expected.type === 'commit') {

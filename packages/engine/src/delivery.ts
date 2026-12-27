@@ -13,6 +13,7 @@ import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, readYaml, write, writeImage } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { type BoxSeen, gateOf, log } from './gate.ts';
+import { isGuarded } from './guard.ts';
 import { identityOf } from './identity.ts';
 import type { Count } from './junit.ts';
 import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
@@ -71,7 +72,10 @@ export interface Delivery extends MadeWith {
   batches: DeliveredBatch[];
   /** What the person kept at the mockups, in each theme. */
   visuals: (Picture & { element: string; title: string; theme: Theme })[];
-  waivers: { at: string; place: Place; label?: Label; what: string; reason: string }[];
+  /** `secret`: it was let go for something in it that looks like a key. */
+  waivers: { at: string; place: Place; label?: Label; what: string; reason: string; secret?: true }[];
+  /** Whether the gate of the secrets looked at each commit. */
+  isGuarded: boolean;
   workarounds: Workaround[];
   history?: string;
 }
@@ -195,14 +199,17 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
     return boxes?.find(({ id }) => id === box)?.label;
   };
   const waivers: Delivery['waivers'] = [];
-  for (const { act, at, place, box, file, reason } of lines) {
+  for (const { act, at, place, box, file, reason, secret } of lines) {
     if (act !== 'waive') continue;
     const { stage: its, batch } = Object(place) as { stage?: number; batch?: string };
     // To let the record itself go says nothing of the product.
     if (its !== undefined && its > 4) continue;
     const where: Place = batch === undefined ? { stage: Number(its) } : { batch };
     const label = typeof box === 'string' ? await labels(where, box).catch(() => undefined) : undefined;
-    const about = { at: String(at), place: where, what: String(box ?? file), reason: String(reason) };
+    const about = {
+      ...{ at: String(at), place: where, what: String(box ?? file), reason: String(reason) },
+      ...(secret === true ? { secret: true as const } : {}),
+    };
     waivers.push(label === undefined ? about : { ...about, label });
   }
   const titleOf = (path: string) => records.find((one) => one.path === path);
@@ -253,6 +260,7 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
         to: `images/visuals/${path.slice(path.lastIndexOf('/') + 1)}`,
       })),
     waivers,
+    isGuarded: await isGuarded(project),
     workarounds: await workaroundsOf(project),
     ...(made.brief && told !== undefined ? { history: told } : {}),
   };

@@ -318,6 +318,14 @@ describe('the page of the questions', () => {
     expect(page.querySelector('textarea')?.value).toBe('Only the vets');
   });
 
+  it('says of a file that something in it looks like a key', async () => {
+    const about = { place: { stage: 0 }, why: 'It is a sample', file: 'src/a.ts', files: ['src/a.ts'] };
+    const { page } = await show([{ id: 'w1', waiver: { ...about, secret: ['src/a.ts:3'] } }]);
+    const card = page.querySelector('dp-waiver-card');
+    expect(card?.textContent).toContain('The agent says that this is no key');
+    expect(card?.textContent).toContain('looks like a key or a password (src/a.ts:3)');
+  });
+
   it('gives a waiver with what failed, and leaves the decision to the person', async () => {
     const { bridge, button, page, press, write } = await show([waiver]);
     const card = page.querySelector('dp-waiver-card');

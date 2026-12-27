@@ -6,6 +6,7 @@ import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
 import { gateOf, lineOf } from './gate.ts';
+import { refusalOfSecrets } from './guard.ts';
 import { acceptanceFolder, testFilesIn } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
@@ -257,6 +258,34 @@ const gitDoes = (what: string) =>
     'i',
   );
 const [commits, pushes] = [gitDoes('commit'), gitDoes('push|send-pack')];
+/** The same command stages files first, or commits more than what is staged. */
+const staging = gitDoes('add|stage|rm|mv|reset|restore');
+/** The options of a commit that are given a value apart. */
+const givenApart =
+  /^(-m|-F|-C|-c|-t|--(message|file|author|date|template|reuse-message|reedit-message|fixup|squash|trailer|cleanup))$/;
+
+/** Whether a commit takes more than what is staged now: it says so, or names files. */
+function takesMore(command: string): boolean {
+  const all = [...command.matchAll(new RegExp(commits, 'gi'))];
+  // Written in a way that hides it from this reading: nobody knows what it takes.
+  if (all.length === 0) return true;
+  return all.some((one) => {
+    const rest = command.slice(one.index + one[0].length);
+    const words = rest.match(/(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|"'\\])+|[;&|\n]/g) ?? [];
+    const end = words.findIndex((word) => /^[;&|\n]$/.test(word));
+    const its = end < 0 ? words : words.slice(0, end);
+    return its.some((word, i) => {
+      if (givenApart.test(its[i - 1] ?? '')) return false;
+      // Several letters in one: the last one is the one that is given a value.
+      if (/^-[a-z]*[mFCct]$/i.test(its[i - 1] ?? '') && !word.startsWith('-')) return false;
+      return (
+        /^-(?!-)\w*[aiop]/.test(word) ||
+        /^--(all|include|only|patch|interactive|pathspec|$)/.test(word) ||
+        !/^-/.test(word)
+      );
+    });
+  });
+}
 const unlicensed =
   'The first commit of a project holds its license, and no license is staged. At the kickoff, the person makes this ' +
   'commit from the app, with the starter kit they approve. If they ask you for it, stage the file of the license first, ' +
@@ -292,6 +321,8 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   if (isAsked(commits)) {
     const refused = (await lacksLicense(project.root)) ? unlicensed : await refusalToCommit(project);
     if (refused) return refused;
+    const found = await refusalOfSecrets(project, isAsked(staging) || takesMore(command) ? 'all' : 'staged');
+    if (found) return found;
   }
   if (isAsked(pushes) && (await noPushOf(project)) === 'never')
     return 'The identity sheet says that this project is never pushed: only the person changes that.';

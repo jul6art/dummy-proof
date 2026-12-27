@@ -1579,7 +1579,7 @@ it('has a skill for the kickoff, that speaks of fields and tools that exist', as
   );
   // The app has the agent begin for these ones: it asks for no other.
   expect(named.sort()).toEqual(
-    [...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote', 'goesOnline'].sort(),
+    [...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote', 'goesOnline', 'gates'].sort(),
   );
   const [tools = ''] = await play(project.root, [{ tools: true }]);
   for (const tool of ['state', 'ask', 'prove', 'kit', 'kit_propose']) {

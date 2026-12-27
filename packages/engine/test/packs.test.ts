@@ -46,7 +46,9 @@ describe('a pack', () => {
     const { boxes } = await gateOf(project, { stage: 0 });
     expect(boxes.map(({ id }) => id)).toEqual([...(packs[0]?.stages[0] ?? []).map(({ id }) => id), 'audit']);
     expect(boxes.at(-1)).toMatchObject({ ...audit, status: 'empty' });
-    expect(batch.at(-1)).toEqual(audit);
+    // The commit holds what the others have proven: it stays the last one.
+    expect(batch.at(-2)).toEqual(audit);
+    expect(batch.at(-1)?.expects).toEqual({ type: 'commit' });
     expect(commandsOf(await readPack(trial))).toEqual([
       { box: 'audit', command: ['node', 'audit.mjs'] },
       { box: 'audit', command: ['node', 'audit.mjs'] },
@@ -178,15 +180,24 @@ describe('the packs of a project', () => {
     const project = await start('repository');
     const packs = await folder();
     await pack(
-      { 'batch.yaml': { boxes: [audit] }, 'gates/strict.yaml': { boxes: [{ ...audit, id: 'strict' }] } },
+      {
+        'batch.yaml': { boxes: [audit] },
+        'gates/strict.yaml': {
+          boxes: [{ ...audit, id: 'strict' }],
+          stages: { 6: [{ ...audit, id: 'late' }] },
+        },
+      },
       join(packs, 'trial'),
     );
     const names = async () => (await packsOf(project, { core, packs })).batch.map(({ id }) => id);
     expect(await names()).not.toContain('audit');
     await put(project, 'project.yaml', 'documents: repository\npacks: [core, trial]\n');
-    expect((await names()).slice(-1)).toEqual(['audit']);
+    expect((await names()).slice(-3)).toEqual(['audit', 'secrets', 'commit']);
+    const last = async () => (await packsOf(project, { core, packs })).stages[6]?.at(-1)?.id;
+    expect(await last()).not.toBe('late');
     await put(project, 'project.yaml', 'documents: repository\npacks: [trial]\ngates: [strict]\n');
-    expect((await names()).slice(-2)).toEqual(['audit', 'strict']);
+    expect((await names()).slice(-3)).toEqual(['audit', 'strict', 'commit']);
+    expect(await last()).toBe('late');
     for (const sheet of ['packs: [other]', 'gates: [other]']) {
       await put(project, 'project.yaml', `documents: repository\n${sheet}\n`);
       await expect(names()).rejects.toMatchObject({ code: 'unknown' });

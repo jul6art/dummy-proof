@@ -34,6 +34,7 @@ export type { Evidence, Reason } from './evidence.ts';
 export type { Expected, ProofType, Topic } from './expected.ts';
 export { type Finding, type Findings, findingsOf } from './findings.ts';
 export { type BoxSeen, type Gate, gateOf, lineOf, note, noteStrays, type Proof } from './gate.ts';
+export { type Found, gatesIn, refusalAtCommit, secretPlaces } from './guard.ts';
 export {
   fieldsOfOnline,
   fieldsOfStack,
@@ -120,6 +121,7 @@ export {
   setScreens,
   wantScreens,
 } from './screens.ts';
+export { isNeverThere, type SecretRule, secretsIn } from './secrets.ts';
 export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
 export {
   advance,
