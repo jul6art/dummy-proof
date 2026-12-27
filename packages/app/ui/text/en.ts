@@ -670,6 +670,8 @@ export const en = {
   'expects.questions': 'Each question of the agent has your answer',
   'proof.identity.of': 'Each of these fields is filled',
   'proof.questions': 'Each one has your answer',
+  'reason.few-sources':
+    '{files} names {done} of the {of} sources it needs: one a line, with its address and the day it was read, like 2026-12-27',
   'reason.no-section': '{files} has nothing under: {titles}',
   'reason.no-ruling': 'You have decided nothing about it yet',
   'reason.not-answered.one': '1 question waits for you',

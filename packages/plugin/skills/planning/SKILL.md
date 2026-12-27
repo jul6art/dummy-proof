@@ -31,7 +31,8 @@ before its first batch. That is what it is for.
    it is not for you.
 4. Write `docs/market.md`. Say the bad news first and plainly. Never a percentage of success, nor a mark: nobody knows them, and
    you would invent them. What you suppose is said as supposed. What you did not find is written with where you looked. Each source
-   has its address and the day you read it.
+   has its line in a list, with its address and the day you read it: `- What it says, https://the-address, 2026-12-27`. Leave
+   "What was decided" empty: the person has not answered yet.
 5. Prove `market` and `market-sources`. Then ask with the tool `ask` and `about` set to `market` what comes of it: go on, take the
    other angle that you name, or stop here. Recommend what you wrote in your advice, even when it is to stop.
 6. Write the answer under its title, with its ruling, and prove `market-ruling`. With another angle, change what it changes in

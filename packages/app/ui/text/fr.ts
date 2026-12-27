@@ -678,6 +678,8 @@ export const fr: Catalogue = {
   'expects.questions': "Chaque question de l'agent a votre réponse",
   'proof.identity.of': 'Chacun de ces champs est rempli',
   'proof.questions': 'Chacune a votre réponse',
+  'reason.few-sources':
+    '{files} nomme {done} des {of} sources attendues : une par ligne, avec son adresse et le jour où elle a été lue, comme 2026-12-27',
   'reason.no-section': "{files} n'a rien sous : {titles}",
   'reason.no-ruling': "Vous n'avez encore rien tranché à ce sujet",
   'reason.not-answered.one': '1 question vous attend',

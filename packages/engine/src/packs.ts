@@ -259,6 +259,7 @@ function isAsStrong(before: Expected, now: Expected): boolean {
       (!before.during || before.during === now.during) &&
       (!before.version || before.version === now.version) &&
       (!before.images || before.images === now.images) &&
+      (now.sources ?? 0) >= (before.sources ?? 0) &&
       holdsAll(now.sections, before.sections)
     );
   }

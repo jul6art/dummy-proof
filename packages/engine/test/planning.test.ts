@@ -408,6 +408,11 @@ describe('the frank look at a project that is made for others', () => {
       const text = await form(project, language);
       await write(project, market, text);
       expect(await reasonOf(project, 'market'), language).toBe('passed');
+      // It is proven before the person answers: another box asks for that.
+      const decided = /(## (What was decided|Ce qui a été tranché)\n)[^#]*/;
+      expect(text).toMatch(decided);
+      await write(project, market, text.replace(decided, '$1\n'));
+      expect(await reasonOf(project, 'market'), language).toBe('passed');
       await write(project, market, text.replace(/(## (What can end it|Ce qui peut le tuer)\n)[^#]*/, '$1\n'));
       expect(await reasonOf(project, 'market'), language).toBe('no-section');
     }
@@ -417,18 +422,33 @@ describe('the frank look at a project that is made for others', () => {
     const project = await planned(all);
     const text = await form(project);
     const lines = sources3.split('\n');
-    const without = [
-      '',
-      lines.slice(1).join('\n'),
+    const [one = ''] = lines;
+    const without: [said: string, named: number][] = [
+      ['', 0],
+      [lines.slice(1).join('\n'), 2],
       // A day in an address is the one of the page, and not the one it was read.
-      sources3.replace('/pricing, 2026-12-27', '/2026-12-27/pricing'),
-      sources3.replace('https://three.example', 'three'),
+      [sources3.replace('/pricing, 2026-12-27', '/2026-12-27/pricing'), 2],
+      [sources3.replace('https://three.example', 'three'), 2],
       // On the line after, it is of nothing.
-      sources3.replace(' (2026-12-27)', '\n2026-12-27'),
+      [sources3.replace(' (2026-12-27)', '\n2026-12-27'), 2],
+      // The same one is one source, and nobody read anything on a day that is not one.
+      [[one, one, one].join('\n'), 1],
+      [sources3.replaceAll('2026-12', '2026-13'), 0],
+      [`<!--\n${sources3}\n-->`, 0],
     ];
-    for (const said of without) {
+    for (const [said, named] of without) {
       await write(project, market, `${text}\n${said}\n`);
-      expect(await reasonOf(project, 'market-sources'), said).toBe('not-in-file');
+      expect(await prove(project, stage, 'market-sources'), said).toMatchObject({
+        passed: false,
+        reason: 'few-sources',
+        filled: { done: named, of: 3 },
+      });
+    }
+    const table = lines.map((line) => line.replace('- ', '| ').replace(', http', ' | http')).join('\n');
+    const numbered = lines.map((line, i) => line.replace('-', `${i + 1}.`)).join('\n');
+    for (const said of [sources3, sources3.replaceAll('- ', '  * '), numbered, table]) {
+      await write(project, market, `${text}\n${said}\n`);
+      expect(await reasonOf(project, 'market-sources'), said).toBe('passed');
     }
   });
 
@@ -453,7 +473,10 @@ describe('the frank look at a project that is made for others', () => {
     await write(project, market, `${await form(project)}\nGo on (${id}).\n${sources3}\n`);
     expect(await reasonOf(project, 'market-ruling')).toBe('passed');
     // Nobody writes it for a project that is not made for others.
-    expect(await refusalToWrite(project, market)).toContain('is not written now');
+    for (const purpose of ['internal', 'learn', undefined]) {
+      if (purpose) await fillIdentity(project, { purpose });
+      expect(await refusalToWrite(project, market), purpose).toContain('is not written now');
+    }
     await fillIdentity(project, { purpose: 'sell' });
     expect(await refusalToWrite(project, market)).toBeUndefined();
     const at = join(project.root, '.dummy-proof/state.json');

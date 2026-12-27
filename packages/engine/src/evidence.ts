@@ -45,7 +45,7 @@ import type { Project } from './project.ts';
 import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { type Failure, failures, lookOf, printToReview, seenImages } from './screens.ts';
-import { sectionsMissing } from './sections.ts';
+import { sectionsMissing, sourcesIn } from './sections.ts';
 import { placeAtWork, readState } from './state.ts';
 import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 import { leftBy, register } from './workarounds.ts';
@@ -85,6 +85,8 @@ const reasons = [
   'batch-not-named',
   /** The document has not these sections, or nothing is written under them. */
   'no-section',
+  /** It names too few sources with the day they were read: `filled` says how many. */
+  'few-sources',
   'no-number',
   /** The last commit has no tag of a version. */
   'no-version',
@@ -586,7 +588,7 @@ const score: Read<'score'> = async (root, { file, value, atLeast }) => {
 };
 
 const file: Read<'file'> = async (root, expected, { batch }) => {
-  const { path, contains, sections = [], during, version: isTagged, images } = expected;
+  const { path, contains, sections = [], during, version: isTagged, images, sources = 0 } = expected;
   const written = await content(root, path);
   if (!written) return { reason: 'no-file', files: [path] };
   const text = written.toString('utf8');
@@ -594,6 +596,8 @@ const file: Read<'file'> = async (root, expected, { batch }) => {
   if (contains && !holds(contains, text)) return { reason: 'not-in-file', files: [path] };
   const missing = sectionsMissing(text, sections);
   if (missing.length > 0) return { reason: 'no-section', files: [path], sections: missing };
+  const named = sources > 0 ? sourcesIn(text) : 0;
+  if (named < sources) return { reason: 'few-sources', files: [path], filled: { done: named, of: sources } };
   if (during && !batch) return { reason: 'not-planned' };
   const why = during && batch ? await whyNotWritten(root, batch, path) : undefined;
   if (why) return { reason: why, files: [path], ...(batch ? { batches: [batch] } : {}) };

@@ -232,6 +232,14 @@ describe('the line under a box', () => {
       'docs/specs.md has nothing under: The <b>stack</b> · 4 min ago',
     ],
     [
+      'the sources that are missing, and the form of one',
+      {
+        last: proof({ reason: 'few-sources', files: ['docs/market.md'], filled: { done: 1, of: 3 } }),
+      },
+      'failed',
+      'docs/market.md names 1 of the 3 sources it needs: one a line, with its address and the day it was read, like 2026-12-27 · 4 min ago',
+    ],
+    [
       'the fields of the identity sheet that wait for the stack',
       { last: proof({ reason: 'field-missing', fields: ['code', 'testCommand'] }) },
       'failed',
@@ -411,6 +419,7 @@ describe('the line under a box', () => {
       'no-license': true,
       'no-license-at-first': true,
       'no-section': true,
+      'few-sources': true,
       'no-ruling': true,
       'not-answered': true,
       'not-enough': true,

@@ -46,7 +46,8 @@ export type Expected =
   /**
    * A file that is there, that is not empty, and that holds this regular expression. `sections`: its titles, each in the
    * languages it can have, with something written under it. `during`: written again since the batch started, and naming it.
-   * `version`: it says the number of the version that is tagged. `images`: it shows some, that the person has seen.
+   * `version`: it says the number of the version that is tagged. `images`: it shows some, that the person has seen. `sources`:
+   * how many it names at least, one a line of a list or of a table, each with its address and the day it was read.
    */
   | {
       type: 'file';
@@ -56,6 +57,7 @@ export type Expected =
       during?: 'batch';
       version?: 'tagged';
       images?: 'seen';
+      sources?: number;
     }
   /** Images, as wide as they should be. */
   | { type: 'capture'; images: { path: string; width: number; height?: number }[] }
@@ -176,6 +178,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
       during: (value) => value === 'batch',
       version: (value) => value === 'tagged',
       images: (value) => value === 'seen',
+      sources: (value) => Number.isSafeInteger(value) && (value as number) > 0,
     },
   ],
   capture: [{ images }, {}],

@@ -16,8 +16,8 @@ boxes:
         - { en: Who wants it, fr: Qui en veut }
         - { en: What it can bring in, fr: Ce qu'il peut rapporter }
         - { en: My advice, fr: Mon avis }
-        - { en: What was decided, fr: Ce qui a été tranché }
         - { en: The sources, fr: Les sources }
+        # "What was decided" is written once the person has answered: the box "market-ruling" asks for it.
   - id: market-sources
     when: { purpose: [sell, publish] }
     label:
@@ -26,8 +26,7 @@ boxes:
     expects:
       type: file
       path: docs/market.md
-      # Three lines of a list, each with an address and a day, in one order or the other.
-      contains: '(?:^- (?=.*https?://\S)(?=.*(?<=[\s(])20\d\d-\d\d-\d\d\b)[\s\S]*?){3}'
+      sources: 3
   - id: market-ruling
     when: { purpose: [sell, publish] }
     label:

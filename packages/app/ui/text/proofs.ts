@@ -357,6 +357,11 @@ function refusedText(proof: Proof, t: Translator): string {
       return t.text('reason.not-filled', proof.filled ?? { done: 0, of: 0 });
     case 'other-version':
       return t.text('reason.other-version', { files: files.join(', '), version: proof.version ?? '' });
+    case 'few-sources':
+      return t.text('reason.few-sources', {
+        files: files.join(', '),
+        ...(proof.filled ?? { done: 0, of: 0 }),
+      });
     case 'no-section':
       return t.text('reason.no-section', {
         files: files.join(', '),
