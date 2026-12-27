@@ -759,6 +759,13 @@ export const fr: Catalogue = {
     "Il a changé depuis que vous l'avez ouvert. Le voici tel qu'il est maintenant : relisez-le.",
   'sign.failed': "Ce que vous signez n'a pas pu être lu.",
   'sign.no-text': "Ce fichier n'est pas un texte, ou il est trop long pour être affiché ici.",
+  'sign.site': 'Prendre {site}',
+  'sign.site.hint':
+    "L'application peut le prendre pour vous, sur ordinateur et sur téléphone. Elle ouvre cette adresse maintenant, et aucune autre.",
+  'sign.site.taking': "L'application ouvre votre site…",
+  'sign.site.no-answer': 'Rien ne répond à {about}.',
+  'sign.site.elsewhere':
+    "Cette adresse renvoie vers une autre, que l'application n'a pas ouverte : {about}. Écrivez celle-là comme domaine final, dans les réglages du projet.",
   'sign.join': 'Joindre une image…',
   'sign.join.hint':
     "Joignez une image de ce que vous avez vu : une capture d'écran, ou une photo. Elle est redessinée ici, sans le lieu ni l'heure de la prise.",

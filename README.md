@@ -120,6 +120,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   by itself before it closes: a program that writes in your place, or writes a green proof, opens nothing. What was
   not done from your app is shown to you, to take on or to leave out. The delivery record is signed too: whoever gets
   it runs `node tools/verify.ts <folder> <key>`, and knows whether one letter has changed;
+- once the project is online, one click takes its page, on a computer and on a phone, for you to sign what you saw. The
+  app opens the address that the button says, and no other;
 - a project that already has code can be taken on: its code stays as it is, the stages are filled from what is
   there, the app takes its screens, and the delivery record says apart what was there before and was never proven;
 - a pack for the web in TypeScript, with Node, Vitest and Biome: take it in the identity sheet, and it brings the

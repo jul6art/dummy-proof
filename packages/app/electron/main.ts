@@ -386,6 +386,9 @@ function serveProjects(
     const image = nativeImage.createFromBuffer((await bytesOf(picked)) ?? Buffer.alloc(0));
     return workspaces.joinImage(path, at, name, image.toPNG());
   });
+  answer('project:take-site', (path, place, box, address) =>
+    workspaces.takeSite(list.check(path), checkPlace(place), checkText(box), checkText(address)),
+  );
   answer('project:remove-joined', (path, place, box, image) =>
     workspaces.removeJoined(list.check(path), checkPlace(place), checkText(box), checkText(image)),
   );

@@ -29,6 +29,9 @@ and signs it. Say in the text of the question what the command does, what it rea
 - `deployCommand`: the command that deploys the project. To choose it is not to start it: the person is asked when it is about to.
 - `siteCheck`: a command that ends well when the project answers at its address, and only then.
 
+Ask for `domain` with them when the sheet has none: where the project answers once it is online, like `clinic.example`. The app can
+then take its images for the person.
+
 Recommend `none` when nothing in the project does it yet: a step done by hand and signed is worth more than a command written in
 haste. A command that needs a script needs that script in `deploymentFiles`.
 
@@ -49,8 +52,8 @@ its name, and where the person puts it.
    printed, say what you saw, and repair the cause before you prove it again: they are asked again. Once it is full, it starts
    nothing as long as the code is the same.
 6. `domain`: prove it.
-7. `after-deployment`: it is for the person. Tell them what to look at first, and that they join an image of what they saw to the
-   box, in the app.
+7. `after-deployment`: it is for the person. Tell them what to look at first, and that an image of what they saw goes with the
+   box: the app takes it from the site when they ask for it there, or they join their own.
 
 A box that is `not-agreed` waits for the person: they read the command in the app. Do not run it another way.
 

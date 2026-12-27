@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Outcome, ToSign } from '../../electron/api';
+import type { Outcome, SiteTaken, ToSign } from '../../electron/api';
 import { BRIDGE, Preferences } from './preferences';
 import { SignPage } from './sign-page';
 
@@ -139,6 +139,34 @@ describe('what the person signs', () => {
     expect(removeJoined).toHaveBeenCalledExactlyOnceWith('/work/clinic', { stage: 1 }, 'inventory', path);
     await press(seen);
     expect(bridge.signBox).toHaveBeenCalledOnce();
+  });
+
+  it('is the image of their site, that the app takes when they ask for it, at the address that they read', async () => {
+    const site = 'https://clinic.example/';
+    const takeSite = vi.fn(async (..._: unknown[]): Promise<SiteTaken> => ({ outcome: 'kept' }));
+    const first = about({ files: [], isToJoin: true, site });
+    const { button, change, page, press } = await show(first, { takeSite });
+    expect(page.textContent).toContain('It opens this address now, and no other');
+    const why = () => page.querySelector('[role=alert]')?.textContent;
+    const failed = { why: 'elsewhere', about: 'https://www.clinic.example' } as const;
+    takeSite.mockResolvedValueOnce({ outcome: 'kept', failed });
+    await press(`Take ${site}`);
+    expect(takeSite).toHaveBeenCalledExactlyOnceWith('/work/clinic', { stage: 1 }, 'inventory', site);
+    expect(why()).toContain('that the app has not opened: https://www.clinic.example.');
+    takeSite.mockResolvedValueOnce({ outcome: 'kept', failed: { why: 'no-answer', about: site } });
+    await press(`Take ${site}`);
+    expect(why()).toBe(`Nothing answers at ${site}.`);
+    takeSite.mockResolvedValueOnce({ outcome: 'kept', blocked: ['cdn.example', 'fonts.example'] });
+    await press(`Take ${site}`);
+    expect(why()).toBeUndefined();
+    expect(page.textContent).toContain('that the app does not reach: cdn.example, fonts.example');
+    takeSite.mockResolvedValueOnce({ outcome: 'changed' });
+    await press(`Take ${site}`);
+    expect(why()).toBeTruthy();
+    // Without an address in the sheet, they join their own.
+    await change(about({ files: [], isToJoin: true }));
+    expect(button(`Take ${site}`)).toBeUndefined();
+    expect(button('Join an image…')).toBeDefined();
   });
 
   it('is signed as it is on screen, and is read again when it has changed', async () => {

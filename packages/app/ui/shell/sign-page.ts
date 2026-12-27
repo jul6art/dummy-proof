@@ -16,11 +16,15 @@ import { Button } from '../kit/button';
 import { DocumentText } from '../kit/document';
 import { Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
+import { failures } from '../text/proofs';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { BRIDGE } from './preferences';
 import { refusalOf } from './requests';
 import { Workbench } from './workbench';
+
+/** On another machine, these do not mean what they mean here. */
+const online = { 'no-answer': 'sign.site.no-answer', elsewhere: 'sign.site.elsewhere' } as const;
 
 /** What a box asks the person to sign: they read it as it is, and say that it is theirs. */
 @Component({
@@ -86,6 +90,18 @@ import { Workbench } from './workbench';
             <p role="status">{{ 'sign.done' | t: { when: translator.date(at) } }}</p>
           } @else if (about.isToSign) {
             @if (about.isToJoin) {
+              @if (about.site; as site) {
+                <p class="hint">{{ 'sign.site.hint' | t }}</p>
+                <button dpButton [disabled]="signing()" (click)="take(site)">{{ 'sign.site' | t: { site: drawn(site) } }}</button>
+                @if (isTaking()) {
+                  <p role="status">{{ 'sign.site.taking' | t }}</p>
+                } @else if (missed(); as why) {
+                  <p class="failed" role="alert">{{ why }}</p>
+                }
+                @if (blocked(); as hosts) {
+                  <p class="hint">{{ 'screens.blocked' | t: { hosts } }}</p>
+                }
+              }
               <p class="hint">{{ 'sign.join.hint' | t }}</p>
               <button dpButton [disabled]="signing()" (click)="join()">{{ 'sign.join' | t }}</button>
             }
@@ -115,6 +131,10 @@ export class SignPage {
   protected readonly signing = signal(false);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);
   protected readonly picked = signal<string | undefined>(undefined);
+  protected readonly isTaking = signal(false);
+  /** Why their site could not be taken, and what its pages asked for beside it. */
+  protected readonly missed = signal('');
+  protected readonly blocked = signal('');
   protected readonly drawn = drawn;
   protected readonly translator = inject(Translator);
   /** In the list, without the folder that they all have. */
@@ -152,6 +172,8 @@ export class SignPage {
       this.about.set(undefined);
       this.refusal.set(undefined);
       this.picked.set(undefined);
+      this.missed.set('');
+      this.blocked.set('');
     });
     effect(() => {
       const [path, place, box] = [this.path(), this.place(), this.box()];
@@ -181,6 +203,23 @@ export class SignPage {
   /** An image of what they saw once the project is online. */
   protected join(): Promise<void> {
     return this.change((path, place, box) => this.bridge.joinImage(path, place, box));
+  }
+
+  /** The app opens their site at this address, and at no other. */
+  protected async take(site: string): Promise<void> {
+    this.isTaking.set(true);
+    this.missed.set('');
+    this.blocked.set('');
+    await this.change(async (path, place, box) => {
+      const { outcome, failed, blocked = [] } = await this.bridge.takeSite(path, place, box, site);
+      this.blocked.set(drawn(blocked.join(', ')));
+      if (failed)
+        this.missed.set(
+          this.translator.text({ ...failures, ...online }[failed.why], { about: drawn(failed.about) }),
+        );
+      return outcome;
+    });
+    this.isTaking.set(false);
   }
 
   protected remove(image: string): Promise<void> {

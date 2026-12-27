@@ -3895,6 +3895,8 @@ for (const [theme, language] of [
     );
     await writeFile(join(root, '.gitignore'), 'report.xml\ndeploy/.env\n');
     const count = [process.execPath, 'deploy/variables.mjs'];
+    // It answers here: a test reaches no other machine.
+    const site = await product();
     // Out of the project, like a server.
     const server = test.info().outputPath('server.log');
     const deploy = [process.execPath, 'deploy/deploy.mjs', server];
@@ -3904,6 +3906,7 @@ for (const [theme, language] of [
       variablesCheck: count,
       siteCheck: 'none',
       deployCommand: deploy,
+      domain: `${site.address}/away`,
     });
     const upstream = await published('1.0');
     const pinned = {
@@ -3923,7 +3926,11 @@ for (const [theme, language] of [
       join(data(), 'agreements.json'),
       JSON.stringify({ [await realpath(root)]: { commands } }),
     );
-    const app = await launch(data(), { settings: { theme, language }, env: upstream.env });
+    const app = await launch(data(), {
+      settings: { theme, language },
+      env: upstream.env,
+      network: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
@@ -4030,6 +4037,25 @@ for (const [theme, language] of [
     await read(after);
     await expect(page.getByRole('button', { name: word })).toBeDisabled();
     await picture('join');
+    // The app takes it from where it is, when they ask for it, and goes nowhere else.
+    const theirs = (address: string) =>
+      page.getByRole('button', { name: said(`Take ${address}`, `Prendre ${address}`), exact: true });
+    await theirs(`${site.address}/away`).click();
+    await expect(page.getByRole('alert')).toContainText(site.other);
+    expect(site.reached).toEqual([]);
+    await fillIdentity(made, { domain: site.address });
+    await theirs(`${site.address}/`).click();
+    await expect(
+      page.getByRole('button', { name: said('Remove this image', 'Retirer cette image') }),
+    ).toHaveCount(2);
+    await expect(page).toContainText(site.other);
+    expect(site.reached).toEqual([]);
+    await picture('site');
+    const remove = page.getByRole('button', { name: said('Remove this image', 'Retirer cette image') });
+    await remove.first().click();
+    await expect(remove).toHaveCount(1);
+    await remove.click();
+    await expect(remove).toHaveCount(0);
     const choose = page.getByRole('button', { name: said('Join an image…', 'Joindre une image…') });
     const image = join(appFolder, '../../assets/brand/png/logo-1024.png');
     await pick(app, join(root, 'run-tests.mjs'), image);

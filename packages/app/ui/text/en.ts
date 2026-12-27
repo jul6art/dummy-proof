@@ -748,6 +748,13 @@ export const en = {
   'sign.changed': 'It has changed since you opened it. Here it is as it is now: read it again.',
   'sign.failed': 'What you sign could not be read.',
   'sign.no-text': 'This file is not a text, or it is too long to be shown here.',
+  'sign.site': 'Take {site}',
+  'sign.site.hint':
+    'The app can take it for you, on a computer and on a phone. It opens this address now, and no other.',
+  'sign.site.taking': 'The app opens your site…',
+  'sign.site.no-answer': 'Nothing answers at {about}.',
+  'sign.site.elsewhere':
+    'This address sends to another one, that the app has not opened: {about}. Write that one as the final domain, in the settings of the project.',
   'sign.join': 'Join an image…',
   'sign.join.hint':
     'Join an image of what you saw: a screenshot, or a photo. It is drawn again here, without the place or the time it was taken.',

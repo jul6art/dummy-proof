@@ -2227,6 +2227,37 @@ it('shows the card of the project, and joins what the person saw once it is onli
   expect(await workspaces.removeJoined(root, place, box, name)).toBe('kept');
   expect(await workspaces.toSign(root, place, box)).toMatchObject({ files: [] });
 
+  // Their site, that the app takes when they ask for it, at the address that they read.
+  expect(await workspaces.toSign(root, place, box)).not.toHaveProperty('site');
+  await fillIdentity(project, { domain: 'clinic.example', themes: ['light', 'dark'] });
+  const site = (await workspaces.toSign(root, place, box))?.site ?? '';
+  expect(site).toBe('https://clinic.example/');
+  const take = vi.fn(async (_: Take): Promise<Took> => ({ image, height: 900, blocked: ['cdn.example'] }));
+  workspaces.take = take;
+  expect(await workspaces.takeSite(root, place, box, 'https://other.example/')).toEqual({
+    outcome: 'changed',
+  });
+  await expect(workspaces.takeSite(root, place, 'domain', site)).rejects.toMatchObject({ code: 'unproven' });
+  expect(take).not.toHaveBeenCalled();
+  expect(await workspaces.takeSite(root, place, box, site)).toEqual({
+    outcome: 'kept',
+    blocked: ['cdn.example'],
+  });
+  expect(take.mock.calls.map(([one]) => [one.address, one.isOnline, one.theme, one.device])).toEqual(
+    ['light', 'dark'].flatMap((theme) => ['desktop', 'phone'].map((device) => [site, true, theme, device])),
+  );
+  const joined = (await workspaces.toSign(root, place, box))?.files.map(({ path }) => path.split('/').at(-1));
+  expect(joined).toEqual(
+    ['desktop-dark', 'desktop-light', 'phone-dark', 'phone-light'].map((one) => `site-${one}.png`),
+  );
+  // One that cannot be taken leaves the images as they were.
+  take.mockRejectedValueOnce(new NotTaken('elsewhere', 'https://www.clinic.example'));
+  expect(await workspaces.takeSite(root, place, box, site)).toEqual({
+    outcome: 'kept',
+    failed: { why: 'elsewhere', about: 'https://www.clinic.example' },
+  });
+  expect((await workspaces.toSign(root, place, box))?.files).toHaveLength(4);
+
   expect(await workspaces.showcase(root)).toBeUndefined();
   mkdirSync(join(root, 'docs'), { recursive: true });
   writeFileSync(join(root, 'docs/day.png'), image);

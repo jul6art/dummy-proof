@@ -1,12 +1,17 @@
 // Where the app takes the screens of a product: on this computer, whatever a name says. The pictures are in the end-to-end tests.
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { lookup, setProxy } = vi.hoisted(() => ({ lookup: vi.fn(), setProxy: vi.fn() }));
+const { lookup, setProxy, its } = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  setProxy: vi.fn(),
+  its: {} as { verify?: (asked: { hostname: string }, decide: (code: number) => void) => void },
+}));
 vi.mock('node:dns/promises', () => ({ lookup }));
 vi.mock('electron', () => {
   const own = {
     webRequest: { onBeforeRequest: vi.fn(), onCompleted: vi.fn(), onErrorOccurred: vi.fn() },
-    setCertificateVerifyProc: vi.fn(),
+    // What says whether a machine can be believed: it is set once, for all the pages.
+    setCertificateVerifyProc: (verify: typeof its.verify) => Object.assign(its, { verify }),
     setPermissionRequestHandler: vi.fn(),
     setPermissionCheckHandler: vi.fn(),
     on: vi.fn(),
@@ -62,6 +67,25 @@ it('opens a page of this computer, and none of another one, whatever its name sa
   const signIn = { address: 'http://far.test/in', steps: [] };
   await expect(at('http://localhost/', { signIn })).rejects.toMatchObject({ why: 'elsewhere' });
   expect(setProxy).not.toHaveBeenCalled();
+});
+
+it('opens the site of the person where it is, and nothing beside it', async () => {
+  const site = { origins: ['http://clinic.test:3000'], isOnline: true };
+  await expect(at('https://far.test/clinic', site)).rejects.toThrow('a page opens');
+  expect(setProxy).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ proxyBypassRules: '<-loopback>;far.test:443' }),
+  );
+  // It is another machine: the system finds it, and the browser says whether it can be believed.
+  expect(lookup).not.toHaveBeenCalled();
+  const said = (hostname: string) => {
+    const decide = vi.fn();
+    its.verify?.({ hostname }, decide);
+    return decide.mock.calls[0]?.[0];
+  };
+  expect(said('far.test')).toBe(-3);
+  // The product under work signs its own certificate, and only it.
+  await expect(at('https://clinic.test/')).rejects.toThrow('a page opens');
+  expect(['far.test', 'clinic.test'].map(said)).toEqual([-3, 0]);
 });
 
 it('lets the page reach the other addresses of the product, when they are on this computer', async () => {

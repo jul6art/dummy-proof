@@ -54,7 +54,7 @@ export {
   secretIn,
 } from './delivery.ts';
 export { valueFrom } from './identity.ts';
-export { joinImage, removeJoined } from './joined.ts';
+export { joinImage, removeJoined, siteOf } from './joined.ts';
 export {
   answerRule,
   checkRulesFile,

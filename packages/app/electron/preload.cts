@@ -65,6 +65,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   toSign: (path, place, box) => ipcRenderer.invoke('project:to-sign', path, place, box),
   signBox: (path, place, box, print) => ipcRenderer.invoke('project:sign-box', path, place, box, print),
   joinImage: (path, place, box) => ipcRenderer.invoke('project:join-image', path, place, box),
+  takeSite: (path, place, box, address) => ipcRenderer.invoke('project:take-site', path, place, box, address),
   removeJoined: (path, place, box, image) =>
     ipcRenderer.invoke('project:remove-joined', path, place, box, image),
   showcase: (path) => ipcRenderer.invoke('project:showcase', path),

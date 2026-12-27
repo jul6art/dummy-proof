@@ -47,6 +47,8 @@ export interface Take {
   signIn?: { address: string; steps: Step[] };
   /** The only places it can reach. */
   origins: string[];
+  /** The person had it opened by its name: it is on another machine, that has to say who it is. */
+  isOnline?: true;
   /** The tool of the project that looks for faults there, once the image is taken. */
   tool?: string;
 }

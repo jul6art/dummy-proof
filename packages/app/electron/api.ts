@@ -376,6 +376,15 @@ export interface ToSign extends ToRead {
   shown?: { path: string; image: ImageAddress }[];
   /** They join the images themselves, one at least. */
   isToJoin?: true;
+  /** Where the project is online, as its sheet says: the app can take its images from there, when they ask for it. */
+  site?: string;
+}
+
+/** What came of the images of the site. `blocked`: the other machines that its pages asked for, and that were not reached. */
+export interface SiteTaken {
+  outcome: Outcome;
+  blocked?: string[];
+  failed?: { why: Failure; about: string };
 }
 
 /** The card of the project, before it is on a page of somebody. */
@@ -800,6 +809,8 @@ export interface Bridge {
   /** Opens the picker of the system, for an image of what they saw. Nothing comes back when they close it. */
   joinImage(path: string, place: Place, box: string): Promise<Outcome | undefined>;
   removeJoined(path: string, place: Place, box: string, image: string): Promise<Outcome>;
+  /** Takes the page of this address, that they read on the button, and joins its images. No other address is opened. */
+  takeSite(path: string, place: Place, box: string, address: string): Promise<SiteTaken>;
   /** The card of the project. Nothing before it is written. */
   showcase(path: string): Promise<ShowcaseSeen | undefined>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */

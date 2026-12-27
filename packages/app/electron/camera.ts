@@ -25,6 +25,10 @@ const sleep = (time: number) => new Promise<void>((done) => setTimeout(done, tim
 let own: Session | undefined;
 let origins: readonly string[] = [];
 let blocked = new Set<string>();
+/** The site of the person is on another machine: it is not believed on its word, like a product under work. */
+let isOnline = false;
+/** Where the page itself was sent, and did not go. */
+let sentTo = '';
 const waiting = new Set<number>();
 let lastMove = 0;
 
@@ -45,6 +49,7 @@ function sessionOfScreens(): Session {
   own.webRequest.onBeforeRequest(({ id, url, resourceType }, decide) => {
     const cancel = !isTheirs(url);
     if (cancel) blocked.add(new URL(url).host || url.slice(0, 40));
+    if (cancel && resourceType === 'mainFrame') sentTo = new URL(url).origin;
     // What listens to its server never ends.
     else if (resourceType !== 'webSocket' && resourceType !== 'ping') waiting.add(id);
     lastMove = Date.now();
@@ -56,9 +61,9 @@ function sessionOfScreens(): Session {
   };
   own.webRequest.onCompleted(over);
   own.webRequest.onErrorOccurred(over);
-  // A product under work signs its own certificate. No other machine is reached, so none is believed.
+  // A product under work signs its own certificate. Online, the browser says who can be believed.
   own.setCertificateVerifyProc(({ hostname }, decide) =>
-    decide(origins.some((one) => new URL(one).hostname === hostname) ? 0 : -3),
+    decide(!isOnline && origins.some((one) => new URL(one).hostname === hostname) ? 0 : -3),
   );
   own.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
   own.setPermissionCheckHandler(() => false);
@@ -116,7 +121,10 @@ const unroll = `(async () => {
 async function open(page: WebContents, address: string): Promise<void> {
   await page.loadURL(address).catch((error: { code?: string }) => {
     // A page that sends somewhere else at once is on its way.
-    if (error.code !== 'ERR_ABORTED') throw new NotTaken('no-answer', new URL(address).origin);
+    if (error.code === 'ERR_ABORTED') return;
+    throw isOnline && sentTo
+      ? new NotTaken('elsewhere', sentTo)
+      : new NotTaken('no-answer', new URL(address).origin);
   });
 }
 
@@ -214,6 +222,11 @@ let last: Promise<unknown> = Promise.resolve();
 /** One screen after the other: they share what they can reach. */
 export function take(one: Take): Promise<Took> {
   const next = last.then(async () => {
+    [isOnline, sentTo, blocked] = [one.isOnline === true, '', new Set()];
+    if (isOnline) {
+      await openOnly([new URL(one.address).origin]);
+      return takeOne(one);
+    }
     await checkIsHere(one.address);
     if (one.signIn) await checkIsHere(one.signIn.address);
     // The product can have more than one address: another machine stays closed, whatever name it has here.
@@ -226,7 +239,6 @@ export function take(one: Take): Promise<Took> {
       ),
     );
     await openOnly(theirs.flat());
-    blocked = new Set();
     return takeOne(one);
   });
   last = next.catch(() => {});

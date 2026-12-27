@@ -24,6 +24,7 @@ import {
   proveAgain,
   removeJoined,
   signBox,
+  siteOf,
   valueFrom,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
@@ -273,6 +274,37 @@ describe('an image that the person joins', () => {
       await expect(removeJoined(project, stage, 'one', path)).rejects.toMatchObject({ code: 'unknown' });
     for (let i = 0; i < 10; i++) await joinImage(project, stage, 'one', image(i));
     await expect(joinImage(project, stage, 'one', image(10))).rejects.toMatchObject({ code: 'damaged' });
+  });
+});
+
+describe('the site of the project', () => {
+  it.each<[string, string | undefined]>([
+    ['clinic.example', 'https://clinic.example/'],
+    ['http://intranet:8080/clinic', 'http://intranet:8080/clinic'],
+    ['HTTPS://Clinic.example', 'https://clinic.example/'],
+    ['https://me:secret@clinic.example', undefined],
+    ['javascript:alert(1)', undefined],
+    ['clinic.example and others', undefined],
+  ])('is read in the sheet: %s', async (domain, address) => {
+    const project = await repository({ one: signed });
+    expect(await siteOf(project)).toBeUndefined();
+    await fillIdentity(project, { domain });
+    expect(await siteOf(project)).toBe(address);
+  });
+
+  it('has one image for each width and theme, that takes the place of the one before', async () => {
+    const project = await repository({ one: signed });
+    const phone = { device: 'phone' } as const;
+    const path = await joinImage(project, stage, 'one', image(), phone);
+    expect(path).toBe('.dummy-proof/joined/stages/0/one/site-phone.png');
+    expect((await signBox(project, stage, 'one', await toSign(project, stage, 'one'))).passed).toBe(true);
+    expect(await joinImage(project, stage, 'one', image(1), phone)).toBe(path);
+    // They signed the other one.
+    expect((await gateOf(project, stage)).open).toBe(false);
+    for (let i = 0; i < 9; i++) await joinImage(project, stage, 'one', image(i));
+    expect(await joinImage(project, stage, 'one', image(2), phone)).toBe(path);
+    const more = joinImage(project, stage, 'one', image(3), { ...phone, theme: 'dark' });
+    await expect(more).rejects.toMatchObject({ code: 'damaged' });
   });
 });
 

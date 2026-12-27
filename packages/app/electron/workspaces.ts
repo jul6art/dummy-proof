@@ -159,6 +159,7 @@ import {
   screensLeft,
   sign,
   signBox,
+  siteOf,
   stepAway,
   stopAfter,
   type Take,
@@ -203,6 +204,7 @@ import type {
   RuleAnswered,
   Sent,
   ShowcaseSeen,
+  SiteTaken,
   StrangersSeen,
   ToChoose,
   ToSee,
@@ -960,12 +962,14 @@ export class Workspaces {
     const documents = files.files.filter((one) => one.text !== undefined && /\.md$/i.test(one.path));
     const shown = (await Promise.all(documents.map((one) => imagesShown(project, one.path)))).flat();
     const isToJoin = seen?.expects.type === 'signature' && seen.expects.joined;
+    const site = isToJoin ? await siteOf(project) : undefined;
     return {
       ...files,
       isToSign: isAtWork && !signed,
       images: Object.fromEntries(images),
       ...(shown.length > 0 ? { shown: this.addressesOf(path, project, shown) } : {}),
       ...(isToJoin ? { isToJoin } : {}),
+      ...(site ? { site } : {}),
       ...(signed ? { signed } : {}),
     };
   }
@@ -974,6 +978,47 @@ export class Workspaces {
     return this.act(path, async (project) => {
       await joinImage(project, place, box, image);
     });
+  }
+
+  /**
+   * Takes the project where it is online, as it takes the screens of a batch, and joins the images to the box. The person
+   * read this address on what they pressed: another one, that somebody wrote in the sheet meanwhile, is not opened.
+   */
+  async takeSite(path: string, place: Place, box: string, address: string): Promise<SiteTaken> {
+    const blocked = new Set<string>();
+    let failed: SiteTaken['failed'];
+    const outcome = await this.act(path, async (project) => {
+      if ((await siteOf(project)) !== address)
+        throw new EngineError('changed', 'The site has another address');
+      const { boxes } = await gateOf(project, place);
+      const expects = boxes.find(({ id }) => id === box)?.expects;
+      if (expects?.type !== 'signature' || !expects.joined)
+        throw new EngineError('unproven', `Nothing is joined to the box ${box}`);
+      const { themes } = (await identityOf(project)).values;
+      const each: { theme?: Look }[] =
+        Array.isArray(themes) && themes.length > 0 ? themes.map((theme: Look) => ({ theme })) : [{}];
+      const taken: [Take, Took][] = [];
+      try {
+        for (const theme of each)
+          for (const device of ['desktop', 'phone'] as const) {
+            const one: Take = { address, steps: [], origins: [], device, isOnline: true, ...theme };
+            taken.push([one, await this.take(one)]);
+          }
+      } catch (error) {
+        if (!(error instanceof NotTaken)) throw error;
+        failed = { why: error.why, about: error.about ?? '' };
+        return;
+      }
+      for (const [{ device, theme }, { image, blocked: others }] of taken) {
+        for (const other of others) blocked.add(other);
+        await joinImage(project, place, box, Buffer.from(image), { device, ...(theme ? { theme } : {}) });
+      }
+    });
+    return {
+      outcome,
+      ...(failed ? { failed } : {}),
+      ...(blocked.size > 0 ? { blocked: [...blocked].sort() } : {}),
+    };
   }
 
   removeJoined(path: string, place: Place, box: string, image: string): Promise<Outcome> {
