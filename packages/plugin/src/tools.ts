@@ -20,6 +20,7 @@ import {
   filesOpened,
   findingsOf,
   gateOf,
+  type Identity,
   identityOf,
   imagesSeen,
   isLeft,
@@ -32,10 +33,12 @@ import {
   lookupsIn,
   markWorkaround,
   mockupsOf,
+  offeredOf,
   openFinding,
   type PackSources,
   type Project,
   packsOf,
+  packsToTake,
   pendingOf,
   placeAtWork,
   printedFor,
@@ -119,7 +122,9 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       state === 'open' ? [{ path, as }] : [],
     ),
     // The fields that nobody has filled: ask for these, and for no other.
-    ...(stage === 0 ? { identitySheet: await identityOf(project) } : {}),
+    ...(stage === 0
+      ? { identitySheet: { ...(await identityOf(project)), ...(await packsIn(project)) } }
+      : {}),
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
     ...(stage === 2 ? { mockups: { proposalsForEach: costs.proposals, ...(await drawnIn(project)) } } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
@@ -240,14 +245,27 @@ async function review(project: Project): Promise<Record<string, unknown>> {
   return { role, ...given };
 }
 
+/** The packs that the project can take, and what the ones that it has say is usual: the person takes that in the app. */
+async function packsIn(project: Project): Promise<{ packs: { name: string }[]; offered: Identity }> {
+  if (!packSources) return { packs: [], offered: {} };
+  const [packs, offered] = await Promise.all([
+    packsToTake(packSources),
+    // One that is not there any more is said where its boxes are read.
+    offeredOf(project, packSources).catch(() => ({})),
+  ]);
+  return { packs, offered };
+}
+
 /** What the stack decided, and what it has still to say. */
 async function stackIn(project: Project): Promise<Record<string, unknown>> {
-  const { values } = await identityOf(project);
+  const [{ values }, { packs, offered }] = await Promise.all([identityOf(project), packsIn(project)]);
   return {
+    packs,
+    offered,
     values: Object.fromEntries(
       fieldsOfStack.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
     ),
-    missing: fieldsOfStack.filter((name) => values[name] === undefined),
+    missing: fieldsOfStack.filter((name) => values[name] === undefined && offered[name] === undefined),
   };
 }
 

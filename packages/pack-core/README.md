@@ -16,6 +16,13 @@ It holds data only.
 A box can say `when`: the project it is for, by a value of its identity sheet, or by one of a list.
 A box can say `adopted`: its words and its proof in a project that had code before Dummy-Proof.
 
+Another pack can say in `pack.yaml` what is `usual` for its stack: `code`, `testFiles`, `acceptance`, `testCommand`,
+`testReport`, `localStack` and `localAddress`. It answers nothing: the person takes it, or says something else.
+
+A box can ask for `coverage`: tests that are green, and that run a line at least of each file that the batch has changed.
+`of` says which files, as patterns, `except` which ones are left out, and `lines` where the tests write what they ran, in
+the format of lcov, that the tools of most languages know. Without `command`, it is the one of the identity sheet.
+
 Another pack has the same files, and three more:
 
 - `gates/<name>.yaml`: the gates that a project can take or leave.

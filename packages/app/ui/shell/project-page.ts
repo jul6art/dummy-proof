@@ -354,6 +354,9 @@ import { afterOf, Workbench } from './workbench';
                 @if (progress.stage === 0 && !isWhere()) {
                   <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />
                 }
+                @if (progress.stage === 1 && !isWhere()) {
+                  <dp-identity-panel [path]="project().path" [isOfStack]="true" />
+                }
                 @if (!isWhere() && !asksFor()) {
                   <dp-card>
                     <h2 class="overline">{{ 'readings.title' | t }}</h2>

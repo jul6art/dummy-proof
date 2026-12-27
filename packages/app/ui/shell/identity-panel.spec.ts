@@ -8,9 +8,11 @@ const started: Identity = {
   missing: ['conversation', 'interfaceLanguages', 'license', 'visibility'],
   usual: { conversation: 'en', interfaceLanguages: ['en'], visibility: 'private' },
   repository: 'none',
+  offered: {},
+  packs: [],
 };
 
-async function show(sheet: Identity, more: object = {}, language: 'en' | 'fr' = 'en') {
+async function show(sheet: Identity, more: object = {}, language: 'en' | 'fr' = 'en', isOfStack = false) {
   let now = sheet;
   const kept = async (): Promise<Outcome> => 'kept';
   const bridge = {
@@ -28,6 +30,7 @@ async function show(sheet: Identity, more: object = {}, language: 'en' | 'fr' = 
   await TestBed.inject(Preferences).load();
   const fixture = TestBed.createComponent(IdentityPanel);
   fixture.componentRef.setInput('path', '/work/clinic');
+  fixture.componentRef.setInput('isOfStack', isOfStack);
   const page = fixture.nativeElement as HTMLElement;
   document.body.append(page);
   const settle = async () => {
@@ -216,6 +219,60 @@ describe('the identity sheet on screen', () => {
     expect(bridge.keepUsual).toHaveBeenCalledExactlyOnceWith('/work/clinic');
     expect(page.textContent).not.toContain('Take what is usual');
     expect(page.textContent).not.toContain('Every field is filled.');
+  });
+
+  const web = { name: 'web', description: { en: 'The <b>web</b>', fr: 'Le web' } };
+  const offered = { code: ['src', 'tests'], testCommand: ['npm', 'test'] };
+
+  it('has the person turn on the packs that they want, and shows what these say is usual', async () => {
+    const mine = { name: 'mine', description: { en: 'Mine' } };
+    const { bridge, open, page, press, row, set, settle } = await show({ ...started, packs: [mine, web] });
+    expect(row('code')).toBeNull();
+    await open('packs');
+    const toggles = [...page.querySelectorAll<HTMLInputElement>('.identity-form input[role="switch"]')];
+    expect(toggles.map(({ checked }) => checked)).toEqual([false, false]);
+    expect(page.querySelector('.identity-form')?.textContent).toContain('The <b>web</b>');
+    expect(page.querySelector('b')).toBeNull();
+    toggles[1]?.click();
+    await settle();
+    set({ ...started, values: { ...started.values, packs: ['core', 'web'] }, offered, packs: [mine, web] });
+    await press('Save');
+    expect(bridge.fillField).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'packs', 'core, web');
+    expect(row('code')?.textContent).toContain('to answer · usually: src, tests');
+    expect(row('testCommand')?.textContent).toContain('to answer · usually: npm test');
+    // What they had stays, and the neutral one with it.
+    await open('packs');
+    const again = [...page.querySelectorAll<HTMLInputElement>('.identity-form input[role="switch"]')];
+    expect(again.map(({ checked }) => checked)).toEqual([false, true]);
+    again[1]?.click();
+    await settle();
+    await press('Save');
+    expect(bridge.fillField).toHaveBeenLastCalledWith('/work/clinic', 'packs', 'core');
+  });
+
+  it('takes what is usual for the stack even when the rest is filled', async () => {
+    const { bridge, page, press, row, set } = await show({ ...started, missing: [], usual: {}, offered });
+    expect(page.textContent).toContain('Every field is filled.');
+    set({ ...started, values: offered, missing: [], usual: {} });
+    await press('Take what is usual for the rest');
+    expect(bridge.keepUsual).toHaveBeenCalledOnce();
+    // The person can still read it, and change it.
+    expect(row('testCommand')?.textContent).toContain('npm test');
+    expect(row('testCommand')?.textContent).not.toContain('to answer');
+  });
+
+  it.each([
+    ['en', 'What is usual for your stack', 'Take what is usual'],
+    ['fr', 'Ce qui est habituel pour votre stack', "Prendre l'habituel"],
+  ] as const)('is there after the kickoff only for what the packs say: %s', async (language, title, take) => {
+    const { bridge, page, press, set } = await show({ ...started, offered }, {}, language, true);
+    expect(page.querySelector('h2')?.textContent).toBe(title);
+    expect(page.querySelectorAll('.identity-row')).toHaveLength(2);
+    expect(page.textContent).not.toContain('git');
+    set(started);
+    await press(take);
+    expect(bridge.keepUsual).toHaveBeenCalledOnce();
+    expect(page.querySelector('dp-card')).toBeNull();
   });
 
   it.each([

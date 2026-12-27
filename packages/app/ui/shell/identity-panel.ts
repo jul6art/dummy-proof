@@ -13,11 +13,22 @@ import {
 import type { Identity, IdentityField, Outcome, Sheet } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
-import { type Choice, Choices, Field } from '../kit/inputs';
+import { type Choice, Choices, Field, Toggle } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
-import { aboutOf, choicesOf, fields, hintOf, labelOf, ordinary, valueText, wordsOf } from '../text/identity';
+import {
+  aboutOf,
+  choicesOf,
+  fields,
+  hintOf,
+  labelOf,
+  ofStack,
+  ordinary,
+  valueText,
+  wordsOf,
+} from '../text/identity';
 import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
 import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
 import { BRIDGE } from './preferences';
@@ -27,17 +38,23 @@ import { Workbench } from './workbench';
 /** The identity sheet of a project, that fills in as the person answers the agent. They can write in it themselves. */
 @Component({
   selector: 'dp-identity-panel',
-  imports: [Box, Button, Card, Choices, Field, LicenseTexts, Outside, T],
+  imports: [Box, Button, Card, Choices, Field, LicenseTexts, Outside, T, Toggle],
   template: `
+    @if (!isOfStack() || rows().length > 0) {
     <dp-card class="identity">
-      <h2 class="overline">{{ 'identity.title' | t }}</h2>
+      <h2 class="overline">{{ (isOfStack() ? 'identity.stack' : 'identity.title') | t }}</h2>
       @if (failed()) {
         <p class="failed" role="alert">{{ 'identity.failed' | t }}</p>
       }
       @if (refusal(); as refusal) {
         <p class="failed" role="alert">{{ refusal | t }}</p>
       }
-      @if (sheet(); as sheet) {
+      @if (isOfStack()) {
+        @if (hasUsual()) {
+          <button dpButton (click)="keepUsual()">{{ 'identity.stack.take' | t }}</button>
+        }
+        <p class="hint">{{ 'identity.stack.hint' | t }}</p>
+      } @else if (sheet(); as sheet) {
         @if (sheet.repository === 'none') {
           <p class="hint">{{ 'identity.repository.none' | t }}</p>
           @if (address(); as address) {
@@ -58,10 +75,13 @@ import { Workbench } from './workbench';
               {{ 'identity.kit.open' | t }}
             </button>
           }
-        } @else if (hasUsual()) {
+        }
+        @if (hasUsual()) {
           <button dpButton (click)="keepUsual()">{{ 'identity.usual' | t }}</button>
           <p class="hint">{{ 'identity.usual.hint' | t }}</p>
         }
+      }
+      @if (sheet(); as sheet) {
         <ul class="identity-rows">
           @for (row of rows(); track row.field) {
             <li>
@@ -69,6 +89,15 @@ import { Workbench } from './workbench';
                 <form class="identity-form" (submit)="$event.preventDefault(); save()" (keydown.escape)="close()">
                   @if (options(); as options) {
                     <dp-choices [label]="row.label" [options]="options" [(value)]="words" />
+                  } @else if (row.field === 'packs' && sheet.packs.length > 0) {
+                    @for (pack of sheet.packs; track pack.name) {
+                      <dp-toggle
+                        [label]="shown('packs', pack.name)"
+                        [hint]="aboutPack(pack.description)"
+                        [on]="names().includes(pack.name)"
+                        (onChange)="takePack(pack.name, $event)"
+                      />
+                    }
                   } @else {
                     <dp-field [label]="row.label" [(value)]="words" />
                   }
@@ -103,10 +132,13 @@ import { Workbench } from './workbench';
         </ul>
       }
     </dp-card>
+    }
   `,
 })
 export class IdentityPanel {
   readonly path = input.required<string>();
+  /** After the kickoff: only what the packs say is usual for the stack, as long as they say something. */
+  readonly isOfStack = input(false);
   /** The person wants to read the files the project starts with. */
   readonly openKit = output<void>();
   protected readonly kits: Record<NonNullable<Identity['kit']>, PlainKey> = {
@@ -127,9 +159,12 @@ export class IdentityPanel {
   private reads = 0;
 
   protected readonly rows = computed(() => {
-    const { values, missing, usual }: Sheet = this.sheet() ?? { values: {}, missing: [], usual: {} };
-    return fields.map((field) => {
-      const isMissing = missing.includes(field);
+    const { offered = {}, ...sheet } = this.sheet() ?? {};
+    const { values, missing, usual: its }: Sheet = { values: {}, missing: [], usual: {}, ...sheet };
+    const usual = { ...its, ...offered };
+    const isThere = (field: IdentityField) => field in offered || (!this.isOfStack() && field in values);
+    return [...(this.isOfStack() ? [] : fields), ...ofStack.filter(isThere)].map((field) => {
+      const isMissing = missing.includes(field) || field in offered;
       return {
         field,
         label: labelOf(field, this.translator),
@@ -171,7 +206,17 @@ export class IdentityPanel {
     const remote = this.sheet()?.values.remote;
     return typeof remote === 'string' ? remote : undefined;
   });
-  protected readonly hasUsual = computed(() => Object.keys(this.sheet()?.usual ?? {}).length > 0);
+  protected readonly hasUsual = computed(() => {
+    const { usual = {}, offered = {} } = this.sheet() ?? {};
+    return Object.keys({ ...usual, ...offered }).length > 0;
+  });
+  /** The packs that they have on, as the field says it. */
+  protected readonly names = computed(() =>
+    this.words()
+      .split(',')
+      .map((one) => one.trim())
+      .filter(Boolean),
+  );
   protected readonly isPublic = computed(() => {
     const { visibility, documents } = this.sheet()?.values ?? {};
     return visibility === 'public' && documents === 'repository';
@@ -212,11 +257,20 @@ export class IdentityPanel {
   }
 
   protected edit(field: IdentityField): void {
-    const { values, usual } = this.sheet() ?? { values: {}, usual: {} };
-    this.words.set(wordsOf(values[field] ?? usual[field]));
+    const { values = {}, usual = {}, offered = {} } = this.sheet() ?? {};
+    this.words.set(wordsOf(values[field] ?? usual[field] ?? offered[field]));
     this.refusal.set(undefined);
     this.editing.set(field);
     this.focus('.identity-form :is(input:checked, input)');
+  }
+
+  protected takePack(name: string, isOn: boolean): void {
+    const others = this.names().filter((one) => one !== name && one !== 'core');
+    this.words.set(['core', ...others, ...(isOn ? [name] : [])].join(', '));
+  }
+
+  protected aboutPack(description: Record<string, string>): string {
+    return drawn(this.translator.own(description));
   }
 
   protected close(): void {

@@ -3,6 +3,7 @@ import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
 import { log } from './gate.ts';
 import { all, check, type Identity, identityOf, placeOf } from './identity.ts';
+import { offeredOf, type PackSources } from './packs.ts';
 import { type Documents, keepDocuments, type Project, sheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
@@ -79,9 +80,12 @@ export async function fillIdentity(project: Project, given: Identity): Promise<v
   await alone(project.root, () => fillIn(project, given));
 }
 
-/** The person takes what is usual for all that is still missing. The license has none: they choose it. */
-export async function keepUsual(project: Project): Promise<void> {
-  await alone(project.root, async () => fillIn(project, (await identityOf(project)).usual));
+/** The person takes what is usual for all that is still missing, for their stack too. The license has none: they choose it. */
+export async function keepUsual(project: Project, sources?: PackSources): Promise<void> {
+  await alone(project.root, async () => {
+    const offered = sources ? await offeredOf(project, sources) : {};
+    await fillIn(project, { ...offered, ...(await identityOf(project)).usual });
+  });
 }
 
 /** The same, for the one who holds the project already, and has checked what is given. */

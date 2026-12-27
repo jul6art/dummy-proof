@@ -1,5 +1,5 @@
-import { realpath } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, realpath } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { adoptionOf } from './adoption.ts';
@@ -12,7 +12,16 @@ import { read } from './files.ts';
 import { isCommand } from './forms.ts';
 import { gateOf } from './gate.ts';
 import { gatesIn } from './guard.ts';
-import { fieldIn, fieldTakes, type IdentityField, isField, usualIn } from './identity.ts';
+import {
+  fieldIn,
+  fieldsOfPacks,
+  fieldTakes,
+  type Identity,
+  type IdentityField,
+  isField,
+  testFilesIn,
+  usualIn,
+} from './identity.ts';
 import { launchIn } from './launch.ts';
 import { type Lookups, lookupsIn, lookupsToAgree } from './lookups.ts';
 import { type Project, readSheet } from './project.ts';
@@ -31,6 +40,8 @@ export interface Pack {
   /** In each of its languages. */
   description: Record<string, string>;
   languages: string[];
+  /** What is usual for a project of its stack. It answers nothing: the person takes it, or says something else. */
+  usual: Identity;
   /** The boxes it adds to the gate of each stage, from 0 to 7. */
   stages: BoxTemplate[][];
   /** The ones it adds to the gate of each batch. */
@@ -71,6 +82,19 @@ async function readData(folder: string, path: string): Promise<Record<string, un
   }
 }
 
+/** What a pack says is usual, or nothing when a field is not for it, or cannot have this value. */
+function usualOf(given: unknown = {}): Identity | undefined {
+  const said = Object.entries(Object(given) as Record<string, unknown>);
+  const isIts = ([name, value]: [string, unknown]) =>
+    fieldsOfPacks.includes(name as IdentityField) && fieldTakes(name as IdentityField, value);
+  if (!said.every(isIts)) return undefined;
+  const usual = Object.fromEntries(said) as Identity;
+  const { code, testFiles } = usual;
+  // They are read together: a pattern that takes all the code leaves no test.
+  const isNone = testFiles && testFilesIn({ writes: { code }, tests: { files: testFiles } }).length === 0;
+  return isNone ? undefined : usual;
+}
+
 /** Reads a pack, and refuses it whole when one of its boxes could never be ticked, or would be without a proof. */
 export async function readPack(asked: string): Promise<Pack> {
   const folder = await realpath(asked).catch(() => undefined);
@@ -98,6 +122,8 @@ export async function readPack(asked: string): Promise<Pack> {
     if (missing) throw damaged(`In the pack ${name}, ${what} has no text in "${missing}"`);
   };
   checkTexts(description, 'the description');
+  const usual = usualOf(about.usual);
+  if (!usual) throw damaged(`In the pack ${name}, what is usual cannot be so`);
 
   const boxesOf = async (path: string): Promise<BoxTemplate[]> => {
     const data = await readData(folder, path);
@@ -201,6 +227,7 @@ export async function readPack(asked: string): Promise<Pack> {
     version,
     description: description as Record<string, string>,
     languages: languages.map(String),
+    usual,
     stages: await Promise.all(Array.from({ length: 8 }, (_, stage) => boxesOf(`stages/${stage}.yaml`))),
     batch: await boxesOf('batch.yaml'),
     gates: Object.fromEntries(
@@ -378,7 +405,7 @@ export function commandsOf(pack: Pack): { box: string; command: string[] }[] {
 }
 
 export interface PackSources {
-  /** The folder of the pack that ships with the product. */
+  /** The folder of the neutral pack. The other ones of the product are beside it, `pack-web` for the pack `web`. */
   core: string;
   /** The folder where the person puts the ones they take, each in a folder of its name. */
   packs: string;
@@ -392,18 +419,52 @@ export interface Packs extends Checklists {
   waiting?: Pack;
 }
 
+/** Where a pack is: with the product, or in the folder of the person. One of the product is the one that it says. */
+async function folderOf(name: string, { core, packs }: PackSources): Promise<string> {
+  const its = join(dirname(core), `pack-${name}`);
+  return (await read(its, 'pack.yaml').catch(() => undefined)) === undefined ? join(packs, name) : its;
+}
+
+/** The packs that a project can take, beside the neutral one. The ones that cannot be read are not there. */
+export async function packsToTake(sources: PackSources): Promise<Pick<Pack, 'name' | 'description'>[]> {
+  const namesIn = (folder: string) => readdir(folder).catch((): string[] => []);
+  const [beside, theirs] = await Promise.all([namesIn(dirname(sources.core)), namesIn(sources.packs)]);
+  const shipped = beside.flatMap((one) => (one.startsWith('pack-') ? [one.slice('pack-'.length)] : []));
+  const names = [...new Set([...shipped, ...theirs])].filter((name) => name !== 'core').sort();
+  const found = await Promise.all(
+    names.map(async (name) => {
+      const pack = await Promise.resolve(name)
+        .then((one) => folderOf(checkName(one), sources))
+        .then(readPack)
+        .catch(() => undefined);
+      return pack?.name === name ? [{ name, description: pack.description }] : [];
+    }),
+  );
+  return found.flat();
+}
+
+/** What the packs of a project say is usual, for the fields that nobody has filled. The last one that says it wins. */
+export async function offeredOf(project: Project, sources: PackSources): Promise<Identity> {
+  const sheet = await readSheet(project.root);
+  const { packs } = await takenIn(project, sources, sheet);
+  const said: Identity = Object.assign({}, ...packs.map(({ usual }) => usual));
+  return Object.fromEntries(
+    Object.entries(said).filter(([name]) => fieldIn(sheet, name as IdentityField) === undefined),
+  );
+}
+
 /** The neutral pack, the ones that the identity sheet names, then the one that the project carries. */
 async function takenIn(
   project: Project,
-  { core, packs: kept }: PackSources,
+  sources: PackSources,
   { packs: named }: Record<string, unknown>,
 ): Promise<{ packs: Pack[]; waiting?: Pack }> {
   const names = Array.isArray(named)
     ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
     : [];
-  const packs = [await readPack(core)];
+  const packs = [await readPack(sources.core)];
   for (const name of new Set(names)) {
-    const pack = await readPack(join(kept, name));
+    const pack = await readPack(await folderOf(name, sources));
     if (pack.name !== name)
       throw new EngineError('damaged', `The folder ${name} holds the pack ${pack.name}`);
     packs.push(pack);

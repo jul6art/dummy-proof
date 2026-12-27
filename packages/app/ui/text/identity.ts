@@ -71,6 +71,17 @@ export const fields: readonly IdentityField[] = (Object.keys(labels) as Identity
   (field) => !elsewhere.includes(field),
 );
 
+/** What a pack can say is usual for its stack. Shown once one says it, or once it is filled. */
+export const ofStack: readonly IdentityField[] = [
+  'code',
+  'testFiles',
+  'acceptance',
+  'testCommand',
+  'testReport',
+  'localStack',
+  'localAddress',
+];
+
 /** What is so for a field that nobody has to answer. */
 export const ordinary: Partial<Record<IdentityField, string>> = { goesOnline: 'yes', gates: 'secrets' };
 
@@ -150,7 +161,8 @@ const languages: readonly IdentityField[] = [
 ];
 
 export const hintOf = (field: IdentityField): PlainKey | undefined => {
-  if (field === 'interfaceLanguages' || field === 'packs') return 'identity.commas';
+  if (field === 'packs') return 'identity.packs';
+  if (field === 'interfaceLanguages') return 'identity.commas';
   if (field === 'work') return 'identity.work';
   return languages.includes(field) ? 'identity.languages' : undefined;
 };

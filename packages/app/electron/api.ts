@@ -503,6 +503,10 @@ export interface Identity extends Sheet {
   repository: 'own' | 'above' | 'none';
   /** Where the starter kit is, once the sheet is complete: to read, to commit, or in the repository. */
   kit?: 'waits' | 'approved' | 'committed';
+  /** What the packs of the project say is usual for its stack, of what nobody has filled. */
+  offered: Sheet['usual'];
+  /** The packs that it can take, beside the neutral one. */
+  packs: { name: string; description: Record<string, string> }[];
 }
 
 /**

@@ -212,6 +212,9 @@ export const fieldsOfStack: readonly IdentityField[] = [
   'localAddress',
 ];
 
+/** What a pack can say is usual, for the projects of its stack. The rest is for the person, whatever they build. */
+export const fieldsOfPacks: readonly IdentityField[] = [...fieldsOfStack, 'acceptance'];
+
 /** What the project has of its own to go online. Each one can stay empty: the person signs that step. */
 export const fieldsOfOnline: readonly IdentityField[] = [
   'deploymentFiles',

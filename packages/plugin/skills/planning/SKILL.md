@@ -61,7 +61,13 @@ runs. Ask for each choice with the tool `ask` and `about` set to `stack`: two or
 person, what each one costs them, and the one you recommend. What they use already, in the brief or in their house rules, comes
 first. Write each choice in the section of the stack, with its reason and its ruling.
 
-Then ask the fields of the identity sheet that the stack decides, in one call, `field` filled each time:
+When `identitySheet.packs` names one that is for this stack, and the project does not have it, ask that first, alone, with `field`
+set to `packs`, and `core, <name>` and `core` as options. It adds its boxes to the gates of what comes, and says what is usual for its
+stack. What it says is in `identitySheet.offered`: do not ask these fields. Tell the person that the app shows them beside the
+session, and that one button takes them all, or that they change one by a click. Go on once `state` has them in `values`.
+
+Then ask the fields of the identity sheet that the stack decides and that are still in `missing`, in one call, `field` filled each
+time:
 
 - `code`: the folders and the files the code and its tests are written in, with commas, `src, tests, package.json`. Name the
   files that stay at the root too: during the development, nothing else can be written.

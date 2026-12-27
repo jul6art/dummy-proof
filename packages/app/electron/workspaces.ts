@@ -49,6 +49,7 @@ import {
   noPushOf,
   note,
   noteTold,
+  offeredOf,
   openProject,
   outputOf,
   type PackSources,
@@ -56,6 +57,7 @@ import {
   type Place,
   type Project,
   packsOf,
+  packsToTake,
   pathInside,
   pendingOf,
   placeAtWork,
@@ -1601,11 +1603,15 @@ export class Workspaces {
   async identity(path: string): Promise<Identity | undefined> {
     const project = await this.open(path);
     if (!project) return undefined;
-    const [sheet, repository, { stage }] = await Promise.all([
+    const [its, repository, { stage }, offered, packs] = await Promise.all([
       identityOf(project),
       repositoryOf(project),
       readState(project),
+      // A pack that is not there any more is said where its boxes are read. The sheet is still there to be corrected.
+      offeredOf(project, this.packs).catch(() => ({})),
+      packsToTake(this.packs),
     ]);
+    const sheet = { ...its, offered, packs };
     if (stage !== 0 || sheet.missing.length > 0) return { ...sheet, repository };
     const { boxes } = await gateOf(project, { stage });
     const isTicked = (type: 'kit' | 'license') =>
@@ -1627,7 +1633,7 @@ export class Workspaces {
   }
 
   usual(path: string): Promise<Outcome> {
-    return this.act(path, keepUsual);
+    return this.act(path, (project) => keepUsual(project, this.packs));
   }
 
   repository(path: string, remote?: string): Promise<Outcome> {

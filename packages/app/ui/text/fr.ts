@@ -283,6 +283,12 @@ export const fr: Catalogue = {
   'identity.change': 'Modifier : {field}',
   'identity.save': 'Enregistrer',
   'identity.cancel': 'Annuler',
+  'identity.packs':
+    'Un paquet ajoute ses cases aux portes, et dit ce qui est habituel pour sa stack. Le neutre, « core », est toujours là.',
+  'identity.stack': 'Ce qui est habituel pour votre stack',
+  'identity.stack.take': "Prendre l'habituel",
+  'identity.stack.hint':
+    'Vos paquets le disent, et rien n’est pris sans vous. Un programme ne tourne qu’une fois que vous avez dit oui.',
   'identity.commas': 'Il peut y en avoir plusieurs, séparés par des virgules.',
   'identity.work': 'Un lot en cours se termine comme il a commencé : ce choix vaut pour le suivant.',
   'identity.languages': "Le code d'une langue, comme en, fr ou pt-BR.",

@@ -7,11 +7,14 @@ import {
   createProject,
   fill,
   gateOf,
+  identityOf,
+  offeredOf,
   packsOf,
+  packsToTake,
   readPack,
   waitingIn,
 } from '@dummy-proof/engine';
-import { agree } from '@dummy-proof/engine/person';
+import { agree, fillIdentity, keepUsual } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { folder, put, start } from './helpers/project.ts';
@@ -309,4 +312,71 @@ it('fills a template and runs nothing', () => {
   expect(fill(`# {{ name }}\n${code} {{name}}`, { name: '$& {{other}}', other: 'x' })).toBe(
     `# $& {{other}}\n${code} $& {{other}}`,
   );
+});
+
+describe('a pack of a stack', () => {
+  const usual = {
+    code: ['src', 'tests', 'package.json'],
+    testFiles: ['tests', 'src/**/*.test.ts'],
+    testCommand: ['npm', 'test'],
+    testReport: 'var/junit.xml',
+  };
+  const web = (more: object = {}) => ({ 'pack.yaml': { ...about, name: 'web', usual, ...more } });
+  /** The packs of the product, one beside the other, and the folder of the person. */
+  async function sources() {
+    const [product, kept] = [await folder(), await folder()];
+    await pack(
+      { 'pack.yaml': { ...about, name: 'core' }, 'batch.yaml': { boxes: [audit] } },
+      join(product, 'pack-core'),
+    );
+    await pack(web(), join(product, 'pack-web'));
+    return { core: join(product, 'pack-core'), packs: kept };
+  }
+
+  it('says what is usual for it, and the person takes it or says something else', async () => {
+    const from = await sources();
+    const project = await start();
+    expect(await offeredOf(project, from)).toEqual({});
+    await fillIdentity(project, { packs: ['core', 'web'], testReport: 'out/tests.xml' });
+    const { testReport: _, ...left } = usual;
+    expect(await offeredOf(project, from)).toEqual(left);
+    // Nothing of it is an answer yet.
+    expect((await identityOf(project)).values.code).toBeUndefined();
+    await keepUsual(project, from);
+    expect((await identityOf(project)).values).toMatchObject({ ...left, testReport: 'out/tests.xml' });
+    expect(await offeredOf(project, from)).toEqual({});
+    // Taking what is usual is not agreeing that a program runs: the person is asked, as for any other.
+    expect((await waitingIn(project, from))?.commands).toEqual([usual.testCommand]);
+  });
+
+  it('comes with the product, before one of the same name that the person has put in their folder', async () => {
+    const from = await sources();
+    const theirs = { ...about, usual: { code: ['lib'] } };
+    await pack({ 'pack.yaml': { ...theirs, name: 'web' } }, join(from.packs, 'web'));
+    await pack({ 'pack.yaml': { ...theirs, name: 'mine' } }, join(from.packs, 'mine'));
+    await pack({ 'pack.yaml': 'format: [' }, join(from.packs, 'broken'));
+    await writeFile(join(from.packs, '.DS_Store'), '');
+    const project = await start();
+    await fillIdentity(project, { packs: ['web'] });
+    expect(await offeredOf(project, from)).toEqual(usual);
+    const description = { en: 'A trial' };
+    expect(await packsToTake(from)).toEqual([
+      { name: 'mine', description },
+      { name: 'web', description },
+    ]);
+  });
+
+  it.each([
+    ['a field that is for the person', { license: 'MIT' }],
+    ['a field that nobody knows', { nothing: 'x' }],
+    ['a value that it cannot have', { code: ['../elsewhere'] }],
+    ['a command that is a line', { testCommand: 'npm test' }],
+    ['tests that are all the code', { code: ['src'], testFiles: ['src'] }],
+  ])('is refused with %s', async (_, wrong) => {
+    const refused = readPack(await pack(web({ usual: wrong })));
+    await expect(refused).rejects.toMatchObject({
+      code: 'damaged',
+      message: expect.stringContaining('what is usual'),
+    });
+  });
 });

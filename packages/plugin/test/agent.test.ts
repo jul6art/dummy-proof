@@ -1320,7 +1320,7 @@ it('has a skill for the planning, that asks for the fields of the stack and prov
   );
   expect(said[0]).toContain('"dummy-proof:planning" leads this stage');
   expect(read(said[1]).value.text).toContain('## The stack');
-  expect(read(said[2]).value.identitySheet).toEqual({ values: {}, missing: [...fieldsOfStack] });
+  expect(read(said[2]).value.identitySheet).toMatchObject({ values: {}, missing: [...fieldsOfStack] });
   // The specs, and nothing else.
   expect(said[3]).toBe('done');
   expect(said[4]).toContain('refused: "src/a.ts" is not written now');
@@ -1841,7 +1841,7 @@ it('has a skill for the kickoff, that speaks of fields and tools that exist', as
   );
   // The app has the agent begin for these ones: it asks for no other.
   expect(named.sort()).toEqual(
-    [...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote', 'goesOnline', 'gates'].sort(),
+    [...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote', 'goesOnline', 'gates', 'packs'].sort(),
   );
   const [tools = ''] = await play(project.root, [{ tools: true }]);
   for (const tool of ['state', 'ask', 'prove', 'kit', 'kit_propose']) {
@@ -1853,4 +1853,29 @@ it('has a skill for the kickoff, that speaks of fields and tools that exist', as
   expect((await play(project.root, session))[0]).toContain('"dummy-proof:kickoff" leads this stage');
   await goTo(project, 1);
   expect((await play(project.root, session))[0]).not.toContain('kickoff');
+});
+
+it('does not have the agent ask what a pack of the project says is usual for its stack', async () => {
+  const kept = await folder();
+  await mkdir(join(kept, 'lamp'));
+  const about = { format: 1, name: 'lamp', version: '1', languages: ['en'], description: { en: 'Lamps' } };
+  const usual = { code: ['lib'], testCommand: ['lamp', 'test'] };
+  await writeFile(join(kept, 'lamp/pack.yaml'), JSON.stringify({ ...about, usual }));
+  const env = { ...packs, DUMMY_PROOF_PACKS: kept };
+  const project = await start();
+  await goTo(project, 1);
+  const seen = async () => {
+    const [said] = await play(project.root, [{ call: 'state' }], { env });
+    return read(said).value.identitySheet as Record<string, unknown>;
+  };
+  const before = await seen();
+  expect(before.packs).toContainEqual({ name: 'lamp', description: { en: 'Lamps' } });
+  expect(before).toMatchObject({ missing: [...fieldsOfStack], offered: {} });
+  const theirs = 'packs: [lamp]\ntests: { report: out/t.xml }\n';
+  await appendFile(join(project.root, '.dummy-proof/project.yaml'), theirs);
+  expect(await seen()).toMatchObject({
+    values: { testReport: 'out/t.xml' },
+    offered: usual,
+    missing: ['testFiles', 'localStack', 'localAddress'],
+  });
 });

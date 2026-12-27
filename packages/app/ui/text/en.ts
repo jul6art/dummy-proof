@@ -282,6 +282,12 @@ export const en = {
   'identity.save': 'Save',
   'identity.cancel': 'Cancel',
   'identity.commas': 'Several of them, with commas between them.',
+  'identity.packs':
+    'A pack adds its boxes to the gates, and says what is usual for its stack. The neutral one, "core", is always there.',
+  'identity.stack': 'What is usual for your stack',
+  'identity.stack.take': 'Take what is usual',
+  'identity.stack.hint':
+    'Your packs say it, and nothing is taken without you. A program runs only once you have agreed to it.',
   'identity.work': 'A batch at work ends the way it started: this is for the next one.',
   'identity.languages': 'The code of a language, like en, fr or pt-BR.',
   'identity.usual': 'Take what is usual for the rest',

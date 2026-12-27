@@ -561,6 +561,24 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'own' } });
 });
 
+it('says which packs the project can take, and what the ones that it took say is usual for its stack', async () => {
+  const its = join(work, 'packs/lamp');
+  mkdirSync(its, { recursive: true });
+  const about = 'format: 1\nname: lamp\nversion: "1"\nlanguages: [en]\ndescription: { en: Lamps }\n';
+  writeFileSync(join(its, 'pack.yaml'), `${about}usual: { code: [lib], testReport: out/t.xml }\n`);
+  const lamp = { name: 'lamp', description: { en: 'Lamps' } };
+  const seen = await workspaces.identity(root);
+  expect(seen?.packs).toContainEqual(lamp);
+  expect(seen?.offered).toEqual({});
+  expect(await workspaces.fill(root, 'packs', 'core, lamp')).toBe('kept');
+  expect((await workspaces.identity(root))?.offered).toEqual({ code: ['lib'], testReport: 'out/t.xml' });
+  expect(await workspaces.usual(root)).toBe('kept');
+  expect(await workspaces.identity(root)).toMatchObject({ offered: {}, values: { code: ['lib'] } });
+  // It is not there any more: the sheet is, for the person to correct it.
+  rmSync(its, { recursive: true });
+  expect(await workspaces.identity(root)).toMatchObject({ offered: {}, values: { packs: ['core', 'lamp'] } });
+});
+
 it('shows the starter kit, writes what is approved and commits it with the message of the person', async () => {
   const folder = join(work, 'kit');
   mkdirSync(folder);
