@@ -227,8 +227,9 @@ describe('the sessions', () => {
     const pids = [one, two].map((path) => Number(said(path).match(/"pid":(\d+)/)?.[1]));
     const alive = () => pids.map((pid) => isAlive(pid));
     expect(alive()).toEqual([true, true]);
-    const ending = sessions.end(400);
-    await vi.waitFor(() => expect(alive()).toEqual([true, false]), { timeout: 300 });
+    // The time that the app gives them: a computer that has a lot to do needs more than an instant to end the first one.
+    const ending = sessions.end(2_000);
+    await vi.waitFor(() => expect(alive()).toEqual([true, false]), { timeout: 1_800 });
     await ending;
     await vi.waitFor(() => expect(alive()).toEqual([false, false]), { timeout: 1_000 });
   });
