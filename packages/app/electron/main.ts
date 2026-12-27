@@ -641,15 +641,15 @@ function serveSessions(
     if (!installed) return false;
     return workspaces.startAgain(path, (how) => replace(path, how, installed, true));
   });
+  workspaces.isDue = (path, stage) =>
+    isOther(choiceFor(path, stage), sessions.chosenFor(path), gauges.of(path));
   workspaces.again = async (path, stage, how) => {
-    const isDue = () => isOther(choiceFor(path, stage), sessions.chosenFor(path), gauges.of(path));
-    if (!isDue()) return false;
     const installed = await agentOf(path);
     if (!installed) return false;
     // It is led once it reads a message, as after any other stage.
     await replace(path, how, installed, false);
     // The one before may not have left: asked for once more, it would never end.
-    return !isDue();
+    return !workspaces.isDue(path, stage);
   };
   answer('project:gauges', (project) => gauges.of(list.check(project)));
   answer('session:printed', (project) => sessions.printed(list.check(project)));

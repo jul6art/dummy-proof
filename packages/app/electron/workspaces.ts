@@ -398,6 +398,9 @@ const isEarly = (one: Pending): boolean => Object.values(one).some((about) => Ob
 /** The agent is in the middle of a turn, or asks for a permission in it. */
 const inTurn: Doing[] = ['working', 'asking'];
 
+/** Longer than an agent takes to begin the turn of a message that was waiting for the end of the one before. */
+const untilTaken = 1_000;
+
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
   private readonly agreements: string;
@@ -473,9 +476,11 @@ export class Workspaces {
   unheldBy: (path: string) => void = () => {};
   /** Its agent plays each role itself, whatever the sheet says. */
   isAlone: (path: string) => boolean = () => false;
+  /** Whether the person chose something else for a stage than what its agent runs with. */
+  isDue: (path: string, stage: number) => boolean = () => false;
   /**
-   * Has the agent start again with what the person chose for a stage, when it runs with something else, and says whether it
-   * did. It goes on with its conversation, when something was said in it.
+   * Has the agent start again with what the person chose for a stage, and says whether it did. It goes on with its
+   * conversation, when something was said in it.
    */
   again: (path: string, stage: number, how: 'resume' | 'new') => Promise<boolean> = async () => false;
 
@@ -1451,12 +1456,18 @@ export class Workspaces {
     });
   }
 
-  /** Never while the person writes, nor when something goes on beside the agent: it would be lost. It is due, then. */
+  /**
+   * Whether it is not to be led now: it starts again, or is in another turn. Never while the person writes, nor when
+   * something goes on beside the agent: it would be lost. It is due, then.
+   */
   private async isStartedAgain(path: string, project: Project, stage: number): Promise<boolean> {
-    if (!this.hasAgent(path)) return false;
-    if (this.isWriting(path) || (await besideOf(project)) > 0) {
+    if (!this.hasAgent(path) || !this.isDue(path, stage)) return false;
+    // What the person typed during a turn is taken by the agent just after its end.
+    await new Promise((later) => setTimeout(later, untilTaken));
+    const isTaken = this.doing(path, await turnOf(project)) !== 'reading';
+    if (isTaken || this.isWriting(path) || (await besideOf(project)) > 0) {
       this.toSwitch.add(path);
-      return false;
+      return isTaken;
     }
     try {
       return await this.again(path, stage, (await hasTalked(project)) ? 'resume' : 'new');

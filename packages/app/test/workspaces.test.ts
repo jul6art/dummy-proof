@@ -1389,7 +1389,7 @@ it('starts a session again when nothing of it is lost, and never under the agent
 
 it('has the agent start again when the stage asks for something else, and leads it once', async () => {
   const again = vi.fn(async (_: string, stage: number) => stage === 1);
-  workspaces.again = again;
+  Object.assign(workspaces, { again, isDue: () => true });
   const say = vi.fn(() => true);
   workspaces.say = say;
   workspaces.hasAgent = () => true;
@@ -1480,9 +1480,37 @@ it('has the agent start again when the stage asks for something else, and leads 
   await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 5, 'resume'), soon);
 });
 
+it('does not cut the agent that takes a message of the person as its turn ends', async () => {
+  const again = vi.fn(async () => true);
+  const say = vi.fn(() => true);
+  let isDue = true;
+  Object.assign(workspaces, { again, isDue: () => isDue, hasAgent: () => true, say });
+  await workspaces.asked(root);
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  const lead = () => (workspaces as unknown as { lead(path: string): Promise<void> }).lead(root);
+  await lead();
+  // The person typed it during this turn: the agent takes it a moment after the end.
+  await note(project, 'Stop', { running: 0 });
+  await new Promise((done) => setTimeout(done, 400));
+  await note(project, 'UserPromptSubmit');
+  await new Promise((done) => setTimeout(done, 1_500));
+  expect(again).not.toHaveBeenCalled();
+  // It has answered: nothing would be lost any more.
+  await note(project, 'Stop', { running: 0 });
+  await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 0, 'resume'), soon);
+  expect(say).not.toHaveBeenCalled();
+  // With the same model, nobody waits for anything.
+  isDue = false;
+  await note(project, 'SessionStart', { source: 'resume' });
+  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), { timeout: 800, interval: 20 });
+  expect(again).toHaveBeenCalledOnce();
+});
+
 it('begins another conversation with the model of the stage when nothing was said in this one', async () => {
   const again = vi.fn(async () => true);
-  Object.assign(workspaces, { again, hasAgent: () => true, say: () => true });
+  Object.assign(workspaces, { again, isDue: () => true, hasAgent: () => true, say: () => true });
   await workspaces.starting(root);
   await note(project, 'SessionStart', { source: 'startup' });
   await (workspaces as unknown as { lead(path: string): Promise<void> }).lead(root);
