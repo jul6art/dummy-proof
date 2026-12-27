@@ -202,7 +202,7 @@ const problems = {
                   {{ (course.working ? 'records.stop' : 'records.stop.now') | t }}
                 </button>
               } @else if (canRun()) {
-                <button dpButton="primary" [disabled]="accepting() || toRun().length === 0" (click)="run()">{{ runText() }}</button>
+                <button dpButton="primary" [disabled]="accepting() || isLate() || toRun().length === 0" (click)="run()">{{ runText() }}</button>
               }
             }
           </div>
@@ -227,6 +227,8 @@ export class RecordsPage {
   protected readonly accepting = signal(false);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
+  /** The ones that were ticked when the board was read. */
+  private readonly readFor = signal<ReadonlySet<string> | undefined>(undefined);
   protected readonly isReturning = signal(false);
   private readonly shown = signal<string | undefined>(undefined);
   private lastTicked: string | undefined;
@@ -263,6 +265,8 @@ export class RecordsPage {
     const { course } = this.board() ?? {};
     return course !== undefined && !course.working && this.withStatus('accepted').length > 0;
   });
+  /** The ones that are ticked have changed, and what the button runs has not yet. */
+  protected readonly isLate = computed(() => this.readFor() !== this.picked());
   protected readonly toRun = computed(() => {
     const { range } = this.board() ?? {};
     return range && 'order' in range ? range.order : [];
@@ -503,6 +507,7 @@ export class RecordsPage {
     const found = await this.bridge.records(path, [...picked]).catch(() => undefined);
     if (read !== this.reads) return;
     this.board.set(found);
+    this.readFor.set(picked);
     this.failed.set(!found);
   }
 }

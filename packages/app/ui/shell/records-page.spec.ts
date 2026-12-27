@@ -111,6 +111,30 @@ describe('the board of the batches', () => {
     expect(started).toHaveBeenCalled();
   });
 
+  it('runs nothing while it still says the ones that were ticked before', async () => {
+    const { bridge, page, tick, boxes, settle } = await show(accepted(1), free);
+    await tick(0);
+    const run = [...page.querySelectorAll('button')].at(-1);
+    const { records } = bridge;
+    let answer = () => {};
+    const late = new Promise<void>((done) => {
+      answer = done;
+    });
+    const read = records.getMockImplementation();
+    records.mockImplementation(async (...given) => {
+      await late;
+      return read?.(...given);
+    });
+    boxes()[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(run?.textContent?.trim()).toBe('Run batch 2');
+    expect(run?.disabled).toBe(true);
+    answer();
+    await settle();
+    expect(run?.textContent?.trim()).toBe('Run batches 2, 3');
+    expect(run?.disabled).toBe(false);
+  });
+
   it('runs none when one of them needs another first', async () => {
     const waits = { waits: [{ batch: 'booking', needs: ['slots'] }] };
     const { page, tick } = await show(accepted(1), { ...free, range: waits });
