@@ -1582,8 +1582,7 @@ for (const [theme, language] of [
 
 test('where we are is read at this instant, and asks the agent nothing', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
-  const seen = await kickoff('seen');
-  const { root } = seen;
+  const root = test.info().outputPath('seen');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const commit = (subject: string) =>
     git(
@@ -1597,8 +1596,11 @@ test('where we are is read at this instant, and asks the agent nothing', async (
       '-m',
       subject,
     );
+  // The repository first: the project is compared with what it had as it started.
+  await mkdir(root);
   git('init', '-q');
   git('config', 'core.excludesFile', devNull);
+  const seen = await kickoff('seen');
   commit('The first one');
   await writeFile(join(root, 'plan.md'), 'The plan\n');
 

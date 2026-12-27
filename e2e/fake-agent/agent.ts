@@ -187,9 +187,9 @@ function talk(): void {
   };
 
   let turns: Promise<unknown> = Promise.resolve();
-  /** One turn after the other: a message that comes in the middle of one waits for its end, as with the real one. */
-  const take = (steps: () => object[]) => {
-    turns = turns.then(() => goOn(steps())).catch((error: Error) => print(`error: ${error.message}`));
+  /** One turn after the other: what is typed in the middle of one waits for its end, as with the real one. */
+  const inTurn = (turn: () => Promise<unknown>) => {
+    turns = turns.then(turn).catch((error: Error) => print(`error: ${error.message}`));
   };
 
   const answer = (): void => {
@@ -214,7 +214,8 @@ function talk(): void {
         if (line === Number(rest)) clearInterval(flow);
       }, 1);
     } else if (message.startsWith('{')) {
-      act(JSON.parse(message)).then(print, (error: Error) => print(`error: ${error.message}`));
+      const step = JSON.parse(message) as Record<string, unknown>;
+      inTurn(async () => print(await act(step)));
     } else if (message === 'work') {
       working = true;
       print('working');
@@ -227,16 +228,18 @@ function talk(): void {
       loaded?.close();
       stdin.setRawMode(false).pause();
     } else {
-      print(`received ${JSON.stringify(message.split('\r'))}`);
       const typed = message;
-      take(() => doneFor(typed));
+      inTurn(() => {
+        print(`received ${JSON.stringify(typed.split('\r'))}`);
+        return goOn(doneFor(typed));
+      });
     }
     message = '';
   };
 
   const session = process.argv.indexOf('--session-id');
   const prompt = session < 0 ? undefined : process.argv[session + 2];
-  take(() => [...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]);
+  inTurn(() => goOn([...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]));
   stdin.setRawMode(true).setEncoding('utf8');
   stdin.on('data', (typed: string) => {
     keys += typed;
