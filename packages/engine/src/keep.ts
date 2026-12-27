@@ -123,7 +123,15 @@ const about = {
 async function addBox(project: Project, { box }: RuleProposed, sources: PackSources): Promise<void> {
   if (!box) return;
   const { root } = project;
-  if ((await packsOf(project, sources)).waiting) throw new EngineError('changed', 'The pack has changed');
+  const { waiting, stages, batch } = await packsOf(project, sources);
+  if (waiting) throw new EngineError('changed', 'The pack has changed');
+  if ([...stages.flat(), ...batch].some(({ id }) => id === box.id))
+    throw new EngineError('exists', `There is a box "${box.id}" already`);
+  const path = `${ownFolder}/batch.yaml`;
+  const text = await read(root, path);
+  const document = text === undefined ? undefined : parseDocument(text);
+  if (document && document.errors.length > 0)
+    throw new EngineError('damaged', `Not a file of a pack: ${path}`);
   if ((await read(root, `${ownFolder}/pack.yaml`)) === undefined) {
     const pack = {
       format: 1,
@@ -134,12 +142,8 @@ async function addBox(project: Project, { box }: RuleProposed, sources: PackSour
     };
     await write(root, `${ownFolder}/pack.yaml`, stringify(pack, format));
   }
-  const path = `${ownFolder}/batch.yaml`;
-  const text = await read(root, path);
-  if (text === undefined) await write(root, path, stringify({ boxes: [box] }, format));
+  if (!document) await write(root, path, stringify({ boxes: [box] }, format));
   else {
-    const document = parseDocument(text);
-    if (document.errors.length > 0) throw new EngineError('damaged', `Not a file of a pack: ${path}`);
     if (document.has('boxes')) document.addIn(['boxes'], document.createNode(box));
     else document.set('boxes', document.createNode([box]));
     await write(root, path, document.toString(format));
@@ -153,6 +157,15 @@ async function addBox(project: Project, { box }: RuleProposed, sources: PackSour
   }));
 }
 
+async function writeRule({ before, after }: RuleRead, { root, path }: At): Promise<void> {
+  const change = async () => {
+    if ((await read(root, path)) !== before)
+      throw new EngineError('changed', 'This file has changed since it was read');
+    await write(root, path, after);
+  };
+  await alone(root, change, { path: `${path}.lock` });
+}
+
 /**
  * The word of the person on a rule: it is written where they read it, with its box if they want it, or it is left. Says
  * where it is.
@@ -164,37 +177,29 @@ export async function answerRule(
   own?: string,
 ): Promise<{ file: string; line: number } | undefined> {
   const { root } = project;
-  const one = await ruleToRead(project, own);
-  if (one?.print !== print) throw new EngineError('changed', 'This rule has changed since it was read');
-  const at = new Date().toISOString();
-  const { remark, rule, file, line } = one;
-  const isBoxed = isKept && hasBox && one.box !== undefined;
-  const said = {
-    at,
-    by: 'the person',
-    act: 'rule',
-    request: idNow(at),
-    remark: remark.id,
-    rule,
-    isKept,
-    // The place of a file of theirs is not for the project to know.
-    ...(isKept ? (remark.scope === 'project' ? { scope: 'project', file, line } : { scope: 'all' }) : {}),
-    ...(isBoxed ? { box: one.box?.id } : {}),
-  };
-  if (isKept && remark.scope === 'all') {
-    const { root: folder, path } = await placeOf(project, 'all', own);
-    await alone(folder, () => write(folder, path, one.after), { path: `${path}.lock` });
-  }
-  await alone(root, async () => {
-    if (isKept && remark.scope === 'project') {
-      if ((await read(root, projectRules)) !== one.before)
-        throw new EngineError('changed', 'This file has changed since it was read');
-      await write(root, projectRules, one.after);
-    }
+  return alone(root, async () => {
+    const one = await ruleToRead(project, own);
+    if (one?.print !== print) throw new EngineError('changed', 'This rule has changed since it was read');
+    const at = new Date().toISOString();
+    const { remark, rule, file, line } = one;
+    const isBoxed = isKept && hasBox && one.box !== undefined;
+    // The rule is the last one: a box that is not taken leaves no rule behind it, that a second yes would write again.
     if (isBoxed) await addBox(project, one, sources);
-    await append(root, personFile, said);
+    if (isKept) await writeRule(one, await placeOf(project, remark.scope, own));
+    await append(root, personFile, {
+      at,
+      by: 'the person',
+      act: 'rule',
+      request: idNow(at),
+      remark: remark.id,
+      rule,
+      isKept,
+      // The place of a file of theirs is not for the project to know.
+      ...(isKept ? (remark.scope === 'project' ? { scope: 'project', file, line } : { scope: 'all' }) : {}),
+      ...(isBoxed ? { box: one.box?.id } : {}),
+    });
     await log(project, 'rule', { remark: remark.id, isKept, hasBox: isBoxed });
     if (isKept && remark.scope === 'project') await takeFiles(project, [projectRules]);
+    return isKept ? { file, line } : undefined;
   });
-  return isKept ? { file, line } : undefined;
 }

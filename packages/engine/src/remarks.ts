@@ -66,6 +66,9 @@ function checkRule(rule: unknown): string {
   const text = typeof rule === 'string' ? rule.trim() : '';
   if (!text || text.length > longestRule || /[\r\n]/.test(text) || text.includes('<!--'))
     throw new EngineError('damaged', `A rule is one sentence, of ${longestRule} characters at most`);
+  // Neither a block of code that would take the rest of the document, nor words that are not read in their order.
+  if (/^(```|~~~)/.test(text) || /[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(text))
+    throw new EngineError('damaged', 'A rule is a plain sentence');
   if (looksSecret(text)) throw new EngineError('secret', 'This rule holds what looks like a key');
   return text;
 }
@@ -134,32 +137,37 @@ export function withRule(
   rule: string,
   language: 'en' | 'fr',
 ): { text: string; line: number } {
-  const end = before.includes('\r\n') ? '\r\n' : '\n';
-  const lines = before.split(/\r?\n/);
-  const item = `- ${rule}`;
+  const lines = before.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const isTitle = (one: string) => Object.values(titles).some((title) => one.trim() === `## ${title}`);
-  // A title in a block of code is not one.
-  let isCode = false;
+  // A title in a block of code is not one. A block ends with the marks that it began with, or with more of them.
+  let code = '';
   let start = -1;
-  let stop = lines.length;
+  let at = lines.length;
   for (const [i, one] of lines.entries()) {
-    if (/^\s*(```|~~~)/.test(one)) isCode = !isCode;
-    if (isCode) continue;
-    if (start < 0 && isTitle(one)) start = i;
-    else if (start >= 0 && /^#{1,2} /.test(one)) {
-      stop = i;
+    const [, marks = '', more = ''] = /^\s*(`{3,}|~{3,})(.*)/.exec(one) ?? [];
+    if (code) {
+      if (marks.startsWith(code) && !more.trim()) code = '';
+      continue;
+    }
+    if (marks) code = marks;
+    else if (start < 0 && isTitle(one)) start = i;
+    else if (start >= 0 && /^#{1,6}\s/.test(one)) {
+      at = i;
       break;
     }
   }
-  if (start < 0) {
-    const body = before.replace(/\s+$/, '');
-    const head = `${body}${body ? `${end}${end}` : ''}## ${titles[language]}${end}${end}`;
-    return { text: `${head}${item}${end}`, line: head.split(/\r?\n/).length };
-  }
-  let at = stop;
-  while (at > start + 1 && lines[at - 1]?.trim() === '') at--;
-  const its = at === start + 1 ? ['', item] : [item];
-  lines.splice(at, 0, ...its);
-  const text = lines.join(end);
-  return { text: /\n$/.test(text) ? text : `${text}${end}`, line: at + its.length };
+  if (start >= 0) while (at > start + 1 && !lines[at - 1]?.trim()) at--;
+  const last = lines[at - 1];
+  // As the line before it ends, or as the first one does.
+  const end = /\r\n$/.test(last?.endsWith('\n') ? last : (lines[0] ?? '')) ? '\r\n' : '\n';
+  const its =
+    start >= 0
+      ? [...(at === start + 1 ? [''] : [])]
+      : [...(last?.trim() ? [''] : []), `## ${titles[language]}`, ''];
+  const added = [...its, `- ${rule}`].map((one) => `${one}${end}`).join('');
+  const isCut = last !== undefined && !last.endsWith('\n');
+  return {
+    text: `${lines.slice(0, at).join('')}${isCut ? end : ''}${added}${lines.slice(at).join('')}`,
+    line: at + its.length + 1,
+  };
 }

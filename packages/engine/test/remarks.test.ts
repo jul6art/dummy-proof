@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   createProject,
@@ -134,7 +134,7 @@ describe('a rule that the agent proposes', () => {
       ['', '## Rules to keep\n\n- It holds.\n', 3],
       [
         '# A\n\n## Rules to keep\n\n- One.\n\n## Next\n\nB',
-        '# A\n\n## Rules to keep\n\n- One.\n- It holds.\n\n## Next\n\nB\n',
+        '# A\n\n## Rules to keep\n\n- One.\n- It holds.\n\n## Next\n\nB',
         6,
       ],
       [
@@ -144,6 +144,32 @@ describe('a rule that the agent proposes', () => {
       ],
       ['```\n## Rules to keep\n```\n', '```\n## Rules to keep\n```\n\n## Rules to keep\n\n- It holds.\n', 7],
       ['## Rules to keep\n', '## Rules to keep\n\n- It holds.\n', 3],
+      ['## Rules to keep\n\n- One.', '## Rules to keep\n\n- One.\n- It holds.\n', 4],
+      // Ends of lines of two kinds, and what is empty at the end.
+      [
+        '# A\r\n\nText\n## Rules to keep\n\n- One.\n',
+        '# A\r\n\nText\n## Rules to keep\n\n- One.\n- It holds.\n',
+        7,
+      ],
+      ['Text  \n\n\n', 'Text  \n\n\n## Rules to keep\n\n- It holds.\n', 6],
+      ['Text  ', 'Text  \n\n## Rules to keep\n\n- It holds.\n', 5],
+      // Not under a smaller title of the part.
+      [
+        '## Rules to keep\n\n- One.\n\n### Notes\n\nText\n',
+        '## Rules to keep\n\n- One.\n- It holds.\n\n### Notes\n\nText\n',
+        4,
+      ],
+      // A block of code that holds the marks of another one.
+      [
+        '````\n```\n## Rules to keep\n```\n````\n',
+        '````\n```\n## Rules to keep\n```\n````\n\n## Rules to keep\n\n- It holds.\n',
+        9,
+      ],
+      [
+        '```\n~~~\n```\n\n## Rules to keep\n\n- One.\n',
+        '```\n~~~\n```\n\n## Rules to keep\n\n- One.\n- It holds.\n',
+        8,
+      ],
     ] as const) {
       await write(before);
       await keepRemark(project, remark);
@@ -166,6 +192,8 @@ describe('a rule that the agent proposes', () => {
       { remark: id, rule: 'One\n\n## Another title' },
       { remark: id, rule: 'It holds <!-- from here' },
       { remark: id, rule: 'a'.repeat(501) },
+      { remark: id, rule: '``` sh' },
+      { remark: id, rule: 'Never open \u202Egnp.exe\u202C' },
       { remark: id, rule: `The key is sk-${'a'.repeat(30)}` },
       // They want none.
       { remark: id, rule, box: proof },
@@ -196,11 +224,44 @@ describe('the box of a rule', () => {
     // They have agreed to it by saying yes: it does not ask them again.
     expect(waiting).toBeUndefined();
     expect(await waitingIn(project, sources)).toBeUndefined();
+    // Its command too, that they read with it.
+    const agreed = JSON.parse(await readFile(String(project.agreements), 'utf8'));
+    expect(JSON.stringify(agreed)).toContain(JSON.stringify(command));
     const theirs = ['footer-signature', 'no-inline-style'];
     expect(batch.filter(({ id }) => theirs.includes(id))).toMatchObject([
       { id: 'footer-signature', label: proof.label, expects: proof.expects },
       { id: 'no-inline-style', expects: { type: 'file', contains: 'No inline style' } },
     ]);
+  });
+
+  it('leaves no rule behind it when it cannot be taken, and none twice', async () => {
+    const project = await planned();
+    const own = join(await folder(), 'rules.md');
+    await writeFile(own, '# Mine\n');
+    const pack = join(project.root, '.dummy-proof/pack');
+    for (const scope of ['project', 'all'] as const) {
+      await keepRemark(project, { ...remark, scope });
+      await proposeRule(project, { remark: await idOf(project), rule, box: proof }, sources);
+      const { print = '', line } = (await ruleToRead(project, own)) ?? {};
+      const said = await text(project, 'person.jsonl');
+      const answer = () => answerRule(project, sources, { print, isKept: true, hasBox: true }, own);
+      await mkdir(pack);
+      await writeFile(
+        join(pack, 'pack.yaml'),
+        'format: 1\nname: came\nversion: "1"\nlanguages: [en, fr]\ndescription: { en: a, fr: a }\n',
+      );
+      // It came with the project since then, and it waits for them.
+      for (const _ of [1, 2]) await expect(answer()).rejects.toMatchObject({ code: 'changed' });
+      expect([await documentOf(project), await readFile(own, 'utf8')]).toEqual([about, '# Mine\n']);
+      expect(await text(project, 'person.jsonl')).toBe(said);
+      await rm(pack, { recursive: true });
+      expect(await answer()).toMatchObject({ line });
+      const words = scope === 'project' ? await documentOf(project) : await readFile(own, 'utf8');
+      expect(words.split(rule)).toHaveLength(2);
+      // Back to what it was, for the other one.
+      await rm(pack, { recursive: true });
+      await writeFile(join(project.root, 'CLAUDE.md'), about);
+    }
   });
 
   it('is not added when the person wants the rule alone', async () => {
