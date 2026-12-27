@@ -197,6 +197,11 @@ it('does not take the end of an agent of the agent itself for the end of one tha
   await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
   await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
   expect(await besideOf(project)).toBe(0);
+  // Nobody told the end of one, and the turn ended with none: the next time, it is one that works.
+  await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-2' });
+  await note(project, 'Stop', { running: 0 });
+  await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-2' });
+  expect(await besideOf(project)).toBe(1);
 });
 
 it('knows whether there is a conversation to go on with', async () => {

@@ -38,7 +38,11 @@ export async function besideOf(project: Project): Promise<number> {
       if (id !== undefined) seen.add(id);
     } else if (event === 'session/SubagentStop') {
       if (id === undefined || seen.delete(id)) running = Math.max(0, running - 1);
-    } else if (event === 'session/Stop' && typeof said === 'number') running = said;
+    } else if (event === 'session/Stop' && typeof said === 'number') {
+      running = said;
+      // The end of one was never told: under the same name, it works again.
+      if (said === 0) seen.clear();
+    }
   }
   return running;
 }
