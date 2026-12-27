@@ -571,7 +571,8 @@ export const fr: Catalogue = {
   'reason.unreadable-report': 'son rapport est illisible',
   'reason.no-test': "aucun test n'a tourné",
   'reason.red-tests': '{text}, {red} en échec',
-  'reason.not-exercised': "les tests sont verts, et n'exécutent aucune ligne de : {files}",
+  'reason.not-exercised':
+    "les tests sont verts, et n'exécutent rien de ces fichiers, ou ne font que les charger : {files}",
   'reason.fewer-tests': '{text}, moins que {atLeast}',
   'reason.skipped-tests': '{text}, et les tests sautés sont refusés ici',
   'reason.not-printed': "elle n'a pas affiché ce qui était attendu",

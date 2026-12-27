@@ -311,7 +311,7 @@ describe('the line under a box', () => {
       'which files no test runs',
       { last: proof({ expected: lines, reason: 'not-exercised', files: ['src/a.ts', 'src/b.ts'] }) },
       'failed',
-      'the tests are green, and run no line of: src/a.ts, src/b.ts · 4 min ago',
+      'the tests are green, and run nothing of these files, or only load them: src/a.ts, src/b.ts · 4 min ago',
     ],
     [
       'that no logo was asked for',

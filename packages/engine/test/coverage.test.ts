@@ -16,6 +16,12 @@ import { box, put, text } from './helpers/project.ts';
 import { agreeTo, git, node, reasonFor, repository, script } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
+/** The same, of a file that has functions: how many times each one ran. */
+const withFunctions = (one: string, ...calls: number[]) =>
+  one.replace(
+    'DA:',
+    `${calls.map((_, i) => `FN:${i + 1},f${i}\n`).join('')}${calls.map((n, i) => `FNDA:${n},f${i}\n`).join('')}DA:`,
+  );
 const record = (path: string, ...hits: number[]) =>
   `TN:\nSF:${path}\n${hits.map((one, i) => `DA:${i + 1},${one}\n`).join('')}LF:${hits.length}\nend_of_record\n`;
 
@@ -37,15 +43,21 @@ describe('a report of the lines that ran', () => {
   it('is read, whatever else it holds, and the records of one file are read together', () => {
     const text = `${record('src/a.ts', 0, 2)}${record('src/b.ts', 0, 0)}${record('src/types.ts')}${record('src/b.ts', 0, 1, 0)}`;
     expect([...(measuredIn(`${text}\n`) ?? [])]).toEqual([
-      ['src/a.ts', { lines: 2, ran: 1 }],
-      ['src/b.ts', { lines: 5, ran: 1 }],
-      ['src/types.ts', { lines: 0, ran: 0 }],
+      ['src/a.ts', { lines: 2, ran: 1, functions: 0, called: 0 }],
+      ['src/b.ts', { lines: 5, ran: 1, functions: 0, called: 0 }],
+      ['src/types.ts', { lines: 0, ran: 0, functions: 0, called: 0 }],
     ]);
+    const its = { functions: 3, called: 1 };
+    expect(measuredIn(withFunctions(record('a.ts', 1), 0, 2, 0))?.get('a.ts')).toMatchObject(its);
+    // The form of the last versions of lcov.
+    const last =
+      'SF:a.ts\nFNL:0,1,3\nFNA:0,0,f\nFNL:1,5\nFNA:1,4,g\nFNL:2,6\nFNA:2,0,h\nDA:1,1\nend_of_record\n';
+    expect(measuredIn(last)?.get('a.ts')).toMatchObject(its);
     const windows = record('src\\a.ts', 1).replaceAll('\n', '\r\n');
-    expect(measuredIn(windows)?.get('src/a.ts')).toEqual({ lines: 1, ran: 1 });
+    expect(measuredIn(windows)?.get('src/a.ts')).toMatchObject({ lines: 1, ran: 1 });
     // A sum can follow the count, and a tool that knows no better writes a count under zero.
     const odd = measuredIn('SF:a\nDA:1,3,Zm9v\nDA:2,-1\nDA:3,=====\nend_of_record');
-    expect(odd?.get('a')).toEqual({ lines: 3, ran: 1 });
+    expect(odd?.get('a')).toMatchObject({ lines: 3, ran: 1 });
     // Tests that run nothing.
     expect(measuredIn('')?.size).toBe(0);
   });
@@ -54,6 +66,7 @@ describe('a report of the lines that ran', () => {
     ['cut short', record('a.ts', 1).replace('end_of_record\n', '')],
     ['something else', '{"total": 100}'],
     ['a line of no file', 'DA:1,1\nend_of_record\n'],
+    ['a function of no file', 'FN:1,f\nend_of_record\n'],
     ['a file that starts in another', 'SF:a\nDA:1,1\nSF:b\nend_of_record\n'],
   ])('is not one: %s', (_, text) => {
     expect(measuredIn(text)).toBeUndefined();
@@ -64,6 +77,12 @@ describe('a proof by the lines that the tests ran', () => {
   it.each<[string, Expected, string | undefined]>([
     ['a line ran', measured(record('code/a.ts', 0, 1)), undefined],
     ['no line ran', measured(record('code/a.ts', 0, 0)), 'not-exercised'],
+    [
+      'a file that was only loaded',
+      measured(withFunctions(record('code/a.ts', 1, 0), 0, 0)),
+      'not-exercised',
+    ],
+    ['a file with a function that ran', measured(withFunctions(record('code/a.ts', 1, 1), 0, 1)), undefined],
     ['a file that the report does not name', measured(record('code/b.ts', 1)), 'not-exercised'],
     ['a file that has no line to run', measured(record('code/a.ts')), undefined],
     ['a file that the box leaves out', measured('', { except: ['code/a.ts'] }), undefined],

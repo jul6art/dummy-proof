@@ -26,8 +26,8 @@ export type Expected =
       minutes?: number;
     }
   /**
-   * Tests that are green, and that run a line at least of each file of the product that the batch has changed: at a stage, of
-   * each one that it has. `of`: which files have lines to run, as patterns, and `except`, which of them are not asked for.
+   * Tests that are green, and that run something of each file of the product that the batch has changed: at a stage, of each
+   * one that it has. When a file has functions, one of them ran: to load it is not enough. `of`: which files have lines to run, as patterns, and `except`, which of them are not asked for.
    * `lines`: the report that says it, in the format of lcov, an `.info` file that is removed before each run like the other.
    */
   | {

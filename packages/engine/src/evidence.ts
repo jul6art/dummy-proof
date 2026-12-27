@@ -28,7 +28,7 @@ import { type Found, secretsLeft, secretsOfCommits } from './guard.ts';
 import { acceptancePlace, type IdentityField, identityOf, isOfProduct } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
-import { type Measured, measuredIn } from './lcov.ts';
+import { isExercised, type Measured, measuredIn } from './lcov.ts';
 import { licenseIn } from './licenses.ts';
 import { type Standing, standingOf } from './lookups.ts';
 import {
@@ -72,7 +72,7 @@ const reasons = [
   'red-tests',
   'fewer-tests',
   'skipped-tests',
-  /** The tests run no line of these files. */
+  /** The tests run nothing of these files, or only load them. */
   'not-exercised',
   'not-printed',
   /** It did not say how many are filled in. */
@@ -553,7 +553,7 @@ async function toExercise(
   return its.filter((_, i) => isThere[i]);
 }
 
-/** A file that the report does not name was run by no test, as one that has no line that ran. */
+/** A file that the report does not name was run by no test, as one that was only loaded. */
 const coverage: Read<'coverage'> = async (root, { type: _, of, except, ...expected }, context) => {
   const evidence = await suite(root, expected, context);
   if (evidence.reason) return evidence;
@@ -570,8 +570,8 @@ const coverage: Read<'coverage'> = async (root, { type: _, of, except, ...expect
     if (name) seen.set(name, one);
   }
   const idle = files.filter((name) => {
-    const { lines, ran } = seen.get(name) ?? { lines: 1, ran: 0 };
-    return lines > 0 && ran === 0;
+    const its = seen.get(name);
+    return !its || !isExercised(its);
   });
   const read = { ...evidence, report: digest(written) };
   return idle.length > 0 ? { ...read, reason: 'not-exercised', files: idle.slice(0, 5) } : { ...read, files };
