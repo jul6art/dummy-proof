@@ -64,11 +64,12 @@ export interface Fault {
 }
 export type FaultSeen = Fault & Pick<Shot, 'screen' | 'device' | 'theme'>;
 
-/** What the tool found on the images of a batch, that the app signs: nobody else can say that there is nothing. */
+/** What a tool found on the images that were taken with it. */
 export interface Measured {
   tool: string;
-  batch: string;
-  images: Record<string, string>;
+  /** Which one it said it is, and the mark of what the project had in that file. */
+  version: string;
+  print: string;
   faults: FaultSeen[];
 }
 
@@ -93,8 +94,10 @@ export interface Screens {
   screens: Screen[];
   /** Every one that the app has shown to the person: the batch does not take one off its list without a word. */
   shown?: Dropped[];
+  /** The app signs all of it: the images, and what was found on them, are the ones of this code. */
   taken?: {
     at: string;
+    batch: string;
     /** The mark of the code as it was. */
     tree: string;
     images: Shot[];
@@ -165,21 +168,14 @@ export function isFault(value: unknown): value is Fault {
   );
 }
 
-/** What a tool found on these images, when the app said it: a file that a program wrote says nothing. */
-export async function measuredOn(
-  root: string,
-  batch: string,
-  { images, measured }: NonNullable<Screens['taken']>,
-  tool: string,
-): Promise<FaultSeen[] | undefined> {
-  if (!measured || !(await isOfApp(root, measured))) return undefined;
-  const isOfThese =
-    measured.tool === tool &&
-    measured.batch === batch &&
-    isDeepStrictEqual(measured.images, marksOf(images)) &&
-    Array.isArray(measured.faults) &&
-    measured.faults.every(isFault);
-  return isOfThese ? measured.faults : undefined;
+/** The file of a tool is one of a library, all in one. */
+export const longestTool: number = 8 * 1024 * 1024;
+
+/** What this tool found on these images. */
+export function measuredBy(tool: string, { measured }: NonNullable<Screens['taken']>): Measured | undefined {
+  const { version, print, faults } = measured ?? {};
+  const isGood = typeof version === 'string' && typeof print === 'string' && Array.isArray(faults);
+  return measured?.tool === tool && isGood && faults.every(isFault) ? measured : undefined;
 }
 
 /** What a batch says of its screens since it was started the last time, or nothing yet. */
@@ -372,7 +368,8 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
   const isAsIs = async ({ path, print }: Shot) =>
     (await digestOf(await inside(root, path)).catch(() => undefined)) === print;
   // They were shown some, and there is none any more: there is nothing to take, and that is for them to see.
-  const taken = screens.length > 0 ? said.taken : { at: said.at, tree: tree ?? '', images: [], blocked: [] };
+  const none = { at: said.at, batch, tree: tree ?? '', images: [], blocked: [] };
+  const taken = screens.length > 0 ? said.taken : none;
   const themes = await themesOf(project);
   const isWhole = (images: Shot[]) =>
     screens.every(({ id }) =>
@@ -384,9 +381,13 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
     );
   const isThere =
     taken &&
-    (taken.tree === tree || screens.length === 0) &&
+    (screens.length === 0 ||
+      (taken.tree === tree &&
+        taken.batch === batch &&
+        taken.at > wanted &&
+        // What a program wrote there says nothing: the app takes them once more.
+        (await isOfApp(root, taken)))) &&
     isWhole(taken.images) &&
-    (taken.at > wanted || screens.length === 0) &&
     (await Promise.all(taken.images.map(isAsIs))).every(Boolean);
   if (!isThere) {
     const isLast = failed && failed.tree === tree && failed.at > wanted;

@@ -89,11 +89,9 @@ export class ProofSheet {
       const count = Math.max(
         ...all.filter((one) => one.rule === rule && one.screen === screen).map((one) => one.count),
       );
-      const at = this.translator.text(count === 1 ? 'sheet.fault.one' : 'sheet.fault', {
-        screen,
-        count,
-        where,
-      });
+      const key = !where ? 'sheet.fault.nowhere' : count === 1 ? 'sheet.fault.one' : 'sheet.fault';
+      // On the page as a whole, there is no place to name.
+      const at = !where && count === 1 ? screen : this.translator.text(key, { screen, count, where });
       return { rule: drawn(rule), about: drawn(about), at: drawn(at) };
     });
   });

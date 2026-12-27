@@ -240,6 +240,8 @@ describe('the proof of a box', () => {
       on('Agenda', 'phone', { ...contrast, where: '.hint', count: 3 }),
       on('Agenda', 'phone', { ...label, where: '#day\u202e' }),
       on('Home', 'phone', { ...contrast, where: 'nav > a' }),
+      on('Home', 'phone', { ...label, where: '' }),
+      on('Terms', 'phone', { ...label, where: '', count: 2 }),
     ];
     const last = {
       at: '2026-12-27T10:00:00Z',
@@ -262,6 +264,8 @@ describe('the proof of a box', () => {
       'Text must have enough contrastcolor-contrast · Agenda, 3 times, first at .hint',
       'Form elements must have labelslabel · Agenda, at #day\ufffd',
       'Text must have enough contrastcolor-contrast · Home, at nav > a',
+      'Form elements must have labelslabel · Home',
+      'Form elements must have labelslabel · Terms, 2 times',
     ]);
   });
 

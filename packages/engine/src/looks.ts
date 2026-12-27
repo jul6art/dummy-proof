@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Box, Place } from './checklist.ts';
 import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
@@ -17,6 +17,7 @@ import {
   type FaultSeen,
   isFault,
   keepOnly,
+  longestTool,
   lookOf,
   marksOf,
   originsOf,
@@ -57,8 +58,8 @@ export interface Took {
   image: Uint8Array;
   height: number;
   blocked: string[];
-  /** What the tool found. Missing when there is none, or when it said nothing. */
-  faults?: Fault[];
+  /** What the tool found, and which one it said it is. Missing when there is none, or when it said nothing. */
+  found?: { version: string; faults: Fault[] };
 }
 
 /** Why a screen was not taken. The agent and the person read it. */
@@ -91,7 +92,7 @@ async function toolIn(
   for (const { id, expects, status } of boxes) {
     if (expects.type !== 'faults' || status === 'waived') continue;
     const { tool } = expects;
-    const text = await read(root, tool).catch(() => undefined);
+    const text = await read(root, tool, longestTool).catch(() => undefined);
     return { box: id, tool, ...(text ? { text } : {}) };
   }
   return undefined;
@@ -133,7 +134,8 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
   const blocked = new Set<string>();
   const measures = await toolIn(project, (await gateOf(project, { batch })).boxes);
   const faults: FaultSeen[] = [];
-  let isMeasured = measures?.text !== undefined;
+  // One page on which it said nothing is one that nobody has looked at.
+  let version = measures?.text === undefined ? undefined : '';
   let failed: Screens['failed'];
   const demo = screens.some(({ account }) => account !== undefined) ? await demoOf(project) : undefined;
   for (const { id, address, steps, account } of screens) {
@@ -158,9 +160,10 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
           const path = `${shotsFolder(batch)}/${[id, device, ...(theme ? [theme] : [])].join('-')}.png`;
           images.push([{ path, screen: id, ...about, height }, image]);
           for (const one of took.blocked) blocked.add(one);
-          if (took.faults?.every(isFault))
-            faults.push(...took.faults.map((one) => ({ screen: id, ...about, ...one })));
-          else isMeasured = false;
+          if (version !== undefined && took.found?.faults.every(isFault)) {
+            version = took.found.version;
+            faults.push(...took.found.faults.map((one) => ({ screen: id, ...about, ...one })));
+          } else version = undefined;
         } catch (error) {
           const { why, about: what } = error instanceof NotTaken ? error : new NotTaken('not-drawn');
           if (!(error instanceof NotTaken)) console.error(error);
@@ -188,11 +191,12 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
       batch,
       shots.map(({ path }) => path),
     );
-    const of = { tool: measures?.tool ?? '', batch, images: marksOf(shots), faults };
-    const taken = {
-      ...{ at: new Date().toISOString(), tree, images: shots, blocked: [...blocked].sort() },
-      ...(isMeasured ? { measured: await signedHere(root, of) } : {}),
-    };
+    const { tool, text = '' } = measures ?? { tool: '' };
+    const print = createHash('sha256').update(text).digest('hex');
+    const taken = await signedHere(root, {
+      ...{ at: new Date().toISOString(), batch, tree, images: shots, blocked: [...blocked].sort() },
+      ...(version === undefined ? {} : { measured: { tool, version, print, faults } }),
+    });
     const names = screens.map(({ id, name }) => ({ id, name }));
     const others = (said.shown ?? []).filter(({ id }) => !names.some((one) => one.id === id));
     await writeScreens(project, batch, { ...said, shown: [...others, ...names], taken });

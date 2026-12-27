@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   type BoxTemplate,
@@ -31,6 +32,7 @@ import {
   type Took,
   takeScreens,
   valueFrom,
+  waive,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
@@ -452,6 +454,7 @@ describe('what a tool of the project finds on the screens of a batch', () => {
     count: 2,
     where: '.hint',
   };
+  const finding = (...faults: Fault[]) => ({ found: { version: '4.14.1', faults } });
   const ready = async (screens: object[] = [home, agenda]) => {
     const project = await developed(audited);
     await write(project, '.gitignore', 'node_modules/\nreport.xml\nout/\n');
@@ -471,7 +474,7 @@ describe('what a tool of the project finds on the screens of a batch', () => {
     const take = camera();
     take.mockImplementation(async ({ address, device }) => ({
       ...{ image: Buffer.from(`${address} ${device}`), height: 900, blocked: [] },
-      faults: address === agenda.address && device === 'phone' ? [contrast] : [],
+      ...finding(...(address === agenda.address && device === 'phone' ? [contrast] : [])),
     }));
     await takeScreens(project, take);
     expect(take.mock.calls.every(([one]) => one.tool === 'the tool')).toBe(true);
@@ -490,10 +493,14 @@ describe('what a tool of the project finds on the screens of a batch', () => {
 
     await write(project, 'src/slots.js', 'export const open = 2;\n');
     await review(project);
-    await takeScreens(project, camera({ faults: [] }));
+    await takeScreens(project, camera(finding()));
     expect(await access(project)).toMatchObject({
       status: 'ticked',
-      last: { screens: [home.name, agenda.name] },
+      // Which tool it was is said: it is only a file of the project.
+      last: {
+        ...{ screens: [home.name, agenda.name], version: '4.14.1' },
+        report: createHash('sha256').update('the tool').digest('hex'),
+      },
     });
     await write(project, 'src/slots.js', 'export const open = 3;\n');
     expect(await access(project)).toMatchObject({ status: 'empty', stale: true });
@@ -511,7 +518,7 @@ describe('what a tool of the project finds on the screens of a batch', () => {
   it('says that the tool is missing, then that it has not looked, and has the app look again', async () => {
     const project = await ready([home]);
     await rm(join(project.root, tool));
-    const take = camera({ faults: [] });
+    const take = camera(finding());
     await takeScreens(project, take);
     expect(take.mock.calls[0]?.[0]).not.toHaveProperty('tool');
     expect((await access(project))?.last).toMatchObject({ reason: 'no-tool', files: [tool] });
@@ -525,7 +532,7 @@ describe('what a tool of the project finds on the screens of a batch', () => {
     await takeScreens(project, deaf);
     expect((await access(project))?.last?.reason).toBe('not-measured');
     await wantScreens(project);
-    await takeScreens(project, camera({ faults: [] }));
+    await takeScreens(project, camera(finding()));
     expect((await access(project))?.status).toBe('ticked');
   });
 
@@ -534,19 +541,80 @@ describe('what a tool of the project finds on the screens of a batch', () => {
     useKeys(ours);
     onTestFinished(() => useKeys(undefined));
     const project = await ready([home]);
-    await takeScreens(project, camera({ faults: [contrast] }));
+    await takeScreens(project, camera(finding(contrast)));
     expect((await access(project))?.last?.reason).toBe('faults-found');
     const said = parse(await readFile(join(project.root, inFile), 'utf8'));
     said.taken.measured.faults = [];
     await write(project, inFile, stringify(said));
-    expect((await prove(project, place, 'access')).reason).toBe('not-measured');
+    // Nothing that is there was taken by the app: it takes them once more.
+    expect((await prove(project, place, 'access')).reason).toBe('not-taken');
+    expect((await lookOf(project, 'slots')).state).toBe('to-take');
+    await takeScreens(project, camera(finding()));
     // Another program can read it, and knows that the app wrote it.
-    await wantScreens(project);
-    await takeScreens(project, camera({ faults: [] }));
     useKeys({ key: ours.key });
     expect((await prove(project, place, 'access')).passed).toBe(true);
     // It says nothing of other images.
     await write(project, '.dummy-proof/batches/slots/captures/home-page-phone-light.png', 'another');
     expect((await prove(project, place, 'access')).reason).toBe('not-taken');
+  });
+
+  it('is not what was found on the code of before, with its images', async () => {
+    useKeys(installation());
+    onTestFinished(() => useKeys(undefined));
+    const project = await ready([home]);
+    const read = async () => parse(await readFile(join(project.root, inFile), 'utf8'));
+    const folder = join(project.root, '.dummy-proof/batches/slots/captures');
+    await takeScreens(project, camera(finding()));
+    await lookAt(project, await seenOf(project), []);
+    const good = (await read()).taken;
+    const kept = await Promise.all(
+      (await readdir(folder)).map(async (name) => [name, await readFile(join(folder, name))] as const),
+    );
+    await write(project, 'src/slots.js', 'export const open = 2;\n');
+    await review(project);
+    await takeScreens(project, camera(finding(contrast)));
+    const said = await read();
+    for (const [name, image] of kept) await writeFile(join(folder, name), image);
+    const { tree, at } = said.taken;
+    // Whole, and signed: of another code. Or said to be of this one, and it is not what the app signed.
+    for (const taken of [
+      good,
+      { ...good, tree, at: new Date().toISOString() },
+      { ...said.taken, images: good.images },
+    ]) {
+      await write(project, inFile, stringify({ ...said, taken }, { aliasDuplicateObjects: false }));
+      expect((await prove(project, place, 'access')).reason).toBe('not-taken');
+      expect((await prove(project, place, 'screens')).reason).toBe('not-taken');
+    }
+    expect(at > good.at).toBe(true);
+  });
+
+  it('is what this tool found, on the screens of this batch', async () => {
+    const project = await ready([home]);
+    await takeScreens(project, camera(finding()));
+    const said = parse(await readFile(join(project.root, inFile), 'utf8'));
+    const { measured } = said.taken;
+    for (const [taken, reason] of [
+      [{ ...said.taken, measured: { ...measured, tool: 'other.js' } }, 'not-measured'],
+      [{ ...said.taken, measured: { ...measured, faults: ['none'] } }, 'not-measured'],
+      [{ ...said.taken, batch: 'another' }, 'not-taken'],
+    ] as const) {
+      await write(project, inFile, stringify({ ...said, taken }, { aliasDuplicateObjects: false }));
+      expect((await prove(project, place, 'access')).reason).toBe(reason);
+    }
+  });
+
+  it('is looked for by a tool of any library, and not once the person let its box go', async () => {
+    const project = await ready([home]);
+    const whole = 'x'.repeat(2 * 1024 * 1024);
+    await write(project, tool, whole);
+    const take = camera(finding());
+    await takeScreens(project, take);
+    expect(take.mock.calls[0]?.[0].tool).toBe(whole);
+    await waive(project, place, 'access', 'Not for this one');
+    await wantScreens(project);
+    await takeScreens(project, take);
+    expect(take.mock.calls.at(-1)?.[0]).not.toHaveProperty('tool');
+    expect((await access(project))?.status).toBe('waived');
   });
 });

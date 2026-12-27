@@ -251,8 +251,8 @@ function provenText(proof: Proof, t: Translator): string {
     case 'faults':
       if (screens.length === 0) return t.text('proof.screens.none');
       return screens.length === 1
-        ? t.text('proof.faults.one')
-        : t.text('proof.faults', { count: screens.length });
+        ? t.text('proof.faults.one', { version })
+        : t.text('proof.faults', { count: screens.length, version });
     case 'secrets':
       return t.text('proof.secrets');
     case 'commit':

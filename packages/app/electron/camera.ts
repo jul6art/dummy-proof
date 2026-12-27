@@ -200,9 +200,9 @@ async function takeOne({ address, steps, signIn, device, theme, tool }: Take): P
         clip: { x: 0, y: 0, width, height: high, scale: 1 },
       });
       // After the image: it moves the page to look at all of it.
-      const faults = tool === undefined ? undefined : await faultsOn(page, tool);
+      const found = tool === undefined ? undefined : await faultsOn(page, tool);
       const its = { image: Buffer.from(data, 'base64'), height: high, blocked: [...blocked] };
-      return { ...its, ...(faults ? { faults } : {}) };
+      return { ...its, ...(found ? { found } : {}) };
     })();
     const late = new Promise<never>((_, fail) => {
       clock = setTimeout(() => fail(new NotTaken('too-slow')), longest);

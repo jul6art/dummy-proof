@@ -31,7 +31,8 @@ file each time: it is then a `.report.json` one, that is removed before each run
 is online: a box of `stages/6.yaml` that comes after the deployment, the command that writes the measures, and a threshold.
 
 A box can ask for `faults`: what a `tool` of the project, a script that runs in a page, finds on the screens of the batch as
-the app takes them. The tool is axe-core, or answers as it does.
+the app takes them. The tool is axe-core, or answers as it does. The proof keeps the version that it gives, and the mark of
+its file: the project has it, and could have something else under its name. A batch has one tool for all its screens.
 
 Another pack has the same files, and three more:
 

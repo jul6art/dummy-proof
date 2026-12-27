@@ -50,8 +50,9 @@ import {
   type FaultSeen,
   failures,
   isFault,
+  longestTool,
   lookOf,
-  measuredOn,
+  measuredBy,
   printToReview,
   seenImages,
 } from './screens.ts';
@@ -1041,15 +1042,17 @@ const faults: Read<'faults'> = async (root, { tool }, { batch }) => {
     const about = failed.about ? { about: failed.about } : {};
     return { reason: 'take-failed', screens: [nameOf(failed.screen)], failure: failed.why, ...about, ...its };
   }
-  const found = await measuredOn(root, batch, look.taken, tool);
+  const found = measuredBy(tool, look.taken);
   if (!found) {
-    const isThere = (await content(root, tool).catch(() => undefined)) !== undefined;
+    const isThere = (await read(root, tool, longestTool).catch(() => undefined)) !== undefined;
     return { reason: isThere ? 'not-measured' : 'no-tool', files: [tool], ...its };
   }
-  if (found.length === 0) return { screens: names, tree: look.taken.tree, ...its };
-  const on = [...new Set(found.map(({ screen }) => nameOf(screen)))];
-  const named = found.map((one) => ({ ...one, screen: nameOf(one.screen) }));
-  return { reason: 'faults-found', screens: on, faults: named, ...its };
+  // Which one it was: it is only a file of the project.
+  const by = { ...its, version: found.version, report: found.print };
+  if (found.faults.length === 0) return { screens: names, tree: look.taken.tree, ...by };
+  const on = [...new Set(found.faults.map(({ screen }) => nameOf(screen)))];
+  const named = found.faults.map((one) => ({ ...one, screen: nameOf(one.screen) }));
+  return { reason: 'faults-found', screens: on, faults: named, ...by };
 };
 
 const workarounds: Read<'workarounds'> = async (root, _, { batch }) => {
