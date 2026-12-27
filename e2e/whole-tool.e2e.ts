@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { doingOf, openProject, readState, turnOf } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
-import { about, ask, begins, ends, folderOfItsOwn, Person, prove, state } from './whole.ts';
+import { about, ask, begins, ends, folderOfItsOwn, neverBlocked, Person, prove, state } from './whole.ts';
 
 // The other way through the eight stages, from an empty folder too: a tool of the command line, that has nothing to draw and
 // that does not go online, led in French, whose documents stay out of the repository. What does not go well has its part in
@@ -248,7 +248,7 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
     ],
     '/dummy-proof:go-live': [begins, state, ends],
     '/dummy-proof:showcase': [begins, state, ask(about('Quelle version est-ce ?', ['1.0.0', '0.1.0'])), ends],
-    "J'ai fait ce qui m'attendait": [
+    "J'ai fait ce qui m'attendait dans l'application. Tu peux continuer : changelog": [
       begins,
       commit('docs: the card of the project'),
       run('git tag v1.0.0'),
@@ -537,5 +537,6 @@ for (const [title, how] of [
     isOver = true;
     await cuts;
     if (how === 'cut') expect(stops).toBeGreaterThan(12);
+    await neverBlocked(root);
     if (app) await quit(app);
   });

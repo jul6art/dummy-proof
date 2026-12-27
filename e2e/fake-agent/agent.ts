@@ -153,7 +153,18 @@ function talk(): void {
     keep();
     return first;
   };
-  const goOn = async (steps: object[]) => {
+  /** Sent back for a box: what the app would have told it to go on with, done once, or the proof of it alone. */
+  const sentBack = (why: string): object[] =>
+    [...why.matchAll(/^- ([\w-]+): /gm)].flatMap(([, box]) => {
+      const words = Object.keys(own).find((one) => one.endsWith(`: ${box}`)) ?? '';
+      const [begins, ...work] = own[words] ?? [];
+      const ends = work.pop();
+      if (!begins || !ends || work.length === 0) return [{ call: 'prove', input: { box } }];
+      own[words] = [begins, ends];
+      keep();
+      return work;
+    });
+  const goOn = async (steps: object[], again = 0): Promise<void> => {
     for (const [i, step] of steps.entries()) {
       if ('wait' in step) {
         own.left = steps.slice(i + 1);
@@ -161,13 +172,7 @@ function talk(): void {
         appendFileSync(`${file}.log`, 'waits\n');
         return;
       }
-      let answered = await act(step as Record<string, unknown>);
-      // Sent back, it proves the boxes that it is told of, and says again that it is done.
-      for (let more = 0; more < 3 && i === steps.length - 1 && answered.startsWith('refused'); more++) {
-        for (const [, box] of answered.matchAll(/^- ([\w-]+): /gm))
-          await act({ call: 'prove', input: { box } });
-        answered = await act(step as Record<string, unknown>);
-      }
+      const answered = await act(step as Record<string, unknown>);
       print(answered);
       // The terminal scrolls: what a tool said is found again beside the file.
       if (file)
@@ -175,6 +180,9 @@ function talk(): void {
           `${file}.log`,
           `${JSON.stringify(step).slice(0, 300)}\n→ ${answered.slice(0, 1_500)}\n`,
         );
+      // It says that it is done once more when it did what it was sent back to.
+      const isSentBack = 'stop' in step && answered.startsWith('refused') && i === steps.length - 1;
+      if (isSentBack && again < 3) return goOn([...sentBack(answered), step], again + 1);
     }
   };
 

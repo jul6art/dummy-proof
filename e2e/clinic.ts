@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { openProject, readState } from '@dummy-proof/engine';
 import { expect, test } from '@playwright/test';
 import { appFolder } from './app.ts';
-import { about, ask, begins, ends, type Person, prove, state } from './whole.ts';
+import { about, ask, begins, ends, neverBlocked, type Person, prove, state } from './whole.ts';
 
 // The project of a clinic, from an empty folder to its end, and nothing in between that somebody made for the test: the
 // person has the screens of the app, the agent has its tools, and each stage starts because the one before was signed.
@@ -301,8 +301,12 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await sheet.getByRole('button', { name: 'Read the starter kit' }).click();
   const kit = window.locator('dp-kit-page');
   await kit.getByRole('textbox', { name: 'Who holds the rights' }).fill('The Clinic');
-  await kit.getByRole('button', { name: 'Approve and commit' }).click();
-  await expect(sheet).toContainText('The starter kit is in the repository.');
+  // The agent may propose a file of it meanwhile: they are told so, and approve what they have read again.
+  const approve = kit.getByRole('button', { name: 'Approve and commit' });
+  await expect(async () => {
+    if (await approve.isVisible()) await approve.click();
+    await expect(sheet).toContainText('The starter kit is in the repository.', { timeout: 5_000 });
+  }).toPass({ timeout: 20_000 });
   await person.sign(1);
   await expect.poll(stage).toBe(1);
 
@@ -426,4 +430,5 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await person.picture('end');
   expect(git('tag').split('\n')).toContain('v1.0.0');
   expect(git('status', '--porcelain', '--', ':!.dummy-proof')).toBe('');
+  await neverBlocked(root);
 }

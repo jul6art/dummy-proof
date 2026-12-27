@@ -1,4 +1,4 @@
-import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -35,6 +35,12 @@ export async function folderOfItsOwn(): Promise<string> {
   const work = await realpath(await mkdtemp(join(tmpdir(), 'whole-')));
   left.push(work);
   return work;
+}
+
+/** The agent was sent back again and again, and the person was left with a gate that nothing opens. */
+export async function neverBlocked(root: string): Promise<void> {
+  const journal = await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8');
+  expect(journal.split('\n').filter((line) => line.includes('"event":"blocked"'))).toEqual([]);
 }
 
 /** Looked at now, and again later. */
