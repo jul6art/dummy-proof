@@ -57,6 +57,9 @@ async function panel(state: SessionState) {
   return { back, session, page, buttons, press, stable: () => fixture.whenStable() };
 }
 
+// The next file may run in the same page.
+afterEach(() => vi.unstubAllGlobals());
+
 describe('the panel of a session', () => {
   it('offers what each state allows, and nothing else', async () => {
     const { session, page, buttons, stable } = await panel('starting');

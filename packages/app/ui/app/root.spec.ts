@@ -100,6 +100,9 @@ async function open(
   return { page, press, saveSettings };
 }
 
+// The next file may run in the same page.
+afterEach(() => vi.unstubAllGlobals());
+
 describe('the shell', () => {
   it('speaks the language of the settings and changes it in place', async () => {
     const { page, press, saveSettings } = await open({ theme: 'dark', language: 'en' });

@@ -138,6 +138,9 @@ async function open(said: Said = usual, bridge: Partial<Bridge> = {}) {
   };
 }
 
+// The next file may run in the same page.
+afterEach(() => vi.unstubAllGlobals());
+
 describe('the sounds', () => {
   it('has one for each event, and no two are the same', async () => {
     const { hear } = await open();
