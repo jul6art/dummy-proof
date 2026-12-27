@@ -245,7 +245,7 @@ async function refusalOfCode(
   const way =
     box.last?.reason === 'green-tests'
       ? 'They pass before there is any code: they test nothing, or the batch is done already. Ask the person with the tool "ask".'
-      : `Have them run first: prove the box "${box.id}" with the tool "prove". A test can be written now.`;
+      : `Have them run first: prove the box "${box.id}" with the tool "prove". A test can be written now, and so can what runs them: a configuration file, or a program beside them.`;
   return refusal(why, 4, allowed, way);
 }
 
