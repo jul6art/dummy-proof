@@ -952,8 +952,9 @@ export class Workspaces {
       const project = await this.open(path);
       const skill = project && leadOf(await readState(project));
       if (!project || !skill) return;
-      const isStarting = this.hasAgent(path) && this.doing(path, await turnOf(project)) === 'unknown';
-      if (isStarting) this.toLead.add(path);
+      // It starts, or ends the turn of what was before: it is led once it reads a message.
+      const isToWait = this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading';
+      if (isToWait) this.toLead.add(path);
       else await this.typeAlone(path, project, { skill }, () => this.toLead.add(path));
     });
   }

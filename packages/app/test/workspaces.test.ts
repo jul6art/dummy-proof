@@ -29,6 +29,7 @@ import {
   prove,
   readPack,
   readState,
+  refusalToStop,
   requestWaiver,
   setBreakdown,
   setScreens,
@@ -186,6 +187,27 @@ it('sends the agent on once the person signed a stage, when it reads a message',
   expect(await signIt()).toBe(true);
   expect(say).toHaveBeenCalledOnce();
   expect(say.mock.calls[0]?.[1]).toEqual({ skill: 'planning' });
+});
+
+it('leads the agent to the next stage at the end of its turn, when the person signed in the middle of it', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await proveBrief();
+  expect(await workspaces.sign(root, (await workspaces.checklist(root))?.print ?? '')).toBe(true);
+  // It ends the turn of the stage before, and is not sent back to boxes that it was told nothing of.
+  expect(await refusalToStop(project)).toBeUndefined();
+  expect(say).not.toHaveBeenCalled();
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  await note(project, 'UserPromptSubmit');
+  expect(await refusalToStop(project)).toContain('The gate is closed');
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'planning' }]);
 });
 
 it('has the agent go on once the person signed what it waited for, and does not wake it for nothing', async () => {

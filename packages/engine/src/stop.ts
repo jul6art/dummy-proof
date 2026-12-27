@@ -122,6 +122,12 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const place = placeAtWork(state);
     const pending = await pendingOf(project);
     if (await isTheirTurn(project, pending)) return undefined;
+    const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>
+      String(event),
+    );
+    // Signed while it worked: this turn is of the stage before, and the app leads it to the next one after it.
+    const turn = events.lastIndexOf('session/UserPromptSubmit');
+    if (turn >= 0 && events.lastIndexOf('stage') > turn) return undefined;
     const { missing, strays } = await leftIn(project, place, pending);
     if (missing.length === 0 && strays.length === 0) return undefined;
     // Between two batches, the person starts the next one.
@@ -129,9 +135,6 @@ export async function refusalToStop(project: Project): Promise<string | undefine
       state.stage === 4 && 'stage' in place && state.batches.some(({ status }) => isLeft(status));
     if (isBetween && strays.length === 0) return undefined;
 
-    const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>
-      String(event),
-    );
     const last = events.findLastIndex((event) => progress.includes(event));
     const refused = events.slice(last + 1).filter((event) => event === 'sent-back').length;
     if (refused >= patience) {
