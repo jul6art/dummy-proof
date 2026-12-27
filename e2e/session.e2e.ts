@@ -3253,6 +3253,13 @@ for (const [theme, language] of [
     const head = git('log', '-1', '--format=%h', '--abbrev=10').trim();
     expect(Buffer.from(title, 'hex').swap16().toString('utf16le')).toBe(`Delivery record · clinic · ${head}`);
 
+    // It is signed once it was opened.
+    const signs = page.getByRole('button', {
+      name: said('I have read it, and I sign', "J'ai lu, et je signe"),
+    });
+    await expect(signs).toBeDisabled();
+    await expect(page).toContainText(said('Open the preview first', "Ouvrez d'abord l'aperçu"));
+    await picture(window, 'to-open');
     const [preview] = await Promise.all([
       app.waitForEvent('window'),
       page.getByRole('button', { name: said('Preview the record', 'Aperçu du dossier') }).click(),
@@ -3262,9 +3269,7 @@ for (const [theme, language] of [
     await picture(preview, 'page');
     await preview.close();
 
-    await page
-      .getByRole('button', { name: said('I have read it, and I sign', "J'ai lu, et je signe") })
-      .click();
+    await signs.click();
     await expect(
       window.getByRole('button', { name: said('Sign and move to stage 6', "Signer et passer à l'étape 6") }),
     ).toBeEnabled();

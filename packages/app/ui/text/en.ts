@@ -937,6 +937,7 @@ export const en = {
   'delivery.when': 'Made: {when}',
   'delivery.preview': 'Preview the record',
   'delivery.reveal': 'Show the PDF in its folder',
+  'delivery.sign.first': 'Open the preview first: you sign what you have read.',
   'delivery.sign': 'Read it as your client will. Your signature says that it is what you deliver.',
   'delivery.left': 'The record is about a commit, and these files are in none: {files}. Commit them first.',
   'delivery.leak':

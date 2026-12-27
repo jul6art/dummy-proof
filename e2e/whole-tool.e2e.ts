@@ -505,6 +505,7 @@ for (const [title, how] of [
       .click();
     await expect(delivery()).toContainText(said('delivery.waivers.one'));
     await expect(delivery()).toContainText(said('delivery.workarounds.one'));
+    await person.readRecord();
     await delivery()
       .getByRole('button', { name: said('sign.act') })
       .click({ timeout: 30_000 });

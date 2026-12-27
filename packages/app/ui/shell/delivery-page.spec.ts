@@ -23,7 +23,7 @@ const ready: DeliverySeen = {
   ...none,
   state: 'ready',
   made,
-  sign: { place, box: 'read', print: 'as-it-is' },
+  sign: { place, box: 'read', print: 'as-it-is', isOpened: true },
 };
 
 async function show(
@@ -39,7 +39,9 @@ async function show(
       if (outcome === 'kept') now = ready;
       return outcome;
     }),
-    showDelivery: vi.fn(async (_path: string, _part?: string) => {}),
+    showDelivery: vi.fn(async (_path: string, _part?: string) => {
+      if (now?.sign) now = { ...now, sign: { ...now.sign, isOpened: true } };
+    }),
     revealDelivery: vi.fn(async (_path: string) => {}),
     signBox: vi.fn(async (..._args: unknown[]) => 'kept'),
     listProjects: async () => [],
@@ -161,6 +163,22 @@ describe('the delivery record', () => {
     expect(signed).toHaveBeenCalledOnce();
   });
 
+  it('is signed once it was opened, and not before', async () => {
+    const { page, named, press, change } = await show({
+      ...ready,
+      sign: { place, box: 'read', print: 'as-it-is', isOpened: false },
+    });
+    const sign = 'I have read it, and I sign';
+    expect(named(sign)?.disabled).toBe(true);
+    expect(page.textContent).toContain('Open the preview first: you sign what you have read.');
+    await press('Preview the record');
+    expect(named(sign)?.disabled).toBe(false);
+    expect(page.textContent).not.toContain('Open the preview first');
+    // Made again, it is another one.
+    await change({ ...ready, sign: { place, box: 'read', print: 'another', isOpened: false } });
+    expect(named(sign)?.disabled).toBe(true);
+  });
+
   it('is not signed when it is old, or not the one that was made', async () => {
     const { change, named, read } = await show({ ...ready, state: 'old' });
     const sign = 'I have read it, and I sign';
@@ -172,7 +190,11 @@ describe('the delivery record', () => {
     await change(ready);
     expect(named(sign)).toBeDefined();
     // Once the stage is over, it is only read.
-    await change({ ...ready, isAtWork: false, sign: { place, box: 'read', print: 'a', signed: made.at } });
+    await change({
+      ...ready,
+      isAtWork: false,
+      sign: { place, box: 'read', print: 'a', isOpened: true, signed: made.at },
+    });
     expect(named(sign) ?? named('Make it again')).toBeUndefined();
     expect(named('Preview the record')).toBeDefined();
   });

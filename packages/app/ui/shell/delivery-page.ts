@@ -122,8 +122,16 @@ const parts = {
         } @else if (seen.isAtWork && seen.state === 'ready') {
           <dp-card>
             <p>{{ 'delivery.sign' | t }}</p>
+            @if (!sign.isOpened) {
+              <p id="delivery-first" class="hint">{{ 'delivery.sign.first' | t }}</p>
+            }
             <div class="ask-acts">
-              <button dpButton="primary" [disabled]="isSigning() || isMaking()" (click)="signIt(sign)">
+              <button
+                dpButton="primary"
+                [disabled]="!sign.isOpened || isSigning() || isMaking()"
+                [attr.aria-describedby]="sign.isOpened ? null : 'delivery-first'"
+                (click)="signIt(sign)"
+              >
                 {{ 'sign.act' | t }}
               </button>
             </div>
@@ -243,7 +251,8 @@ export class DeliveryPage {
   }
 
   protected show(part?: Part): void {
-    this.open(this.bridge.showDelivery(this.path(), part));
+    const path = this.path();
+    this.open(this.bridge.showDelivery(path, part).then(() => this.read(path)));
   }
 
   protected reveal(): void {

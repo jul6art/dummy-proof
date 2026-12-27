@@ -1565,6 +1565,16 @@ it('makes the delivery record, says when it is not the one of the project any mo
   expect(await workspaces.asked(root)).toMatchObject({ toDeliver: 'sign', toSign: [] });
   const seen = await workspaces.delivery(root);
   expect(seen).toMatchObject({ state: 'ready', made: { brief: false }, sign: { box: 'delivery-read' } });
+  // Nobody signs a record that they have not opened, whoever asks.
+  const show = vi.fn(async (_folder: string, _page: string, _part?: string) => {});
+  workspaces.show = show;
+  expect(seen?.sign?.isOpened).toBe(false);
+  expect(await workspaces.signBox(root, { stage: 5 }, 'delivery-read', seen?.sign?.print ?? '')).toBe(
+    'unopened',
+  );
+  await workspaces.showDelivery(root, 'batches');
+  expect(show).toHaveBeenCalledExactlyOnceWith(folder, page, 'batches');
+  expect((await workspaces.delivery(root))?.sign?.isOpened).toBe(true);
   // What they tick makes another record: the one they had on screen is not the one they would sign.
   expect(await workspaces.makeDelivery(root, true)).toBe('kept');
   expect(readFileSync(page, 'utf8')).toContain('my brother');
@@ -1574,6 +1584,8 @@ it('makes the delivery record, says when it is not the one of the project any mo
   writeFileSync(page, `${readFileSync(page, 'utf8')}<p>More</p>`);
   expect(await workspaces.delivery(root)).toMatchObject({ state: 'changed' });
   expect(await workspaces.makeDelivery(root, true)).toBe('kept');
+  expect(await signed(await workspaces.delivery(root))).toBe('unopened');
+  await workspaces.showDelivery(root);
   expect(await signed(await workspaces.delivery(root))).toBe('kept');
   const last = await workspaces.delivery(root);
   expect(last?.sign?.signed).toBeDefined();

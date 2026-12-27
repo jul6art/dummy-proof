@@ -5,6 +5,7 @@ import {
   type Answer,
   advance,
   amendmentsOf,
+  type BoxSeen,
   besideOf,
   breakdownOf,
   type Conversation,
@@ -254,6 +255,12 @@ const refusals: Outcome[] = [
   'outside',
 ];
 
+/** The box that their signature of the record ticks. */
+const isRecord = (box: BoxSeen | undefined): boolean =>
+  box?.expects.type === 'signature' &&
+  box.expects.of?.length === 1 &&
+  box.expects.of.every((one) => one === deliveryFolder);
+
 /** What became of what the person gave, for the interface to say it. */
 async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
   try {
@@ -342,6 +349,11 @@ export class Workspaces {
   /** Prints the page of a record that is in this folder. */
   print: (folder: string, page: string) => Promise<Uint8Array> = () =>
     Promise.reject(new Error('Nothing prints here'));
+  /** Shows the page of a record that is in this folder, at one of its parts. */
+  show: (folder: string, page: string, part?: Part) => Promise<void> = () =>
+    Promise.reject(new Error('Nothing shows here'));
+  /** The record that the person has opened, for each project, by its mark. Not in the project: anybody could write it there. */
+  private readonly opened = new Map<string, string>();
   /** The version of the app: a record says what it was made with. */
   version = '';
   /** What was last taken for each project: it is tried once, until something changes. */
@@ -673,9 +685,7 @@ export class Workspaces {
       return isAtWork && reason ? 'old' : 'ready';
     };
     const boxes = isAtWork || made ? (await gateOf(project, place)).boxes : [];
-    const box = boxes.find(
-      ({ expects }) => expects.type === 'signature' && expects.of?.every((one) => one === deliveryFolder),
-    );
+    const box = boxes.find(isRecord);
     const signed = box?.status === 'ticked' ? box.last?.at : undefined;
     const print = box && made ? (await filesToSign(project, place, box.id)).print : undefined;
     return {
@@ -698,7 +708,15 @@ export class Workspaces {
         ? { made: { at: made.at, brief: made.brief, ...(made.commit ? { commit: made.commit } : {}) } }
         : {}),
       ...(box && print !== undefined
-        ? { sign: { place, box: box.id, print, ...(signed ? { signed } : {}) } }
+        ? {
+            sign: {
+              place,
+              box: box.id,
+              print,
+              isOpened: this.opened.get(path) === print,
+              ...(signed ? { signed } : {}),
+            },
+          }
         : {}),
     };
   }
@@ -716,6 +734,17 @@ export class Workspaces {
       leak = await makeDelivery(project, by, (page) => this.print(join(project.root, deliveryFolder), page));
     });
     return leak ?? outcome;
+  }
+
+  /** Opens the record for the person. They can sign this one from then on, and not another. */
+  async showDelivery(path: string, part?: Part): Promise<void> {
+    const record = await this.record(path);
+    const print = (await this.delivery(path))?.sign?.print;
+    if (!record) return;
+    await this.show(record.folder, record.page, part);
+    if (print === undefined) return;
+    this.opened.set(path, print);
+    this.changed(path);
   }
 
   /** The folder of the record that is made, and its files. */
@@ -1020,6 +1049,9 @@ export class Workspaces {
   async signBox(path: string, place: Place, box: string, print: string): Promise<Outcome> {
     const project = await this.open(path);
     if (!project) return 'changed';
+    const { boxes } = await gateOf(project, place);
+    // Nobody says that they deliver what they have not opened.
+    if (isRecord(boxes.find(({ id }) => id === box)) && this.opened.get(path) !== print) return 'unopened';
     const before = new Set((await leftForAgent(project)).map(({ id }) => id));
     const outcome = await outcomeOf(signBox(project, place, box, print));
     if (outcome === 'kept')

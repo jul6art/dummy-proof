@@ -951,6 +951,7 @@ export const fr: Catalogue = {
   'delivery.when': 'Généré : {when}',
   'delivery.preview': 'Aperçu du dossier',
   'delivery.reveal': 'Montrer le PDF dans son dossier',
+  'delivery.sign.first': "Ouvrez d'abord l'aperçu : on signe ce qu'on a lu.",
   'delivery.sign': "Lisez-le comme votre client le lira. Votre signature dit que c'est ce que vous livrez.",
   'delivery.left':
     "Le dossier parle d'un commit, et ces fichiers ne sont dans aucun : {files}. Commitez-les d'abord.",

@@ -302,7 +302,7 @@ export interface DeliverySeen {
   left: string[];
   made?: { at: string; brief: boolean; commit?: string };
   /** The box that their signature ticks, with the mark of the files as they are. */
-  sign?: { place: Place; box: string; print: string; signed?: string };
+  sign?: { place: Place; box: string; print: string; isOpened: boolean; signed?: string };
 }
 
 /** What became of the record: made, refused, or stopped by what looks like a key, whose place is said. */
@@ -347,6 +347,8 @@ export type Outcome =
   | 'git'
   /** Some files are in no commit, and would be lost. */
   | 'not-committed'
+  /** The delivery record has not been opened as it is. */
+  | 'unopened'
   /** The agent is in the middle of a turn. */
   | 'agent'
   /** The folder holds everything the person has. */

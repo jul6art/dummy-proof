@@ -34,6 +34,7 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
   closed: 'refused.closed',
   git: 'refused.git',
   'not-committed': 'refused.not-committed',
+  unopened: 'delivery.sign.first',
   agent: 'refused.agent',
   outside: 'readings.refused.all',
 };

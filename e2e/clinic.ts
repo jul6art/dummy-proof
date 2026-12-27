@@ -387,6 +387,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   const delivery = window.locator('dp-delivery-page');
   await delivery.getByRole('button', { name: 'Make the record' }).click();
   await expect(delivery).toContainText('waivers: 0', { timeout: 30_000 });
+  await person.readRecord();
   await delivery.getByRole('button', { name: 'I have read it, and I sign' }).click();
   await person.sign(6);
   await expect.poll(stage).toBe(6);

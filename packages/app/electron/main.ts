@@ -199,6 +199,7 @@ function serveProjects(
   workspaces.draw = draw;
   workspaces.take = take;
   workspaces.print = printRecord;
+  workspaces.show = showRecord;
   workspaces.version = app.getVersion();
   window.on('closed', closeRecord);
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
@@ -270,11 +271,9 @@ function serveProjects(
   answer('project:showcase', (path) => workspaces.showcase(list.check(path)));
   answer('project:delivery', (path) => workspaces.delivery(list.check(path)));
   answer('project:make-delivery', (path, brief) => workspaces.makeDelivery(list.check(path), brief === true));
-  answer('project:show-delivery', async (path, part) => {
-    const at = part === undefined ? undefined : checkPart(part);
-    const record = await workspaces.record(list.check(path));
-    if (record) await showRecord(record.folder, record.page, at);
-  });
+  answer('project:show-delivery', (path, part) =>
+    workspaces.showDelivery(list.check(path), part === undefined ? undefined : checkPart(part)),
+  );
   answer('project:reveal-delivery', async (path) => {
     const record = await workspaces.record(list.check(path));
     if (record) shell.showItemInFolder(record.pdf);

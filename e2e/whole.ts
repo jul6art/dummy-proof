@@ -56,6 +56,17 @@ export class Person {
     this.window = window;
     this.texts = texts;
   }
+  /** Opens the delivery record as their client will: they can sign it after that. */
+  async readRecord(): Promise<void> {
+    const button = this.window
+      .locator('dp-delivery-page')
+      .getByRole('button', { name: this.said('delivery.preview') });
+    // Once it is made: the window that prints it is one too.
+    await button.waitFor({ timeout: 30_000 });
+    const [record] = await Promise.all([this.window.context().waitForEvent('page'), button.click()]);
+    await expect(record.locator('h1')).toBeVisible();
+    await record.close();
+  }
   static async at(window: Page, language: 'en' | 'fr'): Promise<Person> {
     const file = pathToFileURL(join(appFolder, `ui/text/${language}.ts`)).href;
     return new Person(window, (await import(file))[language]);
