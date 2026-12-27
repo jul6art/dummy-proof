@@ -84,13 +84,16 @@ export class Picker {
   protected press(event: KeyboardEvent): void {
     const { key } = event;
     const end = this.options().length - 1;
+    // With another key, it is one of the app or of the system.
+    const isLetter = key.length === 1 && key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey;
     if (!this.isOpen()) {
-      if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+      if (key !== 'ArrowDown' && key !== 'ArrowUp' && !isLetter) return;
       event.preventDefault();
       this.open();
+      if (isLetter) this.at.set(this.startingWith(key) ?? this.at());
       return;
     }
-    const letter = key.length === 1 && key !== ' ' ? this.startingWith(key) : undefined;
+    const letter = isLetter ? this.startingWith(key) : undefined;
     const reached: Record<string, number> = {
       ArrowDown: Math.min(end, this.at() + 1),
       ArrowUp: Math.max(0, this.at() - 1),
@@ -101,7 +104,11 @@ export class Picker {
     if (next !== undefined) this.at.set(next);
     else if (key === 'Enter' || key === ' ') this.choose(this.at());
     else if (key === 'Escape') this.isOpen.set(false);
-    else return;
+    else {
+      // It takes the one that is reached, and goes on to what is next.
+      if (key === 'Tab') this.choose(this.at());
+      return;
+    }
     event.preventDefault();
     // What is around closes with the same key.
     event.stopPropagation();

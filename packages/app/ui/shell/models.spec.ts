@@ -276,6 +276,33 @@ describe('the models of the roles', () => {
     expect(saveModels).toHaveBeenLastCalledWith(clinic.path, { session: { model: 'opus' }, roles: {} });
   });
 
+  it('open on the letter that is typed, and Tab takes the one that is reached', async () => {
+    const { lists, type, saveModels, page } = await open({});
+    const [model] = lists();
+    const reached = () =>
+      page.querySelector(`#${model?.getAttribute('aria-activedescendant')}`)?.textContent?.trim();
+    await type(model, 'h');
+    expect(reached()).toBe('Haiku');
+    await type(model, 'Escape');
+    // A letter that no name starts with opens it where it was. The keys of the system are left to it.
+    await type(model, 'z');
+    expect(reached()).toBe('As the session');
+    await type(model, 'Escape', 'F5', 'Tab');
+    expect(page.querySelector('[role=listbox]')).toBeNull();
+    model?.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', metaKey: true, bubbles: true }));
+    expect(page.querySelector('[role=listbox]')).toBeNull();
+    await type(model, 's');
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    model?.dispatchEvent(tab);
+    // It goes on to the next field all the same.
+    expect(tab.defaultPrevented).toBe(false);
+    await vi.waitFor(() => expect(page.querySelector('[role=listbox]')).toBeNull());
+    expect(saveModels).toHaveBeenCalledExactlyOnceWith(clinic.path, {
+      session: {},
+      roles: { quality: { model: 'sonnet' } },
+    });
+  });
+
   it('are chosen with the pointer, and close when the person goes elsewhere', async () => {
     const { lists, settle, page, saveModels } = await open({});
     const [first, second] = lists();
