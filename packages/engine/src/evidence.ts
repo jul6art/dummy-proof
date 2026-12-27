@@ -39,7 +39,7 @@ import {
   type MockupElement,
   mockupsOf,
 } from './mockups.ts';
-import { names, questionsLeft, rulingsOf } from './rulings.ts';
+import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { type Failure, failures, lookOf, printToReview, seenImages } from './screens.ts';
 import { sectionsMissing } from './sections.ts';
@@ -638,12 +638,14 @@ const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => 
   return { tree, ...((await isSigned(tree)) ? {} : { reason: 'not-signed' as const }) };
 };
 
-/** Every ruling, and the ones that none of these files names. A link that leaves the project names none. */
+/** Every ruling that a document has to name, and the ones that none of these files does. A link that leaves the project names none. */
 async function rulingsIn(
   root: string,
   { in: paths = [], about }: Extract<Expected, { type: 'rulings' }>,
 ): Promise<{ all: string[]; missing: string[] }> {
-  const all = (await rulingsOf({ root })).filter((one) => !about || one.about === about).map(({ id }) => id);
+  const all = (await rulingsOf({ root }))
+    .filter((one) => (about ? one.about === about : isToWrite(one)))
+    .map(({ id }) => id);
   let missing = paths.length > 0 ? all : [];
   for (const path of missing.length > 0 ? await filesAt(root, paths, { withLinks: true }) : []) {
     const text = (await content(root, path).catch(unlessOutside))?.toString('utf8') ?? '';

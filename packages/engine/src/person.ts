@@ -236,7 +236,7 @@ export async function rule(
       // To say how the project is deployed is not to have it deployed.
       const isKept = field && isCommandField(field) && field !== 'deployCommand';
       if (isKept && Array.isArray(value)) commands.push(value);
-      return { question: id, text, answer, ...(about ? { about } : {}) };
+      return { question: id, text, answer, ...(about ? { about } : {}), ...(field ? { field } : {}) };
     });
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
       throw new EngineError('damaged', 'One answer for each question');

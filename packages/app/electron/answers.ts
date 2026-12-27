@@ -1,4 +1,4 @@
-import type { Answer, Workaround } from '@dummy-proof/engine';
+import { type Answer, isToWrite, type Workaround } from '@dummy-proof/engine';
 import type { Failure } from '@dummy-proof/engine/person';
 import type { Speech } from './speech.ts';
 
@@ -93,6 +93,7 @@ const texts = {
 export function messageOf({ language, answer }: Speech, answers: Answer[]): string {
   const text = texts[language];
   const rulings = answers.flatMap((one) => ('ruling' in one ? [one.ruling] : []));
+  const toWrite = rulings.filter(isToWrite);
   const parts = [
     ...(rulings.length > 0 ? [text.answers] : []),
     ...rulings.map((one) => `${one.id} · ${one.text}\n→ ${one.answer}`),
@@ -123,7 +124,7 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
       const what = 'box' in waived ? waived.box : waived.file;
       return [reason === undefined ? text.kept(what) : text.waived(what, reason)];
     }),
-    ...(rulings.length > 0 ? [text.write(rulings.map(({ id }) => id).join(', '))] : []),
+    ...(toWrite.length > 0 ? [text.write(toWrite.map(({ id }) => id).join(', '))] : []),
     ...(answer ? [answer] : []),
   ];
   return parts.join('\n\n');

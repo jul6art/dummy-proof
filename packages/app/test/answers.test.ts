@@ -38,6 +38,16 @@ Write each ruling down where it applies, with its id (R-1, R-2).`,
   expect(french).toMatch(/\(R-1, R-2\)\.\n\nRéponds en français\.$/);
 });
 
+it('asks the agent to write down only what the app has not written yet', () => {
+  const sheet = (one: Answer, field: string): Answer =>
+    'ruling' in one ? { ...one, ruling: { ...one.ruling, field } } : one;
+  const license = sheet(ruling('R-1', 'Which license?', 'MIT'), 'license');
+  const said = messageOf(en, [license, ruling('R-2', 'Without an account?', 'Yes')]);
+  expect(said).toContain('R-1 · Which license?\n→ MIT');
+  expect(said).toMatch(/with its id \(R-2\)\.$/);
+  expect(messageOf(en, [license])).toBe('My answers:\n\nR-1 · Which license?\n→ MIT');
+});
+
 it('says nothing of rulings when there is none', () => {
   const kept: Answer[] = [{ id: 'q-4', waiver: { box: 'lint' } }];
   expect(messageOf(en, kept)).toBe('I do not let "lint" go. It is still expected.');

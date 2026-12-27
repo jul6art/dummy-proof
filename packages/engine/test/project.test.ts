@@ -283,6 +283,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       // They take the names of the list too: see course.test.ts.
       'goOn',
       'isToGoOn',
+      'isToWrite',
       'returnTo',
       'returnsOf',
       'runBatches',

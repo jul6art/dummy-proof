@@ -61,8 +61,8 @@ export type Expected =
   /** The signature of the person, for these files as they are. `joined`: for images that they join to it, one at least. */
   | { type: 'signature'; of?: string[]; joined?: true }
   /**
-   * Every ruling of the person, named by its id in one of these files or folders. `about`: only the ones on this, and one
-   * at least, that nothing has to name when there is no `in`.
+   * Every ruling of the person, named by its id in one of these files or folders, but the ones that the engine wrote in their
+   * place itself. `about`: only the ones on this, and one at least, that nothing has to name when there is no `in`.
    */
   | { type: 'rulings'; in?: string[]; about?: Topic }
   /** The identity sheet, each field it needs filled: the ones of the kickoff, or these. */

@@ -141,7 +141,7 @@ export {
   refusalToWrite,
   writableNow,
 } from './rules.ts';
-export { type Ruling, rulingsOf } from './rulings.ts';
+export { isToWrite, type Ruling, rulingsOf } from './rulings.ts';
 export {
   type Device,
   imagesSeen,

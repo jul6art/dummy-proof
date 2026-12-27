@@ -4,6 +4,7 @@ import {
   ask,
   doingOf,
   gateOf,
+  isToWrite,
   note,
   noteStrays,
   noteTold,
@@ -235,6 +236,33 @@ describe('the box of the rulings', () => {
     expect(await seen()).toMatchObject({ status: 'ticked' });
     await write(project, 'docs/adr/0001-accounts.md', 'No account.\n');
     expect(await seen()).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('asks nothing for the answers that were written in their place when they were given', async () => {
+    const project = await start('repository', [written]);
+    const about = (text: string, options: string[], more: object) => ({
+      ...question(text),
+      options,
+      recommended: options[0] ?? '',
+      ...more,
+    });
+    const ids = await ask(project, [
+      about('Which license?', ['MIT', 'Apache-2.0'], { field: 'license' }),
+      about('What do we draw?', ['logo, home page', 'home page'], { about: 'mockups' }),
+      about('Which database?', ['SQLite', 'PostgreSQL'], { about: 'stack' }),
+      question('Without an account?'),
+    ]);
+    const answers = ['MIT', 'logo, home page', 'SQLite', 'Yes'];
+    const given = await rule(
+      project,
+      ids.map((id, i) => ({ id, answer: answers[i] ?? '' })),
+    );
+    // The sheet has the first one, and the list of what is drawn the second one.
+    expect(given.map(isToWrite)).toEqual([false, false, true, true]);
+    expect((await rulingsOf(project)).map(isToWrite)).toEqual([false, false, true, true]);
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ rulings: ['R-3', 'R-4'] });
+    await write(project, 'docs/specs.md', 'SQLite (R-3), and no account (R-4).\n');
+    expect(await prove(project, stage, 'rulings')).toMatchObject({ passed: true, rulings: ['R-3', 'R-4'] });
   });
 });
 

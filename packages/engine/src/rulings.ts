@@ -12,7 +12,13 @@ export interface Ruling {
   text: string;
   answer: string;
   about?: Topic;
+  /** The field of the identity sheet that it filled. */
+  field?: string;
 }
+
+/** Whether a document has to name it. A field is in the sheet, and the list of what is drawn is read from the ruling itself. */
+export const isToWrite = ({ field, about }: Pick<Ruling, 'field' | 'about'>): boolean =>
+  field === undefined && about !== 'mockups';
 
 export const rulingsFile = '.dummy-proof/rulings.jsonl';
 /** What the agent asked: questions, and waivers. */
@@ -22,10 +28,11 @@ export const askedFile = '.dummy-proof/questions.jsonl';
 export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
   const lines = (await readLines(root, rulingsFile)) as unknown as Ruling[];
   return lines.filter(
-    ({ id, at, by, question, text, answer, about }) =>
+    ({ id, at, by, question, text, answer, about, field }) =>
       /^R-\d{1,9}$/.test(id) &&
       [at, by, question, text, answer].every((one) => typeof one === 'string') &&
-      (about === undefined || isTopic(about)),
+      (about === undefined || isTopic(about)) &&
+      (field === undefined || typeof field === 'string'),
   );
 }
 
