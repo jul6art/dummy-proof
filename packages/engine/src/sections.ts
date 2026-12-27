@@ -16,7 +16,7 @@ export const titleOf = (title: string): string =>
 /** Nobody reads a comment. What is written as code, on a line, opens none. */
 const withoutComments = (text: string): string =>
   text.replace(
-    /(?<=^|\n) {0,3}(`{3,}(?![^\n]*`)|~{3,})[\s\S]*?(?:\n {0,3}\1[^\n]*|$)|(?<!`)(`+)(?!`)[^`\n]+\2|<!--[\s\S]*?(?:-->|$)/g,
+    /(?<=^|\n) *(`{3,}(?![^\n]*`)|~{3,})[\s\S]*?(?:\n *\1[^\n]*|$)|(?<!`)(`+)(?!`)[^`\n]+\2|<!--[\s\S]*?(?:-->|$)/g,
     (one) => (one.startsWith('<!--') ? '' : one),
   );
 

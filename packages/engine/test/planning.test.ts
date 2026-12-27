@@ -476,8 +476,9 @@ describe('the frank look at a project that is made for others', () => {
     // What is written as code opens no comment.
     const code = `A comment begins with \`<!--\`.\n\n${sources3}`;
     const block = `\`\`\`html\n<!-- it goes on\n\`\`\`\n\n${sources3}`;
+    const inList = `- For example:\n\n    \`\`\`html\n    <!-- it goes on\n    \`\`\`\n\n${sources3}`;
     const list = sources3.replaceAll('- ', '  * ');
-    for (const said of [sources3, beside, list, numbered, table, quoted, pages, code, block]) {
+    for (const said of [sources3, beside, list, numbered, table, quoted, pages, code, block, inList]) {
       await write(project, market, `${text}\n${said}\n`);
       expect(await reasonOf(project, 'market-sources'), said).toBe('passed');
     }
