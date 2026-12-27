@@ -798,6 +798,27 @@ it('leads the agent once it has started, when the person was faster than it', as
   expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
 });
 
+it('has a batch wait for the answers that the agent does not know yet, even when it is still starting', async () => {
+  const [id = ''] = await ask(project, [question]);
+  await developing(['base', 'slots']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('kept');
+  expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
+  expect(await readState(project)).toMatchObject({ next: ['base'] });
+  await started();
+  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);
+  await note(project, 'UserPromptSubmit');
+  expect((await readState(project)).batch).toBeUndefined();
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2), soon);
+  expect((await readState(project)).batch).toBe('base');
+  const told = say.mock.calls.map(([, message]) => message);
+  expect(told).toEqual([[expect.objectContaining({ id })], { skill: 'batch' }]);
+});
+
 it('has no agent begin when all that is left waits for the person', async () => {
   await developing(['base']);
   expect(await workspaces.runBatches(root, ['base'])).toBe('kept');

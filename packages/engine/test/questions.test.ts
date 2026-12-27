@@ -141,6 +141,32 @@ describe('what the person answers', () => {
     await noteTold(project, answers);
     expect(await untold(project)).toEqual([]);
   });
+
+  it('is told again when the session ended before it took the message', async () => {
+    const project = await start();
+    const answered = async (words: string) => {
+      const [id = ''] = await ask(project, [question(words)]);
+      await rule(project, [{ id, answer: 'Yes' }]);
+      return id;
+    };
+    const tell = async () => noteTold(project, await untold(project));
+    const left = async () => (await untold(project)).map(({ id }) => id);
+    const id = await answered('Without an account?');
+    await tell();
+    // Typed, and the app was closed at once: no turn began with it.
+    await note(project, 'start');
+    expect(await left()).toEqual([id]);
+    await tell();
+    await note(project, 'UserPromptSubmit');
+    await note(project, 'start');
+    expect(await left()).toEqual([]);
+    // What the plugin says of the turn can be written before what the app says of the message.
+    await answered('By phone?');
+    await note(project, 'UserPromptSubmit');
+    await tell();
+    await note(project, 'start');
+    expect(await left()).toEqual([]);
+  });
 });
 
 describe('a waiver the agent asked for', () => {

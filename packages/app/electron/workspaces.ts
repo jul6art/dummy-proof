@@ -893,11 +893,15 @@ export class Workspaces {
    * middle of a turn, they start at its end, like the ones that follow each other.
    */
   async runBatches(path: string, batches: string[]): Promise<Outcome> {
+    let isHeld = false;
     const outcome = await this.act(path, async (project) => {
-      const isBusy = this.hasAgent(path) && inTurn.includes(this.doing(path, await turnOf(project)));
-      await runBatches(project, batches, (await packsOf(project, this.packs)).batch, isBusy);
+      const isBusy = inTurn.includes(this.doing(path, await turnOf(project)));
+      // Told once the batch is there, what they answered would be read as a part of it.
+      isHeld = this.hasAgent(path) && (isBusy || (await untold(project)).length > 0);
+      await runBatches(project, batches, (await packsOf(project, this.packs)).batch, isHeld);
     });
-    if (outcome === 'kept') await this.lead(path);
+    // Held, the agent is led when the batch starts.
+    if (outcome === 'kept' && !isHeld) await this.lead(path);
     return outcome;
   }
 

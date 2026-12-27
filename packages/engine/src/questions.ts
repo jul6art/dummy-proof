@@ -311,15 +311,21 @@ async function namesOfScreens(project: Project, batch: string): Promise<Map<stri
 
 /**
  * The answers that the agent works with: a message told it, or it read them as it started and something had it begin after
- * that. Read as it started and no more, they would be lost with a session that ends before it does anything.
+ * that. A message that was typed holds until the next session starts: when no turn began with it, that session ended
+ * before the agent took it, and nobody has read it.
  */
 function toldIn(events: Record<string, unknown>[]): Set<unknown> {
   const told = new Set<unknown>();
   let read: unknown[] = [];
+  let typed: unknown[] = [];
   let isInTurn = false;
   for (const { event, answers, source } of events) {
     const ids = Array.isArray(answers) ? answers : [];
-    if (event === 'told') for (const id of ids) told.add(id);
+    if (event === 'told') {
+      // Its turn may have been written first: nothing is typed in the middle of one.
+      if (!isInTurn) typed.push(...ids.filter((id) => !told.has(id)));
+      for (const id of ids) told.add(id);
+    }
     if (event === 'session/SessionStart') {
       // Made shorter in the middle of a turn, the conversation goes on with them.
       const isBegun = isInTurn && source === 'compact';
@@ -330,9 +336,14 @@ function toldIn(events: Record<string, unknown>[]): Set<unknown> {
       isInTurn = true;
       for (const id of read) told.add(id);
       read = [];
+      typed = [];
     }
     if (over.includes(String(event))) isInTurn = false;
-    if (event === 'session/start') read = [];
+    if (event === 'session/start') {
+      for (const id of typed) told.delete(id);
+      read = [];
+      typed = [];
+    }
   }
   return told;
 }
