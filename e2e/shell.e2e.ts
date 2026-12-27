@@ -131,6 +131,7 @@ test('the interface has no access to the system', async () => {
       'readSettings',
       'readings',
       'records',
+      'refuseChange',
       'remember',
       'removeJoined',
       'resizeSession',

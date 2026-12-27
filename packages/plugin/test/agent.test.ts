@@ -728,7 +728,7 @@ describe('the hooks', () => {
     const refused = {
       at,
       by: 'the person',
-      act: 'refuse',
+      act: 'refuse-change',
       place: { stage: 0 },
       box: 'brief',
       request: 'q-9',
@@ -1496,6 +1496,20 @@ it('has a skill for a change of decision, whose record the engine reads', async 
   await writeFile(join(root, change), record);
   const [ready] = await play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
   expect(ready).toContain(`- their word on a change of decision: ${change}`);
+  // Refused by the person, the next session begins with why.
+  const line = {
+    act: 'refuse-change',
+    record: change,
+    records: { [change]: 'a' },
+    reason: 'We stay on local days',
+  };
+  const said = { at: new Date().toISOString(), by: 'them', request: 'refuse-0009', ...line };
+  await writeFile(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify(said)}\n`);
+  const [refused] = await play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+  expect(refused).toContain(
+    JSON.stringify([{ changeRefused: { record: change, reason: 'We stay on local days' } }]),
+  );
+  expect(refused).not.toContain('their word on a change of decision');
 });
 
 it('has a skill for the corrections, and says which points of the person are left to do', async () => {

@@ -10,6 +10,7 @@ import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import { joinedTo } from './online.ts';
 import type { Project } from './project.ts';
+import { looksSecret } from './secrets.ts';
 import { specs } from './sections.ts';
 import { settle } from './settle.ts';
 import { readState, type State, writeState } from './state.ts';
@@ -181,4 +182,66 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
     await log(project, 'accepted', { records: paths });
   });
   if ((await readState(project)).stage === 3) await settle(project, { stage: 3 });
+}
+
+/** Longer, it is another decision: they say it to the agent. */
+const longestReason = 400;
+
+/**
+ * Refuses a change of decision, as the person had it in front of them, with the records that come with it alone. `seen` is
+ * the mark of each one. The files say so, with why, and nothing else moves: the decision before it holds.
+ */
+export async function refuseChange(
+  project: Project,
+  seen: Record<string, string>,
+  why: string,
+): Promise<void> {
+  const { root } = project;
+  const reason = typeof why === 'string' ? why.replace(/\s+/g, ' ').trim() : '';
+  if (!reason || reason.length > longestReason)
+    throw new EngineError('damaged', `A refusal says why, in ${longestReason} characters at most`);
+  // It is written in the project, and the agent reads it.
+  if (looksSecret(reason)) throw new EngineError('secret', 'This reason holds what looks like a key');
+  const paths = Object.keys(Object(seen));
+  await alone(root, async () => {
+    if ((await readState(project)).stage < 4)
+      throw new EngineError('not-at-work', 'Before the breakdown is signed, a record is written again');
+    const changes = await amendmentsOf(project);
+    const [change, other] = changes.filter(({ path }) => paths.includes(path));
+    if (!change || other) throw new EngineError('changed', 'One change of decision is refused at a time');
+    // What another one brings too still waits with it.
+    const others = changes.flatMap(({ path, brings }) => (path === change.path ? [] : brings));
+    const its = [change.path, ...change.brings.filter((path) => !others.includes(path))];
+    if (
+      its.some((path) => !paths.includes(path)) ||
+      paths.some((path) => ![change.path, ...change.brings].includes(path))
+    )
+      throw new EngineError('changed', `${change.path} does not come with these records`);
+    const all = new Map((await recordsOf(project)).map((one) => [one.path, one]));
+    const day = new Date().toISOString().slice(0, 10);
+    // A comment that opens in it would hide the rest of the record.
+    const words = reason.replaceAll('<!--', '&lt;!--');
+    const say = (isFrench: boolean) =>
+      isFrench ? `Refusée — ${day} : ${words}` : `Refused — ${day}: ${words}`;
+    const texts = its.map((path) => {
+      const record = all.get(path);
+      if (!record || record.print !== seen[path])
+        throw new EngineError('changed', `${path} has changed since it was read`);
+      return [path, withStatus(record, say)] as const;
+    });
+    await wholly(root, async () => {
+      for (const [path, text] of texts) await write(root, path, text);
+      await append(root, personFile, {
+        at: new Date().toISOString(),
+        by: 'the person',
+        act: 'refuse-change',
+        request: `refuse-${change.number}`,
+        record: change.path,
+        records: Object.fromEntries(await treeOf(root, its)),
+        reason,
+      });
+      await takeFiles(project, its);
+    });
+    await log(project, 'refused', { records: its });
+  });
 }

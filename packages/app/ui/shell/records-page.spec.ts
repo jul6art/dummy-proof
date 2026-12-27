@@ -33,6 +33,11 @@ async function show(records: DecisionRecord[], more: Partial<Board> = {}, outcom
         now = now.map((one) => (one.path in marks ? { ...one, status: 'accepted', print: 'another' } : one));
       return outcome;
     }),
+    refuseChange: vi.fn(async (_path: string, marks: Record<string, string>, reason: string) => {
+      if (outcome === 'kept')
+        now = now.map((one) => (one.path in marks ? { ...one, status: 'refused', reason } : one));
+      return outcome;
+    }),
     runBatches: vi.fn(async (_path: string, _batches: string[]) => outcome),
     stopAfter: vi.fn(async (_path: string) => outcome),
     returnTo: vi.fn(async (_path: string, _batch: string, _undone: string[]) => outcome),
@@ -73,7 +78,7 @@ async function show(records: DecisionRecord[], more: Partial<Board> = {}, outcom
   };
   const rows = () =>
     [...page.querySelectorAll('.records-list li')].map((row) =>
-      [...row.querySelectorAll('code, strong, .records-marks > *')]
+      [...row.querySelectorAll('code, strong, .records-marks > *, .records-reason')]
         .map((one) => one.textContent?.trim())
         .join(' '),
     );
@@ -358,6 +363,69 @@ describe('a change of decision on the board', () => {
     });
     // The agent has the specs and the tests to write.
     expect(started).toHaveBeenCalledOnce();
+  });
+
+  it('is refused with a reason, and stays on the board with it', async () => {
+    const { bridge, page, press, rows, started } = await show([...accepted(2), alone, its], {
+      ...board,
+      changes: [change],
+    });
+    await press('A day has a time zone');
+    await press('Refuse it');
+    // One thing to do at a time.
+    expect(page.textContent).not.toContain('I accept it');
+    const confirm = () =>
+      [...page.querySelectorAll('button')].find((one) => one.textContent?.includes('Refuse this change'));
+    const area = page.querySelector('textarea');
+    if (!area) throw new Error('No field for the reason');
+    const say = async (words: string) => {
+      area.value = words;
+      area.dispatchEvent(new Event('input'));
+      await new Promise((done) => setTimeout(done));
+    };
+    for (const [words, isOff] of [
+      ['', true],
+      ['  ', true],
+      ['a'.repeat(401), true],
+      ['We stay on <b>local</b> days', false],
+    ] as const) {
+      await say(words);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(confirm()?.disabled, words.slice(0, 10)).toBe(isOff);
+      expect(page.textContent?.includes('400 characters at most')).toBe(words.length > 400);
+    }
+    await press('Refuse this change');
+    expect(bridge.refuseChange).toHaveBeenCalledWith(
+      '/work/clinic',
+      { [path]: 'print-9', 'docs/adr/0010-zones.md': 'print-10' },
+      'We stay on <b>local</b> days',
+    );
+    expect(bridge.acceptRecords).not.toHaveBeenCalled();
+    expect(started).toHaveBeenCalledOnce();
+    expect(page.textContent).toContain('You refused it: We stay on <b>local</b> days');
+    await press('Back to the list');
+    expect(rows().filter((row) => row?.includes('We stay on'))).toEqual([
+      expect.stringMatching(/^ADR 0009 A day has a time zone .*refused We stay on <b>local<\/b> days$/),
+      expect.stringMatching(/^ADR 0010 .*refused We stay on <b>local<\/b> days$/),
+    ]);
+    expect([...page.querySelectorAll('.records-over')].map((one) => one.textContent)).toContain(
+      'A day has a time zone',
+    );
+  });
+
+  it('is refused too when the agent has to put it right, but where the refusal is written', async () => {
+    const read = async (problems: Change['problems']) => {
+      TestBed.resetTestingModule();
+      const { page, press } = await show([...accepted(2), alone], {
+        ...board,
+        changes: [{ ...change, problems }],
+      });
+      await press('A day has a time zone');
+      return page.textContent ?? '';
+    };
+    expect(await read([{ why: 'number', about: 'ADR-0009' }])).toContain('Refuse it');
+    expect(await read([{ why: 'unsaid', about: 'Status' }])).not.toContain('Refuse it');
+    expect(await read([{ why: 'unsaid', about: 'Statut' }])).not.toContain('Refuse it');
   });
 
   it('says what stops it, and cannot be accepted before the agent has put it right', async () => {

@@ -187,6 +187,20 @@ it('says that the person did what the agent waited for, and what is left', () =>
   );
 });
 
+it('says that a change of decision is refused, and why', () => {
+  const refused = { record: 'docs/adr/0009-zones.md', reason: 'We stay on local days' };
+  expect(messageOf(en, [{ id: 'refuse-0009', refused }])).toBe(
+    `I refuse the change of decision docs/adr/0009-zones.md: We stay on local days
+The decision before it holds: go on with it, or propose another change in a new record.`,
+  );
+  expect(messageOf(fr, [{ id: 'refuse-0009', refused }])).toBe(
+    `Je refuse le changement de décision docs/adr/0009-zones.md : We stay on local days
+La décision d'avant tient : continue avec elle, ou propose un autre changement dans une nouvelle fiche.
+
+Réponds en français.`,
+  );
+});
+
 it('says what a change of decision does, and what the agent has to do of it', () => {
   const change = {
     record: 'docs/adr/0009-zones.md',

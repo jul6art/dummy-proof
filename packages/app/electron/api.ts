@@ -618,6 +618,8 @@ export interface Bridge {
   records(path: string, picked: string[]): Promise<Board | undefined>;
   /** Accepts records as they had them in front of them, each with its mark. All of them, or none. */
   acceptRecords(path: string, records: Record<string, string>): Promise<Outcome>;
+  /** Refuses a change of decision, with the records that come with it alone, and says why. Nothing else moves. */
+  refuseChange(path: string, records: Record<string, string>, reason: string): Promise<Outcome>;
   /** Starts batches, one after the other. The next one starts by itself, once the gate of the one before is open. */
   runBatches(path: string, batches: string[]): Promise<Outcome>;
   /** No other batch starts after the one at work. */

@@ -1355,6 +1355,13 @@ button.project {
   text-decoration: line-through;
 }
 
+/* Why it was refused, under its title. */
+.records-list .records-reason {
+  grid-column: 2 / -1;
+  margin: 0;
+  padding-bottom: 12px;
+}
+
 .signing-side h4 {
   margin: 0;
 }

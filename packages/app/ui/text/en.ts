@@ -719,6 +719,8 @@ export const en = {
   'records.accepted': 'accepted',
   'records.done': 'done',
   'records.superseded': 'superseded',
+  'records.refused': 'refused',
+  'records.refused.why': 'You refused it: {reason}',
   'records.name': 'ADR {number}',
   'records.batch': 'Batch {n}',
   'records.after': 'after {batches}',
@@ -777,6 +779,13 @@ export const en = {
   'change.hint':
     'Nothing moves before you accept it. The agent then writes the specs and the tests again, and you start the batches.',
   'change.problems': 'You cannot accept it yet. The agent has to put this right:',
+  'change.refuse': 'Refuse it',
+  'change.refuse.why': 'Why you refuse it',
+  'change.refuse.hint':
+    'It stays written in the record. The decision before it holds, and the agent goes on with it.',
+  'change.refuse.long': 'This is too long: {most} characters at most.',
+  'change.refuse.confirm': 'Refuse this change',
+  'change.problem.number': 'Another record has this number: {about}.',
   'change.problem.unsaid': 'The line “{about}” does not say what it does, nor that it does nothing.',
   'change.problem.no-record': 'No accepted record holds this: {about}.',
   'change.problem.no-batch': 'No batch has this name: {about}.',

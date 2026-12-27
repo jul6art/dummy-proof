@@ -77,6 +77,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   mockups: (path) => ipcRenderer.invoke('project:mockups', path),
   records: (path, picked) => ipcRenderer.invoke('project:records', path, picked),
   acceptRecords: (path, records) => ipcRenderer.invoke('project:accept-records', path, records),
+  refuseChange: (path, records, reason) => ipcRenderer.invoke('project:refuse-change', path, records, reason),
   runBatches: (path, batches) => ipcRenderer.invoke('project:run-batches', path, batches),
   stopAfter: (path) => ipcRenderer.invoke('project:stop-after', path),
   returnTo: (path, batch, undone) => ipcRenderer.invoke('project:return-to', path, batch, undone),

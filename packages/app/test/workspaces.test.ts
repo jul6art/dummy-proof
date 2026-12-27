@@ -1171,7 +1171,20 @@ it('has a change of decision wait for the person, and tells the agent once they 
   expect(board).toMatchObject({ isAtWork: false, changes: [{ path, reopens: ['base'], problems: [] }] });
   expect(board?.changes[0]).not.toHaveProperty('batches');
   expect(await workspaces.acceptRecords(root, { [path]: 'another' })).toBe('changed');
+  expect(await workspaces.refuseChange(root, { [path]: 'another' }, 'No')).toBe('changed');
+  expect(await workspaces.refuseChange(root, { [path]: board?.changes[0]?.print ?? '' }, ' ')).toBe(
+    'damaged',
+  );
   expect(say).not.toHaveBeenCalled();
+  // Refused, another one waits under the next number.
+  const other = 'docs/adr/0008-days.md';
+  writeFileSync(join(root, other), readFileSync(join(root, path), 'utf8'));
+  const print = (await workspaces.records(root, []))?.changes.find((one) => one.path === other)?.print ?? '';
+  expect(await workspaces.refuseChange(root, { [other]: print }, 'Not now')).toBe('kept');
+  expect(say.mock.calls.at(-1)?.[1]).toMatchObject([{ refused: { record: other, reason: 'Not now' } }]);
+  expect(await workspaces.asked(root)).toMatchObject({ toChange: 1 });
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
   expect(await workspaces.acceptRecords(root, { [path]: board?.changes[0]?.print ?? '' })).toBe('kept');
   expect(say.mock.calls.at(-1)?.[1]).toMatchObject([{ change: { record: path, reopened: ['base'] } }]);
   expect((await workspaces.records(root, []))?.course).toMatchObject({ again: ['base'] });

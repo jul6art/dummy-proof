@@ -294,6 +294,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'previewSince',
       // A record is one of the list, and a batch has a name that is checked: see breakdown.test.ts.
       'acceptRecords',
+      'refuseChange',
       'amendmentsOf',
       'breakdownOf',
       'changedIn',

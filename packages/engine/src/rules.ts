@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { agreementsFile } from './agreements.ts';
 import { specsOpen } from './amendments.ts';
-import { acceptedIn, breakdownOf } from './breakdown.ts';
+import { acceptedIn, breakdownOf, numberOf, refusedIn } from './breakdown.ts';
 import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
@@ -64,7 +64,7 @@ export async function allowedNow(project: Pick<Project, 'root'>): Promise<Allowe
   const { root } = project;
   const [{ stage }, sheet] = [await readState(project as Project), await readSheet(root)];
   const batches = stage === 4 ? await breakdownOf(project) : [];
-  const records = stage > 3 ? [...(await acceptedIn(root)).keys()] : [];
+  const records = stage > 3 ? [...(await acceptedIn(root)).keys(), ...(await refusedIn(root)).keys()] : [];
   const frozen = [...batches.flatMap(({ accepted = [] }) => accepted), ...records];
   const allowed = allowedAt(stage, sheet, frozen);
   // After a change of decision, the sections of the specs that it names, and no other.
@@ -210,11 +210,17 @@ export async function refusalToWrite(
     return refusal(`The person signed "${name}": it stays as they read it.`, stage, allowed, way);
   }
   if (isOne(name, decisions)) {
-    const isAccepted = (await acceptedIn(root)).has(name);
-    const status = isAccepted ? 'accepted' : await statusOf(root, name);
+    const [isAccepted, refused] = [(await acceptedIn(root)).has(name), await refusedIn(root)];
+    const status = isAccepted ? 'accepted' : refused.has(name) ? 'refused' : await statusOf(root, name);
     if (status && decided.test(status)) {
       const way = 'A decision that changes is a new record, that names this one.';
       return refusal(`"${name}" is ${status}: it does not change any more.`, stage, allowed, way);
+    }
+    const number = Number(numberOf(name));
+    const its = [...refused.keys()].find((path) => number && Number(numberOf(path)) === number);
+    if (its) {
+      const way = 'What the person refused keeps its number: give this record the one that follows the last.';
+      return refusal(`"${its}" has this number already.`, stage, allowed, way);
     }
     // It is no code: a batch that starts is when a decision is seen not to hold.
     return undefined;

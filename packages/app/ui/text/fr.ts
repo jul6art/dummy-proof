@@ -732,6 +732,8 @@ export const fr: Catalogue = {
   'records.accepted': 'acceptée',
   'records.done': 'faite',
   'records.superseded': 'remplacée',
+  'records.refused': 'refusée',
+  'records.refused.why': "Vous l'avez refusée : {reason}",
   'records.name': 'ADR {number}',
   'records.batch': 'Lot {n}',
   'records.after': 'après {batches}',
@@ -790,6 +792,13 @@ export const fr: Catalogue = {
   'change.hint':
     "Rien ne bouge avant votre accord. L'agent récrit ensuite les specs et les tests, et vous lancez les lots.",
   'change.problems': "Vous ne pouvez pas encore l'accepter. À l'agent de corriger ceci :",
+  'change.refuse': 'La refuser',
+  'change.refuse.why': 'Pourquoi vous la refusez',
+  'change.refuse.hint':
+    "Votre raison reste écrite dans l'ADR. La décision d'avant tient, et l'agent continue avec elle.",
+  'change.refuse.long': "C'est trop long : {most} caractères au plus.",
+  'change.refuse.confirm': 'Refuser ce changement',
+  'change.problem.number': 'Une autre ADR porte ce numéro : {about}.',
   'change.problem.unsaid': "La ligne « {about} » ne dit pas ce qu'elle fait, ni qu'elle ne fait rien.",
   'change.problem.no-record': 'Aucune ADR acceptée ne contient ceci : {about}.',
   'change.problem.no-batch': 'Aucun lot ne porte ce nom : {about}.',

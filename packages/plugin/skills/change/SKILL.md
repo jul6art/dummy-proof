@@ -36,6 +36,11 @@ When you are not sure of what the person wants, ask with the tool `ask`, with wh
 5. Tell the person in two sentences what changes and what it costs, and that the record waits for them in the app. Then go on
    with what does not depend on it, or stop. Asked for something else, write the record again. Given up, delete its file.
 
+## When it is refused
+
+A message says so, with the reason. The record keeps it, and does not change any more. The decision before it holds: go on with it.
+When the reason asks for something else, propose that in a new record, under the next number. Do not propose the same thing again.
+
 ## Once it is accepted
 
 A message says so, with the batches and the sections. When a batch is at work, do this inside it. Otherwise, do it now:

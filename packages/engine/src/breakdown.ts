@@ -37,7 +37,7 @@ export interface BatchSeen extends BatchToPlan {
   reopenedBy?: string;
 }
 
-export type RecordStatus = 'proposed' | 'accepted' | 'done' | 'superseded';
+export type RecordStatus = 'proposed' | 'accepted' | 'done' | 'superseded' | 'refused';
 
 /** A decision record, as the person reads it on the board. */
 export interface DecisionRecord {
@@ -49,6 +49,8 @@ export interface DecisionRecord {
   needs: string[];
   /** The record that replaces it, or the ones that replace one of its decisions. */
   replacedBy?: string[];
+  /** Why the person refused it. */
+  reason?: string;
   /** How many acceptance tests it lists. */
   tests: number;
   text: string;
@@ -209,13 +211,31 @@ export async function acceptedIn(root: string): Promise<Map<string, string>> {
   return accepted;
 }
 
+/** The records that the person refused, each with why. They stay as they are, and nothing takes their number. */
+export async function refusedIn(root: string): Promise<Map<string, string>> {
+  return new Map(
+    (await readLines(root, personFile)).flatMap(({ act, records, reason }) =>
+      act === 'refuse-change'
+        ? Object.keys(Object(records) as object).map((path): [string, string] => [path, String(reason)])
+        : [],
+    ),
+  );
+}
+
+/** The number of a record, by its path. */
+export const numberOf = (path: string): string => recordName.exec(path)?.[1] ?? '';
+
 /**
  * Every decision record of the project. The word that a file has for its status is not believed: one that says it is
  * accepted, and that the person did not accept as it is, is proposed.
  */
 export async function recordsOf(project: Pick<Project, 'root'>): Promise<DecisionRecord[]> {
   const { root } = project;
-  const [accepted, batches] = [await acceptedIn(root), await breakdownOf(project)];
+  const [accepted, refused, batches] = [
+    await acceptedIn(root),
+    await refusedIn(root),
+    await breakdownOf(project),
+  ];
   const paths = (await filesAt(root, [recordsFolder])).filter((path) => recordName.test(path)).sort();
   const marks = await treeOf(root, paths);
   const isAcceptedNow = (path?: string) => path !== undefined && accepted.get(path) === marks.get(path);
@@ -234,15 +254,20 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
       // What a batch is made from, or what the person accepted, is only replaced by another one that they accepted: the
       // word alone would have it forgotten, whatever was changed in it.
       const isTheirs = batch !== undefined || accepted.has(path);
-      const isOver = /^(supersed|remplac)/i.test(said) && (!isTheirs || isAcceptedNow(replacing(said, path)));
+      const reason = refused.get(path);
+      const isOver =
+        reason === undefined &&
+        /^(supersed|remplac)/i.test(said) &&
+        (!isTheirs || isAcceptedNow(replacing(said, path)));
       const now = isAccepted ? (batch?.status === 'done' ? 'done' : 'accepted') : 'proposed';
       const next = isOver ? [replacing(said, path) ?? []].flat() : inPart(said, path);
       const title = /^#\s+(\S.*)$/m.exec(text)?.[1]?.replace(/^ADR[-\s]?\d+\s*[—–:.-]\s*/i, '');
       return {
         path,
-        number: recordName.exec(path)?.[1] ?? '',
+        number: numberOf(path),
         title: title?.trim() || path,
-        status: isOver ? 'superseded' : now,
+        status: reason !== undefined ? 'refused' : isOver ? 'superseded' : now,
+        ...(reason === undefined ? {} : { reason }),
         ...(batch ? { batch: batch.id } : {}),
         needs: batch?.needs ?? [],
         ...(next.length > 0 ? { replacedBy: next } : {}),

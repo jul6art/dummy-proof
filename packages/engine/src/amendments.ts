@@ -7,7 +7,9 @@ import {
   breakdownOf,
   circleIn,
   type DecisionRecord,
+  numberOf,
   recordsOf,
+  refusedIn,
   statusLine,
 } from './breakdown.ts';
 import { read, readLines } from './files.ts';
@@ -77,7 +79,16 @@ const isAmendment = (text: string): boolean =>
 
 /** Why a change of decision cannot be accepted, and what this is about: a name, or the line that says nothing. */
 export interface Problem {
-  why: 'unsaid' | 'no-record' | 'no-batch' | 'taken' | 'unplaced' | 'same-record' | 'circle' | 'foundation';
+  why:
+    | 'unsaid'
+    | 'number'
+    | 'no-record'
+    | 'no-batch'
+    | 'taken'
+    | 'unplaced'
+    | 'same-record'
+    | 'circle'
+    | 'foundation';
   about: string;
 }
 
@@ -137,10 +148,13 @@ function amendmentOf(
   record: DecisionRecord,
   records: DecisionRecord[],
   batches: BatchSeen[],
-  stage: number,
+  { stage, decided }: { stage: number; decided: string[] },
 ): Amendment {
   const { path, number, title, print, text } = record;
   const problems: Problem[] = [];
+  // Two records with one number, and nobody knows which one is meant.
+  if (decided.some((one) => same(numberOf(one), number)))
+    problems.push({ why: 'number', about: `ADR-${number}` });
   const isFrench = Object.values(lines).some(
     (name) => name !== 'Specs' && new RegExp(`^[^\\w\\n]*${name}[^\\w\\n]*:`, 'im').test(text),
   );
@@ -185,7 +199,7 @@ function amendmentOf(
   const recordFor = ({ number: one }: Named, otherwise: string): string => {
     if (!one) return otherwise;
     const found = recordAt(one);
-    if (!found || found.status === 'superseded') {
+    if (!found || found.status === 'superseded' || found.status === 'refused') {
       problems.push({ why: 'no-record', about: `ADR-${one}` });
       return otherwise;
     }
@@ -281,9 +295,13 @@ export async function amendmentsOf(project: Pick<Project, 'root'>): Promise<Amen
   // One that was accepted and is not the same any more is no new decision: it is put back as it was.
   const before = await acceptedIn(project.root);
   const proposed = records.filter(({ status, path }) => status === 'proposed' && !before.has(path));
+  const decided = [...before.keys(), ...(await refusedIn(project.root)).keys()];
   const all = proposed
     .filter(({ text }) => stage > 3 || isAmendment(text))
-    .map((one) => ({ isSaid: isAmendment(one.text), ...amendmentOf(one, records, batches, stage) }));
+    .map((one) => ({
+      isSaid: isAmendment(one.text),
+      ...amendmentOf(one, records, batches, { stage, decided }),
+    }));
   const brought = all.flatMap(({ isSaid, brings }) => (isSaid ? brings : []));
   return all.flatMap(({ isSaid, ...one }) => (isSaid || !brought.includes(one.path) ? [one] : []));
 }

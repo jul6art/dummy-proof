@@ -70,7 +70,8 @@ You sign each move from one stage to the next.
 - **Only you can waive a gate.** When one blocks wrongly, the agent asks you, like any other question.
   The waiver is recorded — which gate, which box, when, why — and shown in the delivery record.
 - **A decision that changes is a new decision record**, never a rewrite of an accepted one. The batches
-  it reopens go through their gate again.
+  it reopens go through their gate again. You accept it, or you
+  refuse it and say why: a refusal stays on the board.
 - **Workarounds are registered** the moment they are made, each with the upstream condition that will
   make it removable. At each batch and before the project goes online, the app looks whether it has come:
   a version that is out, a ticket that is closed. It runs programs of your computer that only read, and

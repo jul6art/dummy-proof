@@ -17,6 +17,7 @@ import {
   prove,
   rangeOf,
   readState,
+  recordsOf,
   refusalToStop,
   refusalToWrite,
   startBatch,
@@ -26,6 +27,7 @@ import {
   acceptRecords,
   deliveryOf,
   goOn,
+  refuseChange,
   returnsOf,
   returnTo,
   runBatches,
@@ -289,6 +291,141 @@ describe('a change of decision', () => {
     const record = await recordAt(project, recordOf('slots'));
     expect(record).toMatchObject({ status: 'accepted', batch: 'slots', replacedBy: [change] });
     expect((await gateOf(project, { stage: 4 })).strays).toEqual([]);
+  });
+});
+
+describe('a change of decision that the person refuses', () => {
+  const why = 'The days are the ones of the clinic.\nNothing else.';
+  const said1 = why.replace('\n', ' ');
+  const refuse = async (project: Project, reason = why, ...paths: string[]) =>
+    refuseChange(project, await marks(project, change, ...paths), reason);
+  const proposed = said({ Supersedes: 'ADR-0002', Reopens: '`slots`', Specs: '`The day`' });
+
+  it('says so with the day and the reason, and nothing else moves', async () => {
+    const project = await developed('base', 'slots', 'booking');
+    await write(project, change, proposed);
+    const files = ['state.json', 'batches/slots/batch.yaml', 'batches/booking/batch.yaml', 'stages/4.yaml'];
+    const all = async () => [
+      await Promise.all(files.map((name) => text(project, name))),
+      await read(project, recordOf('slots')),
+      await read(project, 'docs/specs.md'),
+    ];
+    const before = await all();
+    await refuse(project);
+    expect(await all()).toEqual(before);
+    const day = new Date().toISOString().slice(0, 10);
+    expect(await read(project, change)).toBe(
+      proposed.replace('Status**: Proposed', `Status**: Refused — ${day}: ${said1}`),
+    );
+    expect(await recordAt(project, change)).toMatchObject({ status: 'refused', reason: said1 });
+    expect(await amendmentsOf(project)).toEqual([]);
+    expect((await pendingOf(project)).some((one) => 'change' in one)).toBe(false);
+    // The engine wrote it: no file is out of place.
+    expect((await gateOf(project, { stage: 4 })).strays).toEqual([]);
+    // It is refused once.
+    await expect(refuse(project)).rejects.toMatchObject({ code: 'changed' });
+    await expect(accept(project)).rejects.toThrow();
+  });
+
+  it('says why, in French too, without a key nor the rest of the record hidden', async () => {
+    const project = await developed('base');
+    await write(project, change, said({}));
+    for (const [wrong, code] of [
+      ['', 'damaged'],
+      [' \n', 'damaged'],
+      ['a'.repeat(401), 'damaged'],
+      [`Use sk-${'a'.repeat(30)}`, 'secret'],
+    ] as const)
+      await expect(refuse(project, wrong), wrong).rejects.toMatchObject({ code });
+    await expect(refuseChange(project, { [change]: 'another' }, why)).rejects.toMatchObject({
+      code: 'changed',
+    });
+    expect(await amendmentsOf(project)).toHaveLength(1);
+    expect(await read(project, change)).toBe(said({}));
+    await write(project, change, said({}).replace('Status**: Proposed', 'Statut** : Proposée'));
+    await refuse(project, 'Non <!-- $& ici');
+    expect(await read(project, change)).toMatch(/^- \*\*Statut\*\* : Refusée — \S+ : Non &lt;!-- \$& ici$/m);
+  });
+
+  it('lets the range go on, once the agent knows it', async () => {
+    const project = await developed('base');
+    await runBatches(project, ['slots', 'notes'], boxes);
+    await write(project, change, said({ Reopens: '`base`' }));
+    await made(project, 'slots');
+    expect((await readState(project)).next).toEqual(['notes']);
+    await refuse(project);
+    expect(await goOn(project, next)).toEqual({});
+    expect(await untold(project)).toEqual([
+      { id: 'refuse-0009', refused: { record: change, reason: said1 } },
+    ]);
+    await noteTold(project, await untold(project));
+    expect(await untold(project)).toEqual([]);
+    expect(await goOn(project, next)).toEqual({ started: 'notes' });
+  });
+
+  it('is not written again by the agent, and keeps its number', async () => {
+    const project = await developed('base');
+    await write(project, change, said({ Reopens: '`base`' }));
+    await refuse(project);
+    expect(await refusalToWrite(project, change)).toContain('is refused: it does not change any more');
+    const other = change.replace(/-[^-]*\.md$/, '-other.md');
+    expect(await refusalToWrite(project, other)).toContain('has this number already');
+    expect(await refusalToWrite(project, 'docs/adr/0010-other.md')).toBeUndefined();
+    // By a command, no hook sees it.
+    const refused = (await read(project, change)) ?? '';
+    await write(project, change, said({ Reopens: '`base`' }));
+    expect((await gateOf(project, { stage: 4 })).strays).toEqual([change]);
+    expect((await recordAt(project, change))?.status).toBe('refused');
+    expect(await amendmentsOf(project)).toEqual([]);
+    await write(project, change, refused);
+    await write(project, other, said({ Reopens: '`base`' }));
+    expect((await amendmentsOf(project))[0]?.problems).toEqual([{ why: 'number', about: 'ADR-0009' }]);
+    // Its file gone, the number is taken all the same.
+    await rm(join(project.root, change));
+    expect((await amendmentsOf(project))[0]?.problems).toEqual([{ why: 'number', about: 'ADR-0009' }]);
+  });
+
+  it('is not one because the agent wrote so', async () => {
+    const project = await developed('base');
+    await write(project, change, said({ Reopens: '`base`' }).replace('Proposed', 'Refused — 2026-01-01: no'));
+    expect((await recordAt(project, change))?.status).toBe('proposed');
+    expect((await pendingOf(project)).some((one) => 'change' in one)).toBe(true);
+    await refuse(project);
+    expect(await recordAt(project, change)).toMatchObject({ status: 'refused', reason: said1 });
+  });
+
+  it('takes with it the records that it alone brings, as the person read them', async () => {
+    const project = await developed('base');
+    const zones = 'docs/adr/0010-zones.md';
+    await write(project, change, said({ Adds: '`zones` (ADR-0010, needs `base`)' }));
+    await write(
+      project,
+      zones,
+      ((await read(project, recordOf('notes'))) ?? '').replace(/Accepted — \S+/, 'Proposed'),
+    );
+    await expect(refuse(project)).rejects.toMatchObject({ code: 'changed' });
+    await expect(refuse(project, why, zones, recordOf('base'))).rejects.toMatchObject({ code: 'changed' });
+    await refuse(project, why, zones);
+    const refused = (await recordsOf(project)).filter(({ status }) => status === 'refused');
+    expect(refused.map(({ path }) => path)).toEqual([change, zones]);
+    expect(await amendmentsOf(project)).toEqual([]);
+  });
+
+  it('is not in the delivery record', async () => {
+    const project = await developed('base', 'slots', 'booking', 'notes');
+    const made = { app: '1.0.0', agent: '2.0.0' };
+    const before = await deliveryOf(project, made as never);
+    await write(project, change, said({ Reopens: '`base`' }));
+    await refuse(project);
+    expect(await deliveryOf(project, made as never)).toEqual(before);
+  });
+
+  it('is only one once the breakdown is signed', async () => {
+    const project = await developed('base');
+    await write(project, change, said({ Reopens: '`base`' }));
+    const state = JSON.parse(await text(project, 'state.json'));
+    await put(project, 'state.json', JSON.stringify({ ...state, stage: 3 }));
+    await expect(refuse(project)).rejects.toMatchObject({ code: 'not-at-work' });
   });
 });
 

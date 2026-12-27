@@ -222,6 +222,7 @@ const sayOf = (answers: Answer[]) =>
       if ('ruling' in one) return one.ruling;
       if ('waiver' in one) return one.waiver;
       if ('change' in one) return { changeAccepted: one.change };
+      if ('refused' in one) return { changeRefused: one.refused };
       if ('corrections' in one) return { correctionsAsked: one.corrections };
       if ('remark' in one) return { toKeepAsARule: one.remark };
       if ('rule' in one) return { ruleAnswered: one.rule };

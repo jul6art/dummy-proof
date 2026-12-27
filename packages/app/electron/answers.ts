@@ -59,6 +59,8 @@ const texts = {
       isKept
         ? `I keep the rule “${rule}” ${file ? `in ${file}, line ${line}` : 'with my own, for all my projects'}: follow it from now on.${box ? ` The next batches have the box “${box}”.` : ''}`
         : `I do not keep the rule “${rule}”. Leave it, and go on.`,
+    refused: (record: string, reason: string) =>
+      `I refuse the change of decision ${record}: ${reason}\nThe decision before it holds: go on with it, or propose another change in a new record.`,
     changed: (record: string) => `I accept the change of decision ${record}.`,
     reopened: (batches: string) => `Batches to be done again: ${batches}.`,
     added: (batches: string) => `New batches: ${batches}.`,
@@ -108,6 +110,8 @@ const texts = {
       isKept
         ? `Je garde la règle « ${rule} » ${file ? `dans ${file}, ligne ${line}` : 'avec les miennes, pour tous mes projets'} : suis-la dès maintenant.${box ? ` Les prochains lots ont la case « ${box} ».` : ''}`
         : `Je ne garde pas la règle « ${rule} ». Laisse-la, et continue.`,
+    refused: (record: string, reason: string) =>
+      `Je refuse le changement de décision ${record} : ${reason}\nLa décision d'avant tient : continue avec elle, ou propose un autre changement dans une nouvelle fiche.`,
     changed: (record: string) => `J'accepte le changement de décision ${record}.`,
     reopened: (batches: string) => `Lots à refaire : ${batches}.`,
     added: (batches: string) => `Nouveaux lots : ${batches}.`,
@@ -143,6 +147,7 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
       }
       if ('rule' in one) return [text.rule(one.rule)];
       if ('remark' in one) return [text.remark(one.remark)];
+      if ('refused' in one) return [text.refused(one.refused.record, one.refused.reason)];
       if ('change' in one) {
         const { record, reopened, added, dropped, specs } = one.change;
         const lines = [

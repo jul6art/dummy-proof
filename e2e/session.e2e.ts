@@ -2721,7 +2721,7 @@ for (const [theme, language] of [
   ['dark', 'en'],
   ['light', 'fr'],
 ] as const) {
-  test(`a change of decision is read, accepted, and has its batch done again: ${theme}`, async () => {
+  test(`a change of decision is read, accepted, and has its batch done again, and another one is refused: ${theme}`, async () => {
     test.slow();
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
@@ -2760,6 +2760,7 @@ for (const [theme, language] of [
       'Un cabinet peut en ouvrir un autre, ailleurs.',
     );
     const record = `# ADR-0004 — ${title}\n\n- **${status}\n${lines}\n## ${said('Context', 'Contexte')}\n\n${body}\n`;
+    const other = 'docs/adr/0005-rooms.md';
     const write = (file: string, content: string) => ({
       use: 'Write',
       input: { file_path: join(root, file), content },
@@ -2772,6 +2773,11 @@ for (const [theme, language] of [
       JSON.stringify({
         start: [{ event: 'SessionStart', with: { source: 'startup' } }],
         zones: [begins, write(path, record), { call: 'state' }, { stop: true }],
+        rooms: [
+          begins,
+          write(other, record.replaceAll('0004', '0005').replace('ADR-0002', said('nothing', 'rien'))),
+          { stop: true },
+        ],
         [accepted]: [
           begins,
           // Another section is not named by the change.
@@ -2834,16 +2840,48 @@ for (const [theme, language] of [
     expect(await readFile(join(root, 'docs/adr/0002-slots.md'), 'utf8')).toContain('Superseded by ADR-0004');
 
     // The one before leads to the new one, and its batch is to be done again.
-    await window
-      .locator('.banner')
-      .getByRole('button', { name: said('Choose the batches', 'Choisir les lots') })
-      .click();
+    const openBoard = () =>
+      banner.getByRole('button', { name: said('Choose the batches', 'Choisir les lots') }).click();
+    await openBoard();
     const rows = board.locator('.records-list li');
     await expect(rows.nth(1)).toContainText(said('replaced by ADR 0004', "remplacée par l'ADR 0004"));
     await expect(rows.nth(3)).toContainText(said('to do again', 'à refaire'));
     await rows.nth(3).getByRole('checkbox').click();
     await expect(board.getByRole('button', { name: said('Run batch 2', 'Lancer le lot 2') })).toBeEnabled();
     await picture('board');
+
+    // Another one, that they do not want: it stays on the board with why, and nothing else moves.
+    await board.getByRole('button', { name: said('Back', 'Retour') }).click();
+    await keys(window).focus();
+    await tell(window, 'rooms');
+    await expect(banner).toContainText(
+      said('a change of decision to read', 'un changement de décision à lire'),
+    );
+    await banner.getByRole('button', { name: said('See the decision records', 'Voir les ADR') }).click();
+    await board.getByRole('button', { name: /0005/ }).click();
+    await expect.poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 }).toBe('reading');
+    const before = await statuses();
+    await board.getByRole('button', { name: said('Refuse it', 'La refuser') }).click();
+    const why = said('One clinic is enough for now', "Un seul cabinet suffit pour l'instant");
+    await board
+      .getByRole('textbox', { name: said('Why you refuse it', 'Pourquoi vous la refusez') })
+      .fill(why);
+    await picture('refusing');
+    await board.getByRole('button', { name: said('Refuse this change', 'Refuser ce changement') }).click();
+    await expect(screen(window)).toContainText(
+      said('I refuse the change of decision', 'Je refuse le changement de décision'),
+    );
+    expect(await statuses()).toBe(before);
+    expect(await readFile(join(root, other), 'utf8')).toMatch(
+      new RegExp(said('Refused — \\S+: One', 'Refusée — \\S+ : Un')),
+    );
+    await expect(banner).not.toContainText(
+      said('a change of decision to read', 'un changement de décision à lire'),
+    );
+    await openBoard();
+    await expect(rows.nth(4)).toContainText(why);
+    await expect(rows.nth(4)).toContainText(said('refused', 'refusée'));
+    await picture('refused');
     await quit(app);
   });
 }

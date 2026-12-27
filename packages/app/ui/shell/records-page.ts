@@ -13,6 +13,7 @@ import {
 import type { Board, Change, DecisionRecord, Outcome } from '../../electron/api';
 import { Button } from '../kit/button';
 import { DocumentText } from '../kit/document';
+import { Writing } from '../kit/inputs';
 import { Card, Chip } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
@@ -26,11 +27,13 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
   accepted: 'records.accepted',
   done: 'records.done',
   superseded: 'records.superseded',
+  refused: 'records.refused',
 };
 
 /** What stops a change of decision, for the person: the agent puts it right. */
 const problems = {
   unsaid: 'change.problem.unsaid',
+  number: 'change.problem.number',
   'no-record': 'change.problem.no-record',
   'no-batch': 'change.problem.no-batch',
   taken: 'change.problem.taken',
@@ -40,10 +43,13 @@ const problems = {
   foundation: 'change.problem.foundation',
 } as const satisfies Record<Change['problems'][number]['why'], string>;
 
+/** Longer, it is another decision. */
+const longestReason = 400;
+
 /** Every decision record of the project: the person reads them, ticks some, and accepts them. */
 @Component({
   selector: 'dp-records-page',
-  imports: [Button, Card, Chip, DocumentText, T],
+  imports: [Button, Card, Chip, DocumentText, T, Writing],
   host: { class: 'records' },
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'records.page' | t }}</h2>
@@ -65,6 +71,9 @@ const problems = {
               </p>
               @if (one.needs.length > 0) {
                 <p>{{ 'records.after' | t: { batches: placesOf(one.needs) } }}</p>
+              }
+              @if (one.reason; as reason) {
+                <p>{{ 'records.refused.why' | t: { reason: drawn(reason) } }}</p>
               }
               @if (one.replacedBy; as others) {
                 @for (path of others; track path) {
@@ -94,11 +103,31 @@ const problems = {
                       <li>{{ problemText(problem) }}</li>
                     }
                   </ul>
-                } @else {
+                } @else if (!isRefusing()) {
                   <p class="hint">{{ 'change.hint' | t }}</p>
                   <button dpButton="primary" [disabled]="accepting()" (click)="acceptChange(one, change)">
                     {{ 'records.accept.one' | t }}
                   </button>
+                }
+                @if (canRefuse(change)) {
+                  @if (isRefusing()) {
+                    <dp-writing [label]="'change.refuse.why' | t" [(value)]="reason" />
+                    <p class="hint">
+                      {{ (isTooLong() ? 'change.refuse.long' : 'change.refuse.hint') | t: { most: longestReason } }}
+                    </p>
+                    <div class="ask-acts">
+                      <button
+                        dpButton="primary"
+                        [disabled]="accepting() || !reason().trim() || isTooLong()"
+                        (click)="refuse(one, change)"
+                      >
+                        {{ 'change.refuse.confirm' | t }}
+                      </button>
+                      <button dpButton (click)="isRefusing.set(false)">{{ 'identity.cancel' | t }}</button>
+                    </div>
+                  } @else {
+                    <button dpButton (click)="isRefusing.set(true)">{{ 'change.refuse' | t }}</button>
+                  }
                 }
               } @else if (board.isAtWork && one.status === 'proposed') {
                 <p class="hint">{{ 'records.hint' | t }}</p>
@@ -151,7 +180,7 @@ const problems = {
                 }
                 <button type="button" class="records-open" (click)="open(one.path)">
                   <code>{{ 'records.name' | t: { number: one.number } }}</code>
-                  <strong [class.records-over]="one.status === 'superseded'">{{ drawn(one.title) }}</strong>
+                  <strong [class.records-over]="one.status === 'superseded' || one.status === 'refused'">{{ drawn(one.title) }}</strong>
                 </button>
                 <span class="records-marks">
                   @if (one.tests === 1) {
@@ -170,6 +199,9 @@ const problems = {
                   }
                   <dp-chip [class.chip-ok]="isOk(one)">{{ wordOf(one) | t }}</dp-chip>
                 </span>
+                @if (one.reason; as reason) {
+                  <span class="hint records-reason">{{ drawn(reason) }}</span>
+                }
               </li>
             } @empty {
               <li>{{ 'records.empty' | t }}</li>
@@ -230,6 +262,10 @@ export class RecordsPage {
   /** The ones that were ticked when the board was read. */
   private readonly readFor = signal<ReadonlySet<string> | undefined>(undefined);
   protected readonly isReturning = signal(false);
+  protected readonly longestReason = longestReason;
+  protected readonly isRefusing = signal(false);
+  protected readonly reason = signal('');
+  protected readonly isTooLong = computed(() => this.reason().trim().length > longestReason);
   private readonly shown = signal<string | undefined>(undefined);
   private lastTicked: string | undefined;
   private reads = 0;
@@ -391,11 +427,27 @@ export class RecordsPage {
     return this.translator.text(problems[why], { about: drawn(about) });
   }
 
-  /** What they accept is what they read, with the records of the batches it adds. Then the agent has something to do. */
-  protected acceptChange(record: DecisionRecord, { brings }: Change): Promise<void> {
+  /** A change as they read it, with the records of the batches it adds. */
+  private marksOf(record: DecisionRecord, { brings }: Change): Record<string, string> {
     const others = this.board()?.records.filter(({ path }) => brings.includes(path)) ?? [];
-    const marks = Object.fromEntries([record, ...others].map(({ path, print }) => [path, print]));
+    return Object.fromEntries([record, ...others].map(({ path, print }) => [path, print]));
+  }
+
+  /** Then the agent has something to do. */
+  protected acceptChange(record: DecisionRecord, change: Change): Promise<void> {
+    const marks = this.marksOf(record, change);
     return this.act((path) => this.bridge.acceptRecords(path, marks), true);
+  }
+
+  /** The status is where the refusal is written: without it, the agent has to write the record again first. */
+  protected canRefuse({ problems }: Change): boolean {
+    return !problems.some(({ why, about }) => why === 'unsaid' && /^statu/i.test(about));
+  }
+
+  /** The agent goes on with the decision before it. */
+  protected refuse(record: DecisionRecord, change: Change): Promise<void> {
+    const [marks, reason] = [this.marksOf(record, change), this.reason()];
+    return this.act((path) => this.bridge.refuseChange(path, marks, reason), true);
   }
 
   /** To accept it, to run its batch, or to see in which order it would go. */
@@ -440,6 +492,8 @@ export class RecordsPage {
   protected open(path: string | undefined): void {
     this.refusal.set(undefined);
     this.isReturning.set(false);
+    this.isRefusing.set(false);
+    this.reason.set('');
     this.shown.set(path);
   }
 

@@ -123,6 +123,7 @@ import {
   printOfShots,
   projectRules,
   readImage,
+  refuseChange,
   removeJoined,
   returnsOf,
   returnTo,
@@ -1214,6 +1215,12 @@ export class Workspaces {
   /** A change of decision moves the batches: the agent is told, and writes what follows from it. */
   async acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
     const outcome = await this.act(path, (project) => acceptRecords(project, records));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  async refuseChange(path: string, records: Record<string, string>, reason: string): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => refuseChange(project, records, reason));
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }

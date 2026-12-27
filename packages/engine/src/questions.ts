@@ -88,6 +88,8 @@ export type Answer = { id: string } & (
   | { corrections: { path: string; batch: string; points: number } }
   /** A change of decision that they accepted: what it opens again, adds and takes away, and the specs to write again. */
   | { change: Pick<Changed, 'record' | 'reopened' | 'added' | 'dropped' | 'specs'> }
+  /** A change of decision that they refused, and why: the decision before it holds. */
+  | { refused: { record: string; reason: string } }
   /** What they want kept as a rule: for the agent to propose it. */
   | { remark: Omit<Remark, 'at'> }
   /** A rule that they kept, and where, or that they left. */
@@ -421,6 +423,14 @@ export async function untold(project: Project): Promise<Answer[]> {
     if (act === 'accept') {
       const { record, reopened, added, dropped, specs } = Object(line.change) as Changed;
       others.set(id, { id, at: String(at), change: { record, reopened, added, dropped, specs } });
+      continue;
+    }
+    if (act === 'refuse-change') {
+      others.set(id, {
+        id,
+        at: String(at),
+        refused: { record: String(line.record), reason: String(reason) },
+      });
       continue;
     }
     if (act === 'correct') {

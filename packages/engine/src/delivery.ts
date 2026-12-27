@@ -187,7 +187,8 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
   const { root } = project;
   const [{ values }, records, lines, mockups] = await Promise.all([
     identityOf(project),
-    recordsOf(project),
+    // It says what was decided, and not what was left out.
+    recordsOf(project).then((all) => all.filter(({ status }) => status !== 'refused')),
     readLines(root, personFile),
     mockupsOf(project),
   ]);

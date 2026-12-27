@@ -337,6 +337,9 @@ function serveProjects(
   answer('project:accept-records', (path, records) =>
     workspaces.acceptRecords(list.check(path), checkMarks(records)),
   );
+  answer('project:refuse-change', (path, records, reason) =>
+    workspaces.refuseChange(list.check(path), checkMarks(records), checkText(reason)),
+  );
   answer('project:run-batches', (path, batches) =>
     workspaces.runBatches(list.check(path), checkPaths(batches)),
   );
