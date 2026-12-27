@@ -318,6 +318,62 @@ button.project {
   font-size: 13px;
 }
 
+.project-mark {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.project-mark-bad {
+  background: var(--bad);
+  color: var(--surface);
+}
+
+.settings {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.settings-volume {
+  flex: 1;
+  min-width: 260px;
+}
+
+.settings-rule {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-events {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .project-missing .project-where {
   color: var(--bad);
 }

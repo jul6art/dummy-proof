@@ -1,13 +1,14 @@
 import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type PackSources, readProgress } from '@dummy-proof/engine';
+import { type PackSources, readProgress, type Signal } from '@dummy-proof/engine';
 import {
   app,
   BrowserWindow,
   dialog,
   ipcMain,
   Menu,
+  Notification,
   nativeImage,
   nativeTheme,
   protocol,
@@ -15,6 +16,7 @@ import {
   shell,
 } from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
+import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
 import { changeOf, failureOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
@@ -77,6 +79,48 @@ function serveSettings(): () => Language {
     apply(asked);
   });
   return () => settings.language;
+}
+
+/** Gives back whether the system shows something when the person looks elsewhere. */
+function serveAlerts(): () => boolean {
+  const file = join(app.getPath('userData'), 'alerts.json');
+  let alerts = readAlerts(file);
+  answer('alerts:read', () => alerts);
+  answer('alerts:save', (message) => {
+    const asked = checkAlerts(message);
+    writeJson(file, asked);
+    alerts = asked;
+  });
+  return () => alerts.notices;
+}
+
+/** Tells the interface what happens in a project, and the system when the person looks elsewhere. */
+function ringIn(
+  window: BrowserWindow,
+  list: ProjectList,
+  { language, hasNotices }: { language: () => Language; hasNotices: () => boolean },
+): (path: string, signal: Signal) => void {
+  // One that nobody holds could go away with its click.
+  const shown = new Map<string, Notification>();
+  return (path, signal) => {
+    if (window.isDestroyed()) return;
+    window.webContents.send('project:signal', path, signal);
+    if (window.isFocused() || !hasNotices() || !Notification.isSupported()) return;
+    const notice = noticeOf(language(), signal, list.nameOf(path));
+    if (!notice) return;
+    // One for each project: the last one says where it is.
+    shown.get(path)?.close();
+    const one = new Notification(notice);
+    shown.set(path, one);
+    one.on('click', () => {
+      if (window.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+      window.webContents.send('project:show', path);
+    });
+    one.show();
+  };
 }
 
 function serveProjects(
@@ -233,6 +277,8 @@ function serveProjects(
     ),
   );
   answer('project:buttons', (path) => workspaces.buttons(list.check(path)));
+  answer('project:gates', (path) => workspaces.gates(list.check(path)));
+  answer('app:version', () => app.getVersion());
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
   return { list, workspaces };
 }
@@ -369,10 +415,13 @@ async function open(): Promise<void> {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      // Its sounds are for a person who looks elsewhere.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
   const projects = serveProjects(window, language);
   images = projects.workspaces.images;
+  projects.workspaces.ring = ringIn(window, projects.list, { language, hasNotices: serveAlerts() });
   askBeforeLeaving(window, serveSessions(window, projects, language), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());

@@ -13,6 +13,7 @@ export class Preferences {
   private readonly settings = signal<Settings>({ theme: 'system', language: 'en' });
 
   readonly language = computed(() => this.settings().language);
+  readonly theme = computed(() => this.settings().theme);
 
   constructor() {
     effect(() => {
@@ -35,7 +36,7 @@ export class Preferences {
     return this.change({ theme: dark ? 'light' : 'dark' });
   }
 
-  private async change(part: Partial<Settings>): Promise<void> {
+  async change(part: Partial<Settings>): Promise<void> {
     const before = this.settings();
     const asked = { ...before, ...part };
     this.settings.set(asked);

@@ -3,12 +3,13 @@ import { Column } from '../shell/column';
 import { ComponentsPage } from '../shell/components-page';
 import { LaunchPage } from '../shell/launch-page';
 import { ProjectPage } from '../shell/project-page';
+import { SettingsPage } from '../shell/settings-page';
 import { Workbench } from '../shell/workbench';
 import { T } from '../text/translator';
 
 @Component({
   selector: 'dp-root',
-  imports: [Column, ComponentsPage, LaunchPage, ProjectPage, T],
+  imports: [Column, ComponentsPage, LaunchPage, ProjectPage, SettingsPage, T],
   host: { class: 'shell' },
   template: `
     <dp-column />
@@ -19,6 +20,8 @@ import { T } from '../text/translator';
         </header>
         <main class="main"><dp-components-page /></main>
       </div>
+    } @else if (workbench.isSettings()) {
+      <dp-settings-page />
     } @else if (workbench.current(); as project) {
       <dp-project-page [project]="project" />
     } @else {

@@ -47,6 +47,10 @@ export class ProjectList {
     return message;
   }
 
+  nameOf(path: string): string {
+    return this.known.find((project) => project.path === path)?.name ?? basename(path);
+  }
+
   opened(path: string, now: Date): KnownProject {
     const project = { path, name: basename(path) || path, lastOpened: now.toISOString() };
     this.save([project, ...this.known.filter((other) => other.path !== path)]);

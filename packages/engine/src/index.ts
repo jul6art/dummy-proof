@@ -123,6 +123,7 @@ export {
 } from './screens.ts';
 export { isNeverThere, type SecretRule, secretsIn } from './secrets.ts';
 export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
+export { type Signal, signals, signalsIn, signalsSince } from './signals.ts';
 export {
   advance,
   type BatchPlan,

@@ -1,10 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import type { Project } from '../../electron/api';
+import type { Project, Signal } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
 import { Mark } from '../kit/mark';
 import { StageRail, stages } from '../kit/stage-rail';
+import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
+import { Alerts } from './alerts';
 import { Preferences } from './preferences';
 import { Workbench } from './workbench';
 
@@ -35,6 +37,9 @@ import { Workbench } from './workbench';
                   (click)="workbench.open(project.path)"
                 >
                   <strong>{{ project.name }}</strong>
+                  @if (alerts.markOf(project.path); as mark) {
+                    <span class="project-mark" [class.project-mark-bad]="mark === 'blocked'">{{ marks[mark] | t }}</span>
+                  }
                   <span class="project-where">{{ where(project) }}</span>
                   <dp-stage-rail short [current]="progress.stage" />
                 </button>
@@ -74,11 +79,33 @@ import { Workbench } from './workbench';
         >
           {{ 'shell.language.short' | t }}
         </button>
+        <button
+          dpButton
+          [icon]="alerts.hasSounds() ? 'sound' : 'sound-off'"
+          class="button-icon"
+          [attr.aria-label]="(alerts.hasSounds() ? 'shell.mute' : 'shell.unmute') | t"
+          (click)="alerts.change({ sounds: !alerts.hasSounds() })"
+        ></button>
+        <button
+          dpButton
+          icon="sliders"
+          class="button-icon"
+          [class.button-on]="workbench.isSettings()"
+          [attr.aria-label]="'settings.title' | t"
+          (click)="workbench.isSettings.set(!workbench.isSettings())"
+        ></button>
       </div>
     </nav>
   `,
 })
 export class Column {
+  protected readonly alerts = inject(Alerts);
+  protected readonly marks: Record<Signal, PlainKey> = {
+    done: 'mark.done',
+    turn: 'mark.turn',
+    waits: 'mark.waits',
+    blocked: 'mark.blocked',
+  };
   protected readonly preferences = inject(Preferences);
   protected readonly workbench = inject(Workbench);
   protected readonly search = signal('');

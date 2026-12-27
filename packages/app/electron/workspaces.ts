@@ -19,6 +19,7 @@ import {
   filesToSign,
   findingsOf,
   gateOf,
+  gatesIn,
   identityOf,
   imagesShown,
   isCopy,
@@ -49,9 +50,12 @@ import {
   recordsOf,
   repositoryOf,
   type Shown,
+  type Signal,
   type State,
   secretPlaces,
   showcaseOf,
+  signals,
+  signalsSince,
   type Turn,
   turnOf,
   untold,
@@ -124,6 +128,7 @@ import type {
   Connections,
   Delivering,
   DeliverySeen,
+  GateSeen,
   Given,
   Identity,
   Outcome,
@@ -299,6 +304,9 @@ interface Made {
   done: Promise<void>;
 }
 
+/** How long what happens in a project is gathered before it is told. */
+const settling = 700;
+
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
   private readonly agreements: string;
@@ -325,6 +333,11 @@ export class Workspaces {
   version = '';
   /** What was last taken for each project: it is tried once, until something changes. */
   private readonly taken = new Map<string, { print: string; done: Promise<void> }>();
+  /** How far the journal of each project was heard, and what was heard of it that is not told yet. */
+  private readonly heard = new Map<string, number>();
+  private readonly toTell = new Map<string, Signal[]>();
+  /** Tells that something happened in a project. */
+  ring: (path: string, signal: Signal) => void = () => {};
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
@@ -348,6 +361,7 @@ export class Workspaces {
         setTimeout(() => {
           isTold = false;
           this.changed(path);
+          this.listen(path).catch(console.error);
           // Its turn may be over: what the person answered meanwhile is for it.
           this.tell(path).catch(console.error);
           this.fetch(path);
@@ -355,6 +369,8 @@ export class Workspaces {
       });
       watcher.on('error', () => this.leave(path));
       this.watchers.set(path, watcher);
+      // What happened before is no news.
+      this.listen(path).catch(console.error);
       // What was asked while the app was closed.
       this.fetch(path);
     } catch {
@@ -369,7 +385,41 @@ export class Workspaces {
     this.takeLeft(path).catch(console.error);
   }
 
+  /** Several things happen at once, like the end of a turn and the one of a batch: the one that says the most is told. */
+  private listen(path: string): Promise<void> {
+    return this.inOrder(`${path}\0heard`, async () => {
+      const project = await openProject(path, { agreements: this.agreements }).catch(() => undefined);
+      if (!project) return;
+      const { told, until } = await signalsSince(project, this.heard.get(path));
+      this.heard.set(path, until);
+      if (told.length === 0) return;
+      const waiting = this.toTell.get(path);
+      if (waiting) {
+        waiting.push(...told);
+        return;
+      }
+      this.toTell.set(path, told);
+      setTimeout(() => {
+        const all = this.toTell.get(path) ?? [];
+        this.toTell.delete(path);
+        const most = signals.find((one) => all.includes(one));
+        if (most && this.watchers.has(path)) this.ring(path, most);
+      }, settling);
+    });
+  }
+
+  /** The ones that a pack of the project has, and the ones its sheet names. */
+  async gates(path: string): Promise<GateSeen[]> {
+    const project = await this.open(path);
+    if (!project) return [];
+    const [{ packs }, { values }] = await Promise.all([packsOf(project, this.packs), identityOf(project)]);
+    const on = gatesIn({ ...values });
+    const names = new Set(packs.flatMap(({ gates }) => Object.keys(gates)));
+    return [...names].sort().map((name) => ({ name, isOn: on.includes(name) }));
+  }
+
   leave(path: string): void {
+    this.heard.delete(path);
     this.watchers.get(path)?.close();
     this.watchers.delete(path);
   }

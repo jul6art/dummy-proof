@@ -4,6 +4,16 @@ const { contextBridge, ipcRenderer } = require('electron') as typeof import('ele
 const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridge = {
   readSettings: () => ipcRenderer.invoke('settings:read'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
+  readAlerts: () => ipcRenderer.invoke('alerts:read'),
+  saveAlerts: (alerts) => ipcRenderer.invoke('alerts:save', alerts),
+  onSignal: (listener) => {
+    ipcRenderer.on('project:signal', (_event, path, signal) => listener(path, signal));
+  },
+  onShow: (listener) => {
+    ipcRenderer.on('project:show', (_event, path) => listener(path));
+  },
+  version: () => ipcRenderer.invoke('app:version'),
+  gates: (path) => ipcRenderer.invoke('project:gates', path),
   detectAgent: () => ipcRenderer.invoke('agent:detect'),
   listProjects: () => ipcRenderer.invoke('projects:list'),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),

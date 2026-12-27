@@ -55,6 +55,8 @@ export interface Options {
   /** Where the built app is. */
   folder?: string;
   settings?: Settings;
+  /** What the app tells when the person looks elsewhere. In a test, the system shows nothing unless it is said. */
+  alerts?: object;
   /** The page of the base components, which only a development build can open. */
   screen?: 'components';
   /** Whether the fake agent is installed on the machine. */
@@ -90,6 +92,9 @@ export async function launch(userData: string, options: Options = {}): Promise<E
     await mkdir(userData, { recursive: true });
     await writeFile(file, JSON.stringify(options.settings ?? { theme: 'dark', language: 'en' }));
   }
+  const alerts = join(userData, 'alerts.json');
+  if (options.alerts || !existsSync(alerts))
+    await writeFile(alerts, JSON.stringify(options.alerts ?? { notices: false }));
   const network = options.network ?? ['--host-resolver-rules=MAP * ~NOTFOUND'];
   const app = await electron.launch({
     executablePath: electronPath,
@@ -98,6 +103,8 @@ export async function launch(userData: string, options: Options = {}): Promise<E
     args: [
       '-r',
       quiet,
+      // Nobody hears the tests.
+      '--mute-audio',
       ...(options.before ?? []),
       ...network,
       options.folder ?? appFolder,

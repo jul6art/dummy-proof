@@ -8,6 +8,13 @@ import { Root } from './root';
 const clinic: Project = { path: '/work/clinic', name: 'Clinic', progress: { stage: 4 } };
 const gone: Project = { path: '/work/gone', name: 'Gone' };
 
+const alerts = {
+  sounds: true,
+  volume: 60,
+  events: { done: true, turn: true, waits: true, blocked: true },
+  notices: true,
+};
+
 const session = {
   state: signal('running'),
   show: async () => {},
@@ -39,6 +46,12 @@ async function open(
         useValue: {
           readSettings: async () => settings,
           saveSettings,
+          readAlerts: async () => alerts,
+          saveAlerts: async () => {},
+          onSignal: () => {},
+          onShow: () => {},
+          version: async () => '1.2.3',
+          gates: async () => [],
           waiting: async () => undefined,
           onProject: () => {},
           where: async () => undefined,

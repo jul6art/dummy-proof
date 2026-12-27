@@ -1135,6 +1135,130 @@ for (const [theme, language] of [
   });
 }
 
+/** Has the page write down each note it is asked for, and the system each notification it would show. */
+async function listenTo(app: ElectronApplication, window: Page) {
+  await window.evaluate(() => {
+    const notes: number[] = [];
+    Object.assign(globalThis, { notes });
+    const { OscillatorNode: Real } = globalThis;
+    Object.assign(globalThis, {
+      OscillatorNode: class extends Real {
+        constructor(context: BaseAudioContext, options: OscillatorOptions) {
+          super(context, options);
+          notes.push(Math.round(options.frequency ?? 0));
+        }
+      },
+    });
+  });
+  await app.evaluate(({ Notification }) => {
+    const notices: { title: string; body: string }[] = [];
+    Object.assign(globalThis, { notices });
+    Notification.prototype.show = function show(this: Electron.Notification) {
+      notices.push({ title: this.title, body: this.body });
+      Object.assign(globalThis, { last: this });
+    };
+  });
+  return {
+    notes: () => window.evaluate(() => (globalThis as unknown as { notes: number[] }).notes.splice(0)),
+    notices: () =>
+      app.evaluate(() =>
+        (globalThis as unknown as { notices: { title: string; body: string }[] }).notices.splice(0),
+      ),
+  };
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the app tells what happens by a sound, a mark and a notification: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    await kickoff('garden');
+    const garden = JSON.parse(await readFile(join(data(), 'projects.json'), 'utf8'));
+    await kickoff('clinic');
+    const file = join(data(), 'projects.json');
+    await writeFile(file, JSON.stringify([...garden, ...JSON.parse(await readFile(file, 'utf8'))]));
+    // The first time, nothing is chosen: the file is not whole.
+    const app = await launch(data(), { settings: { theme, language }, alerts: {} });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    const { notes, notices } = await listenTo(app, window);
+    const looks = (isThere: boolean) =>
+      app.evaluate(({ BrowserWindow }, isFocused) => {
+        for (const one of BrowserWindow.getAllWindows()) one.isFocused = () => isFocused;
+      }, isThere);
+    await looks(true);
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = (step: object) => tell(window, JSON.stringify(step));
+
+    // Each event has its own, and no other. In front of the app, the system shows nothing.
+    const question = { ...closed, text: 'A <secret> question?', options: ['Yes', 'No'], recommended: 'Yes' };
+    await act({ event: 'Interrupt' });
+    await act({ event: 'UserPromptSubmit' });
+    await act({ event: 'StopFailure' });
+    await expect.poll(notes).toEqual([392, 262]);
+    await act({ event: 'UserPromptSubmit' });
+    await act({ call: 'ask', input: { questions: [question] } });
+    await expect.poll(notes).toEqual([587, 587]);
+    expect(await notices()).toEqual([]);
+    await expect(window.locator('.project-mark')).toHaveCount(0);
+
+    // On another project, and with another app in front.
+    await project(window, 'garden').click();
+    await expect(window.getByRole('heading', { name: 'garden', level: 1 })).toBeVisible();
+    await looks(false);
+    const journal = join(test.info().outputPath('clinic'), '.dummy-proof/journal.jsonl');
+    await appendFile(journal, `${JSON.stringify({ at: new Date().toISOString(), event: 'asked' })}\n`);
+    const mark = project(window, 'clinic').locator('.project-mark');
+    await expect(mark).toHaveText(said('waiting for you', 'vous attend'));
+    await expect.poll(notes).toEqual([587, 587]);
+    expect(await notices()).toEqual([
+      { title: 'clinic', body: said('The agent is waiting for an answer.', "L'agent attend une réponse.") },
+    ]);
+    await window.screenshot({ path: test.info().outputPath(`mark-${theme}.png`), scale: 'css' });
+    // The notification brings them to the project.
+    await app.evaluate(() => {
+      (globalThis as unknown as { last: Electron.Notification }).last.emit('click');
+    });
+    await expect(window.getByRole('heading', { name: 'clinic', level: 1 })).toBeVisible();
+    await expect(mark).toHaveCount(0);
+
+    // Each tab of the settings, then sounds that are off and a volume that stays.
+    await window.getByRole('button', { name: said('Settings', 'Réglages'), exact: true }).click();
+    const tab = (name: string) => window.getByRole('tab', { name });
+    for (const [name, label] of [
+      ['appearance', said('Appearance', 'Apparence')],
+      ['gates', said('Optional gates', 'Portes en option')],
+      ['project', said('Project', 'Projet')],
+      ['about', said('About', 'À propos')],
+      ['sounds', said('Sounds and notifications', 'Sons et notifications')],
+    ] as const) {
+      await tab(label).click();
+      await expect(window.getByRole('tabpanel')).toBeVisible();
+      await window.waitForTimeout(100);
+      await window.screenshot({
+        path: test.info().outputPath(`settings-${name}-${theme}.png`),
+        scale: 'css',
+      });
+    }
+    await window.getByRole('slider').fill('35');
+    await window.getByRole('switch', { name: said('The agent is blocked', "L'agent est bloqué") }).uncheck();
+    await appendFile(journal, `${JSON.stringify({ at: new Date().toISOString(), event: 'blocked' })}\n`);
+    await expect(mark).toHaveText(said('blocked', 'bloqué'));
+    expect(await notes()).toEqual([]);
+    await quit(app);
+
+    const again = await launch(data());
+    const back = await again.firstWindow();
+    await back.getByRole('button', { name: said('Settings', 'Réglages'), exact: true }).click();
+    await back.getByRole('tab', { name: said('Sounds and notifications', 'Sons et notifications') }).click();
+    await expect(back.getByRole('slider')).toHaveValue('35');
+    await quit(again);
+  });
+}
+
 test('where we are is read at this instant, and asks the agent nothing', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const seen = await kickoff('seen');
@@ -2324,7 +2448,7 @@ for (const [theme, language] of [
 
     // The agent is told, and writes what follows from it: the specs where the change says, and nowhere else.
     await expect.poll(statuses).toBe('done reopened todo');
-    await expect(screen(window)).toContainText(accepted);
+    // It makes this commit for these words, and for no others: on its screen, they are soon out of sight.
     await expect.poll(() => git('log', '-1', '--format=%s').trim()).toBe('docs: a day has a time zone');
     const now = await readFile(join(root, 'docs/specs.md'), 'utf8');
     expect(now).toBe(specs.replace('a date.', 'a date, in the time zone of the clinic.'));

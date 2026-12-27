@@ -792,6 +792,34 @@ it('shows a file that looks like it holds a key, and lets it go as it is', async
   expect((await workspaces.asked(root)).waiting).toEqual([]);
 });
 
+it('tells once what happens in a project, by the word that says the most', async () => {
+  const heard = vi.fn();
+  workspaces.ring = heard;
+  // What happened before the person opened it is no news.
+  await note(project, 'StopFailure');
+  await workspaces.asked(root);
+  await new Promise((done) => setTimeout(done, 300));
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1), soon);
+  expect(heard).toHaveBeenLastCalledWith(root, 'turn');
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'PermissionRequest');
+  await note(project, 'StopFailure');
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2), soon);
+  expect(heard).toHaveBeenLastCalledWith(root, 'blocked');
+  await new Promise((done) => setTimeout(done, 900));
+  expect(heard).toHaveBeenCalledTimes(2);
+});
+
+it('has the gates in option of a project, and which ones are on', async () => {
+  expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
+  expect(await workspaces.fill(root, 'gates', 'none')).toBe('kept');
+  expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: false }]);
+  expect(await workspaces.fill(root, 'gates', 'secrets')).toBe('kept');
+  expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
+});
+
 it('shows a waiver with what failed, and takes the decision for that proof only', async () => {
   const id = await requestWaiver(project, { stage: 0 }, 'brief', 'There is no brief');
   const old = (await prove(project, { stage: 0 }, 'brief')).at;

@@ -400,6 +400,8 @@ test('the whole screen is reached with the keyboard, in the order it is read', a
     /Marketing site/,
     /Change the theme/,
     /Passer en français/,
+    /Turn the sounds off/,
+    /Settings/,
     /Claude Code/,
     /Your idea/,
     /Attach a brief/,

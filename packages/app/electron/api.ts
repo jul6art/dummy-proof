@@ -24,6 +24,7 @@ import type {
   ReadingFor,
   Reason,
   Sheet,
+  Signal,
   State,
   ToRead,
   Where,
@@ -51,9 +52,25 @@ export type {
   ReadingFor,
   Reason,
   Sheet,
+  Signal,
   Where,
   Workaround,
 };
+/** What the app tells the person when they look elsewhere. */
+export interface Alerts {
+  sounds: boolean;
+  /** From 0 to 100. */
+  volume: number;
+  /** The ones that have a sound. */
+  events: Record<Signal, boolean>;
+  /** The notifications of the system, when the app is not in front. */
+  notices: boolean;
+}
+/** A gate in option that a pack of the project has, or that its sheet names. */
+export interface GateSeen {
+  name: string;
+  isOn: boolean;
+}
 /** What the person answers when the product has no screen and no logo. */
 export type NothingToDraw = typeof nothingToDraw;
 export type Theme = 'system' | 'dark' | 'light';
@@ -338,6 +355,16 @@ export type SessionEvent = { path: string; data: string } | { path: string; ende
 export interface Bridge {
   readSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<void>;
+  readAlerts(): Promise<Alerts>;
+  saveAlerts(alerts: Alerts): Promise<void>;
+  /** Something happened in a project that was opened since the app started. */
+  onSignal(listener: (path: string, signal: Signal) => void): void;
+  /** The person came back by a notification: this project is the one to show. */
+  onShow(listener: (path: string) => void): void;
+  /** The version of the app. */
+  version(): Promise<string>;
+  /** The gates in option of a project. */
+  gates(path: string): Promise<GateSeen[]>;
   detectAgent(): Promise<Agent>;
   listProjects(): Promise<Project[]>;
   /** Opens the picker of the system. Nothing comes back when the person closes it. */

@@ -32,6 +32,8 @@ export class Workbench {
   /** What just failed, said on the page the person is on. */
   readonly failure = signal<PlainKey | undefined>(undefined);
   readonly current = computed(() => this.projects()?.find(({ path }) => path === this.path()));
+  /** The settings are on screen, over the project or the launch screen. */
+  readonly isSettings = signal(false);
   readonly start = computed(() => this.starts()[this.path() ?? '']);
 
   constructor() {
@@ -84,6 +86,7 @@ export class Workbench {
       this.projects.set(await this.bridge.listProjects());
       if (start) this.starts.update((starts) => ({ ...starts, [path]: start }));
       this.path.set(path);
+      this.isSettings.set(false);
     });
   }
 
@@ -96,6 +99,7 @@ export class Workbench {
   leave(): void {
     this.failure.set(undefined);
     this.path.set(undefined);
+    this.isSettings.set(false);
     this.refresh();
   }
 
