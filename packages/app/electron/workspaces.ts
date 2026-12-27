@@ -238,17 +238,6 @@ const leftIn = ({ stage, batches }: State): number =>
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
 const passing = /^proofs[\\/]raw[\\/](?!running\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
 
-/** Says no instead, when it is not what the person had in front of them any more. */
-async function unlessChanged(act: Promise<unknown>): Promise<boolean> {
-  try {
-    await act;
-    return true;
-  } catch (error) {
-    if ((error as { code?: unknown }).code === 'changed') return false;
-    throw error;
-  }
-}
-
 const refusals: Outcome[] = [
   'changed',
   'damaged',

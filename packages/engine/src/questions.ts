@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import { agreementOf, commandFor, holds } from './agreements.ts';
 import { amendmentsOf, boxForSpecs, type Changed, specsOpen } from './amendments.ts';
 import { recordsOf } from './breakdown.ts';
