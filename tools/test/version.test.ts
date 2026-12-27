@@ -18,10 +18,15 @@ beforeEach(async () => {
 afterEach(() => rm(root, { recursive: true, force: true }));
 
 describe('the version', () => {
-  it('is one, for the app, the plugin and the pack', async () => {
+  it('is one, for the app, the plugin and the packs', async () => {
     const said = await versionsIn(here);
     const files = new Set(said.map(({ file }) => file));
-    for (const one of ['app/package.json', 'plugin/.claude-plugin/plugin.json', 'pack-core/pack.yaml'])
+    for (const one of [
+      'app/package.json',
+      'plugin/.claude-plugin/plugin.json',
+      'pack-core/pack.yaml',
+      'pack-web-typescript/pack.yaml',
+    ])
       expect(files).toContain(`packages/${one}`);
     expect(new Set(said.map(({ version }) => version)).size).toBe(1);
   });

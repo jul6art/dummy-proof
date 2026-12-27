@@ -1,0 +1,13 @@
+# The same settings as the starter kit, for a project that has no kit of this pack: it took the pack after the kickoff, or it
+# had code before. The agent reads them there when a batch puts the tools in place.
+files:
+  - path: package.json
+    from: { en: kit/package.txt, fr: kit/package.txt }
+  - path: tsconfig.json
+    from: { en: kit/tsconfig.txt, fr: kit/tsconfig.txt }
+  - path: biome.json
+    from: { en: kit/biome.txt, fr: kit/biome.txt }
+  - path: vitest.config.ts
+    from: { en: kit/vitest.config.txt, fr: kit/vitest.config.txt }
+  - path: docs/claude/typescript.md
+    from: { en: kit/typescript.en.md, fr: kit/typescript.fr.md }

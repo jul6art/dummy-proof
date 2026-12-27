@@ -64,7 +64,10 @@ first. Write each choice in the section of the stack, with its reason and its ru
 When `identitySheet.packs` names one that is for this stack, and the project does not have it, ask that first, alone, with `field`
 set to `packs`, and `core, <name>` and `core` as options. It adds its boxes to the gates of what comes, and says what is usual for its
 stack. What it says is in `identitySheet.offered`: do not ask these fields. Tell the person that the app shows them beside the
-session, and that one button takes them all, or that they change one by a click. Go on once `state` has them in `values`.
+session, and that one button takes them all, or that they change one by a click. Go on once `state` has them in `values`. The
+settings of its tools come with the starter kit. When they are not in the project, since it took the pack after the kickoff or had
+code before, write in the section of the stack that the first batch that can puts them in place, from the forms of the tool
+`template`: asked for a file that has none, it says which ones have one.
 
 Then ask the fields of the identity sheet that the stack decides and that are still in `missing`, in one call, `field` filled each
 time:

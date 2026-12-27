@@ -1,9 +1,9 @@
-// The app, the plugin and the pack have one version: `node tools/version.ts 1.2.3` writes it everywhere it is said.
+// The app, the plugin and the packs have one version: `node tools/version.ts 1.2.3` writes it everywhere it is said.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const packages = ['app', 'engine', 'pack-core', 'plugin'];
+const packages = ['app', 'engine', 'pack-core', 'pack-web-typescript', 'plugin'];
 /** Each file, with what is before its version, once or more, and what is after. */
 const places: Record<string, RegExp> = {
   'package.json': /^( {2}"version": ")[^"]+(")/gm,
@@ -15,6 +15,7 @@ const places: Record<string, RegExp> = {
   ),
   'packages/plugin/.claude-plugin/plugin.json': /^( {2}"version": ")[^"]+(")/gm,
   'packages/pack-core/pack.yaml': /^(version: )\S+()$/gm,
+  'packages/pack-web-typescript/pack.yaml': /^(version: )\S+()$/gm,
   // Only a badge that says a number. A project not released yet has none.
   'README.md': /(img\.shields\.io\/badge\/version-)\d[^-]*(-)/g,
 };

@@ -1,0 +1,16 @@
+format: 1
+name: web-typescript
+version: 0.0.0
+languages: [en, fr]
+description:
+  en: For the web in TypeScript, with Node, Vitest and Biome. No library for the pages.
+  fr: Pour le web en TypeScript, avec Node, Vitest et Biome. Aucune bibliothèque pour les pages.
+# The person takes these ones, or says something else. Each command still waits for their agreement.
+usual:
+  code: [src, tests, package.json, package-lock.json, tsconfig.json, biome.json, vitest.config.ts]
+  testFiles: [tests, "src/**/*.test.ts"]
+  acceptance: tests/acceptance/{batch}/
+  testCommand: [npm, test]
+  testReport: var/junit.xml
+  localStack: [npm, run, dev]
+  localAddress: ["http://localhost:3000"]

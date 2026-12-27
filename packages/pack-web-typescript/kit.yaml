@@ -1,0 +1,24 @@
+# The versions are the ones of 2026-12-27. The person reads them here, before their package manager downloads anything.
+# In a project that had code, none of these files is proposed: it has its own.
+files:
+  - path: package.json
+    adopted: false
+    from: { en: kit/package.txt, fr: kit/package.txt }
+  - path: tsconfig.json
+    adopted: false
+    from: { en: kit/tsconfig.txt, fr: kit/tsconfig.txt }
+  - path: biome.json
+    adopted: false
+    from: { en: kit/biome.txt, fr: kit/biome.txt }
+  - path: vitest.config.ts
+    adopted: false
+    from: { en: kit/vitest.config.txt, fr: kit/vitest.config.txt }
+  - path: .gitignore
+    adopted: false
+    from: { en: kit/gitignore.en.txt, fr: kit/gitignore.fr.txt }
+  - path: CLAUDE.md
+    adopted: false
+    from: { en: kit/project.en.md, fr: kit/project.fr.md }
+  - path: docs/claude/typescript.md
+    adopted: false
+    from: { en: kit/typescript.en.md, fr: kit/typescript.fr.md }

@@ -1,0 +1,30 @@
+# Each tool is started as it is, and not by a script of the project: what it does is read here. `--no` has it download
+# nothing: the person agrees to what is installed. What follows `--` is for the tool, and npx reads none of it.
+boxes:
+  - id: types
+    label:
+      en: TypeScript finds no mistake in the types
+      fr: TypeScript ne trouve aucune erreur dans les types
+    expects:
+      type: command
+      command: [npx, --no, --, tsc, --noEmit, --diagnostics]
+      # How many files it has read: none, it would find no mistake either.
+      prints: '^Files:\s+[1-9]'
+  - id: lint
+    label:
+      en: Biome has nothing to say of the code nor of its format
+      fr: Biome n'a rien à dire du code ni de son format
+    expects:
+      type: command
+      command: [npx, --no, --, biome, ci, --error-on-warnings]
+      prints: '^Checked [1-9]\d* files? in '
+  - id: coverage
+    label:
+      en: The tests run each file of code the batch changed, except src/main.ts, which only starts the product
+      fr: Les tests exécutent chaque fichier de code changé par le lot, sauf src/main.ts, qui ne fait que démarrer le produit
+    expects:
+      type: coverage
+      command: [npx, --no, --, vitest, run, --coverage]
+      lines: var/coverage/lcov.info
+      of: ["**/*.{ts,tsx,mts,cts}"]
+      except: ["**/*.d.{ts,mts,cts}", "**/*.config.{ts,mts,cts}", src/main.ts]

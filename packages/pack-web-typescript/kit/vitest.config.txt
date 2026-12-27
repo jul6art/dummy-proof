@@ -1,0 +1,18 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    include: ['{src,tests}/**/*.test.{ts,tsx}'],
+    reporters: ['default', 'junit'],
+    outputFile: { junit: 'var/junit.xml' },
+    coverage: {
+      // A file that no test reads is there too, with no line that ran.
+      include: ['**/*.{ts,tsx,mts,cts}'],
+      exclude: ['**/*.config.*', '**/*.d.*'],
+      reporter: ['text-summary', 'lcovonly'],
+      reportsDirectory: 'var/coverage',
+      // The tests of the batches to come are red until their code is there.
+      reportOnFailure: true,
+    },
+  },
+});

@@ -70,6 +70,12 @@ async function stageResources(): Promise<void> {
     ['*.yaml', 'README.md', 'documents', 'gates', 'kit', 'licenses', 'stages'],
     join(resources, 'pack-core'),
   );
+  // The other packs, beside it: the engine looks for them there.
+  await gather(
+    join(from, 'pack-web-typescript'),
+    ['*.yaml', 'README.md', 'kit'],
+    join(resources, 'pack-web-typescript'),
+  );
   await gather(root, ['LICENSE.md', 'AGENTS.md'], resources);
 }
 

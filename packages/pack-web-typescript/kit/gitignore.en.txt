@@ -1,0 +1,29 @@
+# Secrets and local settings: never committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# What the systems and the editors leave
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# The settings of the agent for one person only
+.claude/settings.local.json
+CLAUDE.local.md
+
+# What is installed, built or measured
+node_modules
+dist/
+var/

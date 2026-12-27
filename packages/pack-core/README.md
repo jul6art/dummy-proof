@@ -13,6 +13,8 @@ It holds data only.
 - `licenses/`: the texts of the licenses, as their authors publish them. Only the year and the name of who holds the
   rights are filled in, where the text leaves them blank.
 
+A file of `kit.yaml` can say `adopted: false`: it is for a project that starts, and one that had code before does not have it.
+
 A box can say `when`: the project it is for, by a value of its identity sheet, or by one of a list.
 A box can say `adopted`: its words and its proof in a project that had code before Dummy-Proof.
 

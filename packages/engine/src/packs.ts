@@ -66,6 +66,8 @@ export interface KitTemplate {
   path: string;
   /** It holds the rules of the work: each one that is added says where it comes from. */
   cites?: true;
+  /** `false`: for a project that starts. One that had code before has its own. */
+  adopted?: false;
   /** What it holds, in each language the pack has it in. */
   texts: Record<string, string>;
 }
@@ -168,7 +170,7 @@ export async function readPack(asked: string): Promise<Pack> {
   const templatesOf = (kept: unknown = [], where: string): Promise<KitTemplate[]> => {
     if (!Array.isArray(kept)) throw damaged(`In the pack ${name}, ${where} has files`);
     const templates = kept.map(async (one): Promise<KitTemplate> => {
-      const { path, from, cites } = Object(one) as Record<string, unknown>;
+      const { path, from, cites, adopted } = Object(one) as Record<string, unknown>;
       if (typeof path !== 'string') throw damaged(`In the pack ${name}, a file of ${where} has no path`);
       checkTexts(from, `the file ${path} of ${where}`);
       const texts = Object.entries(Object(from)).map(async ([language, file]) => {
@@ -180,6 +182,7 @@ export async function readPack(asked: string): Promise<Pack> {
         path,
         texts: Object.fromEntries(await Promise.all(texts)),
         ...(cites === true ? { cites } : {}),
+        ...(adopted === false ? { adopted } : {}),
       };
     });
     return Promise.all(templates);

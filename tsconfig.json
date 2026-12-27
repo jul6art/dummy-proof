@@ -6,6 +6,7 @@
     { "path": "packages/plugin" },
     { "path": "packages/plugin/test" },
     { "path": "packages/pack-core/test" },
+    { "path": "packages/pack-web-typescript/test" },
     { "path": "packages/app/electron" },
     { "path": "packages/app/test" },
     { "path": "tools" },

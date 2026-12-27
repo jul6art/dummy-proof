@@ -63,6 +63,7 @@ const stages: Record<string, Step[][]> = {
       suite('engine'),
       suite('plugin'),
       suite('pack-core'),
+      suite('pack-web-typescript'),
       suite('desktop'),
       suite('tools'),
       {

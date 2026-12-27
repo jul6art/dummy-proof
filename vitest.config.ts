@@ -11,6 +11,8 @@ export default defineConfig({
       project('engine', 'packages/engine', { testTimeout: 20_000 }),
       project('plugin', 'packages/plugin', { testTimeout: 20_000 }),
       project('pack-core', 'packages/pack-core'),
+      // The real tools read a project, several times.
+      project('pack-web-typescript', 'packages/pack-web-typescript', { testTimeout: 60_000 }),
       project('desktop', 'packages/app', { testTimeout: 20_000 }),
       project('tools', 'tools'),
     ],

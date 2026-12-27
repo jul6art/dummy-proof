@@ -600,7 +600,8 @@ export const tools: Record<string, Tool> = {
     description:
       'Reads the form of a document you are about to write, in the language of the documents of the project: its ' +
       'titles, and what goes under each one. At the planning, "docs/specs.md", and "docs/market.md" when the gate asks for it. At the breakdown, "docs/adr/NNNN-title.md" ' +
-      'for every decision record. From then on, "docs/adr/NNNN-change.md" for one that changes another.',
+      'for every decision record. From then on, "docs/adr/NNNN-change.md" for one that changes another. A pack of a ' +
+      'stack can have the settings of its tools: asked for a file that has no form, it says which ones have one.',
     takes: { path: text('The path of the document, from the root of the project', 200) },
     isReadOnly: true,
     run: async (project, { path }) => ({ path, text: await templateOf(project, packsHere(), String(path)) }),

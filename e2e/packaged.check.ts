@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type BoxTemplate, createProject, gateOf } from '@dummy-proof/engine';
+import { type BoxTemplate, createProject, gateOf, packsToTake } from '@dummy-proof/engine';
 import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 import { type Browser, chromium, expect, type Page, test } from '@playwright/test';
 import { environment } from './app.ts';
@@ -126,6 +126,9 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
   await window.getByRole('tab', { name: 'About' }).click();
   await expect(window.getByText(`Dummy-Proof ${version}`)).toBeVisible();
   const sheet = join(app.resources, 'plugin/.claude-plugin/plugin.json');
+  // The packs are beside one another: the engine looks for the ones of the product there.
+  const packs = { core: join(app.resources, 'pack-core'), packs: '/nowhere' };
+  expect((await packsToTake(packs)).map(({ name }) => name)).toEqual(['web-typescript']);
   expect(JSON.parse(await readFile(sheet, 'utf8')).version).toBe(version);
   await window.getByRole('button', { name: 'Close the settings' }).click();
 

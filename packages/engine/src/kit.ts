@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
+import { adoptionOf } from './adoption.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
 import { alone, isByLink, longestLines, read, write } from './files.ts';
@@ -308,7 +309,9 @@ async function filesOf(
   licenseFile: string,
 ): Promise<Map<string, { text: string; cites?: true }>> {
   const files = new Map<string, { text: string; cites?: true }>();
-  for (const { path, texts, cites } of packs.flatMap(({ kit }) => kit.files)) {
+  const hadCode = (await adoptionOf({ root })) !== undefined;
+  for (const { path, texts, cites, adopted } of packs.flatMap(({ kit }) => kit.files)) {
+    if (hadCode && adopted === false) continue;
     const language = languageOf(texts, documentsIn(values));
     const about = {
       name: String(values.name),
