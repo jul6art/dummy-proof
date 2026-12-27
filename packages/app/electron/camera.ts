@@ -212,7 +212,16 @@ export function take(one: Take): Promise<Took> {
   const next = last.then(async () => {
     await checkIsHere(one.address);
     if (one.signIn) await checkIsHere(one.signIn.address);
-    await openOnly(one.origins);
+    // The product can have more than one address: another machine stays closed, whatever name it has here.
+    const theirs = await Promise.all(
+      one.origins.map((origin) =>
+        checkIsHere(origin).then(
+          () => [origin],
+          () => [],
+        ),
+      ),
+    );
+    await openOnly(theirs.flat());
     blocked = new Set();
     return takeOne(one);
   });
