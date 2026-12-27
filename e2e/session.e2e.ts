@@ -343,6 +343,7 @@ test('opening a project starts the agent in its folder, with three options and n
       DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
       DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
+      DUMMY_PROOF_MODELS: join(data(), 'models.json'),
       DUMMY_PROOF_LINE: createHash('sha256').update('').digest('hex'),
       DUMMY_PROOF_GAUGES: join(data(), 'gauges'),
     },
@@ -1241,6 +1242,186 @@ for (const [theme, language] of [
     expect(await readFile(theirs, 'utf8')).toContain('echo mine');
     expect(await readdir(home, { recursive: true })).toEqual(['.agent', join('.agent', 'settings.json')]);
     await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the person changes the model and the effort of a session, and of each role: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const shop = await kickoff('shop');
+    await appendFile(join(shop.root, '.dummy-proof/project.yaml'), 'work: in-series\n');
+    const clinic = await kickoff('clinic');
+    const { root } = clinic;
+    // Nothing is left to the agent: its turn ends when it says so.
+    await writeFile(join(root, 'docs/history.md'), 'A booking tool\n');
+    await prove(clinic, { stage: 0 }, 'brief');
+    const known = [root, shop.root].map((path) => ({
+      path,
+      name: basename(path),
+      lastOpened: '2026-01-09T00:00:00.000Z',
+    }));
+    await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+    // What the agent reads of the person, who chose there too.
+    const home = test.info().outputPath('home');
+    const theirs = join(home, '.agent/settings.json');
+    await mkdir(dirname(theirs), { recursive: true });
+    await writeFile(theirs, '{ "model": "sonnet" }');
+    const app = await launch(data(), { settings: { theme, language }, env: { HOME: home } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    const picture = (name: string) =>
+      window.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`), scale: 'css' });
+    const act = (step: object) => tell(window, JSON.stringify(step));
+    const options = async () => {
+      await expect(screen(window)).toContainText(/ready|line 100/);
+      return (await whereabouts(window, 1)).args.slice(4);
+    };
+    await project(window, 'clinic').click();
+    const first = '/dummy-proof:kickoff';
+    const [, id = '', ...others] = await options();
+    expect(others).toEqual([first]);
+    const line = window.locator('.gauge-model');
+    const panel = window.getByRole('group', {
+      name: said('Model and effort of this project', 'Modèle et effort de ce projet'),
+    });
+    const now = panel.getByRole('button', { name: said('Change now', 'Changer maintenant') });
+    const next = panel.getByRole('button', {
+      name: said('At the next resumption', 'À la prochaine reprise'),
+    });
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    const numbers = {
+      model: { id: 'claude-sonnet-5-6', display_name: 'Sonnet 5.6' },
+      effort: { level: 'medium' },
+    };
+    await act({ status: numbers });
+    await expect(line).toContainText(said('Sonnet 5.6, medium effort', 'Sonnet 5.6, effort moyen'));
+
+    // At work, nothing is taken from it.
+    await act({ event: 'UserPromptSubmit' });
+    await line.click();
+    await panel.getByRole('radio', { name: 'Opus' }).check();
+    await expect(panel).toContainText(said('The agent is at work', "L'agent travaille"));
+    await expect(now).toBeDisabled();
+    await window.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(line).toBeFocused();
+    await keys(window).focus();
+    await act({ stop: true });
+    await expect(screen(window)).toContainText('stopped');
+
+    // With the keys alone: the model, then the effort, then the button.
+    await line.focus();
+    await window.keyboard.press('Enter');
+    await expect(
+      panel.getByRole('radio', { name: said('My settings', 'Mes réglages') }).first(),
+    ).toBeFocused();
+    await window.keyboard.press('ArrowRight');
+    await window.keyboard.press('ArrowRight');
+    await expect(panel.getByRole('radio', { name: 'Opus' })).toBeChecked();
+    await window.keyboard.press('Tab');
+    for (let i = 0; i < 3; i++) await window.keyboard.press('ArrowRight');
+    await expect(panel.getByRole('radio', { name: said('High', 'Élevé'), exact: true })).toBeChecked();
+    await expect(panel).toContainText(said('About 2 times more', 'Environ 2 fois plus'));
+    await expect(panel).toContainText(said('is read again in full, once', 'sera relue en entier, une fois'));
+    await picture('models');
+    await now.click();
+    await expect(panel).toBeHidden();
+    // The one before is gone from the screen, and nothing was typed in the one that goes on.
+    await expect(screen(window)).toHaveText(/^ready\s*$/);
+    await keys(window).focus();
+    expect(await options()).toEqual(['--model', 'opus', '--effort', 'high', '--resume', id]);
+    await expect(window.getByRole('button', { name: said('Resume', 'Reprendre'), exact: true })).toBeHidden();
+    // Its settings do not let it, or it has not said it yet: what it says is shown, and what was asked for is not hidden.
+    await keys(window).focus();
+    await act({ event: 'SessionStart', with: { source: 'resume' } });
+    await act({ status: numbers });
+    await expect(line).toHaveAttribute(
+      'title',
+      new RegExp(said('^You asked for Opus, high', '^Vous avez demandé Opus')),
+    );
+
+    // For the next time: this one goes on as it is.
+    await line.click();
+    await panel.getByRole('radio', { name: 'Haiku' }).check();
+    await next.click();
+    await expect(panel).toBeHidden();
+    await keys(window).focus();
+    await tell(window, 'bye');
+    await window.getByRole('button', { name: said('Resume', 'Reprendre'), exact: true }).click();
+    await expect(screen(window)).toHaveText(/goodbye.*ready\s*$/s);
+    // What the one before said of its own is out of sight.
+    await tell(window, 'lines 100');
+    expect(await options()).toEqual(['--model', 'haiku', '--effort', 'high', '--resume', id]);
+
+    // Each role of this project, with the keys as with the pointer.
+    await act({ status: numbers });
+    await expect(line).toContainText('Sonnet 5.6');
+    const costs = async () => {
+      await window.getByRole('button', { name: said('Settings', 'Réglages'), exact: true }).click();
+      await window.getByRole('tab', { name: said('Costs', 'Coûts') }).click();
+    };
+    const close = async () => {
+      await window.getByRole('button', { name: said('Close the settings', 'Fermer les réglages') }).click();
+      await keys(window).focus();
+    };
+    const list = (what: string) => window.getByRole('combobox', { name: what });
+    await costs();
+    const model = list(said('Model: Tester', 'Modèle : Testeur'));
+    await model.focus();
+    for (const key of ['ArrowDown', 'End', 'Enter']) await window.keyboard.press(key);
+    await expect(model).toContainText('Haiku');
+    const effort = list(said('Effort: Tester', 'Effort : Testeur'));
+    await effort.click();
+    await window.getByRole('option', { name: said('Low', 'Faible') }).click();
+    await expect(effort).toContainText(said('Low', 'Faible'));
+    await expect(window.locator('.roles-estimate').last()).toContainText(
+      said('4 times less', '4 fois moins'),
+    );
+    // Whole, even at the end of what scrolls.
+    await model.click();
+    await picture('roles');
+    for (const option of await window.getByRole('option').all())
+      await expect(option).toBeInViewport({ ratio: 1 });
+    await window.keyboard.press('Escape');
+    await close();
+    const call = { description: 'The gaps', prompt: 'Look for them', subagent_type: 'dummy-proof:tester' };
+    await act({ use: 'Agent', input: call });
+    await expect(screen(window)).toContainText(
+      `started ${JSON.stringify({ ...call, model: 'haiku', effort: 'low' })}`.slice(0, 60),
+    );
+    await expect(screen(window)).toContainText('"model":"haiku","effort":"low"');
+
+    // Another project has its own, and one that works in series has none.
+    await project(window, 'shop').click();
+    await expect(window.getByRole('heading', { name: 'shop', level: 1 })).toBeVisible();
+    expect(await options()).toEqual(['--session-id', expect.any(String), first]);
+    await costs();
+    await expect(window.getByRole('note').filter({ hasText: said('in series', 'en série') })).toBeVisible();
+    await expect(list(said('Model: Tester', 'Modèle : Testeur'))).toBeDisabled();
+    await close();
+    await quit(app);
+
+    const again = await launch(data(), { settings: { theme, language }, env: { HOME: home } });
+    const later = await again.firstWindow();
+    await project(later, 'clinic').click();
+    await expect(screen(later)).toContainText('ready');
+    const { args } = await whereabouts(later, 1);
+    expect(args.slice(4)).toEqual([
+      '--model',
+      'haiku',
+      '--effort',
+      'high',
+      '--session-id',
+      expect.any(String),
+      first,
+    ]);
+    await quit(again);
+    expect(await readFile(theirs, 'utf8')).toBe('{ "model": "sonnet" }');
+    expect(await readdir(home, { recursive: true })).toEqual(['.agent', join('.agent', 'settings.json')]);
   });
 }
 

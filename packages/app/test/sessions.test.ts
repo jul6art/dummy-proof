@@ -2,6 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ModelChoice } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionEvent } from '../electron/api.ts';
 import { argumentsOf, asPaste, checkKeys, checkSize, checkText, Sessions } from '../electron/sessions.ts';
@@ -10,18 +11,38 @@ describe('the command of a session', () => {
   const files = { plugin: '/app/plugin', settings: '/data/session.json' };
 
   it('is the agent with three options, and no other', () => {
-    expect(argumentsOf(files, 'some-id', false)).toEqual([
-      '--plugin-dir',
-      '/app/plugin',
-      '--settings',
-      '/data/session.json',
-      '--session-id',
-      'some-id',
-    ]);
+    for (const nothing of [undefined, {}, { chosen: {} }])
+      expect(argumentsOf(files, 'some-id', false, nothing)).toEqual([
+        '--plugin-dir',
+        '/app/plugin',
+        '--settings',
+        '/data/session.json',
+        '--session-id',
+        'some-id',
+      ]);
+  });
+
+  it('has the model and the effort that the person chose, and nothing more than what they chose', () => {
+    const added = (chosen: ModelChoice, isResumed = false) => {
+      const all = argumentsOf(files, 'some-id', isResumed, { chosen, prompt: 'Go' });
+      const usual = argumentsOf(files, 'some-id', isResumed, { prompt: 'Go' });
+      expect([...all.slice(0, 4), ...all.slice(-3)]).toEqual(usual);
+      return all.slice(4, -3);
+    };
+    for (const isResumed of [false, true]) {
+      expect(added({ model: 'opus', effort: 'high' }, isResumed)).toEqual([
+        '--model',
+        'opus',
+        '--effort',
+        'high',
+      ]);
+      expect(added({ model: 'haiku' }, isResumed)).toEqual(['--model', 'haiku']);
+      expect(added({ effort: 'low' }, isResumed)).toEqual(['--effort', 'low']);
+    }
   });
 
   it('begins with a message, and what the person opened is for the plugin to let it read', () => {
-    const all = argumentsOf(files, 'some-id', false, '/dummy-proof:kickoff');
+    const all = argumentsOf(files, 'some-id', false, { prompt: '/dummy-proof:kickoff' });
     // It is a message, and not the value of an option.
     expect(all.slice(-3)).toEqual(['--session-id', 'some-id', '/dummy-proof:kickoff']);
     expect(all).toHaveLength(7);
@@ -246,6 +267,63 @@ describe('the sessions', () => {
     expect(second).toEqual(['--resume', first?.[1]]);
     expect(third?.[0]).toBe('--session-id');
     expect(third?.[1]).not.toBe(first?.[1]);
+  });
+
+  it('start again with something else, and go on with their conversation, without an end to be seen', async () => {
+    const [path = ''] = folders;
+    const commands = () =>
+      [...said().matchAll(/"args":(\[[^\]]*\])/g)].map((m) => JSON.parse(m[1] ?? '') as string[]);
+    const isReady = (times: number) =>
+      vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(times), { timeout: 4_000 });
+    const where = async (times: number) => {
+      await isReady(times);
+      sessions.type(path, 'where\r');
+      await vi.waitFor(() => expect(commands()).toHaveLength(times), { timeout: 4_000 });
+      return commands().at(-1) ?? [];
+    };
+    expect(sessions.chosenFor(path)).toBeUndefined();
+    sessions.start(path, 'open', { columns: 71, rows: 19 }, agent, {
+      chosen: { effort: 'low' },
+      prompt: 'Go',
+    });
+    expect(sessions.chosenFor(path)).toEqual({ effort: 'low' });
+    const id = (await where(1)).at(-2) ?? '';
+    let wasThere: boolean | undefined;
+    const chosen = { model: 'opus', effort: 'high' } as const;
+    await sessions.replace(path, 'resume', agent, async () => {
+      // The other one has left: what it would still write is written.
+      wasThere = sessions.open.includes(path);
+      return { chosen };
+    });
+    expect(wasThere).toBe(false);
+    expect(sessions.chosenFor(path)).toEqual(chosen);
+    expect((await where(2)).slice(4)).toEqual(['--model', 'opus', '--effort', 'high', '--resume', id]);
+    // As if the terminal was new: the conversation is printed again.
+    expect(said().split('ready')[1]).toContain('\x1bc');
+    // The agent began another conversation by itself, and says so. What is not the name of one is not used.
+    const other = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    await sessions.replace(path, 'resume', agent, async () => ({ current: '--help' }));
+    expect((await where(3)).slice(4)).toEqual(['--resume', id]);
+    await sessions.replace(path, 'resume', agent, async () => ({ current: other }));
+    expect((await where(4)).slice(4)).toEqual(['--resume', other]);
+    // Nothing was said in it yet: there is no conversation to go on with.
+    await sessions.replace(path, 'new', agent, async () => ({}));
+    const last = (await where(5)).slice(4);
+    expect(last).toEqual(['--session-id', expect.not.stringMatching(id)]);
+    expect(ends()).toBe(0);
+    expect(sessions.open).toEqual([path]);
+  }, 20_000);
+
+  it('are over for the person when the one that takes over cannot start', async () => {
+    const [path = ''] = folders;
+    sessions.start(path, 'open', size, agent);
+    await until('ready');
+    sessions.type(path, 'deaf\r');
+    await until('deaf\r\r\ndeaf');
+    const failed = sessions.replace(path, 'resume', agent, () => Promise.reject(new Error('No')), 200);
+    await expect(failed).rejects.toThrow('No');
+    expect(ends()).toBe(1);
+    expect(sessions.open).toEqual([]);
   });
 
   it('refuse what is meant for a project that has none', () => {

@@ -9,6 +9,9 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   readCosts: () => ipcRenderer.invoke('costs:read'),
   saveCosts: (costs) => ipcRenderer.invoke('costs:save', costs),
   gauges: (path) => ipcRenderer.invoke('project:gauges', path),
+  models: (path) => ipcRenderer.invoke('project:models', path),
+  saveModels: (path, chosen) => ipcRenderer.invoke('project:save-models', path, chosen),
+  changeSession: (path) => ipcRenderer.invoke('session:change', path),
   onGauges: (listener) => {
     ipcRenderer.on('project:gauged', (_event, path) => listener(path));
   },

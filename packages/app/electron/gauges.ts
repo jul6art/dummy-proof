@@ -70,6 +70,11 @@ export class Gauges {
     return { ...said, stages: { ...this.spent[path]?.stages } };
   }
 
+  /** The conversation that the agent of a project is in, as it said it last. */
+  conversationOf(path: string): string | undefined {
+    return this.seen.get(path)?.session;
+  }
+
   /** The project is off the list. */
   forget(path: string): void {
     const { [path]: _, ...others } = this.spent;

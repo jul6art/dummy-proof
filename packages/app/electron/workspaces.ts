@@ -5,6 +5,7 @@ import {
   type Answer,
   advance,
   amendmentsOf,
+  besideOf,
   breakdownOf,
   type Conversation,
   compose,
@@ -20,6 +21,7 @@ import {
   findingsOf,
   gateOf,
   gatesOf,
+  hasTalked,
   identityOf,
   imagesShown,
   isCopy,
@@ -61,6 +63,7 @@ import {
   turnOf,
   untold,
   type Where,
+  type Work,
   type Workaround,
   waitingIn,
   wantScreens,
@@ -866,6 +869,27 @@ export class Workspaces {
       if (outcome === 'kept') await this.type(path, project, { returned: { batch, undone } });
       return outcome;
     });
+  }
+
+  /** Whether nothing would be lost with the session of the agent: it reads a message, and nothing goes on beside it. */
+  async isFree(path: string): Promise<boolean> {
+    const project = await this.open(path).catch(() => undefined);
+    if (!project || !this.hasAgent(path)) return false;
+    return this.doing(path, await turnOf(project)) === 'reading' && (await besideOf(project)) === 0;
+  }
+
+  /** Starts the session again when it is free, and says whether it was. Nothing is typed in it meanwhile. */
+  startAgain(path: string, act: (how: 'resume' | 'new') => Promise<void>): Promise<boolean> {
+    return this.inOrder(path, async () => {
+      const project = (await this.isFree(path)) ? await this.open(path) : undefined;
+      if (project) await act((await hasTalked(project)) ? 'resume' : 'new');
+      return project !== undefined;
+    });
+  }
+
+  async work(path: string): Promise<Work> {
+    const project = await this.open(path).catch(() => undefined);
+    return project ? workOf(project) : 'sub-agents';
   }
 
   /** Has the agent do what is at work, when it reads a message. */

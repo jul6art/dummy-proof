@@ -25,6 +25,7 @@ function set(bridge: Partial<Bridge>) {
           listProjects: async () => [clinic],
           detectAgent: async () => ({ found: false }),
           saveSettings: async () => {},
+          models: async () => ({ session: {}, roles: {}, work: 'sub-agents', isFree: false }),
           ...bridge,
         },
       },

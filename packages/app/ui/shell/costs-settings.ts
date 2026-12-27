@@ -5,6 +5,7 @@ import { type Choice, Choices, Field, Toggle } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
 import { T, Translator } from '../text/translator';
 import { BRIDGE } from './preferences';
+import { RolesTable } from './roles-table';
 
 /** The day of the estimates that are written beside each choice. A real project will give better ones. */
 const estimated = Date.UTC(2026, 11, 27);
@@ -12,7 +13,7 @@ const estimated = Date.UTC(2026, 11, 27);
 /** What the person lets the agents use. None of it takes a box out of a gate. */
 @Component({
   selector: 'dp-costs-settings',
-  imports: [Button, Card, Choices, Field, T, Toggle],
+  imports: [Button, Card, Choices, Field, RolesTable, T, Toggle],
   template: `
     @if (costs(); as said) {
       <dp-card class="settings-card">
@@ -47,6 +48,7 @@ const estimated = Date.UTC(2026, 11, 27);
             {{ 'costs.line.keep' | t }}
           </button>
         </div>
+        <dp-roles-table class="settings-roles" />
       </dp-card>
     }
   `,

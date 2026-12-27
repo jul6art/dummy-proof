@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ModelChoice } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
 import type { Installed } from './agent.ts';
 import type { SessionEvent, Size, Start } from './api.ts';
@@ -12,18 +13,31 @@ interface Files {
   env: Record<string, string>;
 }
 
+/** What a session starts with, beside how it starts. */
+export interface Beginning {
+  /** The message of a new conversation. */
+  prompt?: string | undefined;
+  /** What the person chose for this project. */
+  chosen?: ModelChoice;
+  /** The conversation to go on with, as the agent said it last: it can have begun another one by itself. */
+  current?: string | undefined;
+}
+
 /**
- * Three options, and the message that a new conversation starts with: the model, the effort and the permissions are the
- * ones of the person. What they opened out of the project is not here: an option for it would load the skills and the
- * agents of that folder, when the plugin lets the agent read it, and no more.
+ * Three options, and the message that a new conversation starts with. The model and the effort come after them when the
+ * person chose some for this project: otherwise they are the ones of the person, as the permissions always are. What they
+ * opened out of the project is not here: an option for it would load the skills and the agents of that folder, when the
+ * plugin lets the agent read it, and no more.
  */
 export function argumentsOf(
   { plugin, settings }: Pick<Files, 'plugin' | 'settings'>,
   id: string,
   resumed: boolean,
-  prompt?: string,
+  { prompt, chosen: { model, effort } = {} }: Beginning = {},
 ): string[] {
-  const own = ['--plugin-dir', plugin, '--settings', settings, resumed ? '--resume' : '--session-id', id];
+  const chosen = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
+  const start = [resumed ? '--resume' : '--session-id', id];
+  const own = ['--plugin-dir', plugin, '--settings', settings, ...chosen, ...start];
   return prompt ? [...own, prompt] : own;
 }
 
@@ -98,7 +112,17 @@ interface Session {
   end: string;
   /** When it was last interrupted. */
   stopped: number;
+  /** What it was started with, of what the person chose. */
+  chosen: ModelChoice;
+  /** It leaves for another one, that goes on with its conversation: that is no end. */
+  isReplaced?: true;
 }
+
+/** A terminal as if nothing had been printed in it: the conversation is printed again by the one that goes on with it. */
+const blank = '\x1bc';
+/** The name of a conversation, as the app makes them and as the agent says them. */
+const isConversation = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(value);
 
 /** One agent for each open project, each in a terminal of its own. What they say goes through, and is not kept. */
 export class Sessions {
@@ -117,7 +141,47 @@ export class Sessions {
     return [...this.sessions].filter(([, { terminal }]) => terminal).map(([path]) => path);
   }
 
-  start(path: string, how: Start, size: Size, agent: Installed, prompt?: string): void {
+  /** What the running agent of a project was started with. Nothing when none runs. */
+  chosenFor(path: string): ModelChoice | undefined {
+    const session = this.sessions.get(path);
+    return session?.terminal && session.chosen;
+  }
+
+  /**
+   * Ends the agent of a project, and starts another one in the same terminal, that goes on with its conversation. `ready`:
+   * once the first one has left, what the other one starts with.
+   */
+  async replace(
+    path: string,
+    how: Exclude<Start, 'open'>,
+    agent: Installed,
+    ready: () => Promise<Beginning>,
+    grace = 2_000,
+  ): Promise<void> {
+    const session = this.running(path);
+    const { terminal } = session;
+    const size = { columns: terminal.cols, rows: terminal.rows };
+    session.isReplaced = true;
+    terminal.kill();
+    await this.left(session, grace);
+    if (session.terminal) stopNow(terminal);
+    await this.left(session, grace);
+    try {
+      const beginning = await ready();
+      this.say({ path, data: blank });
+      this.start(path, how, size, agent, beginning);
+    } finally {
+      // It could not start, or the app is leaving: the person sees that there is none.
+      if (!this.sessions.get(path)?.terminal) this.say({ path, ended: true });
+    }
+  }
+
+  private async left(session: Session, grace: number): Promise<void> {
+    const limit = performance.now() + grace;
+    while (session.terminal && performance.now() < limit) await pause(20);
+  }
+
+  start(path: string, how: Start, size: Size, agent: Installed, beginning: Beginning = {}): void {
     // Asked for before the app left, and ready after: nobody would end this one.
     if (this.leaving) return;
     const before = this.sessions.get(path);
@@ -127,12 +191,13 @@ export class Sessions {
     }
     const resumed = how === 'resume' && before !== undefined;
     const session: Session = {
-      id: resumed ? before.id : randomUUID(),
+      id: resumed ? (isConversation(beginning.current) ? beginning.current : before.id) : randomUUID(),
       marked: false,
       end: '',
       stopped: Number.NEGATIVE_INFINITY,
+      chosen: { ...beginning.chosen },
     };
-    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, prompt), {
+    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, beginning), {
       name: 'xterm-256color',
       cwd: path,
       cols: size.columns,
@@ -149,7 +214,7 @@ export class Sessions {
     });
     terminal.onExit(() => {
       delete session.terminal;
-      this.say({ path, ended: true });
+      if (!session.isReplaced) this.say({ path, ended: true });
     });
   }
 

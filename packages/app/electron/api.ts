@@ -6,6 +6,7 @@ import type {
   DecisionRecord,
   Depth,
   Doing,
+  Effort,
   Expected,
   Finding,
   Gate,
@@ -16,6 +17,9 @@ import type {
   Theme as Look,
   LookSeen,
   MockupElement,
+  Model,
+  ModelChoice,
+  ModelsChosen,
   NoPush,
   nothingToDraw,
   Place,
@@ -26,6 +30,7 @@ import type {
   Reading,
   ReadingFor,
   Reason,
+  Role,
   Sheet,
   Signal,
   State,
@@ -41,6 +46,7 @@ export type {
   Choice,
   DecisionRecord,
   Depth,
+  Effort,
   Expected,
   Failure,
   Finding,
@@ -48,6 +54,9 @@ export type {
   Kit,
   KitFile,
   Look,
+  Model,
+  ModelChoice,
+  ModelsChosen,
   Part,
   Place,
   Progress,
@@ -55,9 +64,11 @@ export type {
   Reading,
   ReadingFor,
   Reason,
+  Role,
   Sheet,
   Signal,
   Where,
+  Work,
   Workaround,
 };
 /** What the app tells the person when they look elsewhere. */
@@ -74,6 +85,15 @@ export interface Alerts {
 export interface CostSettings extends Costs {
   /** Empty when they have none, or want the one of the app. */
   statusLine: string;
+}
+/** What the person chose for the agent of a project, and what can be done of it now. */
+export interface ModelsSeen extends ModelsChosen {
+  /** How the work goes: in series, no other agent starts. */
+  work: Work;
+  /** What the agent that runs was started with. Missing when none runs. */
+  running?: ModelChoice;
+  /** The agent can start again now, and nothing of what it does is lost. */
+  isFree: boolean;
 }
 /** What the agent of a project says of itself, without what it does not say, and what each stage has cost, in dollars. */
 export interface GaugesSeen extends Omit<Gauge, 'session' | 'cost'> {
@@ -377,6 +397,10 @@ export interface Bridge {
   readCosts(): Promise<CostSettings>;
   saveCosts(costs: CostSettings): Promise<void>;
   gauges(path: string): Promise<GaugesSeen>;
+  models(path: string): Promise<ModelsSeen>;
+  saveModels(path: string, chosen: ModelsChosen): Promise<void>;
+  /** Has the agent start again with what is chosen, and go on with its conversation. Says no when it is at work. */
+  changeSession(path: string): Promise<boolean>;
   /** The gauges of a project say something else. */
   onGauges(listener: (path: string) => void): void;
   /** Something happened in a project that was opened since the app started. */

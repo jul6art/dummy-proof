@@ -210,6 +210,70 @@ textarea.field-input {
   flex: 1;
 }
 
+.picker {
+  display: block;
+  anchor-scope: --picker;
+}
+
+.picker-button {
+  anchor-name: --picker;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--text);
+  font: 500 13px var(--body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.picker-button:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+/* Over what scrolls around it, and over its button when there is no room under it. */
+.picker-list {
+  position: fixed;
+  position-anchor: --picker;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block;
+  z-index: 5;
+  width: anchor-size(width);
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 25%);
+  list-style: none;
+}
+
+.picker-list li {
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.picker-list li:hover {
+  background: var(--ground);
+}
+
+.picker-list .picker-at {
+  outline: 2px solid var(--selected);
+  outline-offset: -2px;
+}
+
+.picker-list [aria-selected="true"] {
+  font-weight: 700;
+}
+
 input[type="radio"],
 input[type="checkbox"] {
   flex: none;

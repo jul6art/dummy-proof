@@ -62,6 +62,7 @@ async function panel(first: Checklist | undefined, more: object = {}) {
       gauged = listener;
     },
     gauges: async (): Promise<GaugesSeen> => ({ stages: {} }),
+    models: async () => ({ session: {}, roles: {}, work: 'sub-agents', isFree: false }),
     ...more,
   };
   TestBed.configureTestingModule({ providers: [{ provide: BRIDGE, useValue: bridge }] });

@@ -1,8 +1,19 @@
-import { Component, computed, effect, Injectable, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  type ElementRef,
+  effect,
+  Injectable,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { GaugesSeen } from '../../electron/api';
 import { Meter } from '../kit/meter';
 import type { PlainKey } from '../text/en';
+import { choiceText, effortKeys, modelIn } from '../text/models';
 import { T, Translator } from '../text/translator';
+import { Models, ModelsPanel } from './models';
 import { BRIDGE } from './preferences';
 import { Workbench } from './workbench';
 
@@ -33,20 +44,13 @@ export class Gauges {
   }
 }
 
-const efforts: Record<string, PlainKey> = {
-  low: 'effort.low',
-  medium: 'effort.medium',
-  high: 'effort.high',
-  xhigh: 'effort.xhigh',
-  max: 'effort.max',
-};
 /** From there, the color is another one. */
 const nearlyFull = 80;
 
 /** The plan, the model and the effort, at the foot of the column. What the agent does not say is a dash, never a zero. */
 @Component({
   selector: 'dp-gauges',
-  imports: [Meter, T],
+  imports: [Meter, ModelsPanel, T],
   template: `
     <div class="gauges" role="group" [attr.aria-label]="'gauges.title' | t">
     <p class="gauge-line" [title]="more()">
@@ -59,7 +63,31 @@ const nearlyFull = 80;
     } @else {
       <div class="meter" aria-hidden="true"></div>
     }
-    <p class="gauge-model" [title]="context()">{{ model() }}<span class="unseen"> {{ context() }}</span></p>
+    @if (path(); as path) {
+      <button
+        type="button"
+        class="gauge-model"
+        aria-controls="session-models"
+        [class.gauge-open]="isOpen()"
+        [attr.aria-expanded]="isOpen()"
+        [title]="about()"
+        (click)="isOpen.set(!isOpen())"
+        #button
+      >
+        <span>{{ model() }}<span class="unseen"> {{ about() }}</span></span>
+        <span class="picker-mark" aria-hidden="true">{{ isOpen() ? '▴' : '▾' }}</span>
+      </button>
+      @if (isOpen()) {
+        <dp-models-panel
+          id="session-models"
+          role="group"
+          [attr.aria-label]="'models.title' | t"
+          [path]="path"
+          [current]="known()"
+          (closed)="close($event)"
+        />
+      }
+    }
     </div>
   `,
 })
@@ -67,11 +95,16 @@ export class GaugesPanel {
   private readonly gauges = inject(Gauges);
   private readonly workbench = inject(Workbench);
   private readonly translator = inject(Translator);
+  private readonly models = inject(Models);
+  private readonly button = viewChild<ElementRef<HTMLElement>>('button');
   protected readonly nearlyFull = nearlyFull;
+  protected readonly isOpen = signal(false);
+  protected readonly path = computed(() => this.workbench.current()?.path);
   protected readonly gauge = computed(() => {
-    const path = this.workbench.current()?.path;
+    const path = this.path();
     return path === undefined ? undefined : this.gauges.of(path);
   });
+  protected readonly known = computed(() => modelIn(this.gauge()?.model));
   protected readonly plan = computed(() => {
     const plan = this.gauge()?.plan;
     return plan && this.translator.text('gauges.used', { part: this.translator.percent(plan.used) });
@@ -94,7 +127,7 @@ export class GaugesPanel {
     const { model, effort } = this.gauge() ?? {};
     if (!model) return '—';
     if (!effort) return model;
-    const known = efforts[effort];
+    const known = (effortKeys as Partial<Record<string, PlainKey>>)[effort];
     return this.translator.text('gauges.model', {
       model,
       effort: known ? this.translator.text(known) : effort,
@@ -105,4 +138,31 @@ export class GaugesPanel {
     const part = context === undefined ? '—' : this.translator.percent(Math.round(context));
     return this.translator.text('gauges.context', { part });
   });
+  /** What the person chose and that the agent does not say: it has not started with it yet, or cannot. */
+  protected readonly about = computed(() => {
+    const { model, effort } = this.models.of(this.path())?.session ?? {};
+    const said = this.gauge();
+    const isOther =
+      (model && said?.model && model !== this.known()) || (effort && said?.effort && effort !== said.effort);
+    const asked =
+      isOther && choiceText(this.translator, { ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+    const context = this.context();
+    return asked ? `${this.translator.text('models.asked', { choice: asked })} ${context}` : context;
+  });
+
+  constructor() {
+    // The choices of a project are not the ones of another.
+    effect(() => {
+      this.path();
+      this.isOpen.set(false);
+    });
+  }
+
+  protected close(isBack: boolean): void {
+    // On its way to this button, the keyboard closes the panel, and the button would open it again.
+    if (isBack) {
+      this.isOpen.set(false);
+      this.button()?.nativeElement.focus();
+    } else if (document.activeElement !== this.button()?.nativeElement) this.isOpen.set(false);
+  }
 }

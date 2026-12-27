@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   costsFile,
   markOfLine,
+  modelsFile,
   type PackSources,
   readProgress,
   type Signal,
@@ -37,6 +38,7 @@ import type { Images } from './images.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
+import { checkModels, Models } from './models.ts';
 import { origin, scheme, serve } from './page.ts';
 import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkQuick, wordsOf } from './quick.ts';
@@ -105,6 +107,7 @@ function serveAlerts(): () => boolean {
 
 /** The plugin reads this file too: what changes there is true at once. */
 const costsPath = () => join(app.getPath('userData'), costsFile);
+const modelsPath = () => join(app.getPath('userData'), modelsFile);
 
 /** Gives what a session starts with: the file as the person left it, whatever was written there since, and its mark. */
 function serveCosts(): () => string {
@@ -153,7 +156,7 @@ function ringIn(
 function serveProjects(
   window: BrowserWindow,
   language: () => Language,
-): { list: ProjectList; workspaces: Workspaces; gauges: Gauges } {
+): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
@@ -184,6 +187,8 @@ function serveProjects(
   };
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   const data = app.getPath('userData');
+  const models = new Models(modelsPath());
+  answer('project:save-models', (project, message) => models.save(list.check(project), checkModels(message)));
   const gauges = new Gauges(
     { folder: join(data, 'gauges'), file: join(data, 'spent.json') },
     async (path) => (await progresses.of(path))?.stage,
@@ -210,6 +215,7 @@ function serveProjects(
     workspaces.leave(path);
     list.forget(path);
     gauges.forget(path);
+    models.forget(path);
   });
   answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
   answer('project:agree', (path, print) => workspaces.agree(list.check(path), checkText(print)));
@@ -316,7 +322,7 @@ function serveProjects(
   answer('project:gates', (path) => workspaces.gates(list.check(path)));
   answer('app:version', () => app.getVersion());
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
-  return { list, workspaces, gauges };
+  return { list, workspaces, gauges, models };
 }
 
 /** Where the packs are: the one that comes with the app, and the ones the person added. */
@@ -334,7 +340,7 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
 function serveSessions(
   window: BrowserWindow,
-  { list, workspaces, gauges }: { list: ProjectList; workspaces: Workspaces; gauges: Gauges },
+  { list, workspaces, gauges, models }: ReturnType<typeof serveProjects>,
   { language, lineOf }: { language: () => Language; lineOf: () => string },
 ): Sessions {
   const settings = join(app.getPath('userData'), sessionFile);
@@ -348,6 +354,8 @@ function serveSessions(
     DUMMY_PROOF_CORE: packSources().core,
     DUMMY_PROOF_PACKS: packSources().packs,
     DUMMY_PROOF_COSTS: costsPath(),
+    // With what each role works, read each time one of them starts.
+    DUMMY_PROOF_MODELS: modelsPath(),
     // The only status line of the person that this session runs.
     DUMMY_PROOF_LINE: lineOf(),
     // The status line leaves there what the agent says of itself.
@@ -360,6 +368,7 @@ function serveSessions(
   const statusLine = { type: 'command', command: quoted.join(' ') };
   const getReady = () => {
     env.DUMMY_PROOF_LINE = lineOf();
+    models.write();
     writeJson(settings, { disableAllHooks: false, env, statusLine });
   };
   getReady();
@@ -391,13 +400,37 @@ function serveSessions(
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
       const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
+      const { session: chosen } = models.of(path);
+      const current = gauges.conversationOf(path);
       if (!sessions.open.includes(path)) {
         gauges.start(path);
         getReady();
       }
-      sessions.start(path, how, size, installed, prompt);
+      sessions.start(path, how, size, installed, { prompt, chosen, current });
     }
     return installed !== undefined;
+  });
+  answer('project:models', async (project) => {
+    const path = list.check(project);
+    const [work, isFree] = await Promise.all([workspaces.work(path), workspaces.isFree(path)]);
+    const running = sessions.chosenFor(path);
+    return { ...models.of(path), work, isFree, ...(running ? { running } : {}) };
+  });
+  answer('session:change', async (project) => {
+    const path = list.check(project);
+    const installed = (await agent) ?? (await locate());
+    if (!installed) return false;
+    return workspaces.startAgain(path, async (how) => {
+      const current = gauges.conversationOf(path);
+      await sessions.replace(path, how, installed, async () => {
+        await workspaces.starting(path);
+        // Nothing was said in it: it begins as a first one does.
+        const prompt = how === 'new' ? await workspaces.firstWords(path) : undefined;
+        gauges.start(path);
+        getReady();
+        return { prompt, chosen: models.of(path).session, current };
+      });
+    });
   });
   answer('project:gauges', (project) => gauges.of(list.check(project)));
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));

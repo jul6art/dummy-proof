@@ -822,6 +822,46 @@ it('tells once what happens in a project, by the word that says the most', async
   ]);
 });
 
+it('starts a session again when nothing of it is lost, and never under the agent', async () => {
+  const act = vi.fn(async () => {});
+  const isStarted = async () => {
+    const isFree = await workspaces.isFree(root);
+    const [before] = [act.mock.calls.length];
+    expect(await workspaces.startAgain(root, act)).toBe(isFree);
+    expect(act.mock.calls.length - before).toBe(isFree ? 1 : 0);
+    return isFree;
+  };
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  // None runs.
+  expect(await isStarted()).toBe(false);
+  workspaces.hasAgent = () => true;
+  expect(await isStarted()).toBe(true);
+  // Nothing was said yet.
+  expect(act).toHaveBeenLastCalledWith('new');
+  for (const [event, about, isFree] of [
+    ['UserPromptSubmit', {}, false],
+    ['PermissionRequest', {}, false],
+    ['Stop', { running: 0 }, true],
+    ['Stop', { running: 1 }, false],
+    ['Stop', { running: 0 }, true],
+    ['SubagentStart', {}, false],
+    ['SubagentStop', {}, true],
+    ['SessionEnd', {}, false],
+  ] as const) {
+    await note(project, event, about);
+    expect(await isStarted(), event).toBe(isFree);
+  }
+  expect(act).toHaveBeenLastCalledWith('resume');
+  // A message of the app is on its way: the agent works, before it says so.
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'resume' });
+  workspaces.say = () => true;
+  const [id = ''] = await ask(project, [question]);
+  expect(await workspaces.rule(root, [{ id, answer: 'Beta' }])).toBe('kept');
+  await vi.waitFor(async () => expect(await workspaces.isFree(root)).toBe(false), soon);
+});
+
 it('tells nothing of a project that the person has just closed', async () => {
   const heard = vi.fn();
   workspaces.ring = heard;
