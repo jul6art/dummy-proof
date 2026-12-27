@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   createProject,
   type Project,
@@ -13,7 +13,7 @@ import {
   whereOf,
 } from '@dummy-proof/engine';
 import { agree, answerRule, checkRulesFile, keepRemark, ruleToRead } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { box, folder, put, text } from './helpers/project.ts';
 
 const core = join(import.meta.dirname, '../../pack-core');
@@ -386,5 +386,28 @@ describe('a rule for all the projects of the person', () => {
       await expect(checkRulesFile(wrong), String(wrong)).rejects.toThrow();
     await writeFile(join(root, 'rules.md'), '');
     expect(await checkRulesFile(join(root, 'rules.md'))).toContain('rules.md');
+    // In the folder of a program, only the document that an agent reads first.
+    vi.stubEnv('HOME', root);
+    vi.stubEnv('USERPROFILE', root);
+    const at = async (name: string) => {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), '');
+      return checkRulesFile(join(root, name)).then(
+        () => true,
+        ({ code }) => code,
+      );
+    };
+    for (const right of ['.agent/CLAUDE.md', '.other/AGENTS.md', '.config/agent/AGENTS.md', 'notes/rules.md'])
+      expect(await at(right), right).toBe(true);
+    for (const wrong of [
+      '.agent/agents/reviewer.md',
+      '.agent/commands/CLAUDE.md',
+      '.agent/skills/review/SKILL.md',
+      '.agent/notes.txt',
+      '.ssh/notes.txt',
+      'Library/Application Support/App/rules.txt',
+    ])
+      expect(await at(wrong), wrong).toBe('outside');
+    vi.unstubAllEnvs();
   });
 });

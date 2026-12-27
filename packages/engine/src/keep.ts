@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { parseDocument, stringify } from 'yaml';
 import { changeAgreement } from './agreements.ts';
 import { format } from './checklist.ts';
@@ -51,6 +51,13 @@ export async function keepRemark(
   });
 }
 
+/** Whether it is the document that an agent reads before anything, at the top of its folder in the home of the person. */
+async function isReadFirst(path: string): Promise<boolean> {
+  const home = await realpath(homedir()).catch(homedir);
+  const above = dirname(dirname(path));
+  return /^(CLAUDE|AGENTS|GEMINI)\.md$/.test(basename(path)) && [home, join(home, '.config')].includes(above);
+}
+
 /** The file that the person named for the rules of all their projects: a document, that is there. By the place it is at. */
 export async function checkRulesFile(chosen: unknown): Promise<string> {
   const real =
@@ -60,8 +67,8 @@ export async function checkRulesFile(chosen: unknown): Promise<string> {
   if (!real || !(await stat(real)).isFile()) throw new EngineError('unknown', 'There is no such file');
   if (!/\.(md|mdc|markdown|txt)$/i.test(real))
     throw new EngineError('damaged', 'The rules of the person are in a document');
-  // Never what a program keeps for itself, like the settings of the agent: only a document, by its name.
-  if (await isOfPrograms(real, false))
+  // In the folder of a program, only what an agent reads first: the rest is what it is set with, or keeps for itself.
+  if ((await isOfPrograms(real, true)) && !(await isReadFirst(real)))
     throw new EngineError('outside', 'This is where programs keep what is theirs');
   return real;
 }
