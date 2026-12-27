@@ -15,7 +15,9 @@ export const electronPath = createRequire(join(appFolder, 'package.json'))('elec
 
 /** The folders of a PATH that hold an agent, whatever the system calls its file. */
 export function agentsOn(path: string): string[] {
-  const names = ['claude', 'claude.exe', 'claude.cmd', 'claude.bat', 'claude.ps1'];
+  const names = ['claude', 'codex'].flatMap((name) =>
+    ['', '.exe', '.cmd', '.bat', '.ps1'].map((end) => name + end),
+  );
   return path.split(delimiter).filter((folder) => names.some((name) => existsSync(join(folder, name))));
 }
 

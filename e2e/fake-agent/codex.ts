@@ -7,10 +7,13 @@
 //   { "stop": true }                       ends its turn, if no hook sends it back
 //   { "event": "SessionStart", "with": {} } tells the hooks of anything else
 //   { "tools": true }                      lists the tools of the server
+// Without this file, it holds a conversation in its terminal, see talk.ts.
 import { execSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { Client, run } from './plugin.ts';
+import { talk } from './talk.ts';
 
 type Json = Record<string, unknown>;
 
@@ -21,6 +24,13 @@ function read(toml: string): unknown {
 }
 
 const settings = new Map<string, unknown>();
+const words = process.argv.slice(2);
+/** It names its conversations by itself, or goes on with the one that it is given. */
+const conversation = words[0] === 'resume' ? words[1] : randomUUID();
+/** What is left of the line once its options are read. */
+const prompt = words.slice(words[0] === 'resume' ? 2 : 0).find((word, i, all) => {
+  return !word.startsWith('-') && !/^(-c|--model)$/.test(all[i - 1] ?? '');
+});
 for (const [i, option] of process.argv.entries()) {
   if (option !== '-c') continue;
   const [, name = '', value = ''] = /^([^=]+)=(.*)$/s.exec(process.argv[i + 1] ?? '') ?? [];
@@ -35,7 +45,7 @@ interface Hook {
 /** Tells its hooks of an event. A refusal says why, and the rest is what they add for the agent. */
 async function tell(event: string, about: Json): Promise<{ refused?: string; context?: string }> {
   const input = {
-    session_id: 'fake',
+    session_id: conversation,
     cwd: process.cwd(),
     hook_event_name: event,
     model: 'fake',
@@ -112,6 +122,9 @@ async function act(step: Json): Promise<string> {
 if (process.argv.includes('--version')) {
   // No real version is 0.0.0.
   console.log('codex-cli 0.0.0');
+} else if (!process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO) {
+  const resumed = words[0] === 'resume' ? conversation : undefined;
+  talk({ act, prompt, resumed, close: () => client?.close() });
 } else {
   const steps = JSON.parse(
     await readFile(String(process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO), 'utf8'),
