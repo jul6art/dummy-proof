@@ -22,7 +22,8 @@ a newer one is a change like any other, with the suite green after it.
   itself elsewhere, in a page or in a worker, has a `main.ts` too, in its own folder: `src/page/main.ts`.
 - What only a page has, as `document`, is given to a function by its `main.ts`: a test gives it another one.
 - A test is beside its file, as `src/<name>.test.ts`, or in `tests/`. The acceptance tests are in `tests/acceptance/`, in a
-  folder for each batch.
+  folder for each batch. What only the tests use goes in `tests/` too. A test that has another name is not run, and counts
+  as code.
 - Each file of code that a batch changes is run by a test: one of its functions at least, since to load it is not enough. A
   file that only has types has no line to run.
 - No `any`, no `as` to have a mistake go away, no line that has a tool look elsewhere without its reason beside it.

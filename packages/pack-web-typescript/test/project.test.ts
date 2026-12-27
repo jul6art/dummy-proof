@@ -203,6 +203,8 @@ it('takes a project through its first batch, with the real tools', async () => {
     'src/hour.test.ts',
     "import { expect, it } from 'vitest';\nimport { minutes } from './hour.ts';\n\nit('has minutes', () => {\n  expect(minutes(2)).toBe(120);\n});\n",
   );
+  // What only the tests use is beside them, and is not code of the product.
+  await write(project, 'tests/clock.ts', 'export const noon = (): number => 12;\n');
   // A file of types has no line to run, and the ones that start something are run by no test.
   await write(project, 'src/slot.ts', 'export type Slot = { from: number; to: number };\n');
   await write(project, 'src/main.ts', "import { hours } from './day.ts';\n\nconsole.log(hours(8, 18));\n");
