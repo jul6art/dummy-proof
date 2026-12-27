@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -284,13 +285,17 @@ describe('the record that is signed', () => {
     await cp(join(project.root, folder), given, { recursive: true });
 
     const good = verify(given, ours.key);
-    expect(good.said).toContain('The record is as it was signed.');
+    expect(good.said).toContain('The record is as the person signed it.');
     expect(good.said).toMatch(
       /What the person did: 0 signed at the time, \d+ from elsewhere, that they took on/,
     );
     expect(good.said).toContain('The key is the one you gave.');
     expect(good.status).toBe(0);
-    expect(verify(given).said).toContain(`The key is ${ours.key}. Ask the person for theirs`);
+    // Whole, and nothing says whose it is.
+    expect(verify(given)).toMatchObject({
+      status: 3,
+      said: expect.stringContaining(`The key is ${ours.key}. Ask the person for theirs`),
+    });
     expect(verify(given, installation().key)).toMatchObject({
       status: 1,
       said: expect.stringContaining('another key'),
@@ -319,6 +324,62 @@ describe('the record that is signed', () => {
     });
   });
 
+  it('is not another one, whole and without a key, or signed with a key of somebody else', async () => {
+    const project = await begun();
+    await make(project);
+    expect(await prove(project, place, 'made')).toMatchObject({ passed: true });
+    const at = join(project.root, folder);
+    const names = ['record.yaml', 'index.html', 'signatures.json', 'delivery-record.pdf'];
+    const [record = '', html = '', signatures = '', pdf = ''] = await Promise.all(
+      names.map((name) =>
+        readFile(join(at, name), 'latin1').then((text) => Buffer.from(text, 'latin1').toString()),
+      ),
+    );
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    const other = '%PDF another record';
+    const theirs = installation();
+    const why = async () => (await prove(project, place, 'made')).reason;
+    const put = (name: string, text: string) => writeFile(join(at, name), text);
+
+    await put('delivery-record.pdf', other);
+    const bare = html.replace(/<p class="quiet">[^<]*with the key[^<]*<\/p>\n/, '');
+    expect(bare).not.toBe(html);
+    await put('index.html', bare);
+    const without = record
+      .replace(sha(pdf), sha(other))
+      .replace(/^key: .*\n/m, '')
+      .replace(sha(html), sha(bare));
+    await put('record.yaml', without);
+    await rm(join(at, 'signatures.json'));
+    expect(await why()).toBe('delivery-changed');
+
+    const page = html.replaceAll(ours.key, theirs.key);
+    const again = record
+      .replace(sha(pdf), sha(other))
+      .replaceAll(ours.key, theirs.key)
+      .replace(sha(html), sha(page));
+    await put('index.html', page);
+    await put('record.yaml', again);
+    const { signature: _, ...said } = JSON.parse(signatures);
+    const files = {
+      ...said.files,
+      'index.html': sha(page),
+      'delivery-record.pdf': sha(other),
+      'record.yaml': sha(again),
+    };
+    const mine = { ...said, key: theirs.key, files };
+    await put('signatures.json', JSON.stringify({ ...mine, signature: theirs.sign(JSON.stringify(mine)) }));
+    expect(verify(at).status).toBe(3);
+    expect(verify(at, ours.key).status).toBe(1);
+    expect(await why()).toBe('delivery-changed');
+    // As it was made, it is theirs.
+    await put('index.html', html);
+    await put('record.yaml', record);
+    await put('signatures.json', signatures);
+    await put('delivery-record.pdf', pdf);
+    expect(await prove(project, place, 'made')).toMatchObject({ passed: true });
+  });
+
   it('says how many of the acts were signed at the time, and counts the others apart', async () => {
     const at = await emptyFolder();
     const signed = (line: object, { key, sign } = ours) => {
@@ -326,10 +387,18 @@ describe('the record that is signed', () => {
       return { ...said, signature: sign(JSON.stringify(said)) };
     };
     const act = { act: 'sign', place: { stage: 1 } };
-    const acts = [signed(act), { ...signed(act), place: { stage: 2 } }, signed(act, installation()), act];
+    const elsewhere = { ...act, project: 'q', key: ours.key };
+    const acts = [
+      signed(act),
+      { ...signed(act), place: { stage: 2 } },
+      signed(act, installation()),
+      act,
+      // Theirs, and for another project.
+      { ...elsewhere, signature: ours.sign(JSON.stringify(elsewhere)) },
+    ];
     const keep = (one: object) => writeFile(join(at, 'signatures.json'), JSON.stringify(one));
     await keep(signed({ files: {}, acts }));
-    expect(verify(at, ours.key).said).toContain('1 signed at the time, 3 from elsewhere');
+    expect(verify(at, ours.key).said).toContain('1 signed at the time, 4 from elsewhere');
     await keep(signed({ files: {}, acts: [signed(act)] }));
     expect(verify(at, ours.key).said).toContain('What the person did: 1 signed at the time.');
     await keep({ ...signed({ files: {}, acts }), acts: [] });

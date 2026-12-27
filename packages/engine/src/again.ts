@@ -5,26 +5,31 @@ import type { Expected } from './expected.ts';
 import { type BoxSeen, gateOf } from './gate.ts';
 import type { Project } from './project.ts';
 import { isRun, prove, type Suites } from './prove.ts';
-import { isOfApp, isWatched } from './signed.ts';
+import { isWatched, ofAppIn } from './signed.ts';
 
 /** What cannot be done twice: a deployment is not made again to see, and the tests that were red are green by now. */
 const isPast = (expects: Expected): boolean =>
   (expects.type === 'command' && expects.once === true) ||
   (expects.type === 'acceptance' && expects.holds === 'red');
 
-/** The boxes that a program filled, and whose program the app has not run. */
+/** The full boxes whose proof the app has not taken by itself. */
 async function leftIn({ root }: Project, boxes: BoxSeen[]): Promise<BoxSeen[]> {
-  const left: BoxSeen[] = [];
-  for (const box of boxes) {
-    const isOne = box.status === 'ticked' && isRun(box.expects) && !isPast(box.expects);
-    if (isOne && !(box.last && (await isOfApp(root, box.last)))) left.push(box);
-  }
-  return left;
+  const isOurs = await ofAppIn(root);
+  return boxes.filter(
+    ({ status, expects, last }) => status === 'ticked' && !isPast(expects) && !(last && isOurs(last)),
+  );
 }
 
-/** Whether the app has run by itself all that a gate rests on. Always by hand, where there is no app. */
+/** Whether the app has read by itself all that a gate rests on. Always by hand, where there is no app. */
 export async function isProvenHere(project: Project, place: Place): Promise<boolean> {
   return !isWatched() || (await leftIn(project, (await gateOf(project, place)).boxes)).length === 0;
+}
+
+/** Whether something of a gate is still to run by the app. */
+export async function hasToRun(project: Project, place: Place): Promise<boolean> {
+  if (!isWatched()) return false;
+  const left = await leftIn(project, (await gateOf(project, place)).boxes);
+  return left.some(({ expects }) => isRun(expects));
 }
 
 /**

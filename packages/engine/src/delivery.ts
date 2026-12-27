@@ -27,7 +27,7 @@ import { type Device, screensOf } from './screens.ts';
 import { looksSecret } from './secrets.ts';
 import { market, specs } from './sections.ts';
 import { settle } from './settle.ts';
-import { isSignedBy, ownKey, saidIn, signedHere } from './signed.ts';
+import { isSignedBy, isWatched, ownKey, personFile, saidIn, say, signedHere } from './signed.ts';
 import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt, git } from './tree.ts';
 import type { Work } from './work.ts';
@@ -427,14 +427,17 @@ async function signRecord(root: string, delivery: Delivery, files: Record<string
   const about = { at, by: 'the person', act: 'deliver', ...(commit ? { commit: commit.id } : {}) };
   const said = await signedHere(root, { ...about, files: all, acts });
   await write(root, signaturesFile, `${JSON.stringify(said, null, 2)}\n`, longestPage);
+  await say(root, personFile, { ...about, print: await digestOf(await inside(root, signaturesFile)) });
 }
 
-/** Whether the person signed these files, and the one that lists them. */
+/** Whether the person signed these files, and the one that lists them. With a key of their own, anybody can sign. */
 async function isSignedWhole(root: string, { key, files }: Made): Promise<boolean> {
   try {
     const said = JSON.parse((await read(root, signaturesFile)) ?? '') as { files?: object };
     const all = { ...files, [recordFile]: await digestOf(await inside(root, madeFile)) };
-    return isSignedBy(said, key) && isDeepStrictEqual(said.files, all);
+    if (!isSignedBy(said, key) || !isDeepStrictEqual(said.files, all)) return false;
+    const print = await digestOf(await inside(root, signaturesFile));
+    return !isWatched() || (await saidIn(root)).some((one) => one.act === 'deliver' && one.print === print);
   } catch {
     return false;
   }
@@ -457,7 +460,7 @@ export async function deliveredIn(project: Project): Promise<Delivered> {
   }
   // Its folder goes out of this computer as it is: what somebody else put there would go with it.
   const all = [...Object.keys(made.files).map((name) => `${deliveryFolder}/${name}`), madeFile];
-  if (made.key !== undefined) {
+  if (made.key !== undefined || isWatched()) {
     if (!(await isSignedWhole(root, made))) return { reason: 'delivery-changed' };
     all.push(signaturesFile);
   }

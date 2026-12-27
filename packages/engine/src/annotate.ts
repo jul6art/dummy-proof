@@ -223,6 +223,7 @@ export async function takeOut(project: Project, batch: string, ids: string[]): P
         path,
         batch,
         points: out,
+        ...(isDropped ? { isDropped } : {}),
       });
       if (said !== undefined) {
         await write(

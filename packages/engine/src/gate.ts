@@ -16,7 +16,8 @@ import { type Evidence, isEvidence, isStale } from './evidence.ts';
 import type { Expected } from './expected.ts';
 import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
-import { isMoved, type Moved, movedIn } from './seals.ts';
+import { isMoved, linesOfMoved, type Moved, movedIn } from './seals.ts';
+import { ofAppIn } from './signed.ts';
 import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
 import { hasReference, straysOf, takeReference } from './strays.ts';
 import { wordsOf } from './words.ts';
@@ -132,6 +133,17 @@ export async function proofIn(
   }
 }
 
+/** What a proof says, whoever took it. */
+export function unsigned(proof: Proof): Proof {
+  const {
+    signature: _,
+    project: __,
+    key: ___,
+    ...said
+  } = proof as Proof & { project?: unknown; key?: unknown };
+  return said;
+}
+
 /** The proof that ticks a box, if there is one. */
 export async function proofOf(
   root: string,
@@ -157,14 +169,26 @@ async function readBox(
   root: string,
   place: Place,
   { proof: name, ...box }: Box,
-  { since, atWork, waivers }: { since: string; atWork: boolean; waivers: Record<string, unknown>[] },
+  {
+    since,
+    atWork,
+    waivers,
+    isOurs,
+  }: {
+    since: string;
+    atWork: boolean;
+    waivers: Record<string, unknown>[];
+    isOurs: (thing: object) => boolean;
+  },
 ): Promise<BoxSeen> {
   const waiver = box.status === 'waived' && waivers.findLast((one) => one.box === box.id);
   if (waiver) {
     const [at, by, reason] = [waiver.at, waiver.by, waiver.reason].map(String) as [string, string, string];
     return { ...box, waiver: { at, by, reason } };
   }
-  const proof = await proofOf(root, place, { ...box, ...(name ? { proof: name } : {}) }, since);
+  const found = await proofOf(root, place, { ...box, ...(name ? { proof: name } : {}) }, since);
+  // A program can write that the app took it: it says so when it is true.
+  const proof = found && (found.signature === undefined || isOurs(found) ? found : unsigned(found));
   if (proof && name && !(atWork && (await isStale(root, box.expects, proof))))
     return { ...box, proof: name, last: proof };
   const last = proof ?? (await proofIn(root, lastRunOf(place, box.id).attempt, place, box, since));
@@ -178,7 +202,7 @@ async function toRead(project: Project, place: Place) {
   const state = await readState(project);
   const atWork = isAtWork(state, place);
   const waivers = (await wordsOf(project.root, place, checklist)).filter(({ act }) => act === 'waive');
-  return { ...checklist, state, atWork, waivers };
+  return { ...checklist, state, atWork, waivers, isOurs: await ofAppIn(project.root) };
 }
 
 /** One box of a gate, without the time that it takes to read the others. */
@@ -202,7 +226,9 @@ export async function gateOf(project: Project, place: Place): Promise<Gate> {
   // One after the other: they read the same files, and the second one finds them read.
   for (const box of all) boxes.push(await readBox(root, place, box, known));
   const missing = boxes.filter(({ status }) => status === 'empty').map(({ id }) => id);
-  const print = createHash('sha256').update(JSON.stringify(boxes)).digest('hex');
+  // Read by the app and found the same, a proof is the same one: it is only signed.
+  const said = boxes.map((box) => (box.last ? { ...box, last: unsigned(box.last) } : box));
+  const print = createHash('sha256').update(JSON.stringify(said)).digest('hex');
   const moved = known.atWork ? await movedIn(root, known.state, known) : undefined;
   const isElsewhere = moved !== undefined && isMoved(moved);
   return {
@@ -219,12 +245,7 @@ export async function gateOf(project: Project, place: Place): Promise<Gate> {
 export async function openGate(project: Project, place: Place): Promise<Gate> {
   const gate = await gateOf(project, place);
   if (!gate.open) {
-    const { stages = [], batches = [], checklist } = gate.moved ?? {};
-    const moved = [
-      ...stages.map((stage) => `the stage ${stage} is not signed`),
-      ...batches.map((id) => `the batch ${id} was not closed`),
-      ...(checklist ? ['its checklist was changed'] : []),
-    ];
+    const moved = gate.moved ? linesOfMoved(gate.moved) : [];
     const why = [...gate.missing, ...gate.strays, ...moved].join(', ');
     throw new EngineError('closed', `The gate of ${placeName(place)} is closed: ${why}`);
   }

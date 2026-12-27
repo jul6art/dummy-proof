@@ -25,7 +25,7 @@ import { straysOf, takeFiles } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 
 export { acceptRecords, refuseChange } from './acceptance.ts';
-export { isProvenHere, proveAgain } from './again.ts';
+export { hasToRun, isProvenHere, proveAgain } from './again.ts';
 export { type Pictured, type Pin, takeOut, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { comeBack, stepAway } from './away.ts';
@@ -104,7 +104,9 @@ export async function sign(project: Project, seen: string): Promise<void> {
         'unproven',
         `The app has not run the proofs of the stage ${place.stage} by itself`,
       );
-    await write(project, 'sign', { place, gate: print });
+    // The breakdown is what they agreed to have made: no batch goes out of it without them.
+    const plan = state.stage === 3 ? { plan: state.batches.map(({ id }) => id) } : {};
+    await write(project, 'sign', { place, gate: print, ...plan });
     state.status = 'signed';
     await writeState(project.root, state);
     await log(project, 'signed', { place });

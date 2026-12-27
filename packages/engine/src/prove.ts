@@ -8,12 +8,12 @@ import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign, type Suites } from './evidence.ts';
 import type { Expected } from './expected.ts';
 import { alone, endOf, inside, isLocked, read, write } from './files.ts';
-import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf } from './gate.ts';
+import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, unsigned } from './gate.ts';
 import { checkOrder, takeLaunch } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
-import { signedHere } from './signed.ts';
+import { canSign, isOfApp, signedHere } from './signed.ts';
 import { acceptTests } from './stages.ts';
-import { readState } from './state.ts';
+import { checkName, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
 import { wordsOf } from './words.ts';
 
@@ -53,10 +53,7 @@ async function floorOf(project: Project, place: Place, id: string): Promise<numb
 
 /** Whether two proofs say the same thing, whenever each one was read. */
 const isSame = (one: Proof, other: Proof): boolean => {
-  const bare = (proof: Proof & { project?: unknown; key?: unknown; signature?: unknown }) => {
-    const { project: _, key: __, signature: ___, ...said } = proof;
-    return written({ ...said, at: '' });
-  };
+  const bare = (proof: Proof) => written({ ...unsigned(proof), at: '' });
   return bare(one) === bare(other);
 };
 
@@ -77,7 +74,16 @@ async function record(project: Project, proof: Proof, hasRun: boolean): Promise<
       return { event: 'refused', status, ...(proof.reason ? { reason: proof.reason } : {}) };
     }
     const before = isFull && !hasRun ? await proofOf(project.root, place, box, since) : undefined;
-    if (before && isSame(before, proof)) return undefined;
+    if (before && isSame(before, proof)) {
+      // The app has read it now: it says so, in the proof that is there.
+      if (canSign() && box.proof && !(await isOfApp(project.root, before)))
+        await write(
+          project.root,
+          `.dummy-proof/proofs/${checkName(box.proof, 100)}.yaml`,
+          written(await signedHere(project.root, unsigned(before))),
+        );
+      return undefined;
+    }
     // Readable, and never the same twice.
     const name = `${id}-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
     await write(

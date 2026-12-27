@@ -16,12 +16,16 @@ import {
   readState,
   refusalToRun,
   refusalToStop,
+  reopenBatch,
   setBreakdown,
   startBatch,
+  strangersOf,
   untold,
+  useKeys,
   whereOf,
 } from '@dummy-proof/engine';
 import {
+  answerStrangers,
   fillIdentity,
   goOn,
   isToGoOn,
@@ -33,7 +37,8 @@ import {
   stopAfter,
   waive,
 } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { installation } from './helpers/keys.ts';
 import { box, folder, put, text } from './helpers/project.ts';
 import { agreeTo, git, repository, tests } from './helpers/repository.ts';
 
@@ -441,5 +446,108 @@ describe('the gate of the development', () => {
     expect(await readState(project)).toMatchObject({ status: 'gate-ready' });
     expect((await whereOf(project)).isToSign).toBe(true);
     await sign(project, (await gateOf(project, stage)).print);
+  });
+});
+
+describe('what a program writes in the state of a course', () => {
+  afterEach(() => useKeys(undefined));
+
+  /** The person has it from another day: they take on what is there, then each thing is done from the app. */
+  async function watched(): Promise<Project> {
+    useKeys(installation());
+    const project = await planned();
+    await takeOn(project);
+    return project;
+  }
+  async function takeOn(project: Project): Promise<void> {
+    const found = await strangersOf(project);
+    await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
+    expect(await strangersOf(project)).toBeUndefined();
+  }
+  type Batches = { id: string; status: string }[];
+  const change = async (project: Project, to: (batches: Batches) => Batches) => {
+    const state = JSON.parse(await text(project, 'state.json'));
+    await put(project, 'state.json', JSON.stringify({ ...state, batches: to(state.batches) }));
+  };
+  const saying = (id: string, status: string) => (batches: Batches) =>
+    batches.map((one) => (one.id === id ? { ...one, status } : one));
+  const linesOf = async (project: Project) => (await text(project, 'person.jsonl')).trim().split('\n');
+  const keep = (project: Project, lines: string[]) => put(project, 'person.jsonl', `${lines.join('\n')}\n`);
+  /** The place of a line of the app, by what it did, and to which batch. */
+  const placeOf = (lines: string[], act: string, batch: string) =>
+    lines.findLastIndex((line) => line.includes(`"act":"${act}"`) && line.includes(`"batch":"${batch}"`));
+
+  it('does not have a batch be done again, once the person returned to the one before', async () => {
+    const project = await watched();
+    await done(project, 'base', 'slots');
+    await returnTo(project, 'base', ['slots']);
+    expect(await strangersOf(project)).toBeUndefined();
+    await change(project, saying('slots', 'done'));
+    expect(await strangersOf(project)).toMatchObject({ batches: ['slots'] });
+    // They take it on: it is over, and nothing is asked once more.
+    await takeOn(project);
+  });
+
+  it('takes no batch out of the breakdown that they signed', async () => {
+    const project = await watched();
+    await done(project, 'base');
+    const before = await text(project, 'state.json');
+    await change(project, saying('notes', 'dropped'));
+    expect(await strangersOf(project)).toMatchObject({ out: ['notes'], batches: [] });
+    const gate = await gateOf(project, { stage: 4 });
+    expect(gate).toMatchObject({ open: false, moved: { out: ['notes'] } });
+    await put(project, 'state.json', before);
+    expect(await strangersOf(project)).toBeUndefined();
+    // Out for good, when it is them.
+    await change(project, saying('notes', 'dropped'));
+    await takeOn(project);
+  });
+
+  it('has each line of the app count once, where the app wrote it', async () => {
+    const project = await watched();
+    await done(project, 'base', 'slots');
+    await returnTo(project, 'base', ['slots']);
+    await startBatch(project, 'slots', boxes);
+    const before = await text(project, 'state.json');
+    const lines = await linesOf(project);
+    const close = lines[placeOf(lines, 'close', 'slots')] ?? '';
+    const said = JSON.parse(close) as { signature: string };
+    await change(project, saying('slots', 'done'));
+    expect(await strangersOf(project)).toMatchObject({ batches: ['slots'] });
+    // The end of the first time, once more, as it is or in another writing of the same signature, or put after the others.
+    const again = JSON.stringify({ ...said, signature: `${said.signature}=` });
+    for (const other of [
+      [...lines, close],
+      [...lines, again],
+      [...lines.filter((one) => one !== close), close],
+    ]) {
+      await keep(project, other);
+      expect(await strangersOf(project)).toMatchObject({ batches: ['slots'] });
+    }
+    await put(project, 'state.json', before);
+    // Its new start is not there any more: the ones after it say so.
+    await keep(
+      project,
+      lines.filter((_, at) => at !== placeOf(lines, 'return', 'base')),
+    );
+    const found = await strangersOf(project);
+    expect(found?.gone).toEqual([expect.stringMatching(/^\.dummy-proof\/person\.jsonl \d+$/)]);
+    expect((await gateOf(project, { batch: 'slots' })).open).toBe(false);
+    await takeOn(project);
+  });
+
+  it('gives an old checklist to no batch', async () => {
+    const project = await watched();
+    await startBatch(project, 'base', boxes);
+    const old = await text(project, 'batches/base/batch.yaml');
+    const [first] = (await linesOf(project)).slice(-1);
+    await made(project, 'base');
+    await goOn(project, next);
+    await reopenBatch(project, 'base');
+    await startBatch(project, 'base', [...boxes, box('extra')]);
+    await put(project, 'batches/base/batch.yaml', old);
+    expect(await strangersOf(project)).toMatchObject({ checklist: true });
+    await keep(project, [...(await linesOf(project)), first ?? '']);
+    expect(await strangersOf(project)).toMatchObject({ checklist: true });
   });
 });

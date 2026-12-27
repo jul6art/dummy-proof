@@ -10,6 +10,7 @@ import { rulingsFile } from './rulings.ts';
 import { isMoved, type Moved, movedIn, seal } from './seals.ts';
 import { isOurs, isSignedBy, isWatched, linesOf, personFile, printOfLine, say } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
+import { takeReference } from './strays.ts';
 
 /** A line that says to be of the person. */
 export interface Stranger {
@@ -28,18 +29,35 @@ export interface Stranger {
 
 export interface Strangers extends Moved {
   lines: Stranger[];
-  /** The mark of all of it, with what goes with these lines and says nothing to the person. */
+  /** The mark of all of it. */
   print: string;
 }
 
 /** What the app writes for itself. */
-const ofApp = ['begin', 'open', 'close', 'own', 'leave'];
+const ofApp = ['begin', 'open', 'close', 'known', 'own', 'leave'];
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
 
+/** What a line is about: a box, a file, the decisions that they accepted, the mockups that they kept. */
+function whatIn({
+  box,
+  file,
+  record,
+  batch,
+  element,
+  kept,
+  records,
+  files,
+}: Record<string, unknown>): unknown {
+  const its = Object.keys(Object(records ?? kept ?? files) as object);
+  const names = its.length > 5 ? [...its.slice(0, 5), `+${its.length - 5}`] : its;
+  const list = names.join(', ');
+  return box ?? file ?? record ?? batch ?? (element && list ? `${element}: ${list}` : list);
+}
+
 function strangerIn(line: Record<string, unknown>, isRuling: boolean): Stranger {
-  const { at, act, place, box, file, record, batch, reason, answer, text: said, key, signature } = line;
+  const { at, act, place, reason, answer, text: said, key, signature } = line;
   const isSigned = isSignedBy(line, key);
-  const about = text(isRuling ? said : (box ?? file ?? record ?? batch));
+  const about = text(isRuling ? said : whatIn(line));
   const words = text(isRuling ? answer : (reason ?? said));
   return {
     print: printOfLine(line),
@@ -60,8 +78,11 @@ async function readStrangers(project: Project): Promise<Strangers & { prints: st
     for (const line of all) {
       const print = printOfLine(line);
       if (isOurs(line, known) || known.taken.has(print) || known.left.has(print)) continue;
+      const isRuling = file === rulingsFile;
+      // Nobody takes it on for the app: it says nothing here, and the person is told of what the state says without it.
+      if (!isRuling && ofApp.includes(String(line.act))) continue;
       prints.push(print);
-      if (!ofApp.includes(String(line.act))) lines.push(strangerIn(line, file === rulingsFile));
+      lines.push(strangerIn(line, isRuling));
     }
   }
   const state = await readState(project);
@@ -89,15 +110,21 @@ export async function answerStrangers(
 ): Promise<void> {
   const { root } = project;
   await alone(root, async () => {
-    const { prints, print, lines, stages, batches, checklist } = await readStrangers(project);
+    const { prints, print, lines, checklist, out = [], reference, gone = [] } = await readStrangers(project);
     if (print !== seen) throw new EngineError('changed', 'What does not come from here has changed');
     const state = await readState(project);
     const place = placeAtWork(state);
-    const places = [...stages.map((stage) => ({ stage })), ...batches.map((batch) => ({ batch }))];
+    // The whole state, and not only what is new in it: a line that they take on can open again what was closed here.
+    const places = [
+      ...Array.from({ length: state.stage + (state.status === 'signed' ? 1 : 0) }, (_, stage) => ({ stage })),
+      ...state.batches.flatMap(({ id, status }) => (status === 'done' ? [{ batch: id }] : [])),
+    ];
     const by = { at: new Date().toISOString(), by: 'the person' };
     if (isTaken) {
-      await say(root, personFile, { ...by, act: 'own', lines: prints, places });
+      const rest = { ...(out.length > 0 ? { out } : {}), ...(gone.length > 0 ? { gone } : {}) };
+      await say(root, personFile, { ...by, act: 'own', lines: prints, places, ...rest });
       if (checklist) await seal(root, place);
+      if (reference) await takeReference(project);
     } else {
       await say(root, personFile, { ...by, act: 'leave', lines: prints });
     }

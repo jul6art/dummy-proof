@@ -18,7 +18,7 @@ import { specs } from './sections.ts';
 import { settle } from './settle.ts';
 import { personFile, say } from './signed.ts';
 import { readState, type State, writeState } from './state.ts';
-import { straysOf, takeFiles, takeReference } from './strays.ts';
+import { isReferenceMoved, straysOf, takeFiles, takeReference } from './strays.ts';
 import { treeOf } from './tree.ts';
 
 const isFrench = (text: string) => /statut/i.test(statusLine.exec(text)?.[2] ?? '');
@@ -176,7 +176,8 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
         if (change.specs.length > 0) await askForSpecs(root, next.stage, change.number);
         await writeState(root, next);
         // What the stage behind had written is known. A file that nobody let go still is not.
-        if (change.goesBack && strays === 0) await takeReference(project);
+        const isKnown = strays === 0 && !(await isReferenceMoved(root));
+        if (change.goesBack && isKnown) await takeReference(project);
         else await takeFiles(project, names);
       }
     });

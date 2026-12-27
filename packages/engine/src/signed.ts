@@ -62,24 +62,58 @@ export interface Known {
   taken: Set<string>;
   /** The lines that they were shown, and left out. */
   left: Set<string>;
+  /** The lines of this app that are not there any more, and that they were told of. */
+  gone: Set<string>;
 }
+
+/** What a line says, without its signature: the same one can be written in more than one way. */
+const wordsOf = ({ signature: _, ...said }: Line): string => JSON.stringify(said);
+const rankOf = ({ n }: Line): number => (typeof n === 'number' ? n : 0);
 
 function knownIn(lines: Line[]): Known {
   const mine = lines.filter((line) => isSignedBy(line, own?.key));
   const project = mine.find(({ act }) => act === 'begin')?.project;
-  const [taken, left] = [new Set<string>(), new Set<string>()];
-  for (const { act, project: its, lines: prints } of mine) {
-    if (its !== project || !Array.isArray(prints)) continue;
-    for (const print of prints) {
+  const [taken, left, gone] = [new Set<string>(), new Set<string>(), new Set<string>()];
+  for (const { act, project: its, lines: prints, gone: ranks } of mine) {
+    if (its !== project) continue;
+    for (const print of Array.isArray(prints) ? prints : []) {
       if (act === 'own') taken.add(print);
       if (act === 'leave') left.add(print);
     }
+    if (act === 'own' && Array.isArray(ranks)) for (const one of ranks) gone.add(one);
   }
-  return { ...(typeof project === 'string' ? { project } : {}), taken, left };
+  return { ...(typeof project === 'string' ? { project } : {}), taken, left, gone };
 }
 
 export const isOurs = (line: Line, { project }: Known): boolean =>
   project !== undefined && line.project === project && isSignedBy(line, own?.key);
+
+/** What this app wrote in a file, each line once and in its order, wherever a program has put them since. */
+function oursIn(lines: Line[], known: Known): Line[] {
+  const once = new Map<string, Line>();
+  for (const line of lines) if (isOurs(line, known)) once.set(wordsOf(line), line);
+  return [...once.values()].sort((one, other) => rankOf(one) - rankOf(other));
+}
+
+/** The first rank that is given to a line. The ones before it were written without one. */
+const firstRank = (ours: Line[]): number => ours.filter((line) => rankOf(line) === 0).length + 1;
+const lastRank = (ours: Line[]): number => Math.max(firstRank(ours) - 1, ...ours.map(rankOf));
+
+/**
+ * The lines of this app that somebody took out of a file, by their ranks, and that the person was not told of. The last ones
+ * are not among them: nothing comes after them to say that they were there.
+ */
+export async function goneFrom(root: string, file: string): Promise<string[]> {
+  if (!own) return [];
+  const { lines, known } = await linesOf(root, file);
+  const ours = oursIn(lines, known);
+  const there = new Set(ours.map(rankOf));
+  const [first, last] = [firstRank(ours), lastRank(ours)];
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i)
+    .filter((rank) => !there.has(rank))
+    .map((rank) => `${file} ${rank}`)
+    .filter((one) => !known.gone.has(one));
+}
 
 /** All the lines of a file, and what is known of them. */
 export async function linesOf(root: string, file: string): Promise<{ lines: Line[]; known: Known }> {
@@ -91,7 +125,15 @@ export async function linesOf(root: string, file: string): Promise<{ lines: Line
 export async function saidIn(root: string, file: string = personFile): Promise<Line[]> {
   if (!own) return readLines(root, file);
   const { lines, known } = await linesOf(root, file);
-  return lines.filter((line) => isOurs(line, known) || known.taken.has(printOfLine(line)));
+  const ours = oursIn(lines, known);
+  const seen = new Set<string>();
+  return lines.flatMap((line) => {
+    if (isOurs(line, known)) return ours.splice(0, 1);
+    const print = printOfLine(line);
+    if (!known.taken.has(print) || seen.has(print)) return [];
+    seen.add(print);
+    return [line];
+  });
 }
 
 const now = () => new Date().toISOString();
@@ -109,7 +151,7 @@ async function projectOf(root: string): Promise<string> {
   const { project } = knownIn(await readLines(root, personFile));
   if (project !== undefined) return project;
   const name = randomUUID();
-  await append(root, personFile, signed({ at: now(), by: 'the app', act: 'begin' }, name));
+  await append(root, personFile, signed({ at: now(), by: 'the app', act: 'begin', n: 1 }, name));
   return name;
 }
 
@@ -117,11 +159,20 @@ async function projectOf(root: string): Promise<string> {
 export async function say(root: string, file: string, ...lines: object[]): Promise<void> {
   if (!canSign()) return append(root, file, ...lines);
   const project = await projectOf(root);
-  await append(root, file, ...lines.map((line) => signed(line, project)));
+  const { lines: all, known } = await linesOf(root, file);
+  const last = lastRank(oursIn(all, known));
+  await append(root, file, ...lines.map((line, i) => signed({ ...line, n: last + 1 + i }, project)));
 }
 
-/** Writes what the app itself has done to a gate. Nothing by hand: nobody could tell it from what a program writes. */
-export async function sayOfApp(root: string, act: 'open' | 'close', about: object): Promise<void> {
+/**
+ * Writes what the app itself has done: it opened a gate or closed one, or it knows the files of the project. Nothing by hand:
+ * nobody could tell it from what a program writes.
+ */
+export async function sayOfApp(
+  root: string,
+  act: 'open' | 'close' | 'known',
+  about: object = {},
+): Promise<void> {
   if (canSign()) await say(root, personFile, { at: now(), by: 'the app', act, ...about });
 }
 
@@ -130,8 +181,11 @@ export async function signedHere<T extends object>(root: string, thing: T): Prom
   return canSign() ? (signed(thing, await projectOf(root)) as T) : thing;
 }
 
-/** Whether this app wrote it, for this project. Always, when nobody looks after it. */
-export async function isOfApp(root: string, thing: object): Promise<boolean> {
-  if (!own) return true;
-  return isOurs(thing as Line, knownIn(await readLines(root, personFile)));
+/** What says whether this app wrote a thing, for this project. Always, when nobody looks after it. */
+export async function ofAppIn(root: string): Promise<(thing: object) => boolean> {
+  if (!own) return () => true;
+  const known = knownIn(await readLines(root, personFile));
+  return (thing) => isOurs(thing as Line, known);
 }
+
+export const isOfApp = async (root: string, thing: object): Promise<boolean> => (await ofAppIn(root))(thing);

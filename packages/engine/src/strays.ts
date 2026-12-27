@@ -1,8 +1,12 @@
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { longestLines, read, write } from './files.ts';
-import { documents, type Project } from './project.ts';
+import { acceptanceFolder } from './identity.ts';
+import { documents, type Project, readSheet } from './project.ts';
 import { allowedNow, isAllowed, settingsOf } from './rules.ts';
-import { saidIn } from './signed.ts';
+import { canSign, isOfApp, isWatched, saidIn, sayOfApp, signedHere } from './signed.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
+import { register } from './workarounds.ts';
 
 /**
  * The project as it was when its stage started. A command writes what it wants, and no hook sees it: what has changed
@@ -14,6 +18,10 @@ interface Reference {
   at: string;
   /** Every file git does not ignore: its mark, and when it was read. */
   files: Record<string, Seen>;
+  /** What the engine wrote since, without the app: see `isWritten`. */
+  also?: Record<string, Seen>;
+  /** What the app signed of it: the marks, and not when each one was read. */
+  seal?: object;
 }
 
 const path = '.dummy-proof/proofs/raw/reference.json';
@@ -41,13 +49,59 @@ async function namesOf({ root, documents: kept }: Project): Promise<string[] | u
 const save = (root: string, reference: Reference): Promise<void> =>
   write(root, path, `${JSON.stringify(reference)}\n`, longestLines);
 
+const marksOf = ({ at, files }: Reference): object => ({
+  at,
+  files: createHash('sha256')
+    .update(JSON.stringify(Object.entries(files).map(([name, [print]]) => [name, print])))
+    .digest('hex'),
+});
+
+/** Whether the app has signed a reference in this project: from then on, there is always one that it signed. */
+const wasKnown = async (root: string): Promise<boolean> =>
+  (await saidIn(root)).some(({ act }) => act === 'known');
+
+async function isSealed(root: string, reference: Reference): Promise<boolean> {
+  const { seal } = reference;
+  if (!seal || !(await isOfApp(root, seal))) return false;
+  const { at, files } = seal as Partial<Reference>;
+  return isDeepStrictEqual({ at, files }, marksOf(reference));
+}
+
+/**
+ * Whether what the files were when the stage started is not what the app wrote. Without it, or with another one, a file that
+ * changed out of its stage would be as the project has always been.
+ */
+export async function isReferenceMoved(root: string): Promise<boolean> {
+  if (!isWatched() || !(await wasKnown(root))) return false;
+  const reference = await readReference(root);
+  return !reference || !(await isSealed(root, reference));
+}
+
+/** Keeps a reference that the app has just made, or that it knew, with what it says of it. */
+async function saveOurs(root: string, { at, files }: Reference): Promise<void> {
+  const reference = { at, files };
+  if (!canSign()) return save(root, reference);
+  await save(root, { ...reference, seal: await signedHere(root, marksOf(reference)) });
+  if (!(await wasKnown(root))) await sayOfApp(root, 'known');
+}
+
+/**
+ * What the engine writes when the agent asks for it, and that the stage does not let change otherwise: the register of the
+ * workarounds, and the acceptance tests once they are seen red. The app takes them in what it signs, the next time it does.
+ */
+async function writtenIn(root: string, { also = {} }: Reference): Promise<Record<string, Seen>> {
+  const folder = acceptanceFolder(await readSheet(root));
+  const isWritten = (name: string) => name === register || (folder !== undefined && isUnder(name, folder));
+  return Object.fromEntries(Object.entries(also).filter(([name]) => isWritten(name)));
+}
+
 /** Takes the project as it is now for the reference. Without a repository, there is none. */
 export async function takeReference(project: Project): Promise<void> {
   const { root } = project;
   const names = await namesOf(project);
   if (!names) return;
   const tree = await treeOf(root, names);
-  await save(root, { at: new Date().toISOString(), files: recall(root, tree) });
+  await saveOurs(root, { at: new Date().toISOString(), files: recall(root, tree) });
 }
 
 /** Takes some files as they are now: the person approved them, and nothing else that changed becomes known. */
@@ -55,7 +109,11 @@ export async function takeFiles({ root }: Pick<Project, 'root'>, names: string[]
   const reference = await readReference(root);
   if (!reference) return;
   const seen = recall(root, await treeOf(root, names));
-  await save(root, { ...reference, files: { ...reference.files, ...seen } });
+  if (isWatched() && !canSign()) return save(root, { ...reference, also: { ...reference.also, ...seen } });
+  const files = { ...reference.files, ...(await writtenIn(root, reference)), ...seen };
+  // One that somebody changed is not signed on the way: the person is told of it first.
+  if (await isReferenceMoved(root)) return save(root, { ...reference, files });
+  await saveOurs(root, { ...reference, files });
 }
 
 /**
@@ -66,13 +124,16 @@ export async function knownAmong({ root }: Pick<Project, 'root'>, names: string[
   const reference = await readReference(root);
   if (!reference) return [];
   const tree = await treeOf(root, names);
-  return names.filter((name) => tree.has(name) && tree.get(name) === reference.files[name]?.[0]);
+  const files = { ...reference.files, ...(await writtenIn(root, reference)) };
+  return names.filter((name) => tree.has(name) && tree.get(name) === files[name]?.[0]);
 }
 
 async function readReference(root: string): Promise<Reference | undefined> {
   try {
-    const { at, files } = JSON.parse((await read(root, path, longestLines)) ?? '') as Reference;
-    return typeof at === 'string' && typeof files === 'object' && files ? { at, files } : undefined;
+    const { at, files, also, seal } = JSON.parse((await read(root, path, longestLines)) ?? '') as Reference;
+    if (typeof at !== 'string' || typeof files !== 'object' || !files) return undefined;
+    const isMap = (value: unknown): value is object => typeof value === 'object' && value !== null;
+    return { at, files, ...(isMap(also) ? { also } : {}), ...(isMap(seal) ? { seal } : {}) };
   } catch {
     return undefined;
   }
@@ -86,7 +147,8 @@ export async function straysOf(project: Project, keep = false): Promise<Map<stri
   const { root } = project;
   const reference = await readReference(root);
   if (!reference) return new Map();
-  const { at, files } = reference;
+  const { at } = reference;
+  const files = { ...reference.files, ...(await writtenIn(root, reference)) };
   remember(root, files);
   const now = await namesOf(project);
   const tree = await treeOf(root, [...Object.keys(files), ...(now ?? [])]);
@@ -95,13 +157,14 @@ export async function straysOf(project: Project, keep = false): Promise<Map<stri
   if (keep) {
     // A file read again is not read the next time.
     const seen = recall(root, tree);
-    const old = Object.entries(files);
+    const old = Object.entries(reference.files);
     const isFresh = old.every(
       ([name, [print, stamp]]) => seen[name]?.[0] !== print || seen[name]?.[1] === stamp,
     );
     if (!isFresh) {
       const again = old.map(([name, one]) => [name, seen[name]?.[0] === one[0] ? seen[name] : one]);
-      await save(root, { at, files: Object.fromEntries(again) });
+      // Their marks are the same: what the app signed still is.
+      await save(root, { ...reference, files: Object.fromEntries(again) });
     }
   }
   const allowed = await allowedNow(project);

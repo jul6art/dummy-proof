@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  addWorkaround,
   advance,
   ask,
   gateOf,
@@ -193,6 +194,51 @@ describe('what the person does is signed, and', () => {
     expect(await statusOf(project, 'two')).toBe('empty');
   });
 
+  it('is not taken on for the app, and tells the person of what the state says without it', async () => {
+    const project = await developed();
+    await runBatches(project, ['base'], [box('code', ready)]);
+    const by = { at: new Date().toISOString(), by: 'the app' };
+    await add(project, { ...by, act: 'close', place: { batch: 'base' } });
+    expect(await strangersOf(project)).toBeUndefined();
+    await add(project, forged({ act: 'remark', text: 'Nothing much' }));
+    const found = await strangersOf(project);
+    expect(found?.lines).toMatchObject([{ act: 'remark' }]);
+    await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
+    const state = await text(project, 'state.json');
+    await put(project, 'state.json', state.replace('"in-progress"', '"done"'));
+    expect(await strangersOf(project)).toMatchObject({ lines: [], batches: ['base'] });
+  });
+
+  it('is told of with what it is about, and what was signed and changed since', async () => {
+    const project = await start();
+    await waive(project, stage, 'two', 'Not for this one');
+    const signed = (await linesOf(project)).at(-1);
+    await add(project, { ...signed, box: 'one' });
+    await add(project, forged({ act: 'accept', records: { 'docs/adr/0001-a.md': 'x' } }));
+    await add(project, forged({ act: 'choose', element: 'logo', kept: { a: 'x', b: 'x' } }));
+    const files = Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => [name, 'x']));
+    await add(project, forged({ act: 'approve', files }));
+    expect((await strangersOf(project))?.lines.map(({ from, about }) => [from, about])).toEqual([
+      ['changed', 'one'],
+      ['nobody', 'docs/adr/0001-a.md'],
+      ['nobody', 'logo: a, b'],
+      ['nobody', 'a, b, c, d, e, +2'],
+    ]);
+  });
+
+  it('takes nothing on for another project of the same person', async () => {
+    const [here, there] = [await start(), await start()];
+    const line = forged({ act: 'waive', place: stage, box: 'one', reason: 'Trust me' });
+    for (const project of [here, there]) await add(project, line);
+    await mark(here, 'one', 'waived');
+    await answerStrangers(there, { print: (await strangersOf(there))?.print ?? '', isTaken: true });
+    const own = (await linesOf(there)).at(-1) ?? {};
+    expect(own).toMatchObject({ act: 'own', lines: [expect.any(String)] });
+    await add(here, own);
+    expect(await statusOf(here, 'one')).toBe('empty');
+    expect((await strangersOf(here))?.lines).toMatchObject([{ act: 'waive' }]);
+  });
+
   it('never gives a new answer the name of one that is not from here', async () => {
     const project = await start();
     await ask(project, [
@@ -230,6 +276,23 @@ describe('what a program writes in the state', () => {
     await answerStrangers(project, { print: last?.print ?? '', isTaken: true });
     expect(await strangersOf(project)).toBeUndefined();
     expect((await gateOf(project, { stage: 2 })).open).toBe(true);
+  });
+
+  it('does not end the last stage, nor one whose box they signed', async () => {
+    const project = await start('repository', [box('one', { type: 'signature' })]);
+    await signBox(project, stage, 'one', await toSign(project, stage, 'one'));
+    const state = await text(project, 'state.json');
+    expect(state).toContain('"gate-ready"');
+    await put(project, 'state.json', state.replace('"gate-ready"', '"signed"'));
+    expect(await strangersOf(project)).toMatchObject({ stages: [0] });
+  });
+
+  it('makes no checklist older than it is: what was let go before it would hold again', async () => {
+    const project = await start();
+    const since = /since: (.*)/.exec(await text(project, 'stages/0.yaml'))?.[1] ?? '';
+    const old = (await text(project, 'stages/0.yaml')).replace(since, '2026-01-01T00:00:00.000Z');
+    await put(project, 'stages/0.yaml', old);
+    expect(await strangersOf(project)).toMatchObject({ checklist: true });
   });
 
   it('takes no box out of a gate, and changes none of them', async () => {
@@ -292,6 +355,90 @@ async function proveAsAgent(...[project, place, id]: [Project, Parameters<typeof
   useKeys(ours);
   return proof;
 }
+
+describe('what the files were when the stage started', () => {
+  const reference = 'proofs/raw/reference.json';
+  /** A project in a repository, whose file was changed out of its stage. */
+  async function strayed(): Promise<Project> {
+    const project = await repository({ file: ready });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'start');
+    await noteStrays(project);
+    // The app knows its files from now on.
+    await initialised(project);
+    await writeFile(join(project.root, 'code/a.ts'), 'export const changed = 1;\n');
+    await asAgent(() => noteStrays(project));
+    expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
+    return project;
+  }
+  /** What the app does when the person makes the repository, or goes to the next stage. */
+  const initialised = async (project: Project) => {
+    await rm(file(project, reference), { force: true });
+    await noteStrays(project);
+    expect((await linesOf(project)).at(-1)).toMatchObject({ act: 'known', by: 'the app' });
+  };
+  const asAgent = async <T>(act: () => Promise<T>): Promise<T> => {
+    useKeys({ key: ours.key });
+    const done = await act();
+    useKeys(ours);
+    return done;
+  };
+
+  it.each<[string, (kept: string) => string | undefined]>([
+    ['taken out', () => undefined],
+    ['written again', (kept) => JSON.stringify({ ...JSON.parse(kept), files: {}, seal: undefined })],
+    [
+      'given another mark',
+      (kept) => kept.replace(/"code\/a\.ts":\["file [0-9a-f]+/, `"code/a.ts":["file ${'0'.repeat(64)}`),
+    ],
+  ])('is not what a program says: %s', async (_, change) => {
+    const project = await strayed();
+    const kept = await text(project, reference);
+    const other = change(kept);
+    expect(other).not.toBe(kept);
+    if (other === undefined) await rm(file(project, reference));
+    else await put(project, reference, other);
+    const closed = { open: false, moved: { reference: true } };
+    expect(await gateOf(project, stage)).toMatchObject(closed);
+    // The hooks of the agent take another one: it is not the one of the app.
+    await asAgent(() => noteStrays(project));
+    await prove(project, stage, 'file');
+    expect(await gateOf(project, stage)).toMatchObject(closed);
+    // Nothing that the app writes on the way signs it.
+    await waive(project, stage, 'file', 'Not now');
+    expect(await gateOf(project, stage)).toMatchObject(closed);
+    const found = await strangersOf(project);
+    expect(found).toMatchObject({ lines: [], reference: true });
+    await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
+    expect(await strangersOf(project)).toBeUndefined();
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+  });
+
+  it('is still the one of the app once its files are read again, or a tool wrote its register', async () => {
+    const project = await strayed();
+    await git(project, 'checkout', 'code/a.ts');
+    await asAgent(async () => {
+      await noteStrays(project);
+      await addWorkaround(project, {
+        what: 'A version',
+        files: ['code/a.ts'],
+        why: 'It breaks',
+        remove: 'Take the next one',
+        check: 'It is out',
+      });
+    });
+    expect(await gateOf(project, stage)).not.toHaveProperty('moved');
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+    // Another file does not come in with it.
+    const kept = JSON.parse(await text(project, reference));
+    await writeFile(join(project.root, 'code/a.ts'), 'export const changed = 1;\n');
+    expect(Object.keys(kept.also)).toEqual(['docs/workarounds.md']);
+    const mine = createHash('sha256').update('export const changed = 1;\n').digest('hex');
+    kept.also['code/a.ts'] = [`file ${mine}`, ''];
+    await put(project, reference, JSON.stringify(kept));
+    expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
+  });
+});
 
 describe('the proofs of a gate', () => {
   it('are taken again by the app, whatever wrote them', async () => {
@@ -364,6 +511,36 @@ describe('the proofs of a gate', () => {
     await proveAgain(project, stage);
     expect(await runs('runs')).toBe('xxx');
     expect(await runs('online')).toBe('');
+  });
+
+  it('say that the app took them when it did, and nothing runs for a gate that is closed', async () => {
+    const count = `require('node:fs').appendFileSync('out/runs', 'x'); console.log('ok')`;
+    const project = await repository({
+      check: { type: 'command', command: [node, '-e', count], prints: 'ok' },
+      file: ready,
+    });
+    await mkdir(join(project.root, 'out'));
+    for (const id of ['check', 'file']) await proveAsAgent(project, stage, id);
+    const seen = async (id: string) => (await gateOf(project, stage)).boxes.find((one) => one.id === id);
+    const name = `proofs/${(await seen('file'))?.proof}.yaml`;
+    const bare = await text(project, name);
+    await put(project, name, `${bare}signature: trust-me\n`);
+    expect((await seen('file'))?.last?.signature).toBeUndefined();
+    // What is only read is signed too: another proof written meanwhile is not one that the app has read.
+    expect(await proveAgain(project, stage)).toEqual([]);
+    expect((await seen('file'))?.last?.signature).toBeTruthy();
+    await put(project, name, bare);
+    const now = await gateOf(project, stage);
+    expect(now.open).toBe(true);
+    await expect(sign(project, now.print)).rejects.toMatchObject({ code: 'unproven' });
+    // It is read before anything runs: what does not hold any more closes the gate, and the command has no reason to run.
+    await writeFile(join(project.root, 'ready.md'), '');
+    await put(project, name, bare.replace(/report: .*/, `report: ${createHash('sha256').digest('hex')}`));
+    await proveAsAgent(project, stage, 'check');
+    const runs = await readFile(join(project.root, 'out/runs'), 'utf8');
+    expect((await gateOf(project, stage)).open).toBe(true);
+    expect(await proveAgain(project, stage)).toEqual(['file']);
+    expect(await readFile(join(project.root, 'out/runs'), 'utf8')).toBe(runs);
   });
 
   it('are not signed by a run that somebody stopped', async () => {

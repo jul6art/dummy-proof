@@ -4,8 +4,10 @@ import { createHash } from 'node:crypto';
 import { type Document, parseDocument } from 'yaml';
 import { type Checklist, fileOf, type Place } from './checklist.ts';
 import { read } from './files.ts';
-import { canSign, isWatched, saidIn, sayOfApp } from './signed.ts';
+import { rulingsFile } from './rulings.ts';
+import { canSign, goneFrom, isWatched, personFile, saidIn, sayOfApp } from './signed.ts';
 import { placeAtWork, type State } from './state.ts';
+import { isReferenceMoved } from './strays.ts';
 
 /** What a checklist asks for, and since when. Its boxes can be ticked: they cannot be other ones. */
 export function markOf(document: Document): string {
@@ -34,7 +36,15 @@ export interface Moved {
   batches: string[];
   /** The checklist at work is not the one that the app wrote. */
   checklist?: true;
+  /** Batches of the breakdown that they signed: nobody will do them, and the person did not take them out. */
+  out?: string[];
+  /** What the files were when the stage started is not what the app wrote. */
+  reference?: true;
+  /** What the app signed, and that is not in its files any more. */
+  gone?: string[];
 }
+
+const listIn = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 const nameOf = (place: unknown): string => {
   const { stage, batch } = Object(place) as { stage?: unknown; batch?: unknown };
@@ -49,26 +59,56 @@ export async function movedIn(
 ): Promise<Moved> {
   if (!isWatched()) return { stages: [], batches: [] };
   const [closed, marks] = [new Map<string, boolean>(), new Map<string, unknown>()];
-  for (const { act, place, gate, checklist, places } of await saidIn(root)) {
+  /** The batches of the breakdown, and the ones that the person took out of it. */
+  const [planned, dropped] = [new Set<unknown>(), new Set<unknown>()];
+  for (const line of await saidIn(root)) {
+    const { act, place, gate, checklist } = line;
     if (act === 'open') {
       closed.set(nameOf(place), false);
       marks.set(nameOf(place), checklist);
     } else if (act === 'close' || (act === 'sign' && typeof gate === 'string')) {
       closed.set(nameOf(place), true);
-    } else if (act === 'own' && Array.isArray(places)) {
-      for (const one of places) closed.set(nameOf(one), true);
+      for (const id of listIn(line.plan)) planned.add(id);
+    } else if (act === 'return') {
+      for (const batch of listIn(line.undone)) closed.set(nameOf({ batch }), false);
+    } else if (act === 'accept') {
+      const change = Object(line.change) as Record<string, unknown>;
+      for (const id of listIn(change.added)) planned.add(id);
+      for (const id of listIn(change.reopened)) dropped.delete(id);
+      for (const id of listIn(change.dropped)) dropped.add(id);
+    } else if (act === 'take-out' && line.isDropped === true) {
+      dropped.add(line.batch);
+    } else if (act === 'own') {
+      for (const one of listIn(line.places)) closed.set(nameOf(one), true);
+      for (const id of listIn(line.out)) dropped.add(id);
     }
   }
   const isClosed = (place: Place) => closed.get(nameOf(place)) === true;
   const stages = Array.from({ length: state.stage + (state.status === 'signed' ? 1 : 0) }, (_, i) => i);
+  const isThere = (id: unknown) => state.batches.some((one) => one.id === id && one.status !== 'dropped');
+  const all = new Set([...planned, ...state.batches.map(({ id }) => id)]);
+  const out = [...all].filter((id) => !isThere(id) && !dropped.has(id)).map(String);
+  const gone = [...(await goneFrom(root, personFile)), ...(await goneFrom(root, rulingsFile))];
   return {
     stages: stages.filter((stage) => !isClosed({ stage })),
     batches: state.batches
       .filter(({ id, status }) => status === 'done' && !isClosed({ batch: id }))
       .map(({ id }) => id),
     ...(marks.get(nameOf(placeAtWork(state))) === markOf(document) ? {} : { checklist: true as const }),
+    ...(out.length > 0 ? { out } : {}),
+    ...((await isReferenceMoved(root)) ? { reference: true as const } : {}),
+    ...(gone.length > 0 ? { gone } : {}),
   };
 }
 
-export const isMoved = ({ stages, batches, checklist }: Moved): boolean =>
-  stages.length > 0 || batches.length > 0 || checklist === true;
+/** In one line each, for who reads them in a terminal or in a message to the agent. */
+export const linesOfMoved = ({ stages, batches, checklist, out, reference, gone }: Moved): string[] => [
+  ...stages.map((stage) => `the stage ${stage} is not signed`),
+  ...batches.map((id) => `the batch ${id} was not closed`),
+  ...(checklist ? ['its checklist was changed'] : []),
+  ...(out ?? []).map((id) => `the batch ${id} is out of the breakdown`),
+  ...(reference ? ['the reference of its files was changed'] : []),
+  ...(gone ? [`${gone.length} lines of the app were taken out`] : []),
+];
+
+export const isMoved = (moved: Moved): boolean => linesOfMoved(moved).length > 0;

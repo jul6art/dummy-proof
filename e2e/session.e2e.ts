@@ -153,7 +153,11 @@ async function cutting(root: string): Promise<void> {
 }
 
 /** A project at its development, in a repository: three batches that need each other, accepted, and a runner of their tests. */
-async function developing(root: string, titles: string, needs?: Record<string, string[]>) {
+async function developing(
+  root: string,
+  titles: string,
+  { needs, specs }: { needs?: Record<string, string[]>; specs?: string } = {},
+) {
   await cutting(root);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
@@ -213,6 +217,8 @@ async function developing(root: string, titles: string, needs?: Record<string, s
   const state = join(root, '.dummy-proof/state.json');
   await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
   await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+  // They are there before the first batch: written while one is at work, they would be out of its stage.
+  if (specs) await writeFile(join(root, 'docs/specs.md'), specs);
   git('add', '-A');
   git('commit', '-qm', 'The breakdown');
   await takeOn(root);
@@ -221,11 +227,9 @@ async function developing(root: string, titles: string, needs?: Record<string, s
 
 /** The same project once its batches are done: at its delivery, with one image and something let go. */
 async function delivering(root: string, titles: string) {
-  const { git, made } = await developing(root, titles);
-  await writeFile(
-    join(root, 'docs/specs.md'),
-    '# Clinic\n\n## The day\n\nA day is a date.\n\n| Day | Hours |\n|---|---|\n| Monday | 8 to 18 |\n\n## Booking\n\nOne person, one slot.\n',
-  );
+  const specs =
+    '# Clinic\n\n## The day\n\nA day is a date.\n\n| Day | Hours |\n|---|---|\n| Monday | 8 to 18 |\n\n## Booking\n\nOne person, one slot.\n';
+  const { git, made } = await developing(root, titles, { specs });
   await fillIdentity(made, { localAddress: ['http://localhost:3000'], themes: ['light'] });
   const image = await readFile(join(appFolder, '../../assets/brand/png/logo-1024.png'));
   const label = { en: 'The license is there', fr: 'La licence est là' };
@@ -2983,7 +2987,7 @@ for (const [theme, language] of [
       'The first page,The slots,Booking an appointment',
       'La première page,Les créneaux,Prendre rendez-vous',
     );
-    const { git, made, command } = await developing(root, titles, { booking: ['base'] });
+    const { git, made, command } = await developing(root, titles, { needs: { booking: ['base'] } });
     await startBatch(made, 'base', [
       { id: 'code', label: 'The code', expects: { type: 'file', path: 'run-tests.mjs' } },
     ]);
@@ -3139,9 +3143,8 @@ for (const [theme, language] of [
       'The first page,The slots,Booking an appointment',
       'La première page,Les créneaux,Prendre rendez-vous',
     );
-    const { git, made, command } = await developing(root, titles);
     const specs = '# Clinic\n\n## The day\n\nA day is a date.\n\n## Booking\n\nOne person, one slot.\n';
-    await writeFile(join(root, 'docs/specs.md'), specs);
+    const { git, made, command } = await developing(root, titles, { specs });
     for (const id of ['base', 'slots']) {
       await writeFile(join(root, `src/${id}.js`), '');
       const box = {

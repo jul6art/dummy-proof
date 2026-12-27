@@ -2,6 +2,8 @@
 // the record. It needs neither the project nor the app, and nothing leaves the computer.
 //
 //   node tools/verify.ts <folder> [key]
+//
+// It ends with 0 when the person signed it, 1 when it is not as it was signed, and 3 when no key was given to say who did.
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -73,7 +75,9 @@ export function verdictOn(folder: string, expected?: string): Verdict {
   return {
     isGood: true,
     lines: [
-      'The record is as it was signed.',
+      expected === undefined
+        ? 'The record is whole. Nothing here says who signed it.'
+        : 'The record is as the person signed it.',
       `Its ${there.length} files, on ${String(said.at)}, for the commit ${String(said.commit ?? '(none)')}.`,
       `What the person did: ${own.length} signed at the time${others > 0 ? `, ${others} from elsewhere, that they took on` : ''}.`,
       expected === undefined
@@ -91,5 +95,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   const { isGood, lines } = verdictOn(folder, key);
   for (const line of lines) console.log(line);
-  process.exit(isGood ? 0 : 1);
+  // Without the key of the person, a record that somebody else made is as whole as theirs.
+  process.exit(!isGood ? 1 : key === undefined ? 3 : 0);
 }
