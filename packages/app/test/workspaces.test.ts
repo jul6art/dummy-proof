@@ -56,6 +56,9 @@ import {
 } from '../electron/workspaces.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+/** The default is one second: git, and a file that is watched, take more on a computer that does other things. */
+const soon = { timeout: 10_000, interval: 50 };
+
 let work: string;
 let root: string;
 let project: Project;
@@ -236,7 +239,7 @@ it('says that a project has changed, whoever changed it, and not when it is only
   await new Promise((done) => setTimeout(done, 300));
   expect(changed).not.toHaveBeenCalled();
   await proveBrief();
-  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root));
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root), soon);
   // Several files for one box, and a few words for them.
   await new Promise((done) => setTimeout(done, 300));
   expect(changed.mock.calls.length).toBeLessThanOrEqual(3);
@@ -265,8 +268,8 @@ it('records the answers of the person, and tells the agent once, when it reads a
 
   // Its turn ends in its own process.
   await note(project, 'Stop');
-  await vi.waitFor(() => expect(say).toHaveBeenCalled());
-  await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false));
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false), soon);
   await note(project, 'Stop');
   await new Promise((done) => setTimeout(done, 300));
   expect(say).toHaveBeenCalledExactlyOnceWith(
@@ -554,7 +557,7 @@ it('says that a proof has started, to a panel that is open', async () => {
   await pause();
   expect(changed).not.toHaveBeenCalled();
   writeFileSync(join(root, '.dummy-proof/proofs/raw/running.json'), '{}');
-  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root));
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root), soon);
 });
 
 it('keeps what the agent did not take for the next time', async () => {
@@ -568,7 +571,7 @@ it('keeps what the agent did not take for the next time', async () => {
   expect((await workspaces.asked(root)).isHeld).toBe(true);
   say.mockReturnValue(true);
   await note(project, 'Stop');
-  await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false));
+  await vi.waitFor(async () => expect((await workspaces.asked(root)).isHeld).toBe(false), soon);
 });
 
 /** The project at its development, in a repository, with batches that each ask for a file and for their commit. */
@@ -635,17 +638,21 @@ it('has a range of batches follow each other, once the turn of the agent is over
   // In the middle of its turn, nothing goes on under it.
   expect(await batchesOf()).toMatchObject({ base: 'gate-ready', slots: 'todo' });
   await note(project, 'Stop');
-  await vi.waitFor(async () =>
-    expect(await batchesOf()).toMatchObject({ base: 'done', slots: 'in-progress' }),
+  await vi.waitFor(
+    async () => expect(await batchesOf()).toMatchObject({ base: 'done', slots: 'in-progress' }),
+    soon,
   );
-  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2), soon);
   expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' });
 
   await note(project, 'UserPromptSubmit');
   await commitBatch('slots', git);
   await note(project, 'Stop');
-  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'done', booking: 'todo' }));
-  await vi.waitFor(async () => expect(await workspaces.asked(root)).toMatchObject({ isToStart: true }));
+  await vi.waitFor(
+    async () => expect(await batchesOf()).toMatchObject({ slots: 'done', booking: 'todo' }),
+    soon,
+  );
+  await vi.waitFor(async () => expect(await workspaces.asked(root)).toMatchObject({ isToStart: true }), soon);
   // The range is over: the person starts the next one.
   await new Promise((done) => setTimeout(done, 300));
   expect(say).toHaveBeenCalledTimes(2);
@@ -667,7 +674,7 @@ it('holds a range for the answer of the person, that the agent reads first', asy
   await commitBatch('base', git);
   const [id = ''] = await ask(project, [question]);
   await note(project, 'Stop');
-  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' }), soon);
   // It is not theirs to start: it goes on by itself after their answer.
   expect((await workspaces.asked(root)).isToStart).toBeUndefined();
   await workspaces.rule(root, [{ id, answer: 'Beta' }]);
@@ -676,8 +683,8 @@ it('holds a range for the answer of the person, that the agent reads first', asy
   await new Promise((done) => setTimeout(done, 300));
   expect(await batchesOf()).toMatchObject({ slots: 'todo' });
   await note(project, 'Stop');
-  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }));
-  await vi.waitFor(() => expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }), soon);
+  await vi.waitFor(() => expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' }), soon);
 }, 20_000);
 
 it('ends a range where the person says, and has the last batch lead to the end of the stage', async () => {
@@ -686,10 +693,10 @@ it('ends a range where the person says, and has the last batch lead to the end o
   await workspaces.runBatches(root, ['base', 'slots']);
   expect(await workspaces.stopAfter(root)).toBe('kept');
   await commitBatch('base', git);
-  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' }), soon);
   await workspaces.runBatches(root, ['slots']);
   await commitBatch('slots', git);
-  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'done' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'done' }), soon);
   // The boxes of the stage are for the agent to prove.
   expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
 }, 20_000);
@@ -698,7 +705,7 @@ it('has a change of decision wait for the person, and tells the agent once they 
   const git = await developing(['base', 'slots']);
   await workspaces.runBatches(root, ['base']);
   await commitBatch('base', git);
-  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ base: 'done' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ base: 'done' }), soon);
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;
   workspaces.hasAgent = () => true;
@@ -732,9 +739,9 @@ it('returns to a batch as the person saw it, not under the agent, and tells it',
   const git = await developing(['base', 'slots']);
   await workspaces.runBatches(root, ['base', 'slots']);
   await commitBatch('base', git);
-  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }), soon);
   await commitBatch('slots', git);
-  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'done' }));
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'done' }), soon);
   expect((await workspaces.records(root, []))?.course).toEqual({
     next: [],
     again: [],
@@ -950,7 +957,6 @@ async function developed(): Promise<void> {
   writeFileSync(join(root, 'slots.js'), 'export {};\n');
 }
 /** What the change of a folder starts goes through several steps, that a machine at work takes longer to do. */
-const soon = { timeout: 10_000, interval: 50 };
 const review = async () => {
   await startReview(project);
   await endReview(project);
