@@ -165,8 +165,9 @@ export class Gauges {
     };
   }
 
-  /** The conversation that the agent of a project is in, as it said it last. */
+  /** The conversation that the agent of a project is in, as it said it last: it may have left right after. */
   conversationOf(path: string): string | undefined {
+    this.look();
     return this.seen.get(path)?.session;
   }
 

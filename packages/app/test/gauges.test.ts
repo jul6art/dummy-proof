@@ -68,6 +68,16 @@ it('shows what the agent says, in less than a second, and nothing for what it do
   expect(gauges.of(project)).toEqual({ stages: {} });
 });
 
+it('knows the conversation that was just named: the one to go on with if the agent leaves at once', async () => {
+  const { project, gauges, say } = place();
+  expect(gauges.conversationOf(project)).toBeUndefined();
+  gauges.start(project);
+  await say({ session: 's-1' });
+  expect(gauges.conversationOf(project)).toBe('s-1');
+  await say({ session: 's-2' });
+  expect(gauges.conversationOf(project)).toBe('s-2');
+});
+
 it('counts for each stage what is between two things said', async () => {
   const { project, gauges, open, cost, at } = place();
   gauges.start(project);
