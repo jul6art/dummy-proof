@@ -2947,6 +2947,8 @@ for (const [theme, language] of [
     await run();
     if (!isTold) {
       await expect(banner).toContainText(question.text);
+      // It has stopped for the answer: before that, its own end of turn would tell it that they are away.
+      await expect.poll(() => readFile(`${own}.log`, 'utf8')).toContain('→ stopped');
       await leave();
     }
     const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
