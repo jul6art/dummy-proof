@@ -150,7 +150,7 @@ async function cutting(root: string): Promise<void> {
 }
 
 /** A project at its development, in a repository: three batches that need each other, accepted, and a runner of their tests. */
-async function developing(root: string, titles: string) {
+async function developing(root: string, titles: string, needs?: Record<string, string[]>) {
   await cutting(root);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   git('init', '-q');
@@ -193,7 +193,7 @@ async function developing(root: string, titles: string) {
     ids.map((id, i) => ({
       id,
       record: `docs/adr/000${i + 1}-${id}.md`,
-      needs: ids.slice(Math.max(0, i - 1), i),
+      needs: needs?.[id] ?? ids.slice(Math.max(0, i - 1), i),
       isFoundation: i === 0,
     })),
   );
@@ -2713,6 +2713,162 @@ for (const [theme, language] of [
     ]);
     await expect(screen(window)).toContainText(said('I returned the project', "J'ai ramené le projet"));
     await picture('returned');
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the person steps away, and another batch takes the place of the one that waits for them: ${theme}`, async () => {
+    test.slow();
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    // In English, they leave first, and are told on their phone. In French, a question waits already, and nothing leaves.
+    const isTold = language === 'en';
+    const root = test.info().outputPath('clinic');
+    const titles = said(
+      'The first page,The slots,Booking an appointment',
+      'La première page,Les créneaux,Prendre rendez-vous',
+    );
+    const { git, made, command } = await developing(root, titles, { booking: ['base'] });
+    await startBatch(made, 'base', [
+      { id: 'code', label: 'The code', expects: { type: 'file', path: 'run-tests.mjs' } },
+    ]);
+    await writeFile(join(root, 'src/base.js'), '');
+    await prove(made, { batch: 'base' }, 'code');
+    await finishBatch(made);
+    git('add', '-A');
+    git('commit', '-qm', 'feat: the batch base');
+
+    // A pack of the person brings the channel: a program that writes down what it is given.
+    const [pack, sent] = [join(data(), 'packs/phones'), test.info().outputPath('sent.txt')];
+    await mkdir(pack, { recursive: true });
+    await writeFile(
+      join(pack, 'pack.yaml'),
+      'format: 1\nname: phones\nversion: "1"\nlanguages: [en, fr]\ndescription: { en: My phone, fr: Mon téléphone }\n',
+    );
+    const notify = join(pack, 'notify.cjs');
+    await writeFile(
+      notify,
+      `require('node:fs').appendFileSync(${JSON.stringify(sent)}, process.argv.slice(2).join('|') + '\\n')`,
+    );
+    const label = { en: 'Phone notification', fr: 'Notification sur le téléphone' };
+    const channels = { phone: { label, command: ['node', notify, '{project}', '{text}'] } };
+    await writeFile(join(pack, 'channels.yaml'), JSON.stringify({ channels }));
+    if (isTold) await appendFile(join(root, '.dummy-proof/project.yaml'), 'packs: [phones]\n');
+
+    const call = (name: string, input: object = {}) => ({ call: name, input });
+    const proofOf = (box: string) => call('prove', { box });
+    const write = (path: string, content: string) => ({
+      use: 'Write',
+      input: { file_path: join(root, path), content },
+    });
+    const question = {
+      ...closed,
+      text: said('Slots of an hour?', "Des créneaux d'une heure ?"),
+      options: [said('Yes', 'Oui'), said('No', 'Non')],
+      recommended: said('Yes', 'Oui'),
+    };
+    const begins = { event: 'UserPromptSubmit' };
+    const asks = [
+      begins,
+      proofOf('acceptance-red'),
+      write('src/half.js', ''),
+      call('ask', { questions: [question] }),
+    ];
+    const booking = [
+      call('batch_aside'),
+      call('state'),
+      proofOf('acceptance-red'),
+      write('src/booking.js', 'export const booking = 1;\n'),
+      write('docs/handoff.md', '# Handoff\n\nThe batch booking is written.\n'),
+      { event: 'Interrupt' },
+    ];
+    const own = test.info().outputPath('own.json');
+    await writeFile(
+      own,
+      JSON.stringify({
+        start: [{ event: 'SessionStart', with: { source: 'startup' } }],
+        '/dummy-proof:batch': isTold ? [...asks, ...booking] : [...asks, { stop: true }],
+        "Je m'absente un moment": [begins, ...booking],
+      }),
+    );
+    await writeFile(
+      join(data(), 'agreements.json'),
+      JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
+    );
+    const app = await launch(data(), {
+      settings: { theme, language },
+      env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
+    });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const picture = (name: string) =>
+      window.screenshot({ path: test.info().outputPath(`away-${name}-${theme}.png`), scale: 'css' });
+    const page = window.locator('dp-away-page');
+    const banner = window.locator('.banner');
+    const steps = said('Step away', "M'absenter");
+    const leave = async () => {
+      await window.getByRole('button', { name: steps }).click();
+      await expect(page).toContainText(said('On your phone', 'Sur votre téléphone'));
+      if (isTold) {
+        await page.getByRole('radio', { name: 'Phone notification' }).check();
+        await expect(page.locator('code')).toContainText('notify.cjs');
+        await expect(page).toContainText('This leaves your computer');
+      } else await expect(page).toContainText('aucune notification ne partira');
+      await picture('leaves');
+      await page.getByRole('button', { name: steps }).click();
+      await expect(banner.first()).toContainText(said('You are away since', 'Absence depuis'));
+    };
+    const run = async () => {
+      await banner.getByRole('button', { name: said('Choose the batches', 'Choisir les lots') }).click();
+      const board = window.locator('dp-records-page');
+      for (const title of titles.split(',').slice(1))
+        await board.getByRole('checkbox', { name: new RegExp(title) }).click();
+      await board.getByRole('button', { name: said('Run batches 2', 'Lancer les lots 2') }).click();
+    };
+
+    if (isTold) await leave();
+    await run();
+    if (!isTold) {
+      await expect(banner).toContainText(question.text);
+      await leave();
+    }
+    const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
+    await expect.poll(statuses, { timeout: 30_000 }).toBe('done todo in-progress');
+    // What was half done is out of the way, and in no commit.
+    await expect.poll(() => existsSync(join(root, 'src/booking.js')), { timeout: 30_000 }).toBe(true);
+    expect(existsSync(join(root, 'src/half.js'))).toBe(false);
+    expect(git('stash', 'list')).toContain('dummy-proof: slots');
+    if (isTold) {
+      await expect.poll(() => existsSync(sent), { timeout: 15_000 }).toBe(true);
+      expect(await readFile(sent, 'utf8')).toBe(
+        'clinic|The agent is waiting for an answer: 1 question in the queue.\n',
+      );
+    } else expect(existsSync(sent)).toBe(false);
+    await picture('away');
+
+    // They are back: what went on without them, and the question first.
+    await banner.getByRole('button', { name: said('I am back', 'Je suis de retour') }).click();
+    const questions = window.locator('dp-questions-page');
+    await expect(questions).toContainText(question.text);
+    await picture('questions');
+    await questions
+      .getByRole('button', { name: said('Back to the session', 'Revenir à la session') })
+      .click();
+    const summary = window.locator('.meanwhile');
+    await expect(summary).toContainText(said('While you were away', 'Pendant votre absence'));
+    await expect(summary).toContainText(said('Boxes proven: 2.', 'Cases prouvées : 1.'));
+    await expect(summary).toContainText(
+      said('Waiting for your answer: 1.', 'En attente de votre réponse : 1.'),
+    );
+    await expect(window.locator('dp-where-panel')).toContainText(question.text);
+    await expect(window.getByRole('button', { name: steps })).toBeVisible();
+    await picture('back');
     await quit(app);
   });
 }

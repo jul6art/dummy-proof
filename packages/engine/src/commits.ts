@@ -138,3 +138,27 @@ export async function restore(root: string, commit: string, stays: string[] = []
   const done = await git(root, 'restore', `--source=${commit}`, '--staged', '--worktree', ...others, ...left);
   return done !== undefined;
 }
+
+const stashed = async (root: string): Promise<string | undefined> =>
+  (await git(root, 'rev-parse', '--verify', '-q', 'refs/stash'))?.trim() || undefined;
+
+/** Puts what is not committed in the stash, and gives its name there: an empty one when there was nothing. */
+export async function stash(root: string, name: string): Promise<string | undefined> {
+  const left = await notCommitted(root);
+  if (!left) return undefined;
+  if (left.length === 0) return '';
+  const before = await stashed(root);
+  await git(root, 'stash', 'push', '-q', '--include-untracked', '-m', name, ...others);
+  const now = await stashed(root);
+  return now === before ? undefined : now;
+}
+
+/** Puts back what was stashed. What does not go back by itself stays in the stash. */
+export async function unstash(root: string, work: string): Promise<boolean> {
+  if (!work) return true;
+  if ((await git(root, 'stash', 'apply', '-q', work)) === undefined) return false;
+  const index = (await git(root, 'stash', 'list', '--format=%H'))?.split('\n').indexOf(work) ?? -1;
+  // It is in the project now: one that stays would only be in the way.
+  if (index >= 0) await git(root, 'stash', 'drop', '-q', `stash@{${index}}`);
+  return true;
+}

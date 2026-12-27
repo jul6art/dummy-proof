@@ -6,10 +6,13 @@ import {
   type Answer,
   advance,
   amendmentsOf,
+  asideOf,
+  awaySince,
   type BoxSeen,
   besideOf,
   breakdownOf,
   type Conversation,
+  channelsIn,
   checkMessage,
   compose,
   connectionsOf,
@@ -38,6 +41,7 @@ import {
   lookOf,
   lookUp,
   lookupsIn,
+  type Meanwhile,
   markWorkaround,
   messageProposed,
   mockupsOf,
@@ -76,6 +80,7 @@ import {
   slugOf,
   standingOf,
   type Turn,
+  tellAway,
   turnOf,
   untold,
   type Where,
@@ -96,6 +101,7 @@ import {
   checkRulesFile,
   chooseMockups,
   closeReading,
+  comeBack,
   commitKit,
   deliveredIn,
   deliveryFiles,
@@ -138,6 +144,7 @@ import {
   screensLeft,
   sign,
   signBox,
+  stepAway,
   stopAfter,
   type Take,
   type Took,
@@ -150,8 +157,10 @@ import type { NotTakenYet, Returned } from './answers.ts';
 import type {
   Approval,
   Asked,
+  AwaySeen,
   Board,
   Buttons,
+  ChannelChosen,
   Checklist,
   Chosen,
   Connections,
@@ -161,6 +170,7 @@ import type {
   Given,
   Identity,
   Keeping,
+  Language,
   Logs,
   Mail,
   Other,
@@ -177,6 +187,7 @@ import type {
   ToSign,
   Waiting,
 } from './api.ts';
+import { awayText, isTheirs, type Phones } from './away.ts';
 import { Images } from './images.ts';
 import type { OwnRules } from './own-rules.ts';
 import { checkText } from './sessions.ts';
@@ -295,7 +306,7 @@ const leftIn = ({ stage, batches }: State): number =>
   stage === 4 ? batches.filter(({ status }) => isLeft(status)).length : 0;
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
-const passing = /^proofs[\\/]raw[\\/](?!(running|message)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
+const passing = /^proofs[\\/]raw[\\/](?!(running|message|away)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
 
 const refusals: Outcome[] = [
   'changed',
@@ -341,6 +352,7 @@ type Message =
   | { kit: string }
   | { skill: string }
   | { goOn: string[] }
+  | { away: true }
   | { workaround: Standing }
   | { returned: Returned }
   | { notTaken: NotTakenYet }
@@ -482,6 +494,7 @@ export class Workspaces {
   private speak(path: string): void {
     this.tell(path).catch(console.error);
     this.wake(path).catch(console.error);
+    this.callAway(path).catch(console.error);
     this.deliver(path).catch(console.error);
     if (this.toLead.has(path)) this.lead(path).catch(console.error);
     const batch = this.notTaken.get(path);
@@ -497,6 +510,14 @@ export class Workspaces {
     this.lookIfDue(path).catch(console.error);
   }
 
+  /** How they want to be told when they are away, in each project. */
+  phones?: Phones;
+  /** The one of the app: what is told there is in it. */
+  language: () => Language = () => 'en';
+  /** Whether something waited for them at the last look, in the projects that they are away from. */
+  private readonly waited = new Map<string, boolean>();
+  /** The projects whose last notification did not leave. */
+  private readonly unsent = new Set<string>();
   /** Where they said that their own rules are. */
   ownRules?: OwnRules;
 
@@ -547,6 +568,8 @@ export class Workspaces {
     this.heard.delete(path);
     this.freed.delete(path);
     this.toLead.delete(path);
+    this.waited.delete(path);
+    this.unsent.delete(path);
     this.notTaken.delete(path);
     clearTimeout(this.unheard.get(path));
     clearTimeout(this.retries.get(path));
@@ -705,6 +728,89 @@ export class Workspaces {
       ...(isToAgree ? { isToAgree } : {}),
       ...(toKeep > 0 ? { toKeep } : {}),
     };
+  }
+
+  /** Whether the person is away, and the ways that the packs of the project bring to tell them. */
+  async away(path: string): Promise<AwaySeen> {
+    const sample = awayText(this.language(), 2);
+    const project = await this.open(path);
+    if (!project) return { channels: [], sample };
+    // A pack that cannot be read is said where the packs are.
+    const { packs } = await packsOf(project, this.packs).catch(() => ({ packs: [] }));
+    const channels = Object.entries(channelsIn(packs)).map(([id, { label, command }]) => ({
+      id,
+      label,
+      command,
+    }));
+    const since = await awaySince(project);
+    const chosen = this.phones?.of(path);
+    const isThere = channels.some(({ id, command }) => isDeepStrictEqual({ id, command }, chosen));
+    return {
+      channels,
+      sample,
+      ...(since ? { since } : {}),
+      ...(chosen && isThere ? { channel: chosen.id } : {}),
+      ...(chosen && !isThere ? { isGone: true } : {}),
+      ...(this.unsent.has(path) ? { hasFailed: true } : {}),
+    };
+  }
+
+  /** They read the whole command of the channel: another one is not the one that they chose. */
+  async stepAway(path: string, chosen?: ChannelChosen): Promise<Outcome> {
+    const { channels } = await this.away(path);
+    if (chosen && !channels.some(({ id, command }) => isDeepStrictEqual({ id, command }, chosen)))
+      return 'changed';
+    const outcome = await this.inOrder(`${path}\0away`, async () => {
+      // What waits for them already is no news.
+      this.waited.set(path, isTheirs(await this.asked(path)));
+      this.unsent.delete(path);
+      return this.act(path, async (project) => {
+        this.phones?.choose(path, chosen);
+        await stepAway(project);
+      });
+    });
+    if (outcome === 'kept') await this.goOnWithout(path);
+    return outcome;
+  }
+
+  async comeBack(path: string): Promise<Meanwhile | undefined> {
+    const project = await this.open(path);
+    this.unsent.delete(path);
+    return project && comeBack(project);
+  }
+
+  /** The agent had stopped for an answer. While they are away, it goes on with what does not need it. */
+  private goOnWithout(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const project = await this.open(path);
+      if (!project || this.doing(path, await turnOf(project)) !== 'reading') return;
+      if (await asideOf(project, await readState(project)))
+        await this.typeAlone(path, project, { away: true });
+    });
+  }
+
+  /** Tells the person who is away, once, when something begins to wait for them. */
+  private callAway(path: string): Promise<void> {
+    return this.inOrder(`${path}\0away`, async () => {
+      const project = await this.open(path);
+      if (!project || !(await awaySince(project))) {
+        this.waited.delete(path);
+        return;
+      }
+      const asked = await this.asked(path);
+      const [wasTheirs, isNow] = [this.waited.get(path), isTheirs(asked)];
+      this.waited.set(path, isNow);
+      if (!isNow || wasTheirs) return;
+      const { channel, channels } = await this.away(path);
+      const command = channels.find(({ id }) => id === channel)?.command;
+      if (!command) return;
+      const questions = asked.waiting.filter((one) => 'question' in one).length;
+      const said = { project: this.nameOf(path), text: awayText(this.language(), questions) };
+      const isSent = await tellAway(project, command, said, await this.environment()).catch(() => false);
+      if (isSent) this.unsent.delete(path);
+      else this.unsent.add(path);
+      this.changed(path);
+    });
   }
 
   /** What a box asks the person to sign. Behind, and once it is signed, they can still read it. */

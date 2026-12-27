@@ -985,6 +985,7 @@ describe('the server', () => {
       ['finding_resolve', ['finding', 'change', 'proof']],
       ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['rule_propose', ['remark', 'rule', 'boxes']],
+      ['batch_aside', []],
       ['message_propose', ['text']],
       ['point_ask', ['batch', 'points', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['waiver_request', ['box', 'why']],
@@ -1114,6 +1115,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
   const names = (known as { name: string }[]).map(({ name }) => name);
   expect(names.sort()).toEqual([
     'ask',
+    'batch_aside',
     'breakdown_set',
     'demo_set',
     'finding_ask',

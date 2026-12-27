@@ -1,10 +1,21 @@
 import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import type { Connections, DemoSeen, Other, Place, Project, ReadingFor } from '../../electron/api';
+import type {
+  AwaySeen,
+  Connections,
+  DemoSeen,
+  Meanwhile,
+  Other,
+  Place,
+  Project,
+  ReadingFor,
+} from '../../electron/api';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
+import { AwayPage } from './away-page';
 import { DeliveryPage } from './delivery-page';
 import { DemoPage } from './demo-page';
 import { IdentityPanel } from './identity-panel';
@@ -36,6 +47,7 @@ import { afterOf, Workbench } from './workbench';
 @Component({
   selector: 'dp-project-page',
   imports: [
+    AwayPage,
     Button,
     Card,
     Chip,
@@ -87,6 +99,15 @@ import { afterOf, Workbench } from './workbench';
           >
             {{ 'where.title' | t }}
           </button>
+          <button
+            dpButton
+            class="button-icon"
+            icon="away"
+            [class.button-on]="!!away()?.since"
+            [attr.aria-label]="(away()?.since ? 'away.back' : 'away.step') | t"
+            [title]="(away()?.since ? 'away.back' : 'away.step') | t"
+            (click)="away()?.since ? comeBack() : isLeaving.set(true)"
+          ></button>
           @if (!workbench.own) {
             <button
               dpButton
@@ -139,6 +160,15 @@ import { afterOf, Workbench } from './workbench';
             role="tabpanel"
             [attr.aria-label]="'tabs.workarounds' | t"
             [path]="project().path"
+          />
+        } @else if (isLeaving() && away(); as seen) {
+          <dp-away-page
+            role="tabpanel"
+            [attr.aria-label]="'away.title' | t"
+            [path]="project().path"
+            [name]="project().name"
+            [seen]="seen"
+            (over)="isLeaving.set(false)"
           />
         } @else if (writingTo(); as other) {
           <dp-message-page
@@ -227,6 +257,19 @@ import { afterOf, Workbench } from './workbench';
           />
         } @else {
           <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
+            @if (away()?.since; as since) {
+              <dp-card class="banner">
+                <span class="banner-text">
+                  <strong role="status">{{ 'away.since' | t: { time: translator.time(since, now()) } }}</strong>
+                </span>
+                @if (away()?.hasFailed) {
+                  <span class="failed" role="alert">{{ 'away.failed' | t }}</span>
+                }
+                <span class="banner-acts">
+                  <button dpButton="primary" (click)="comeBack()">{{ 'away.back' | t }}</button>
+                </span>
+              </dp-card>
+            }
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openRule)="isRemembering.set(true)" />
@@ -234,6 +277,23 @@ import { afterOf, Workbench } from './workbench';
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" (write)="writingTo.set($event)" />
               <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
+                @if (meanwhile(); as one) {
+                  <dp-card class="meanwhile">
+                    <h2 class="overline">{{ 'away.meanwhile' | t }}</h2>
+                    @if (one.done.length > 0) {
+                      <p>{{ 'away.done' | t: { names: drawn(one.done.join(', ')) } }}</p>
+                    }
+                    @if (one.proven > 0) {
+                      <p>{{ 'away.proven' | t: { count: one.proven } }}</p>
+                    }
+                    @if (one.done.length + one.proven === 0) {
+                      <p>{{ 'away.nothing' | t }}</p>
+                    }
+                    @if (one.asked > 0) {
+                      <p>{{ 'away.asked' | t: { count: one.asked } }}</p>
+                    }
+                  </dp-card>
+                }
                 @if (isWhere()) {
                   <dp-where-panel
                     [path]="project().path"
@@ -327,6 +387,12 @@ export class ProjectPage {
   protected readonly isDelivering = signal(false);
   /** They say what to keep as a rule, or read the one that the agent made of it. */
   protected readonly isRemembering = signal(false);
+  /** They step away, and say how they are told. */
+  protected readonly isLeaving = signal(false);
+  /** Whether they are away. */
+  protected readonly away = signal<AwaySeen | undefined>(undefined);
+  /** What went on without them, as long as they look at where the project is. */
+  protected readonly meanwhile = signal<Meanwhile | undefined>(undefined);
   /** They write to the agent of another project. */
   protected readonly writingTo = signal<Other | undefined>(undefined);
   /** They read the files the project starts with, in its place too. */
@@ -342,6 +408,7 @@ export class ProjectPage {
     this.isLooking,
     this.isDelivering,
     this.isRemembering,
+    this.isLeaving,
   ];
   private readonly isElsewhere = computed(
     () => this.pages.some((is) => is()) || this.toSign() !== undefined || this.writingTo() !== undefined,
@@ -353,7 +420,7 @@ export class ProjectPage {
   protected readonly isOpened = signal(false);
   private readonly requests = inject(Requests);
   protected readonly bar = viewChild<Tabs>('bar');
-  private readonly translator = inject(Translator);
+  protected readonly translator = inject(Translator);
   private readonly answered = signal<Connections | undefined>(undefined);
   /** A tab is there once it does something. */
   protected readonly tabs = computed<Tab[]>(() => [
@@ -423,6 +490,7 @@ export class ProjectPage {
   protected showWhere(): void {
     const isHere = this.active() === 'session' && !this.isElsewhere();
     this.isWhere.update((is) => !(is && isHere));
+    if (!this.isWhere()) this.meanwhile.set(undefined);
     this.active.set('session');
     for (const page of this.pages) page.set(false);
     this.toSign.set(undefined);
@@ -499,6 +567,26 @@ export class ProjectPage {
     if (await this.workbench.detach(path)) this.terminals.close(path);
   }
 
+  /** They are back: what went on without them, and what waits for their answer. */
+  protected async comeBack(): Promise<void> {
+    const { path } = this.project();
+    const meanwhile = await this.bridge.comeBack(path).catch(() => undefined);
+    if (this.project().path !== path) return;
+    this.away.update((seen) => {
+      const { since: _, hasFailed, ...there } = seen ?? { channels: [], sample: '' };
+      return there;
+    });
+    if (!this.isWhere() || this.active() !== 'session' || this.isElsewhere()) {
+      this.isWhere.set(false);
+      this.showWhere();
+    }
+    this.meanwhile.set(meanwhile);
+    this.isAsking.set((meanwhile?.asked ?? 0) > 0);
+  }
+
+  protected readonly drawn = drawn;
+  protected readonly now = () => new Date().toISOString();
+
   /** Sent or not, they are back where the agent is. */
   protected leaveMessage(): void {
     this.writingTo.set(undefined);
@@ -527,6 +615,9 @@ export class ProjectPage {
       this.isLooking.set(false);
       this.isDelivering.set(false);
       this.isRemembering.set(false);
+      this.isLeaving.set(false);
+      this.away.set(undefined);
+      this.meanwhile.set(undefined);
       this.toSign.set(undefined);
       this.writingTo.set(undefined);
       this.isOpened.set(false);
@@ -536,6 +627,11 @@ export class ProjectPage {
       const asked = path();
       this.workbench.changesOf(asked);
       void this.requests.read(asked);
+    });
+    effect(() => {
+      const asked = path();
+      this.workbench.changesOf(asked);
+      bridge.away(asked).then((seen) => asked === path() && this.away.set(seen), console.error);
     });
     effect(() => {
       path();

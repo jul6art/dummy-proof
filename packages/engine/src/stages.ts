@@ -2,7 +2,7 @@ import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { breakdownOf, isLeft } from './breakdown.ts';
 import { keepStart } from './changes.ts';
 import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
-import { headOf, mark } from './commits.ts';
+import { headOf, mark, unstash } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
 import { log, openGate } from './gate.ts';
@@ -78,8 +78,9 @@ const batchOf = (state: State, id: string) => {
 export const atWork = ({ batches }: State): State['batches'][number] | undefined =>
   batches.find(({ status }) => status === 'in-progress' || status === 'gate-ready');
 
-/** Something moved: the agent is not stuck where it was. */
-const moved = ({ blocked: _, ...state }: State): State => state;
+/** Something moved: the agent is not stuck where it was. `aside`: what is still put aside. */
+const moved = ({ blocked: _, aside: before, ...state }: State, aside = before): State =>
+  aside && Object.keys(aside).length > 0 ? { ...state, aside } : state;
 
 /** Adds batches after the ones already planned. */
 export async function planBatches(project: Project, plans: BatchPlan[]): Promise<void> {
@@ -133,21 +134,27 @@ export async function start(
   const plan = await readPlan(project.root, id);
   // Opened again while it was at work, it goes on from the same start: what it had changed is not committed.
   const isUnderWay = batch.status === 'reopened' && plan.has('from') && !plan.has('finished');
-  plan.set('since', new Date().toISOString());
+  // It was put aside, and goes on from what was committed since: what is proven of it stays, as long as it holds.
+  const { [id]: work, ...others } = state.aside ?? {};
+  const isBack = work !== undefined && batch.status === 'todo' && plan.has('boxes');
+  if (!isBack) plan.set('since', new Date().toISOString());
   plan.delete('finished');
   const from = isUnderWay ? plan.get('from') : await headOf(project.root);
   if (from) plan.set('from', from);
   else plan.delete('from');
   plan.set('work', await workInSheet(project));
-  plan.set('boxes', plan.createNode(boxes));
+  if (!isBack) plan.set('boxes', plan.createNode(boxes));
   await write(project.root, fileOf({ batch: id }), plan.toString(format));
   if (!isUnderWay) await keepStart(project, id, boxes);
   const batches = state.batches.map((one) =>
     one.id === id ? { ...one, status: 'in-progress' as const } : one,
   );
+  // Said as long as it is at work, when it did not go back by itself.
+  const isWhole = work === undefined || (isBack && (await unstash(project.root, work)));
+  const aside = isWhole ? others : { ...others, [id]: String(work) };
   await writeState(
     project.root,
-    moved({ ...state, batches, batch: id, ...(next.length > 0 ? { next } : {}) }),
+    moved({ ...state, batches, batch: id, ...(next.length > 0 ? { next } : {}) }, aside),
   );
   await log(project, 'batch', { batch: id, status: 'in-progress' });
 }
@@ -175,7 +182,8 @@ export async function finish(project: Project, state: State, id: string): Promis
   if (boxes.some(({ expects, status }) => expects.type === 'commit' && status === 'ticked'))
     await mark(root, id);
   const batches = state.batches.map((one) => (one.id === id ? { ...one, status: 'done' as const } : one));
-  const next = moved({ ...state, batches });
+  const { [id]: _, ...aside } = state.aside ?? {};
+  const next = moved({ ...state, batches }, aside);
   await writeState(root, next);
   await log(project, 'batch', { batch: id, status: 'done' });
   return next;

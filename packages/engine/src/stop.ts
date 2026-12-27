@@ -1,3 +1,4 @@
+import { asideOf } from './away.ts';
 import { isLeft } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import type { Expected } from './expected.ts';
@@ -10,7 +11,7 @@ import { waitsFor } from './order.ts';
 import type { Project } from './project.ts';
 import { isOfRecord, type Pending, pendingOf, untold } from './questions.ts';
 import { settle } from './settle.ts';
-import { placeAtWork, readState, writeState } from './state.ts';
+import { placeAtWork, readState, type State, writeState } from './state.ts';
 import { isUnder } from './tree.ts';
 
 /** After so many refusals in a row, one more would change nothing: the person is needed. */
@@ -29,6 +30,7 @@ const progress = [
   'stage',
   'batch',
   'returned',
+  'aside',
   'planned',
   'finding',
   'taken',
@@ -112,6 +114,28 @@ export async function leftForAgent(project: Project): Promise<BoxSeen[]> {
   return (await leftIn(project, placeAtWork(await readState(project)), pending)).missing;
 }
 
+/** The person is away: once for each question, the agent is told what it can go on with. Its answer comes when they are back. */
+async function goOnWithout(project: Project, state: State, pending: Pending[]): Promise<string | undefined> {
+  if ((await untold(project)).length > 0) return undefined;
+  const held = await asideOf(project, state);
+  if (!held) return undefined;
+  const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) => event);
+  if (events.lastIndexOf('sent-back') > events.lastIndexOf('asked')) return undefined;
+  const { missing } = await leftIn(project, placeAtWork(state), pending);
+  if (!held.next && missing.length === 0) return undefined;
+  await log(project, 'sent-back', { place: placeAtWork(state) });
+  return [
+    'The person is away, and answers when they are back. Go on with what does not need their answer:',
+    ...missing.slice(0, 20).map(lineOf),
+    ...(held.next
+      ? [
+          `When nothing is left of this batch without it, put it aside with the tool "batch_aside": "${held.next}" takes its place.`,
+        ]
+      : []),
+    'Then stop.',
+  ].join('\n');
+}
+
 /**
  * Why the agent cannot stop now, or nothing when it can: every box it can fill is full, the person has something to
  * answer, or the agent has been sent back three times and no box has moved. The project is then blocked, its gate still closed.
@@ -123,7 +147,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const state = await readState(project);
     const place = placeAtWork(state);
     const pending = await pendingOf(project);
-    if (await isTheirTurn(project, pending)) return undefined;
+    if (await isTheirTurn(project, pending)) return goOnWithout(project, state, pending);
     const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>
       String(event),
     );

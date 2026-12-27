@@ -17,6 +17,7 @@ import type {
   Log,
   Theme as Look,
   LookSeen,
+  Meanwhile,
   MockupElement,
   Model,
   ModelChoice,
@@ -64,6 +65,7 @@ export type {
   KitFile,
   Log,
   Look,
+  Meanwhile,
   Model,
   ModelChoice,
   ModelsChosen,
@@ -521,6 +523,31 @@ export interface DemoSeen {
 /** `outside`: in the browser. */
 export type DemoAct = 'copy-address' | 'outside' | 'copy-login' | 'copy-password' | 'sign-in';
 
+/** A way to tell the person, that a pack brings. `command`: what would run, whole. */
+export interface ChannelSeen {
+  id: string;
+  /** In each language of its pack. */
+  label: Record<string, string>;
+  command: string[];
+}
+
+/** The one that they chose, as they read it. */
+export type ChannelChosen = Pick<ChannelSeen, 'id' | 'command'>;
+
+export interface AwaySeen {
+  /** When they stepped away. Missing when they are there. */
+  since?: string;
+  channels: ChannelSeen[];
+  /** The one that they chose. */
+  channel?: string;
+  /** The one that they chose is not the same any more: it is not used. */
+  isGone?: true;
+  /** The last notification did not leave. */
+  hasFailed?: true;
+  /** What leaves for two questions. */
+  sample: string;
+}
+
 /** What the preload script gives the interface, under `window.dummyProof`. */
 export interface Bridge {
   readSettings(): Promise<Settings>;
@@ -706,6 +733,12 @@ export interface Bridge {
   sendMessage(path: string, to: string, text: string): Promise<Sent>;
   /** What went and what came, until the person closes it. */
   messages(path: string): Promise<Mail[]>;
+  /** Whether the person is away, and how they are told. */
+  away(path: string): Promise<AwaySeen>;
+  /** They step away: the agent goes on with what does not need them. `channel`: how they are told, or nothing. */
+  stepAway(path: string, channel?: ChannelChosen): Promise<Outcome>;
+  /** They are back. Says what went on without them. */
+  comeBack(path: string): Promise<Meanwhile | undefined>;
   closeMessage(path: string, id: string): Promise<void>;
   /** Interrupts the turn of the agent. Its session goes on. */
   stopSession(path: string): Promise<void>;

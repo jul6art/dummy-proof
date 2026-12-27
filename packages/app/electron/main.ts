@@ -27,8 +27,19 @@ import {
 } from 'electron';
 import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
-import { askOf, changeOf, failureOf, goOnOf, letterOf, lookOf, messageOf, returnOf } from './answers.ts';
+import {
+  askOf,
+  awayOf,
+  changeOf,
+  failureOf,
+  goOnOf,
+  letterOf,
+  lookOf,
+  messageOf,
+  returnOf,
+} from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
+import { checkChannel, Phones } from './away.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
 import { checkCosts, readCosts } from './costs.ts';
@@ -174,7 +185,7 @@ function serveProjects(
   };
   const pick = async (property: 'openDirectory' | 'openFile', ...more: 'noResolveAliases'[]) => {
     const { filePaths } = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? windows.main, {
-      properties: [property, 'createDirectory'],
+      properties: [property, 'createDirectory', ...more],
     });
     return filePaths[0];
   };
@@ -204,6 +215,9 @@ function serveProjects(
     (path) => windows.tell('all', 'project:gauged', path),
   );
   workspaces.ownRules = new OwnRules(join(data, 'rules.json'));
+  const phones = new Phones(join(data, 'channels.json'));
+  workspaces.phones = phones;
+  workspaces.language = language;
   workspaces.draw = draw;
   workspaces.take = take;
   workspaces.print = printRecord;
@@ -278,6 +292,7 @@ function serveProjects(
     list.forget(path);
     gauges.forget(path);
     models.forget(path);
+    phones.choose(path, undefined);
     previews.forget(path);
   });
   answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
@@ -394,6 +409,11 @@ function serveProjects(
   answer('project:send-message', (path, to, text) =>
     workspaces.sendMessage(list.check(path), list.check(to), checkWords(text)),
   );
+  answer('project:away', (path) => workspaces.away(list.check(path)));
+  answer('project:step-away', (path, channel) =>
+    workspaces.stepAway(list.check(path), channel === undefined ? undefined : checkChannel(channel)),
+  );
+  answer('project:come-back', (path) => workspaces.comeBack(list.check(path)));
   answer('project:messages', (path) => workspaces.messages(list.check(path)));
   answer('project:close-message', (path, id) => workspaces.closeMessage(list.check(path), checkText(id)));
   answer('project:gates', (path) => workspaces.gates(list.check(path)));
@@ -467,6 +487,7 @@ function serveSessions(
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
     if ('skill' in message) return sessions.send(path, `/dummy-proof:${message.skill}`);
+    if ('away' in message) return sessions.send(path, awayOf(speech));
     if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn));
     if ('returned' in message) return sessions.send(path, returnOf(speech, message.returned));
     if ('notTaken' in message) return sessions.send(path, failureOf(speech, message.notTaken));

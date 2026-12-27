@@ -29,6 +29,11 @@ export interface State {
   batches: { id: string; status: BatchStatus }[];
   /** The batches that the person started with this one: they come after it by themselves, in this order. */
   next?: string[];
+  /**
+   * The batches that wait for an answer of a person who was away, each with the name of what it had changed in the stash of
+   * git. The one at work is there when that did not go back by itself.
+   */
+  aside?: Record<string, string>;
   /** Since when the agent has been stopping without filling a box. The person is needed. */
   blocked?: string;
 }
@@ -54,6 +59,9 @@ export function checkName(value: unknown, most: number = longest): string {
   throw new EngineError('outside', `Not a name the engine accepts: ${JSON.stringify(value)}`);
 }
 
+const isAside = (aside: unknown, ids: unknown[]): boolean =>
+  Object.entries(Object(aside)).every(([id, work]) => ids.includes(id) && /^[\da-f]*$/.test(String(work)));
+
 function isState(value: unknown): value is State {
   const {
     schema: written,
@@ -63,6 +71,7 @@ function isState(value: unknown): value is State {
     batches,
     next,
     blocked,
+    aside,
   } = Object(value) as Record<string, unknown>;
   if (written !== schema || !statuses.includes(status) || !Array.isArray(batches)) return false;
   if (!Number.isInteger(stage) || (stage as number) < 0 || (stage as number) > 7) return false;
@@ -73,7 +82,8 @@ function isState(value: unknown): value is State {
     batches.every((one: { status?: unknown }) => batchStatuses.includes(one.status)) &&
     (batch === undefined || ids.includes(batch)) &&
     (next === undefined || (Array.isArray(next) && next.every((id) => ids.includes(id)))) &&
-    (blocked === undefined || typeof blocked === 'string')
+    (blocked === undefined || typeof blocked === 'string') &&
+    (aside === undefined || (typeof aside === 'object' && isAside(aside, ids)))
   );
 }
 

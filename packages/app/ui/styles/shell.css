@@ -2483,6 +2483,103 @@ button.project {
 }
 
 /* A message to the agent of another project, and the ones that went and came. */
+/* As the phone of the person shows it. */
+.leaving {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+  overflow-y: auto;
+}
+
+.leaving-phone {
+  box-sizing: border-box;
+  flex: 0 0 270px;
+  min-height: 320px;
+  margin: 0;
+  padding: 28px 14px;
+  border: 2px solid var(--line);
+  border-radius: 34px;
+  background: var(--column);
+}
+
+.leaving-phone figcaption {
+  margin-bottom: 16px;
+  color: var(--text-quiet);
+  font-size: 13px;
+  text-align: center;
+}
+
+.leaving-off .leaving-notice {
+  opacity: 0.5;
+}
+
+.leaving-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.leaving-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.leaving-from span:last-child {
+  margin-left: auto;
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+
+.leaving-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.leaving-text {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 700px;
+}
+
+.leaving-text h2 {
+  font-size: 20px;
+}
+
+.leaving-card .choices legend {
+  margin-bottom: 10px;
+  color: var(--text-quiet);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.leaving-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.leaving-card code {
+  overflow-wrap: anywhere;
+}
+
+.meanwhile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .messaging {
   display: block;
   overflow-y: auto;

@@ -1,0 +1,177 @@
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  ask,
+  awaySince,
+  gateOf,
+  meanwhileOf,
+  noteTold,
+  type Project,
+  pendingOf,
+  prove,
+  type Question,
+  readState,
+  refusalToStop,
+  requestWaiver,
+  setAside,
+  untold,
+  whereOf,
+} from '@dummy-proof/engine';
+import { comeBack, goOn, rule, runBatches, stepAway } from '@dummy-proof/engine/person';
+import { expect, it } from 'vitest';
+import { boxes, developed, made, next, read, statusOf, write } from './helpers/developed.ts';
+import { put } from './helpers/project.ts';
+import { git } from './helpers/repository.ts';
+
+const question: Question = {
+  text: 'How long is a slot?',
+  options: ['Half an hour', 'An hour'],
+  recommended: 'Half an hour',
+  why: 'Most clinics do that',
+};
+
+/** The three batches after the first one, with a question in the one of the slots: only the one of the notes goes on. */
+async function held(isAway = true): Promise<Project> {
+  const project = await developed('base');
+  if (isAway) await stepAway(project);
+  await runBatches(project, ['slots', 'booking', 'notes'], boxes);
+  expect(await prove(project, { batch: 'slots' }, 'red')).toMatchObject({ passed: true });
+  await write(project, 'src/half.js', 'half a slot\n');
+  await write(
+    project,
+    'tests/acceptance/base/works.js',
+    (await read(project, 'tests/acceptance/base/works.js')) ?? '',
+  );
+  await ask(project, [question]);
+  return project;
+}
+
+const redOf = async (project: Project) =>
+  (await gateOf(project, { batch: 'slots' })).boxes.find(({ id }) => id === 'red')?.status;
+
+it('is said by the person, on this computer, and ends when they are back', async () => {
+  const project = await developed('base');
+  expect(await awaySince(project)).toBeUndefined();
+  expect(await meanwhileOf(project)).toBeUndefined();
+  await stepAway(project);
+  expect(await awaySince(project)).toMatch(/^\d{4}-/);
+  expect(git(project, 'status', '--porcelain')).not.toContain('away');
+  expect(await comeBack(project)).toMatchObject({ done: [], proven: 0, asked: 0 });
+  expect(await awaySince(project)).toBeUndefined();
+  await put(project, 'proofs/raw/away.json', '{ "since": 3 }');
+  expect(await awaySince(project)).toBeUndefined();
+});
+
+it('lets a batch that needs no answer take the place of the one that waits, and gives it back whole', async () => {
+  const project = await held();
+  // The agent is told once what it can go on with. After that, it can stop.
+  const refusal = await refusalToStop(project);
+  expect(refusal).toContain('The person is away');
+  expect(refusal).toContain('"batch_aside": "notes" takes its place');
+  expect(await refusalToStop(project)).toBeUndefined();
+
+  expect(await setAside(project, next)).toEqual({ aside: 'slots', started: 'notes' });
+  expect(await statusOf(project)).toMatchObject({ slots: 'todo', notes: 'in-progress' });
+  expect((await readState(project)).next).toEqual(['slots', 'booking']);
+  // What it had changed is out of the way of the other one.
+  expect(await read(project, 'src/half.js')).toBeUndefined();
+  await made(project, 'notes');
+  expect(git(project, 'show', '--stat', '--format=', 'HEAD')).not.toContain('half.js');
+  // Nothing else goes on without the answer: the booking needs the slots.
+  expect(await goOn(project, next)).toEqual({});
+  expect((await whereOf(project)).for).toBe('answer');
+  expect(await comeBack(project)).toMatchObject({ done: ['notes'], proven: 5, asked: 1 });
+
+  const [{ id = '' } = {}] = (await pendingOf(project)) as { id?: string }[];
+  await rule(project, [{ id, answer: 'An hour' }]);
+  // The agent does not know it yet.
+  expect(await goOn(project, next)).toEqual({});
+  await noteTold(project, await untold(project));
+  expect(await goOn(project, next)).toEqual({ started: 'slots' });
+  expect(await readState(project)).toMatchObject({ batch: 'slots', next: ['booking'] });
+  expect((await readState(project)).aside).toBeUndefined();
+  expect(await read(project, 'src/half.js')).toBe('half a slot\n');
+  expect(git(project, 'stash', 'list')).toBe('');
+  // Its tests were seen red before any code: nobody could see that again.
+  expect(await redOf(project)).toBe('ticked');
+  await rm(join(project.root, 'src/half.js'));
+  await write(project, 'src/slots.js', 'slots\n');
+  for (const box of ['green', 'suite']) await prove(project, { batch: 'slots' }, box);
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'feat: the batch slots');
+  expect(await prove(project, { batch: 'slots' }, 'commit')).toMatchObject({ passed: true });
+  expect(await goOn(project, next)).toEqual({ finished: 'slots', started: 'booking' });
+});
+
+it('leaves in the stash what does not go back by itself, and says it until the batch is over', async () => {
+  const project = await held();
+  await setAside(project, next);
+  await write(project, 'src/half.js', 'the half of a note\n');
+  await made(project, 'notes');
+  await comeBack(project);
+  const [{ id = '' } = {}] = (await pendingOf(project)) as { id?: string }[];
+  await rule(project, [{ id, answer: 'An hour' }]);
+  await noteTold(project, await untold(project));
+  await goOn(project, next);
+  const { aside } = await readState(project);
+  expect(git(project, 'show', `${aside?.slots}^3:src/half.js`)).toBe('half a slot\n');
+  expect(await read(project, 'src/half.js')).toBe('the half of a note\n');
+  expect(git(project, 'stash', 'list')).toContain('dummy-proof: slots');
+});
+
+it('puts nothing aside when the person is there, without a question, or with nothing else to do', async () => {
+  const there = await held(false);
+  expect(await refusalToStop(there)).toBeUndefined();
+  await expect(setAside(there, next)).rejects.toThrow('The person is there');
+  // As before: a question holds the whole range.
+  expect(await goOn(there, next)).toEqual({});
+
+  const project = await developed('base');
+  await stepAway(project);
+  await runBatches(project, ['slots', 'booking'], boxes);
+  await expect(setAside(project, next)).rejects.toThrow('No question holds the batch');
+  await ask(project, [question]);
+  await write(project, 'src/half.js', 'half a slot\n');
+  // It is told of what is left of this one.
+  expect(await refusalToStop(project)).toMatch(/The person is away.*\n- red/);
+  await expect(setAside(project, next)).rejects.toThrow('No other batch of the range');
+  expect(await read(project, 'src/half.js')).toBe('half a slot\n');
+  expect(git(project, 'stash', 'list')).toBe('');
+});
+
+it('puts nothing aside for a waiver, nor what the stage does not allow', async () => {
+  const project = await developed('base');
+  await stepAway(project);
+  await runBatches(project, ['slots', 'notes'], boxes);
+  await requestWaiver(project, { batch: 'slots' }, 'suite', 'The runner is slow');
+  await expect(setAside(project, next)).rejects.toThrow('No question holds the batch');
+  await ask(project, [question]);
+  await expect(setAside(project, next)).rejects.toThrow('No other batch of the range');
+  // What the stage does not allow is not hidden in the stash either.
+  const other = await held();
+  await write(other, 'docs/specs.md', '# Other\n');
+  await expect(setAside(other, next)).rejects.toThrow('The stage does not allow these: docs/specs.md');
+  expect(await read(other, 'docs/specs.md')).toBe('# Other\n');
+});
+
+it('leaves a box that waits for their signature empty, and stops the range there', async () => {
+  const signed = await developed('base');
+  await stepAway(signed);
+  await runBatches(
+    signed,
+    ['slots', 'notes'],
+    [...boxes, { id: 'seen', label: { en: 'Seen' }, expects: { type: 'signature', of: ['ready.md'] } }],
+  );
+  const place = { batch: 'slots' };
+  await prove(signed, place, 'red');
+  await write(signed, 'src/slots.js', 'slots\n');
+  for (const box of ['green', 'suite']) await prove(signed, place, box);
+  git(signed, 'add', '-A');
+  git(signed, 'commit', '-qm', 'feat: the batch slots');
+  await prove(signed, place, 'commit');
+  expect(await prove(signed, place, 'seen')).toMatchObject({ passed: false });
+  expect(await goOn(signed, next)).toEqual({});
+  expect(await refusalToStop(signed)).toBeUndefined();
+  expect((await gateOf(signed, place)).boxes.at(-1)).toMatchObject({ id: 'seen', status: 'empty' });
+  expect(await whereOf(signed)).toMatchObject({ status: 'waiting', for: 'answer' });
+});

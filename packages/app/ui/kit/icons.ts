@@ -35,6 +35,7 @@ const drawings = {
   message: ['M4 5h16v11H9l-5 4V5Z'],
   bell: ['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 20a2 2 0 0 0 4 0'],
   external: ['M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5'],
+  away: ['M10 4H5v16h5M9 12h11M16 8l4 4-4 4'],
   reload: ['M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6'],
   phone: [{ x: 7, y: 3, width: 10, height: 18, rx: 2 }, 'M11 18h2'],
   screen: [{ x: 3, y: 4, width: 18, height: 12, rx: 2 }, 'M8 20h8M12 16v4'],

@@ -56,7 +56,8 @@ export interface FilesToWaive {
 
 /** What waits for the person: an answer, a waiver, their agreement or a signature. Only they give one, in the app. */
 export type Pending =
-  | { id: string; at: string; question: Question }
+  /** `during`: the batch that was at work. */
+  | { id: string; at: string; question: Question; during?: string }
   | { id: string; at: string; waiver: { place: Place; why: string } & ({ box: string } | FilesToWaive) }
   | { agreement: { place: Place; box: string; command: string[] } }
   /** `early`: the rest of the gate is not there yet, and what they would sign can still change. */
@@ -153,9 +154,12 @@ export function checkQuestion(value: unknown): Question {
 
 export async function addQuestions(project: Project, entries: object[]): Promise<string[]> {
   const at = new Date().toISOString();
+  const place = placeAtWork(await readState(project));
+  const during = 'batch' in place ? { during: place.batch } : {};
   const asked = entries.map((entry) => ({
     id: `q-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`,
     at,
+    ...during,
     ...entry,
   }));
   const ids = asked.map(({ id }) => id);

@@ -61,6 +61,7 @@ async function open(
           demo: async () => undefined,
           logs: async () => undefined,
           messages: async () => [],
+          away: async () => ({ channels: [], sample: '' }),
           where: async () => undefined,
           asked: async () => ({
             waiting: [],

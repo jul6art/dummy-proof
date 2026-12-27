@@ -6,6 +6,7 @@ import {
   askAboutFindings,
   askAboutPoints,
   askPreview,
+  awaySince,
   breakdownOf,
   confirmFinding,
   demoOf,
@@ -52,6 +53,7 @@ import {
   rulesProposed,
   rulingsOf,
   type State,
+  setAside,
   setBreakdown,
   setDemo,
   setScreens,
@@ -106,6 +108,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
       })),
     },
     waitingForThePerson: await pendingOf(project),
+    ...(await awayIn(project)),
     work: { way: work, how: wayOf(work, costs.hasDrafters, models.roles) },
     // What the person opened to it, out of the project.
     readings: (await readingsOf(project)).flatMap(({ path, as, state }) =>
@@ -283,11 +286,22 @@ async function plannedIn(project: Project): Promise<Record<string, unknown>> {
  * What the batch at work is made from, and what the identity sheet says of its commit. The batches that come after it are
  * there too: they start by themselves, or the person starts them.
  */
+/** The person said that they step away: what they are asked waits, and what does not need it goes on. */
+async function awayIn(project: Project): Promise<Record<string, unknown>> {
+  const since = await awaySince(project);
+  if (!since) return {};
+  const how =
+    'The person is away: nobody answers before they are back. Ask what you need with "ask", go on with what does not need the ' +
+    'answer, and stop when nothing is left. When the batch at work can go no further without it, "batch_aside" puts it aside ' +
+    'for another one of the range. What waits for their signature or their eyes waits for them.';
+  return { away: { since, how } };
+}
+
 async function madeIn(
   project: Project,
   place: { stage: number } | { batch: string },
 ): Promise<Record<string, unknown>> {
-  const [{ values }, batches, { next = [] }] = await Promise.all([
+  const [{ values }, batches, { next = [], aside = {} }] = await Promise.all([
     identityOf(project),
     breakdownOf(project),
     readState(project),
@@ -310,6 +324,9 @@ async function madeIn(
     testReport: values.testReport ?? null,
     commit: { rule: values.commit ?? null, push: values.push ?? null, tag: values.tag ?? null },
     startNext: next,
+    // They wait for an answer. The one at work is there when what you had changed did not go back by itself: it is in the stash of
+    // git by this name.
+    aside,
     left: batches.filter(({ status }) => isLeft(status)).map(({ id }) => id),
   };
 }
@@ -1011,6 +1028,16 @@ export const tools: Record<string, Tool> = {
       const proposed = await proposeRule(project, { remark, rule, box }, packsHere());
       return { waiting: proposed.id, written: false };
     },
+  },
+  batch_aside: {
+    title: 'Put the batch at work aside while the person is away',
+    description:
+      'Only while the person is away, once you asked what the batch at work needs: another batch of the range, that does not ' +
+      'need the answer, takes its place. What you changed goes in the stash of git, and comes back with the batch. Call ' +
+      '"state" after it: another batch is at work.',
+    takes: {},
+    isReadOnly: false,
+    run: async (project) => setAside(project, async () => (await packsOf(project, packsHere())).batch),
   },
   message_propose: {
     title: 'Propose a message for another project',

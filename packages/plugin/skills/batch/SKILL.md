@@ -20,6 +20,11 @@ What you would have to guess is a question, asked with the tool `ask`, with what
 nothing else starts before they answer. A ruling is written where it applies, with its id. What does not hold any more in a
 record is not a ruling: it is a new record, and the skill `change` leads it.
 
+When `state` says `away`, the person is not there: ask all the same, and go on with what does not need the answer. When nothing is
+left of the batch without it, `batch_aside` puts the batch aside with what you changed, and another one takes its place: call
+`state`, and start this skill again. A batch that comes back has its changes with it. When `aside` in `development` still names it,
+they did not go back by themselves: put them back with `git stash apply` and the name that is there, and settle what differs.
+
 When its name is in `corrections`, in `state`, it corrects what the person pinned: read its report and look at its images. Each
 point has a test with its id, and `screens_set` names its pages the way the report does.
 

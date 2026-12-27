@@ -12,6 +12,7 @@ export {
   type SpecsOpen,
   specsOpen,
 } from './amendments.ts';
+export { asideOf, awaySince, type Meanwhile, meanwhileOf } from './away.ts';
 export {
   type BatchSeen,
   type BatchToPlan,
@@ -26,6 +27,7 @@ export {
   recordsOf,
   setBreakdown,
 } from './breakdown.ts';
+export { type Channel, type Channels, channelsIn, tellAway } from './channels.ts';
 export type { Box, BoxTemplate, Place } from './checklist.ts';
 export { type NoPush, noPushOf, versionOf } from './commits.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
@@ -42,6 +44,7 @@ export {
   sessionFile,
   usualCosts,
 } from './costs.ts';
+export { setAside } from './course.ts';
 export {
   type Demo,
   type DemoAccount,

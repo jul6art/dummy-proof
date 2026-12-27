@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { changedIn } from './amendments.ts';
+import { awaySince, nextWithout, putAside } from './away.ts';
 import { breakdownOf, rangeOf, recordsFolder } from './breakdown.ts';
 import { type BoxTemplate, fileOf } from './checklist.ts';
 import { marked, notCommitted, others, restore } from './commits.ts';
@@ -70,7 +71,7 @@ export interface Went {
 /**
  * Goes on with the range: ends the batch at work once its gate is open, and starts the next one. No signature is asked
  * between the two: the person signs the stages. A question that waits for them holds the range, until the agent has the
- * answer.
+ * answer. While they are away, it only holds the batches that need the answer.
  */
 export async function goOn(project: Project, checklist: () => Promise<BoxTemplate[]>): Promise<Went> {
   return alone(project.root, async () => {
@@ -83,14 +84,31 @@ export async function goOn(project: Project, checklist: () => Promise<BoxTemplat
       state = await finish(project, state, batch.id);
       went.finished = batch.id;
     }
-    const [id, ...next] = state.next ?? [];
-    if (!id) return went;
-    // A change of decision that waits for them can be about the next batch.
-    if ((await pendingOf(project)).some((one) => 'id' in one || 'change' in one)) return went;
+    if (!state.next?.length) return went;
     // Answered, and the agent does not know it yet: the batch would start without the answer.
     if ((await untold(project)).length > 0) return went;
+    // A change of decision that waits for them can be about the next batch.
+    const isHeld = async () => (await pendingOf(project)).some((one) => 'id' in one || 'change' in one);
+    let id = state.next[0];
+    if (await awaySince(project)) id = await nextWithout(project, state);
+    else if (await isHeld()) return went;
+    if (!id) return went;
+    const next = state.next.filter((one) => one !== id);
     await start(project, { ...state, next }, id, await checklist());
     return { ...went, started: id };
+  });
+}
+
+/** While the person is away, another batch of the range takes the place of the one that waits for their answer. */
+export async function setAside(
+  project: Project,
+  checklist: () => Promise<BoxTemplate[]>,
+): Promise<{ aside: string; started: string }> {
+  return alone(project.root, async () => {
+    const boxes = await checklist();
+    const { aside, next, state } = await putAside(project);
+    await start(project, state, next, boxes);
+    return { aside, started: next };
   });
 }
 

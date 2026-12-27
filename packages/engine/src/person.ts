@@ -25,6 +25,7 @@ import { personFile } from './words.ts';
 export { acceptRecords, refuseChange } from './acceptance.ts';
 export { type Pictured, type Pin, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
+export { comeBack, stepAway } from './away.ts';
 export { keepBrief, type Piece } from './brief.ts';
 export {
   type Choice,

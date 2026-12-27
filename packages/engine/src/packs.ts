@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { agreementOf, commandsToAgree } from './agreements.ts';
+import { type Channels, isChannel } from './channels.ts';
 import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Expected, isPattern, longestRun } from './expected.ts';
@@ -41,6 +42,8 @@ export interface Pack {
   documents: KitTemplate[];
   /** The programs that can say that a workaround has nothing to wait for any more. They only read. */
   lookups: Lookups;
+  /** The programs that can tell the person, away from this computer, that something waits for them. */
+  channels: Channels;
   /** Where its files are. */
   folder: string;
   /** The mark of all its files: changed, it is another pack, and the person takes it again. */
@@ -170,6 +173,18 @@ export async function readPack(asked: string): Promise<Pack> {
     }
     return given as unknown as Lookups;
   };
+  const channelsHere = async (): Promise<Channels> => {
+    const given = Object((await readData(folder, 'channels.yaml'))?.channels) as Record<string, unknown>;
+    for (const [id, one] of Object.entries(given)) {
+      const { label, command } = Object(one) as Record<string, unknown>;
+      checkTexts(label, `the channel ${checkName(id)}`);
+      if (!isChannel(command))
+        throw damaged(
+          `In the pack ${name}, the channel ${id} is given neither "{project}" nor "{text}", or more`,
+        );
+    }
+    return given as unknown as Channels;
+  };
   const files = await filesAt(folder, ['.']);
   const gates = files.flatMap((file) => /^gates\/([^/]+)\.yaml$/.exec(file)?.[1] ?? []);
   return {
@@ -185,6 +200,7 @@ export async function readPack(asked: string): Promise<Pack> {
     kit: await kitOf(),
     documents: await templatesOf((await readData(folder, 'documents.yaml'))?.files, 'the documents'),
     lookups: await lookupsHere(),
+    channels: await channelsHere(),
     folder,
     print: printOf(await treeOf(folder, files)),
   };

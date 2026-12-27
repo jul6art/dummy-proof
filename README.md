@@ -111,6 +111,9 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - several projects side by side, each with its own agent. A button writes from one to the other: your agent
   proposes the text, you change it, and only you send it. It arrives as information, never as an order. A
   project can have a window of its own, where its agent goes on;
+- an away mode: say that you leave, and the agent goes on with the batches that do not need your answer. Your phone
+  can tell you that something waits, through a channel that a pack of yours brings. The name of the project and one
+  sentence leave your computer, and nothing of what is asked;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
 
 ## Roadmap
@@ -118,7 +121,6 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 The first release is the smallest product that proves the whole chain on a real project: one agent,
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
-- an away mode, with a notification on your phone through a channel you choose;
 - a page of gauges, with costs measured stage by stage;
 - Codex, then other agents, checked one by one;
 - logos from an image provider of yours, next to the ones the agent draws;
