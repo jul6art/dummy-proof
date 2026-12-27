@@ -20,11 +20,11 @@ boxes:
       prints: '^Checked [1-9]\d* files? in '
   - id: coverage
     label:
-      en: The tests run each file of code the batch changed, except src/main.ts, which only starts the product
-      fr: Les tests exécutent chaque fichier de code changé par le lot, sauf src/main.ts, qui ne fait que démarrer le produit
+      en: The tests run each file of code the batch changed, except each main.ts, which only starts something
+      fr: Les tests exécutent chaque fichier de code changé par le lot, sauf chaque main.ts, qui ne fait que démarrer quelque chose
     expects:
       type: coverage
       command: [npx, --no, --, vitest, run, --coverage]
       lines: var/coverage/lcov.info
-      of: ["**/*.{ts,tsx,mts,cts}"]
-      except: ["**/*.d.{ts,mts,cts}", "**/*.config.{ts,mts,cts}", src/main.ts]
+      of: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"]
+      except: ["**/*.d.{ts,mts,cts}", "**/*.config.{ts,mts,cts,js,mjs,cjs}", "src/**/main.{ts,tsx}"]

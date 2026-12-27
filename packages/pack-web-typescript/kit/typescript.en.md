@@ -18,10 +18,13 @@ a newer one is a change like any other, with the suite green after it.
 ## The rules
 
 - Node runs the TypeScript as it is: an import names its file with its `.ts`, and no `enum` nor `namespace` is there.
-- `src/main.ts` starts the product, at `http://localhost:3000`, and does nothing else: no test runs it.
+- `src/main.ts` starts the product, at `http://localhost:3000`, and does nothing else: no test runs it. What starts by
+  itself elsewhere, in a page or in a worker, has a `main.ts` too, in its own folder: `src/page/main.ts`.
+- What only a page has, as `document`, is given to a function by its `main.ts`: a test gives it another one.
 - A test is beside its file, as `src/<name>.test.ts`, or in `tests/`. The acceptance tests are in `tests/acceptance/`, in a
   folder for each batch.
-- Each file of code that a batch changes is run by a test. One that only has types has no line to run.
+- Each file of code that a batch changes is run by a test: one of its functions at least, since to load it is not enough. A
+  file that only has types has no line to run.
 - No `any`, no `as` to have a mistake go away, no line that has a tool look elsewhere without its reason beside it.
 - The person accepts the acceptance tests before the code is there: neither the types nor the format asks for a change in
   them.

@@ -7,8 +7,8 @@ export default defineConfig({
     outputFile: { junit: 'var/junit.xml' },
     coverage: {
       // A file that no test reads is there too, with no line that ran.
-      include: ['**/*.{ts,tsx,mts,cts}'],
-      exclude: ['**/*.config.*', '**/*.d.*'],
+      include: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+      exclude: ['**/*.config.*', '**/*.d.*', 'dist', 'var'],
       reporter: ['text-summary', 'lcovonly'],
       reportsDirectory: 'var/coverage',
       // The tests of the batches to come are red until their code is there.

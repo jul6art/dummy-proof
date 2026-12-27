@@ -19,10 +19,12 @@ depuis : une version plus récente est un changement comme un autre, avec la sui
 
 - Node exécute le TypeScript tel quel : un import nomme son fichier avec son `.ts`, et il n'y a ni `enum` ni `namespace`.
 - `src/main.ts` démarre le produit, à l'adresse `http://localhost:3000`, et ne fait rien d'autre : aucun test ne l'exécute.
+  Ce qui démarre seul ailleurs, dans une page ou un worker, a aussi son `main.ts`, dans son dossier : `src/page/main.ts`.
+- Ce que seule une page possède, comme `document`, est donné à une fonction par ce `main.ts` : un test lui en donne un autre.
 - Un test est à côté de son fichier, `src/<nom>.test.ts`, ou dans `tests/`. Les tests d'acceptation sont dans
   `tests/acceptance/`, dans un dossier par lot.
-- Chaque fichier de code changé par un lot est exécuté par un test. Un fichier qui n'a que des types n'a aucune ligne à
-  exécuter.
+- Chaque fichier de code changé par un lot est exécuté par un test : au moins une de ses fonctions, le charger ne suffit
+  pas. Un fichier qui n'a que des types n'a aucune ligne à exécuter.
 - Pas de `any`, pas de `as` pour faire taire une erreur, pas de ligne qui détourne un outil sans sa raison à côté.
 - La personne accepte les tests d'acceptation avant que leur code existe : ni les types ni le format ne demandent de les
   changer.

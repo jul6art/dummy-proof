@@ -184,7 +184,12 @@ it('takes a project through its first batch, with the real tools', async () => {
 
   expect(await said('acceptance-red')).toBe('passed');
   // Code that does what it should, and that is not right for all that: each box says no.
-  await write(project, 'src/day.ts', day.replace('to - from', 'to - from as any'));
+  // It loads the file beside it, and no test has a function of that one run.
+  await write(
+    project,
+    'src/day.ts',
+    `import './hour.ts';\n\n${day.replace('to - from', 'to - from as any')}`,
+  );
   await write(project, 'src/hour.ts', 'export const minutes = (hours: number): string => hours * 60;\n');
   expect(await said('acceptance-tests')).toBe('passed');
   expect(await said('types')).toMatchObject({ reason: 'exit-code' });
@@ -198,9 +203,10 @@ it('takes a project through its first batch, with the real tools', async () => {
     'src/hour.test.ts',
     "import { expect, it } from 'vitest';\nimport { minutes } from './hour.ts';\n\nit('has minutes', () => {\n  expect(minutes(2)).toBe(120);\n});\n",
   );
-  // A file of types has no line to run, and the one that starts the product is run by no test.
+  // A file of types has no line to run, and the ones that start something are run by no test.
   await write(project, 'src/slot.ts', 'export type Slot = { from: number; to: number };\n');
   await write(project, 'src/main.ts', "import { hours } from './day.ts';\n\nconsole.log(hours(8, 18));\n");
+  await write(project, 'src/worker/main.ts', "console.log('at work');\n");
   await write(project, 'docs/handoff.md', '# Handoff\n\nThe batch day is over, week comes next.\n');
   await setScreens(project, []);
   await setWorkarounds(project, []);

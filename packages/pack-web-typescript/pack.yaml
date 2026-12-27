@@ -8,7 +8,7 @@ description:
 # The person takes these ones, or says something else. Each command still waits for their agreement.
 usual:
   code: [src, tests, package.json, package-lock.json, tsconfig.json, biome.json, vitest.config.ts]
-  testFiles: [tests, "src/**/*.test.ts"]
+  testFiles: [tests, "src/**/*.test.ts", "src/**/*.test.tsx"]
   acceptance: tests/acceptance/{batch}/
   testCommand: [npm, test]
   testReport: var/junit.xml
