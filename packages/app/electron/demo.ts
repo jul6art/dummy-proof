@@ -6,18 +6,30 @@ import { isLoopback } from './preview-rules.ts';
 
 const longest = 1_000;
 
+/** Asked every few seconds, the system is not to look for the same name each time: it can be on the network. */
+const kept = 60_000;
+const known = new Map<string, { until: number; places: Promise<string[]> }>();
+
+/** Where a name leads, when it is only on this computer. */
+function placesOf(host: string): Promise<string[]> {
+  const now = performance.now();
+  const before = known.get(host);
+  if (before && before.until > now) return before.places;
+  const places = lookup(host, { all: true }).then(
+    (found) => (found.every(({ address }) => isLoopback(address)) ? found.map(({ address }) => address) : []),
+    () => [],
+  );
+  known.set(host, { until: now + kept, places });
+  return places;
+}
+
 /** Whether something listens at this address, on this computer. Nothing is asked of it, and no other machine is reached. */
 async function answers(address: string): Promise<boolean> {
   const { protocol, hostname, port } = new URL(address);
   const host = hostname.replace(/^\[|\]$/g, '');
   // A browser keeps these on this computer by itself, and the system does not know all of them.
   const isNamed = /(^|\.)localhost$/.test(host);
-  const places = isNamed ? ['127.0.0.1', '::1'] : isLoopback(host) ? [host] : [];
-  if (places.length === 0) {
-    const found = await lookup(host, { all: true }).catch(() => []);
-    if (found.length === 0 || !found.every((one) => isLoopback(one.address))) return false;
-    places.push(...found.map((one) => one.address));
-  }
+  const places = isNamed ? ['127.0.0.1', '::1'] : isLoopback(host) ? [host] : await placesOf(host);
   const all = await Promise.all(
     places.map(
       (one) =>

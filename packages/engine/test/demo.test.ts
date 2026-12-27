@@ -68,6 +68,8 @@ describe('the addresses and the accounts of demonstration', () => {
       { password: real },
       { login: 'somebody@company.com' },
       { role: 'somebody@company.com' },
+      { password: 'somebody@company.com' },
+      { login: 'somebody＠company.com' },
       { demo: false },
       { demo: undefined },
       { password: '' },
@@ -85,6 +87,9 @@ describe('the addresses and the accounts of demonstration', () => {
       expect(await text(project, 'journal.jsonl')).not.toContain(one);
     for (const login of ['a@example.com', 'a@clinic.example', 'a@clinic.test', 'a@localhost'])
       await setDemo(project, { addresses, accounts: [{ ...accounts[0], login }] });
+    // The sign is one like the others in a password.
+    for (const password of ['test-P@ss-1', 'test@1', 'test-one@clinic.test'])
+      await setDemo(project, { addresses, accounts: [{ ...accounts[0], password }] });
   });
 
   it('have each a name of their own', async () => {

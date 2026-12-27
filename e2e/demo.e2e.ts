@@ -15,7 +15,7 @@ test.afterEach(() => {
 });
 
 /** A product where one signs in, that remembers who by a cookie. In place, its page signs in by itself and stays there. */
-async function product(isInPlace: boolean): Promise<{ port: number; stop: () => void }> {
+async function product(isInPlace: boolean): Promise<{ port: number; entered: string[]; stop: () => void }> {
   const page = (body: string) =>
     `<!doctype html><title>Clinic</title><meta name="viewport" content="width=device-width"><body>${body}`;
   const form = `<form method="post" action="/enter"><label>Email <input name="email" type="email"></label>
@@ -25,11 +25,17 @@ async function product(isInPlace: boolean): Promise<{ port: number; stop: () => 
     const body = new URLSearchParams(new FormData(event.target));
     document.body.innerHTML = await (await fetch('/enter', { method: 'POST', body })).text();
   });</script>`;
+  const entered: string[] = [];
   const server = createServer(async (request, response) => {
     const parts: Buffer[] = [];
     for await (const part of request) parts.push(part as Buffer);
+    if (request.url === '/away') {
+      const location = `http://shop.example:${(server.address() as AddressInfo).port}/login`;
+      return void response.writeHead(302, { location }).end();
+    }
     if (request.url === '/enter') {
       const given = new URLSearchParams(Buffer.concat(parts).toString());
+      entered.push(String(given));
       const isRight = given.get('password') === `test-${given.get('email')?.split('@')[0]}-1`;
       const cookie = isRight ? { 'set-cookie': `who=${given.get('email')}; Path=/; HttpOnly` } : {};
       return void response.writeHead(303, { location: '/', ...cookie }).end();
@@ -45,11 +51,17 @@ async function product(isInPlace: boolean): Promise<{ port: number; stop: () => 
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return {
     port: (server.address() as AddressInfo).port,
+    /** What was sent to it to sign in. */
+    entered,
     stop: () => void server.close().closeAllConnections(),
   };
 }
 
-async function open(settings: Settings): Promise<{ app: ElectronApplication; window: Page; path: string }> {
+/** `allowed`: the other machines that the person said yes to. */
+async function open(
+  settings: Settings,
+  allowed: string[] = [],
+): Promise<{ app: ElectronApplication; window: Page; path: string }> {
   const [data, path] = [test.info().outputPath('data'), test.info().outputPath('work', 'clinic')];
   for (const folder of [data, path]) await mkdir(folder, { recursive: true });
   const label = { en: 'The brief', fr: 'Le brief' };
@@ -57,9 +69,10 @@ async function open(settings: Settings): Promise<{ app: ElectronApplication; win
   await createProject(path, { documents: 'local', checklist: [box] });
   const known = [{ path, name: 'clinic', lastOpened: '2026-01-09T00:00:00.000Z' }];
   await writeFile(join(data, 'projects.json'), JSON.stringify(known));
-  // A browser knows this name by itself. Here, no name is one that is not said.
+  await writeFile(join(data, 'sites.json'), JSON.stringify({ [path]: allowed }));
+  // A browser knows the first name by itself. Here, no name is one that is not said.
   const network = [
-    '--host-resolver-rules=MAP clinic.localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+    '--host-resolver-rules=MAP clinic.localhost 127.0.0.1, MAP *.example 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
   ];
   const app = await launch(data, { settings, network });
   const window = await app.firstWindow();
@@ -170,3 +183,43 @@ for (const [theme, language] of [
     await quit(app);
   });
 }
+
+test('a password goes in no page of another machine, even one that the product leads to', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const { port, entered } = await product(false);
+  const { app, window } = await open({ theme: 'dark', language: 'en' }, ['shop.example']);
+  const site = `http://clinic.localhost:${port}/`;
+  await say(window, {
+    call: 'demo_set',
+    input: {
+      addresses: [{ name: 'The site', address: site }],
+      accounts: [{ role: 'Patient', login: 'patient@example.test', password: 'test-patient-1', demo: true }],
+      signIn: [{ address: `${site}away`, login: 'Email', password: 'Password', press: 'Log in' }],
+    },
+  });
+  await window.getByRole('tab', { name: 'Addresses' }).click({ timeout: 20_000 });
+  const page = window.locator('dp-demo-page');
+  await page
+    .getByRole('group', { name: 'Patient', exact: true })
+    .getByRole('button', { name: 'Sign in', exact: true })
+    .click();
+  // The form is there, on the other machine, and stays empty.
+  await expect.poll(async () => (await shown(app)).join()).toContain('Log in');
+  await expect(page.getByRole('alert')).toContainText('Patient', { timeout: 20_000 });
+  const [filled] = await app.evaluate(({ BrowserWindow, WebContentsView }) => {
+    const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? [];
+    return Promise.all(
+      views
+        .filter((view) => view instanceof WebContentsView)
+        .slice(-2)
+        .map((view) =>
+          (view as Electron.WebContentsView).webContents.executeJavaScript(
+            `location.hostname + [...document.querySelectorAll('input')].map((one) => one.value).join()`,
+          ),
+        ),
+    );
+  });
+  expect(filled).toBe('shop.example,');
+  expect(entered).toEqual([]);
+  await quit(app);
+});

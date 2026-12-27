@@ -6,6 +6,9 @@ import { createProject, demoOf, type Project, setDemo } from '@dummy-proof/engin
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { actOnDemo, checkDemoAct, demoSeen } from '../electron/demo.ts';
 
+const lookup = vi.hoisted(() => vi.fn());
+vi.mock('node:dns/promises', () => ({ lookup }));
+
 const box = {
   id: 'brief',
   label: { en: 'The brief', fr: 'Le brief' },
@@ -51,6 +54,18 @@ it('has them once something answers there, without their passwords', async () =>
       canSignIn: false,
     });
   }
+  // A name that leads here, and another one that also leads elsewhere. The system is asked once.
+  lookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+  await set(`http://clinic.test:${port}/`);
+  for (let i = 0; i < 3; i++) expect((await demoSeen(project))?.isUp).toBe(true);
+  expect(lookup).toHaveBeenCalledTimes(1);
+  lookup.mockResolvedValue([
+    { address: '127.0.0.1', family: 4 },
+    { address: '192.0.2.1', family: 4 },
+  ]);
+  await set(`http://shared.test:${port}/`);
+  expect((await demoSeen(project))?.isUp).toBe(false);
+  lookup.mockRejectedValue(new Error('ENOTFOUND'));
   // A name that leads nowhere on this computer.
   await set(`http://nobody-has-this.test:${port}/`);
   expect((await demoSeen(project))?.isUp).toBe(false);

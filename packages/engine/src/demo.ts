@@ -56,11 +56,16 @@ function checkAddress(value: unknown): string {
   return url.href;
 }
 
-/** What nobody has to read is not repeated in the refusal: it goes in the terminal, and in what the agent keeps. */
-function checkWords(values: string[]): void {
-  if (
-    values.some((value) => [...value.matchAll(/@([\w.-]+)/g)].some(([, domain = '']) => !isOfNobody(domain)))
-  )
+/**
+ * What nobody has to read is not repeated in the refusal: it goes in the terminal, and in what the agent keeps. A password
+ * can have any sign in it: it is the address of somebody when it is one from end to end.
+ */
+function checkWords({ role, login, password }: { role: string; login: string; password: string }): void {
+  const domains = [role, login].flatMap((one) =>
+    [...one.normalize('NFKC').matchAll(/@([\w.-]+)/g)].map(([, domain = '']) => domain),
+  );
+  const [, last] = /^[^\s@]+@([\w-]+(?:\.[\w-]+)*\.[a-z]{2,})$/i.exec(password.normalize('NFKC')) ?? [];
+  if ([...domains, ...(last ? [last] : [])].some((domain) => !isOfNobody(domain)))
     throw new EngineError(
       'secret',
       'An account has the address of somebody: use one that nobody has, like "admin@example.test"',
@@ -87,7 +92,7 @@ function checkDemo(given: { addresses?: unknown; accounts?: unknown; signIn?: un
       throw damaged('An account has a role, a login and a password');
     if (demo !== true)
       throw damaged('Only an account of demonstration has a place here: say so with "demo": true');
-    checkWords([role, login, password]);
+    checkWords({ role, login, password });
     return { role, login, password, demo } as const;
   });
   checkNames(
