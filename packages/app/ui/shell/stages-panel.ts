@@ -12,7 +12,7 @@ import {
 import type { Checklist, Expected, Place } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
-import { StageRail, stages } from '../kit/stage-rail';
+import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { summaryOf } from '../text/proofs';
@@ -36,7 +36,7 @@ const isOfRecord = (expects: Expected): boolean =>
   template: `
     <dp-card class="eight gates-stages">
       <h2 class="overline">{{ 'project.stages' | t }}</h2>
-      <dp-stage-rail class="rail-down" [current]="stage()" [shown]="picked() ?? stage()" (pick)="choose($event)" />
+      <dp-stage-rail class="rail-down" [current]="rail()" [shown]="picked() ?? stage()" (pick)="choose($event)" />
       <p class="stage-cost" [title]="'gauges.cost.about' | t">{{ cost(picked() ?? stage()) }}</p>
     </dp-card>
     <dp-card class="gate">
@@ -170,6 +170,8 @@ export class StagesPanel {
   readonly path = input.required<string>();
   /** Where the project is. */
   readonly stage = input.required<number>();
+  readonly isDelivered = input(false);
+  protected readonly rail = computed(() => railOf({ stage: this.stage(), isDelivered: this.isDelivered() }));
   /** The person wants to read what a box asks them to sign. */
   readonly read = output<{ place: Place; box: string }>();
   /** They want to see what the agent proposes. */

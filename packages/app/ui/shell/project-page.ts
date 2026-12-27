@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import type { Connections, Place, Project, ReadingFor } from '../../electron/api';
 import { Button } from '../kit/button';
-import { StageRail, stages } from '../kit/stage-rail';
+import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
@@ -150,6 +150,7 @@ import { afterOf, Workbench } from './workbench';
             [attr.aria-label]="'tabs.stages' | t"
             [path]="project().path"
             [stage]="progress.stage"
+            [isDelivered]="progress.isDelivered === true"
             (read)="toSign.set($event)"
             (look)="isChoosing.set(true)"
             (records)="isReading.set(true)"
@@ -220,7 +221,7 @@ import { afterOf, Workbench } from './workbench';
                 @if (!isWhere()) {
                   <dp-card class="eight">
                     <h2 class="overline">{{ 'project.stages' | t }}</h2>
-                    <dp-stage-rail class="rail-down" [current]="progress.stage" />
+                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" />
                   </dp-card>
                 }
                 @if (workbench.start(); as start) {
@@ -255,6 +256,7 @@ export class ProjectPage {
   readonly project = input.required<Project>();
   protected readonly workbench = inject(Workbench);
   protected readonly stage = computed(() => stages[this.project().progress?.stage ?? 0] ?? 'stage.kickoff');
+  protected readonly railOf = railOf;
   protected readonly active = signal('session');
   /** The person answers the agent, in the place of its terminal. */
   protected readonly isAsking = signal(false);

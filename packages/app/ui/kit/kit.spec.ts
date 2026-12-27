@@ -5,7 +5,7 @@ import { Box, type BoxState } from './box';
 import { Button } from './button';
 import { Choices, Field, Slider, Toggle } from './inputs';
 import { Meter } from './meter';
-import { StageRail } from './stage-rail';
+import { railOf, StageRail } from './stage-rail';
 import { Badge, Card, Chip } from './surfaces';
 import { Tabs } from './tabs';
 
@@ -217,6 +217,22 @@ describe('the rail of the eight stages', () => {
     expect(all(element, '.segment')).toHaveLength(8);
     expect(all(element, '.segment-done')).toHaveLength(2);
     expect(all(element, '.segment-current')).toHaveLength(1);
+  });
+
+  it('has nothing left to do once the project is delivered', () => {
+    @Component({
+      imports: [StageRail],
+      template: '<dp-stage-rail short [current]="current" /><dp-stage-rail [current]="current" />',
+    })
+    class Host {
+      protected readonly current = railOf({ stage: 7, isDelivered: true });
+    }
+    const { element } = show(Host);
+    expect(one(element, '[role=img]').getAttribute('aria-label')).toBe('Delivered');
+    expect(all(element, '.segment-done')).toHaveLength(8);
+    expect(all(element, '.unseen').map((word) => word.textContent)).toEqual(Array(8).fill('Done'));
+    expect(element.querySelector('[aria-current=step]')).toBeNull();
+    expect(railOf({ stage: 7 })).toBe(7);
   });
 });
 

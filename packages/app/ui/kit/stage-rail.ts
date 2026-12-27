@@ -15,6 +15,10 @@ export const stages: readonly PlainKey[] = [
   'stage.showcase',
 ];
 
+/** The stage that a rail shows as the one at work: once the project is delivered, the last one is behind it. */
+export const railOf = ({ stage, isDelivered }: { stage: number; isDelivered?: boolean }): number =>
+  isDelivered ? stages.length : stage;
+
 /** Where a project is among the eight stages: their names, or eight segments when `short`. */
 @Component({
   selector: 'dp-stage-rail',
@@ -84,7 +88,7 @@ export class StageRail {
   private readonly translator = inject(Translator);
   protected readonly sentence = computed(() => {
     const name = stages[this.current()];
-    if (!name) return '';
+    if (!name) return this.translator.text('project.delivered');
     return this.translator.text('project.stage', { n: this.current(), stage: this.translator.text(name) });
   });
 }

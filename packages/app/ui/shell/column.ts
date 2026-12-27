@@ -3,7 +3,7 @@ import type { Project, Signal } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
 import { Mark } from '../kit/mark';
-import { StageRail, stages } from '../kit/stage-rail';
+import { railOf, StageRail, stages } from '../kit/stage-rail';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
 import { Alerts } from './alerts';
@@ -42,7 +42,7 @@ import { Workbench } from './workbench';
                     <span class="project-mark" [class.project-mark-bad]="mark === 'blocked'">{{ marks[mark] | t }}</span>
                   }
                   <span class="project-where">{{ where(project) }}</span>
-                  <dp-stage-rail short [current]="progress.stage" />
+                  <dp-stage-rail short [current]="railOf(progress)" />
                 </button>
               } @else {
                 <div class="project project-missing" [title]="project.path">
@@ -113,6 +113,7 @@ export class Column {
   protected readonly preferences = inject(Preferences);
   protected readonly workbench = inject(Workbench);
   protected readonly search = signal('');
+  protected readonly railOf = railOf;
   protected readonly shown = computed(() => {
     const words = this.search().trim().toLocaleLowerCase();
     return this.workbench.projects()?.filter(({ name }) => name.toLocaleLowerCase().includes(words));
