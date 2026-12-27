@@ -79,9 +79,18 @@ export function changesIn(patch: string): Change[] {
   return changes;
 }
 
+/** The folder that a command goes to before it gives its patch: the names in it are from there. */
+function folderBefore(command: string, cwd: string): string {
+  const [before = ''] = command.split('*** Begin Patch');
+  const moves = before.matchAll(/(?:^|[\s;&|({])cd\s+(?:--\s+)?(?:"([^"]*)"|'([^']*)'|([^\s;&|)]+))/g);
+  return [...moves].reduce(
+    (from, [, ...to]) => resolve(from, to.find((one) => one !== undefined) ?? ''),
+    cwd,
+  );
+}
+
 /** The files of a patch, each as a tool that writes one file. */
-async function writesIn(input: HookInput, patch: string): Promise<HookInput[]> {
-  const cwd = String(input.cwd);
+async function writesIn(input: HookInput, patch: string, cwd = String(input.cwd)): Promise<HookInput[]> {
   return Promise.all(
     changesIn(patch).map(async ({ path, after }) => {
       const file = resolve(cwd, path);
@@ -110,7 +119,8 @@ export async function eventsOf(input: HookInput): Promise<HookInput[]> {
   const one = { ...input, tool_name: name };
   // The shell applies a patch too, that it is given.
   const isPatch = name === 'Bash' && typeof command === 'string' && command.includes('*** Begin Patch');
-  return isPatch ? [...(await writesIn(input, command)), one] : [one];
+  if (!isPatch) return [one];
+  return [...(await writesIn(input, command, folderBefore(command, String(input.cwd)))), one];
 }
 
 /** The answer in the words of Codex, or nothing: a permission that is only given again is none of its answers. */

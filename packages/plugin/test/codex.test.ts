@@ -110,6 +110,28 @@ describe('a patch', () => {
         '"src/a.js"',
       );
   });
+
+  it('is read from the folder that the command goes to before it', async () => {
+    const project = await start();
+    const { command } = patch('*** Add File: history.md', '+# The idea');
+    const given = (before: string) =>
+      whyOf(use(project, 'Bash', { command: `${before}apply_patch <<'EOF'\n${command}\nEOF` }));
+    expect(given('')).toContain('"history.md"');
+    for (const before of [
+      'cd docs && ',
+      'cd "docs"; ',
+      "cd 'docs'\n",
+      'cd . && cd docs && ',
+      `cd ${project.root}/docs && `,
+    ])
+      expect(given(before), before).toBe('');
+    expect(given('cd src && ')).toContain('"src/history.md"');
+    // The folder of a patch is said before it, and not in what it writes.
+    const text = patch('*** Add File: history.md', '+cd docs && ls').command;
+    expect(whyOf(use(project, 'Bash', { command: `apply_patch <<'EOF'\n${text}\nEOF` }))).toContain(
+      '"history.md"',
+    );
+  });
 });
 
 describe('the other events', () => {
