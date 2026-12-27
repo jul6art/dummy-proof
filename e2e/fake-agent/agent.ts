@@ -6,7 +6,8 @@
 //   and what an agent does with the plugin of its command line, see act()
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { type Outcome, Plugin } from './plugin.ts';
 
@@ -62,7 +63,11 @@ async function act(step: Record<string, unknown>): Promise<string> {
       step.use,
     );
     if (outcome.refused !== undefined) return told(outcome, '');
-    if (step.use === 'Write') await writeFile(String(input.file_path), String(input.content));
+    if (step.use === 'Write') {
+      // The real one makes the folders of the file.
+      await mkdir(dirname(String(input.file_path)), { recursive: true });
+      await writeFile(String(input.file_path), String(input.content));
+    }
     if (step.use === 'Bash') execSync(String(input.command), { stdio: 'ignore' });
     // Nobody is started: it says with what one would have been.
     if (step.use === 'Agent') return `started ${JSON.stringify(outcome.input ?? input)}`;
