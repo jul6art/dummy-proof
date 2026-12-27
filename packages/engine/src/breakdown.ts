@@ -244,7 +244,10 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
   const replacing = (said: string, path: string) => numbered(/\d+/.exec(said)?.[0], path);
   /** The records that replace one of its decisions, by the end of its status. */
   const inPart = (said: string, path: string) =>
-    [...said.matchAll(partOf)].flatMap(([, number]) => numbered(number, path) ?? []).filter(isAcceptedNow);
+    // What a refusal says is why, in the words of the person.
+    (refused.has(path) ? [] : [...said.matchAll(partOf)])
+      .flatMap(([, number]) => numbered(number, path) ?? [])
+      .filter(isAcceptedNow);
   return Promise.all(
     paths.map(async (path) => {
       const text = (await read(root, path)) ?? '';

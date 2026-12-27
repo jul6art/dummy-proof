@@ -356,7 +356,7 @@ describe('a change of decision that the person refuses', () => {
     await refuse(project);
     expect(await goOn(project, next)).toEqual({});
     expect(await untold(project)).toEqual([
-      { id: 'refuse-0009', refused: { record: change, reason: said1 } },
+      { id: 'refuse-0009-time-zones', refused: { record: change, reason: said1 } },
     ]);
     await noteTold(project, await untold(project));
     expect(await untold(project)).toEqual([]);
@@ -394,6 +394,32 @@ describe('a change of decision that the person refuses', () => {
     expect(await recordAt(project, change)).toMatchObject({ status: 'refused', reason: said1 });
   });
 
+  it('has a reason that hides nothing, and that replaces no decision', async () => {
+    const project = await developed('base');
+    await write(project, change, said({}));
+    await refuse(project, `<details><summary>no</summary> 3 < 4, superseded in part by ADR-0001`);
+    expect(await read(project, change)).toContain(
+      ': &lt;details>&lt;summary>no&lt;/summary> 3 < 4, superseded in part by ADR-0001',
+    );
+    const record = await recordAt(project, change);
+    expect(record).toMatchObject({ status: 'refused' });
+    expect(record?.replacedBy ?? []).toEqual([]);
+  });
+
+  it('is said to the agent each time, even for two records of the same number', async () => {
+    const project = await developed('base');
+    const other = change.replace('time-zones', 'another-way');
+    await write(project, change, said({ Reopens: '`base`' }));
+    await write(project, other, said({ Reopens: '`base`' }));
+    // One after the other: each one has its own reason.
+    const both = await marks(project, change, other);
+    await expect(refuseChange(project, both, why)).rejects.toThrow('One change of decision');
+    await refuse(project);
+    await noteTold(project, await untold(project));
+    await refuseChange(project, await marks(project, other), 'Nor this one');
+    expect(await untold(project)).toMatchObject([{ refused: { record: other, reason: 'Nor this one' } }]);
+  });
+
   it('takes with it the records that it alone brings, as the person read them', async () => {
     const project = await developed('base');
     const zones = 'docs/adr/0010-zones.md';
@@ -403,11 +429,29 @@ describe('a change of decision that the person refuses', () => {
       zones,
       ((await read(project, recordOf('notes'))) ?? '').replace(/Accepted — \S+/, 'Proposed'),
     );
-    await expect(refuse(project)).rejects.toMatchObject({ code: 'changed' });
+    await expect(refuse(project)).rejects.toThrow('does not come with these records');
     await expect(refuse(project, why, zones, recordOf('base'))).rejects.toMatchObject({ code: 'changed' });
     await refuse(project, why, zones);
     const refused = (await recordsOf(project)).filter(({ status }) => status === 'refused');
     expect(refused.map(({ path }) => path)).toEqual([change, zones]);
+    expect(await amendmentsOf(project)).toEqual([]);
+  });
+
+  it('leaves the records that another change brings too', async () => {
+    const project = await developed('base');
+    const [zones, other] = ['docs/adr/0010-zones.md', 'docs/adr/0011-more-zones.md'];
+    const adds = { Adds: '`zones` (ADR-0010, needs `base`)' };
+    await write(project, change, said(adds));
+    await write(project, other, said(adds).replace('ADR-0009', 'ADR-0011'));
+    const record = (await read(project, recordOf('notes'))) ?? '';
+    await write(project, zones, record.replace(/Accepted — \S+/, 'Proposed'));
+    await refuse(project);
+    const statuses = (await recordsOf(project)).map(({ path, status }) => [path, status]);
+    expect(statuses).toContainEqual([change, 'refused']);
+    expect(statuses).toContainEqual([zones, 'proposed']);
+    expect(await amendmentsOf(project)).toMatchObject([{ path: other, brings: [zones] }]);
+    // The last one takes it along.
+    await refuseChange(project, await marks(project, other, zones), why);
     expect(await amendmentsOf(project)).toEqual([]);
   });
 

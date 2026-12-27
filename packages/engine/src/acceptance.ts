@@ -1,5 +1,6 @@
 // What the person does with the decision records: the plugin has no way here.
 import { rm } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { parseDocument, stringify } from 'yaml';
 import { type Amendment, amendmentsOf, boxForSpecs, type Changed, partsOfSpecs } from './amendments.ts';
 import { type DecisionRecord, recordsOf, statusLine } from './breakdown.ts';
@@ -219,8 +220,8 @@ export async function refuseChange(
       throw new EngineError('changed', `${change.path} does not come with these records`);
     const all = new Map((await recordsOf(project)).map((one) => [one.path, one]));
     const day = new Date().toISOString().slice(0, 10);
-    // A comment that opens in it would hide the rest of the record.
-    const words = reason.replaceAll('<!--', '&lt;!--');
+    // A comment or a tag that opens in it would hide the rest of the record.
+    const words = reason.replace(/<(?=[a-z/!?])/gi, '&lt;');
     const say = (isFrench: boolean) =>
       isFrench ? `Refusée — ${day} : ${words}` : `Refused — ${day}: ${words}`;
     const texts = its.map((path) => {
@@ -235,7 +236,8 @@ export async function refuseChange(
         at: new Date().toISOString(),
         by: 'the person',
         act: 'refuse-change',
-        request: `refuse-${change.number}`,
+        // By its file: two of them can have the same number, and each refusal is said.
+        request: `refuse-${basename(change.path, '.md')}`,
         record: change.path,
         records: Object.fromEntries(await treeOf(root, its)),
         reason,
