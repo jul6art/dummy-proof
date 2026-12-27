@@ -12,6 +12,10 @@ export interface Files {
   env: Record<string, string>;
 }
 
+/** The name of a conversation, as the app makes them and as the agents say them. It goes on a command line. */
+export const isConversation = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(value);
+
 /** What the agent is asked to lead: a skill of the plugin, and what the person said of it on the launch screen. */
 export interface Lead {
   skill: string;
@@ -127,7 +131,7 @@ export const codex: Adapter = {
       ...hooks,
     ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
     // It names its conversations by itself: without the name of the last one, another begins.
-    const start = isResumed && current ? ['resume', current] : [];
+    const start = isResumed && isConversation(current) ? ['resume', current] : [];
     return [...start, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
   },
   wordsOf: fileOf,

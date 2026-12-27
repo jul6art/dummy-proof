@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
-import type { Adapter, Beginning, Files, Lead } from './adapters.ts';
+import { type Adapter, type Beginning, type Files, isConversation, type Lead } from './adapters.ts';
 import type { Installed } from './agent.ts';
 import type { Printed, SessionEvent, Size, Start } from './api.ts';
 
@@ -118,9 +118,6 @@ interface Session {
 
 /** A terminal as if nothing had been printed in it: the conversation is printed again by the one that goes on with it. */
 const blank = '\x1bc';
-/** The name of a conversation, as the app makes them and as the agent says them. */
-const isConversation = (value: unknown): value is string =>
-  typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(value);
 
 /** A terminal keeps ten thousand lines. */
 const mostKept = 2_000_000;

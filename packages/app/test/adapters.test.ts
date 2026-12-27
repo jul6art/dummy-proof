@@ -140,11 +140,11 @@ describe('the command line of Codex', () => {
     );
     // The name that the app gave it is none of its own.
     expect(codex.argumentsOf(files, 'some-id', true)).toEqual(usual);
-    expect(codex.argumentsOf(files, 'some-id', true, { current: 'its-own' })).toEqual([
-      'resume',
-      'its-own',
-      ...usual,
-    ]);
+    const current = '0198c2f4-7f0e-7c31-9f0a-3f1f5e0a9b7c';
+    expect(codex.argumentsOf(files, 'some-id', true, { current })).toEqual(['resume', current, ...usual]);
+    // It comes from a file: what is no name of a conversation could be an option.
+    for (const current of ['--dangerously-bypass-approvals-and-sandbox', '--last', 'its-own', ''])
+      expect(codex.argumentsOf(files, 'some-id', true, { current })).toEqual(usual);
   });
 });
 
