@@ -3366,6 +3366,27 @@ for (const [theme, language] of [
   });
 }
 
+test('a new session is for what the person has in mind: it does not lead the stage by itself', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const work = await realpath(await mkdtemp(join(tmpdir(), 'kickoff-')));
+  left.push(work);
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  await app.evaluate(({ dialog }, folder) => {
+    Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }) });
+  }, work);
+  await window.getByRole('textbox', { name: 'Your idea' }).fill('A booking tool for clinics');
+  await window.getByRole('textbox', { name: 'Your idea' }).press('Enter');
+  await expect(screen(window)).toContainText('begins with "/dummy-proof:kickoff"');
+  await tell(window, 'bye');
+  await window.getByRole('button', { name: 'New session' }).click();
+  await expect(window.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(screen(window)).toHaveText(/^ready\s*$/);
+  const { args } = await whereabouts(window, 1);
+  expect(args.slice(4)).toEqual(['--session-id', args[5]]);
+  await quit(app);
+});
+
 for (const theme of ['dark', 'light'] as const) {
   test(`a project is started, and its identity sheet fills in with the answers: ${theme}`, async () => {
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
