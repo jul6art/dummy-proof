@@ -1039,8 +1039,10 @@ export class Workspaces {
   private tell(path: string): Promise<void> {
     return this.inOrder(path, async () => {
       const project = await this.open(path);
-      const answers = project ? await untold(project) : [];
-      if (!project || answers.length === 0) return;
+      // Its turn first, then what is left to tell: read the other way, a turn that ends in between was told already.
+      if (!project || this.doing(path, await turnOf(project)) !== 'reading') return;
+      const answers = await untold(project);
+      if (answers.length === 0) return;
       if (await this.type(path, project, answers)) await noteTold(project, answers);
     });
   }
