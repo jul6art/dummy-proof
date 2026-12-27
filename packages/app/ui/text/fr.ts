@@ -1080,6 +1080,8 @@ export const fr: Catalogue = {
   'screens.failure.not-drawn': "La page n'a pas pu être dessinée.{about}",
   'delivery.title': 'Dossier de livraison',
   'delivery.about': 'Ce que vous montrez à un client : la preuve de ce qui a été fait.',
+  'delivery.key':
+    "Signé avec votre clé. Donnez-la par un autre moyen à la personne qui reçoit le dossier : elle pourra vérifier que rien n'y a changé.",
   'delivery.offline': "Il s'ouvre sans réseau, et personne ne l'a si vous ne le donnez pas.",
   'delivery.none': 'pas encore généré',
   'delivery.ready': 'prêt',

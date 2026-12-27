@@ -12,6 +12,7 @@ const en = {
   commit: 'Commit',
   'no-commit': 'This project has no repository.',
   made: 'Made on {at} by Dummy-Proof {product}, with {packs}.',
+  key: 'Signed by the person who made it, with the key {key}. With this key, that they can tell you by another way, the program tools/verify.ts of Dummy-Proof says whether one letter of this folder has changed.',
   contents: 'Contents',
   specs: 'The specs',
   signed: 'Signed by the person',
@@ -108,6 +109,7 @@ const fr: Record<Key, string> = {
   commit: 'Commit',
   'no-commit': "Ce projet n'a pas de dépôt.",
   made: 'Généré le {at} par Dummy-Proof {product}, avec {packs}.',
+  key: "Signé par la personne qui l'a fait, avec la clé {key}. Avec cette clé, qu'elle peut vous donner par un autre moyen, le programme tools/verify.ts de Dummy-Proof dit si une seule lettre de ce dossier a changé.",
   contents: 'Sommaire',
   specs: 'Les specs',
   signed: 'Signées par la personne',
@@ -514,7 +516,7 @@ export function pageOf(delivery: Delivery): string {
 <p>${t('about')}</p>
 <p>${commit ? `${t('commit')} <code>${esc(id)}</code> · ${esc(commit.subject)} · ${minute(commit.at)}` : t('no-commit')}</p>
 <p class="quiet">${t('made', { at: `${delivery.at.slice(0, 10)} ${delivery.at.slice(11, 16)} UTC`, product: delivery.product, packs })}</p>
-<ul class="totals">${totals.map(([count, name]) => `<li><strong>${count}</strong> ${name}</li>`).join('')}</ul>
+${delivery.key ? `<p class="quiet">${t('key', { key: delivery.key })}</p>\n` : ''}<ul class="totals">${totals.map(([count, name]) => `<li><strong>${count}</strong> ${name}</li>`).join('')}</ul>
 </header>
 <nav><h3>${t('contents')}</h3><ol>${sections.map(([key, name]) => `<li><a href="#${key}">${name}</a></li>`).join('')}</ol></nav>
 ${sections.map(([key, name, inside]) => `<section id="${key}">\n<h2>${name}</h2>\n${inside}\n</section>`).join('\n')}

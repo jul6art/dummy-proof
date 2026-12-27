@@ -1045,6 +1045,7 @@ export class Workspaces {
               at: made.at,
               brief: made.brief,
               ...(made.commit ? { commit: made.commit } : {}),
+              ...(made.key ? { key: made.key } : {}),
             },
           }
         : {}),

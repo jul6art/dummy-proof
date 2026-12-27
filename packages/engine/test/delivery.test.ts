@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   advance,
   ask,
@@ -8,6 +10,7 @@ import {
   confirmFinding,
   endReview,
   gateOf,
+  isSignedBy,
   lookOf,
   mockupsOf,
   noteModel,
@@ -26,12 +29,15 @@ import {
   setWorkarounds,
   startBatch,
   startReview,
+  strangersOf,
   toSign,
   untold,
+  useKeys,
   workaroundsOf,
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
+  answerStrangers,
   chooseMockups,
   type Delivery,
   deliveryOf,
@@ -48,7 +54,8 @@ import {
   takeScreens,
   waive,
 } from '@dummy-proof/engine/person';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installation } from './helpers/keys.ts';
 import { box, folder as emptyFolder, put, text } from './helpers/project.ts';
 import { agreeTo, git, node, repository, tests } from './helpers/repository.ts';
 
@@ -249,6 +256,102 @@ const page = (project: Project) => readFile(join(project.root, folder, 'index.ht
 const boxAt = async (project: Project, id = 'made') =>
   (await gateOf(project, place)).boxes.find((one) => one.id === id);
 const at0 = { ...made, at: '2026-12-27T01:02:03.000Z' };
+
+describe('the record that is signed', () => {
+  const ours = installation();
+  afterEach(() => useKeys(undefined));
+  /** Begun before the app signed anything: the person takes on what was there, then goes on. */
+  async function begun(): Promise<Project> {
+    const project = await delivered();
+    useKeys(ours);
+    const found = await strangersOf(project);
+    await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
+    return project;
+  }
+  const verifier = fileURLToPath(new URL('../../../tools/verify.ts', import.meta.url));
+  /** What somebody has who got the folder, with nothing else than Node. */
+  const verify = (at: string, ...key: string[]) => {
+    const { status, stdout } = spawnSync(process.execPath, [verifier, at, ...key], { encoding: 'utf8' });
+    return { status, said: stdout.trim() };
+  };
+
+  it('is looked at by anybody, without the project, and says when one letter has changed', async () => {
+    const project = await begun();
+    expect(await make(project)).toBeUndefined();
+    expect(await page(project)).toContain(`with the key ${ours.key}`);
+    expect(await prove(project, place, 'made')).toMatchObject({ passed: true });
+    const given = join(await emptyFolder(), 'given');
+    await cp(join(project.root, folder), given, { recursive: true });
+
+    const good = verify(given, ours.key);
+    expect(good.said).toContain('The record is as it was signed.');
+    expect(good.said).toMatch(
+      /What the person did: 0 signed at the time, \d+ from elsewhere, that they took on/,
+    );
+    expect(good.said).toContain('The key is the one you gave.');
+    expect(good.status).toBe(0);
+    expect(verify(given).said).toContain(`The key is ${ours.key}. Ask the person for theirs`);
+    expect(verify(given, installation().key)).toMatchObject({
+      status: 1,
+      said: expect.stringContaining('another key'),
+    });
+
+    const names = ['index.html', 'record.yaml', 'signatures.json', 'delivery-record.pdf'];
+    for (const name of names) {
+      const before = await readFile(join(given, name));
+      const after = Buffer.from(before);
+      after[after.length - 5] = (after[after.length - 5] ?? 0) ^ 1;
+      await writeFile(join(given, name), after);
+      expect(verify(given, ours.key), name).toMatchObject({ status: 1 });
+      await writeFile(join(project.root, folder, name), after);
+      expect(await prove(project, place, 'made'), name).toMatchObject({ reason: 'delivery-changed' });
+      for (const at of [given, join(project.root, folder)]) await writeFile(join(at, name), before);
+    }
+    expect(verify(given, ours.key).status).toBe(0);
+    await writeFile(join(given, 'more.html'), 'More');
+    expect(verify(given, ours.key)).toEqual({ status: 1, said: 'Not in the record: "more.html"' });
+    await rm(join(given, 'more.html'));
+    await rm(join(given, 'index.html'));
+    expect(verify(given, ours.key)).toEqual({ status: 1, said: 'Missing: "index.html"' });
+    expect(verify(await emptyFolder())).toMatchObject({
+      status: 1,
+      said: expect.stringContaining('not signed'),
+    });
+  });
+
+  it('says how many of the acts were signed at the time, and counts the others apart', async () => {
+    const at = await emptyFolder();
+    const signed = (line: object, { key, sign } = ours) => {
+      const said = { ...line, project: 'p', key };
+      return { ...said, signature: sign(JSON.stringify(said)) };
+    };
+    const act = { act: 'sign', place: { stage: 1 } };
+    const acts = [signed(act), { ...signed(act), place: { stage: 2 } }, signed(act, installation()), act];
+    const keep = (one: object) => writeFile(join(at, 'signatures.json'), JSON.stringify(one));
+    await keep(signed({ files: {}, acts }));
+    expect(verify(at, ours.key).said).toContain('1 signed at the time, 3 from elsewhere');
+    await keep(signed({ files: {}, acts: [signed(act)] }));
+    expect(verify(at, ours.key).said).toContain('What the person did: 1 signed at the time.');
+    await keep({ ...signed({ files: {}, acts }), acts: [] });
+    expect(verify(at, ours.key)).toMatchObject({ status: 1, said: expect.stringContaining('was changed') });
+    await keep([]);
+    expect(verify(at, ours.key).status).toBe(1);
+  });
+
+  it('shows what they signed, and nothing else of what they said', async () => {
+    const project = await begun();
+    await waive(project, place, 'made', 'For another day');
+    await make(project);
+    const said = JSON.parse(await readFile(join(project.root, folder, 'signatures.json'), 'utf8'));
+    expect(isSignedBy(said, ours.key)).toBe(true);
+    const acts = (said.acts as { act: string }[]).map(({ act }) => act);
+    expect(new Set(acts)).toEqual(new Set(['sign', 'accept', 'waive']));
+    const text = JSON.stringify(said);
+    expect(text).toContain('It is for one client, who has their own');
+    expect(text).not.toContain('For another day');
+    expect(text).not.toContain('What is drawn?');
+  });
+});
 
 describe('the delivery record', () => {
   it('lists what still stands for something else to follow, with its check, and not what was removed', async () => {

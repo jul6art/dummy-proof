@@ -116,6 +116,10 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - an away mode: say that you leave, and the agent goes on with the batches that do not need your answer. Your phone
   can tell you that something waits, through a channel that a pack of yours brings. The name of the project and one
   sentence leave your computer, and nothing of what is asked;
+- what you sign, waive and answer is signed with a key that your system keeps, and the app runs the proofs of a gate
+  by itself before it closes: a program that writes in your place, or writes a green proof, opens nothing. What was
+  not done from your app is shown to you, to take on or to leave out. The delivery record is signed too: whoever gets
+  it runs `node tools/verify.ts <folder> <key>`, and knows whether one letter has changed;
 - a project that already has code can be taken on: its code stays as it is, the stages are filled from what is
   there, the app takes its screens, and the delivery record says apart what was there before and was never proven;
 - a pack for the web in TypeScript, with Node, Vitest and Biome: take it in the identity sheet, and it brings the

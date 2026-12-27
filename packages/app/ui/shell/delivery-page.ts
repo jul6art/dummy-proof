@@ -106,6 +106,11 @@ const parts = {
                 · <code>{{ commit.slice(0, 10) }}</code>
               }
             </p>
+            @if (made.key; as key) {
+              <p class="hint">
+                {{ 'delivery.key' | t }} <code>{{ key }}</code>
+              </p>
+            }
           }
           <p class="hint">{{ 'delivery.offline' | t }}</p>
         </div>

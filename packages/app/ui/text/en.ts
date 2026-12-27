@@ -1065,6 +1065,8 @@ export const en = {
   'screens.failure.not-drawn': 'The page could not be drawn.{about}',
   'delivery.title': 'Delivery record',
   'delivery.about': 'What you show a client: the proof of what was done.',
+  'delivery.key':
+    'Signed with your key. Tell it to the person who gets the record, by another way: they can check that nothing in it has changed.',
   'delivery.offline': 'It opens without a network, and nobody has it unless you give it.',
   'delivery.none': 'not made yet',
   'delivery.ready': 'ready',

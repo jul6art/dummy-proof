@@ -406,7 +406,8 @@ export interface DeliverySeen {
   isAtWork: boolean;
   /** What is in no commit: the record is about one. */
   left: string[];
-  made?: { at: string; brief: boolean; commit?: string };
+  /** `key`: the public one, for the one who gets it to look at the signatures. */
+  made?: { at: string; brief: boolean; commit?: string; key?: string };
   /** The box that their signature ticks, with the mark of the files as they are. */
   sign?: { place: Place; box: string; print: string; isOpened: boolean; signed?: string };
 }

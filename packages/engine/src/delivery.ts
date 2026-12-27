@@ -1,6 +1,8 @@
 // The delivery record: what a project shows at its end. It puts together what is there, and nobody writes a word for it.
+
 import { createHash } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { type Adoption, adoptionOf, untouchedSince } from './adoption.ts';
 import { changedIn } from './amendments.ts';
@@ -25,7 +27,7 @@ import { type Device, screensOf } from './screens.ts';
 import { looksSecret } from './secrets.ts';
 import { market, specs } from './sections.ts';
 import { settle } from './settle.ts';
-import { saidIn } from './signed.ts';
+import { isSignedBy, ownKey, saidIn, signedHere } from './signed.ts';
 import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt, git } from './tree.ts';
 import type { Work } from './work.ts';
@@ -34,7 +36,11 @@ export const deliveryFolder = '.dummy-proof/delivery';
 /** The record as a page that opens without a network, and as one file to give. */
 export const deliveryFiles = { page: 'index.html', pdf: 'delivery-record.pdf' } as const;
 /** What it was made with, and the marks of its files. Written last: without it, the record is not whole. */
-const madeFile = `${deliveryFolder}/record.yaml`;
+const recordFile = 'record.yaml';
+const madeFile = `${deliveryFolder}/${recordFile}`;
+/** Who made it, and what they signed of what it shows: `tools/verify.ts` reads it, without the project. */
+const signatures = 'signatures.json';
+const signaturesFile = `${deliveryFolder}/${signatures}`;
 const history = 'docs/history.md';
 
 type Label = BoxTemplate['label'];
@@ -47,6 +53,8 @@ export interface MadeWith {
   packs: { name: string; version: string }[];
   /** The person wants what they had said at the kickoff in it. It can be private. */
   brief: boolean;
+  /** The public key of the installation that made it. */
+  key?: string;
 }
 
 export interface Delivery extends MadeWith {
@@ -395,12 +403,41 @@ export interface Made extends MadeWith {
 export async function madeOf({ root }: Pick<Project, 'root'>): Promise<Made | undefined> {
   const said = (await readYaml(root, madeFile)) as Partial<Made> | undefined;
   if (!said || typeof said.at !== 'string' || typeof said.product !== 'string') return undefined;
-  const { at, product, packs, brief, commit, files } = said;
+  const { at, product, packs, brief, commit, files, key } = said;
   const isGood =
     Array.isArray(packs) &&
     packs.every((one) => typeof Object(one).name === 'string' && typeof Object(one).version === 'string');
   if (!isGood || typeof files !== 'object' || files === null) return undefined;
-  return { at, product, packs, brief: brief === true, files, ...(commit ? { commit: String(commit) } : {}) };
+  return {
+    ...{ at, product, packs, brief: brief === true, files },
+    ...(typeof key === 'string' ? { key } : {}),
+    ...(commit ? { commit: String(commit) } : {}),
+  };
+}
+
+/** What the person signs of the record: each of its files, and what they did that it shows. No other word of theirs. */
+async function signRecord(root: string, delivery: Delivery, files: Record<string, string>): Promise<void> {
+  const acts = (await saidIn(root)).filter(({ act, at, place }) => {
+    if (act === 'waive') return delivery.waivers.some((one) => one.at === at);
+    const { stage = 0 } = Object(place) as { stage?: number };
+    return act === 'accept' || (act === 'sign' && stage < 5);
+  });
+  const { at, commit } = delivery;
+  const all = { ...files, [recordFile]: await digestOf(await inside(root, madeFile)) };
+  const about = { at, by: 'the person', act: 'deliver', ...(commit ? { commit: commit.id } : {}) };
+  const said = await signedHere(root, { ...about, files: all, acts });
+  await write(root, signaturesFile, `${JSON.stringify(said, null, 2)}\n`, longestPage);
+}
+
+/** Whether the person signed these files, and the one that lists them. */
+async function isSignedWhole(root: string, { key, files }: Made): Promise<boolean> {
+  try {
+    const said = JSON.parse((await read(root, signaturesFile)) ?? '') as { files?: object };
+    const all = { ...files, [recordFile]: await digestOf(await inside(root, madeFile)) };
+    return isSignedBy(said, key) && isDeepStrictEqual(said.files, all);
+  } catch {
+    return false;
+  }
 }
 
 /** Why the record is not the one of the project as it is now, or the one that it is. */
@@ -420,6 +457,10 @@ export async function deliveredIn(project: Project): Promise<Delivered> {
   }
   // Its folder goes out of this computer as it is: what somebody else put there would go with it.
   const all = [...Object.keys(made.files).map((name) => `${deliveryFolder}/${name}`), madeFile];
+  if (made.key !== undefined) {
+    if (!(await isSignedWhole(root, made))) return { reason: 'delivery-changed' };
+    all.push(signaturesFile);
+  }
   const there = await filesAt(root, [deliveryFolder]);
   if (there.some((path) => !all.includes(path))) return { reason: 'delivery-changed' };
   const left = (await notCommitted(root)) ?? [];
@@ -452,7 +493,8 @@ export async function makeDelivery(
   // It is about a commit, and this is in none.
   if (left.length > 0)
     throw new EngineError('not-committed', `Not in any commit: ${left.slice(0, 5).join(', ')}`);
-  const made: MadeWith = { ...by, at: new Date().toISOString() };
+  const key = ownKey();
+  const made: MadeWith = { ...by, at: new Date().toISOString(), ...(key ? { key } : {}) };
   const delivery = await deliveryOf(project, made);
   const leak = secretIn(delivery);
   if (leak) return leak;
@@ -474,6 +516,9 @@ export async function makeDelivery(
     files[deliveryFiles.pdf] = digest(pdf);
     const about = { ...made, ...(delivery.commit ? { commit: delivery.commit.id } : {}), files };
     await write(root, madeFile, stringify(about, format));
+  });
+  if (key) await signRecord(root, delivery, files);
+  await alone(root, async () => {
     await log(project, 'delivered', { brief: made.brief });
   });
   await settle(project, { stage: 5 });
