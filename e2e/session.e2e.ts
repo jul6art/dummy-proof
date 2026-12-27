@@ -115,7 +115,9 @@ async function planning(root: string, adopts = false): Promise<void> {
     join(root, 'docs/history.md'),
     '# The brief\n\nA booking tool for clinics, without a phone.\n',
   );
-  await createProject(root, { documents: 'repository', checklist: stages[1] ?? [], adopts });
+  // Nobody said what it is for: it has no frank look.
+  const checklist = (stages[1] ?? []).filter(({ when }) => !when);
+  await createProject(root, { documents: 'repository', checklist, adopts });
   const file = (name: string) => join(root, '.dummy-proof', name);
   const move = async (from: string, to: string, before: string, after: string) =>
     writeFile(file(to), (await readFile(file(from), 'utf8')).replace(before, after));
