@@ -165,7 +165,13 @@ describe('the starter kit', () => {
         'packages/a/.git/config',
         '.GIT/config',
       ],
-      ['outside', '.dummy-proof/state.json', '.claude/settings.json', '.Claude/Settings.local.json'],
+      [
+        'outside',
+        '.dummy-proof/state.json',
+        '.claude/settings.json',
+        '.Claude/Settings.local.json',
+        '.codex/config.toml',
+      ],
       ['outside', 'docs/history.md', 'docs/brief/a.md', 'LICENSE', 'license.md', 'COPYING'],
       ['damaged', '', './README.md', 'a//b.md', 'docs/', 'a\nb', '.claude/commands/?.md', 'con.md', 'a./b'],
       // Their short names, on Windows.

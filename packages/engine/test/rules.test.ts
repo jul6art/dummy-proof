@@ -62,7 +62,13 @@ describe('what the agent writes', () => {
     [
       4,
       ['src/app.ts', 'docs/handoff.md', 'docs/adr/0009-a.md', '.github/a.yml', '.claude/commands/a.md'],
-      ['docs/specs.md', 'docs/other.md', '.claude/settings.json', '.claude/Settings.Local.json'],
+      [
+        'docs/specs.md',
+        'docs/other.md',
+        '.claude/settings.json',
+        '.claude/Settings.Local.json',
+        '.codex/Hooks.json',
+      ],
     ],
     [5, ['docs/adr/0009-a.md'], ['src/app.ts', 'docs/delivery.md', 'README.md']],
     [6, ['deploy/host/.env.example'], ['src/app.ts', 'README.md']],
@@ -97,6 +103,19 @@ describe('what the agent writes', () => {
     await write(project, settings, '{}');
     await write(project, '.claude/commands/a.md');
     expect(await noteStrays(project)).toEqual([settings]);
+  });
+
+  it('is not the settings of another agent either: each one can work here', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await goTo(project, 4);
+    await takeStage(project);
+    const theirs = ['.codex/config.toml', '.codex/hooks.json'];
+    for (const name of theirs)
+      expect(await refusalToWrite(project, name), name).toContain('is for the person to write');
+    // Git does not see them either, when it is told not to.
+    await write(project, '.git/info/exclude', '.codex/\n');
+    for (const name of theirs) await write(project, name);
+    expect((await noteStrays(project)).sort()).toEqual(theirs);
   });
 
   it('is still asked for at the end of a turn in the middle of which the stage was signed', async () => {

@@ -75,11 +75,16 @@ export async function allowedNow(project: Pick<Project, 'root'>): Promise<Allowe
 
 const isFrozen = (name: string, { frozen }: Allowed) => frozen.some((one) => folded(one) === folded(name));
 
-/** They name programs that every session runs, and what it is allowed: they are for the person to write. */
-const settings = ['.claude/settings.json', '.claude/settings.local.json'];
+/** They name programs that every session runs, and what it is allowed, for each agent: they are for the person to write. */
+const settings = [
+  '.claude/settings.json',
+  '.claude/settings.local.json',
+  '.codex/config.toml',
+  '.codex/hooks.json',
+];
 const isSettings = (name: string) => settings.includes(name.toLowerCase());
 
-/** The settings of the agent in a project, under each name they have: a session reads what a link leads to. */
+/** The settings of the agents in a project, under each name they have: a session reads what a link leads to. */
 export async function settingsOf(root: string): Promise<string[]> {
   const real = await Promise.all(settings.map((name) => nameOf(root, name).catch(() => name)));
   return [...new Set([...settings, ...real])];
