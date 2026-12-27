@@ -67,6 +67,8 @@ export class SessionTerminal {
   private readonly bridge: Bridge;
   private readonly terminal: Terminal;
   private opened = false;
+  /** Whether it is drawn. Away from the screen, the terminal does not measure itself. */
+  private isSeen = true;
   /** How wide a character is. */
   private column: number | undefined;
   private found: Place | undefined;
@@ -113,14 +115,17 @@ export class SessionTerminal {
   /** Puts it on screen, and starts the agent the first time. */
   async show(frame: HTMLElement): Promise<void> {
     frame.replaceChildren(this.host);
-    if (this.opened) {
-      this.fit();
-      return;
-    }
+    // It takes its size once it is on screen again.
+    if (this.opened) return;
     this.opened = true;
     // Measured before its font is there, the terminal would keep the width of another one.
     await Promise.all([document.fonts.load(font), document.fonts.load(`bold ${font}`)]);
     withItsStyles(() => this.terminal.open(this.host));
+    // After the one of the terminal, that begins to draw again then.
+    new IntersectionObserver((entries) => {
+      this.isSeen = entries.at(-1)?.isIntersecting ?? true;
+      this.fit();
+    }).observe(this.host);
     await this.start('open');
   }
 
@@ -192,8 +197,12 @@ export class SessionTerminal {
     this.terminal.options.theme = palette();
   }
 
-  /** Fills the frame with as many whole characters as it can hold. */
+  /**
+   * Fills the frame with as many whole characters as it can hold. Not before it is drawn: its height would be the one of
+   * before, and what the agent prints then would pass for the person going up. It would not follow the agent any more.
+   */
   fit(): void {
+    if (!this.isSeen) return;
     const { width = 0, height = 0 } =
       this.host.querySelector('.xterm-rows > div')?.getBoundingClientRect() ?? {};
     if (!width || !height || !this.host.clientWidth) return;

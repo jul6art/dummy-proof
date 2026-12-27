@@ -107,13 +107,14 @@ async function play(file: string): Promise<void> {
 /**
  * Reads keys the way the real one does: a paste is one block, Enter validates, Escape interrupts, and both
  * together make a new line. It says what its command line has it begin with, repeats every message it receives, and
- * knows nine:
+ * knows ten:
  *   {"stop":true}  does one thing with its plugin, see act()
  *   where         prints its command line, its folder, the terminal it believes to be in and its process
  *   say "\\u001b"  prints a JSON string as it is, control characters included
  *   slowly ["a"]  prints a list of strings one after the other, with a pause between them
  *   has NAME      says whether this variable is in its environment
  *   lines 300     prints that many numbered lines
+ *   flows 300     prints that many numbered lines, one every millisecond or so
  *   work          works until it is interrupted
  *   deaf          stays when its terminal closes, until it is stopped
  *   bye           leaves
@@ -151,6 +152,12 @@ function talk(): void {
       print(process.env[rest] ? 'has it' : 'has not');
     } else if (word === 'lines') {
       print(Array.from({ length: Number(rest) }, (_, i) => `line ${i + 1}`).join('\r\n'));
+    } else if (word === 'flows') {
+      let line = 0;
+      const flow = setInterval(() => {
+        print(`flow ${++line}`);
+        if (line === Number(rest)) clearInterval(flow);
+      }, 1);
     } else if (message.startsWith('{')) {
       act(JSON.parse(message)).then(print, (error: Error) => print(`error: ${error.message}`));
     } else if (message === 'work') {

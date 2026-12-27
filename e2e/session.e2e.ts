@@ -519,6 +519,31 @@ test('two projects have two sessions, and going from one to the other loses noth
   await quit(app);
 });
 
+test('the terminal follows what the agent says, when the person comes back to it at another height', async () => {
+  const { app, window } = await open(['clinic']);
+  await whereabouts(window, 1);
+  await tell(window, 'flows 2000');
+  await expect(screen(window)).toContainText('flow 6');
+  // Each time with fewer lines on screen, while the agent goes on.
+  for (const height of [870, 840, 810, 780, 750, 720]) {
+    await window.getByRole('tab', { name: 'Stages' }).click();
+    await window.setViewportSize({ width: 1440, height });
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await expect(screen(window)).toBeVisible();
+  }
+  await expect(screen(window)).toContainText('flow 2000', { timeout: 8_000 });
+  // Up there because they went, it stays where they read.
+  await keys(window).focus();
+  for (let page = 0; page < 3; page++) await window.keyboard.press('Shift+PageUp');
+  await expect(screen(window)).not.toContainText('flow 2000');
+  await window.getByRole('tab', { name: 'Stages' }).click();
+  await window.setViewportSize({ width: 1440, height: 690 });
+  await window.getByRole('tab', { name: 'Session' }).click();
+  await expect(screen(window)).toContainText('flow 19');
+  await expect(screen(window)).not.toContainText('flow 2000');
+  await quit(app);
+});
+
 test('a batch that was cut goes on to its end, and the person only says to continue', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const root = test.info().outputPath('clinic');
