@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { changedIn } from './amendments.ts';
 import { breakdownOf, rangeOf, recordsFolder } from './breakdown.ts';
 import { type BoxTemplate, fileOf } from './checklist.ts';
-import { marked, notCommitted, restore } from './commits.ts';
+import { marked, notCommitted, others, restore } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, read } from './files.ts';
 import { gateOf, log } from './gate.ts';
@@ -149,8 +149,11 @@ export async function returnTo(project: Project, batch: string, seen: string[]):
     const commit = (await marked(root)).find((one) => one.batch === batch)?.commit;
     if (!commit || !(await restore(root, commit, await decidedSince(project, batch))))
       throw new EngineError('git', 'Git did not put the files back');
-    const isSame = (await git(root, 'diff', '--cached', '--quiet')) !== undefined;
-    if (!isSame && (await git(root, 'commit', '-q', '-m', `Return to batch ${batch}`)) === undefined) {
+    const isSame = (await git(root, 'diff', '--cached', '--quiet', ...others)) !== undefined;
+    if (
+      !isSame &&
+      (await git(root, 'commit', '-q', '-m', `Return to batch ${batch}`, ...others)) === undefined
+    ) {
       await restore(root, 'HEAD');
       throw new EngineError('git', 'Git made no commit');
     }

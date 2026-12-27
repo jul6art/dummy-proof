@@ -19,6 +19,7 @@ export {
   type DecisionRecord,
   isLeft,
   isOfBatch,
+  isOfFile,
   type Range,
   type RecordStatus,
   rangeOf,

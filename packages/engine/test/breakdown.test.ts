@@ -7,6 +7,7 @@ import {
   breakdownOf,
   gateOf,
   isOfBatch,
+  isOfFile,
   noteTold,
   type Project,
   pendingOf,
@@ -233,6 +234,22 @@ describe('the acceptance tests of the batches', () => {
     const place = where.replace(/\/$/, '').replace('{batch}', 'booking');
     const files = [where.endsWith('/') ? `${place}/opens.js` : place];
     expect(isOfBatch(labels, place, files)).toBe(is);
+  });
+
+  it.each<[string, string[], string, boolean]>([
+    ['vitest', ['tests/acceptance/booking/opens.test.ts'], 'opens.test.ts', true],
+    ['another file', ['tests/acceptance/booking/opens.test.ts'], 'more.test.ts', false],
+    ['a file whose name starts the same', ['tests/acceptance/booking/opens.test.ts'], 'open.test.ts', false],
+    ['pytest', ['tests.acceptance.booking.test_a.TestOpens'], 'test_a.py', true],
+    ['pytest, from a folder in it', ['tests.acceptance.booking.day.test_a'], 'day/test_a.py', true],
+    ['Playwright, from its own folder', ['booking/opens.js'], 'opens.js', true],
+    ['Windows', ['C:\\work\\tests\\acceptance\\booking\\opens.js'], 'opens.js', true],
+    ['Go, that says a folder', ['example.org/clinic/tests/acceptance/booking'], 'opens_test.go', false],
+    ['a name without its batch', ['opens.js'], 'opens.js', false],
+    ['nothing', [], 'opens.js', false],
+  ])('are named one by one, or not: %s', (_, labels, file, is) => {
+    const place = 'tests/acceptance/booking';
+    expect(isOfFile(labels, place, `${place}/${file}`)).toBe(is);
   });
 
   it('are written at the breakdown, in their place and nowhere else', async () => {

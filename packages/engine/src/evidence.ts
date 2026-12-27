@@ -3,12 +3,23 @@ import { readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
-import { type BatchSeen, breakdownOf, isLeft, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
-import { whyNotWritten } from './changes.ts';
+import { parse } from 'yaml';
+import { changedIn } from './amendments.ts';
+import {
+  type BatchSeen,
+  breakdownOf,
+  isLeft,
+  isOfBatch,
+  isOfFile,
+  recordsOf,
+  statusLine,
+} from './breakdown.ts';
+import { changedNames, whyNotWritten } from './changes.ts';
+import { fileOf } from './checklist.ts';
 import { commitOf } from './commits.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
-import { inside, isByLink } from './files.ts';
+import { inside, isByLink, read } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
 import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
@@ -338,29 +349,63 @@ async function reportOf(
 }
 
 /**
- * Which tests are the acceptance tests of a batch that has not started, or that is opened again. They are red until their
+ * The files that the batch at work has put among the acceptance tests of another one, or changed there. They are tests like
+ * any other, or a red one would be hidden there. After the person has accepted a change of decision, its tests are written
+ * again, even in the middle of a batch.
+ */
+async function broughtIn(root: string, { id, tests, accepted }: BatchSeen, at: string | undefined) {
+  if (accepted) return tests.filter((path) => !accepted.includes(path));
+  if (!at) return [];
+  const { since } = Object(parse((await read(root, fileOf({ batch: at }))) ?? '')) as { since?: unknown };
+  const isSince = (await changedIn(root)).some(
+    (one) => one.at > String(since) && [...one.reopened, ...one.added].includes(id),
+  );
+  if (isSince) return [];
+  const changed = await changedNames(root, at);
+  return changed ? tests.filter((path) => changed.includes(path)) : tests;
+}
+
+/**
+ * Which batch a test is an acceptance test of, when that one has not started, or is opened again. They are red until its
  * code is there.
  */
-async function areToCome(root: string, at: string | undefined): Promise<(test: TestSeen) => boolean> {
+async function toComeIn(
+  root: string,
+  at: string | undefined,
+): Promise<(test: TestSeen) => BatchSeen | undefined> {
   const batches = await breakdownOf({ root });
   const isLater = ({ id, status }: BatchSeen) => (status === 'todo' || status === 'reopened') && id !== at;
   const { acceptance } = (await identityOf({ root })).values;
-  if (typeof acceptance !== 'string' || !batches.some(isLater)) return () => false;
-  const has = (some: BatchSeen[], { labels }: TestSeen) =>
-    some.some(({ id, tests }) => isOfBatch(labels, acceptancePlace(acceptance, id), tests));
-  const [later, others] = [batches.filter(isLater), batches.filter((one) => !isLater(one))];
-  return (test) => has(later, test) && !has(others, test);
+  if (typeof acceptance !== 'string') return () => undefined;
+  const all = batches.map((one) => ({ one, place: acceptancePlace(acceptance, one.id) }));
+  const later = await Promise.all(
+    all
+      .filter(({ one }) => isLater(one))
+      .map(async (its) => ({ ...its, others: await broughtIn(root, its.one, at) })),
+  );
+  return ({ labels }) => {
+    if (all.some(({ one, place }) => !isLater(one) && isOfBatch(labels, place, one.tests))) return undefined;
+    const isNamed = (place: string, files: string[]) => files.some((file) => isOfFile(labels, place, file));
+    return later.find(
+      ({ one, place, others }) =>
+        isOfBatch(labels, place, one.tests) &&
+        // One that says its folder alone can be any of them.
+        (others.length === 0 ||
+          (!isNamed(place, others) &&
+            isNamed(
+              place,
+              one.tests.filter((path) => !others.includes(path)),
+            ))),
+    )?.one;
+  };
 }
 
-/** How many of the tests that are left aside are of batches that were done once: the last count had them. */
-async function countAgain(root: string, seen: TestSeen[], at: string | undefined): Promise<number> {
-  const { acceptance } = (await identityOf({ root })).values;
-  const again = (await breakdownOf({ root })).filter(({ id, status }) => status === 'reopened' && id !== at);
-  if (typeof acceptance !== 'string') return 0;
-  const isOf = ({ labels }: TestSeen) =>
-    again.some(({ id, tests }) => isOfBatch(labels, acceptancePlace(acceptance, id), tests));
-  return seen.filter(isOf).length;
-}
+/** Whether a runner ends this way because tests are red. A signal, or a language that gave up, is something else. */
+const isOfRedTests = (exitCode: number | null | undefined, red: number): boolean =>
+  red > 0 &&
+  typeof exitCode === 'number' &&
+  exitCode > 0 &&
+  (exitCode < 128 || exitCode === Math.min(red, 255));
 
 const tests: Read<'tests'> = async (root, expected, context) => {
   const { evidence, written, exitCode } = await reportOf(root, expected, context);
@@ -368,7 +413,10 @@ const tests: Read<'tests'> = async (root, expected, context) => {
   const seen: TestSeen[] = [];
   const all = countTests(written.toString('utf8'), (test) => seen.push(test));
   if (!all) return { ...evidence, reason: 'unreadable-report' };
-  const toCome = countOf(seen.filter(await areToCome(root, context.batch)));
+  const batchOf = await toComeIn(root, context.batch);
+  const toCome = countOf(seen.filter((test) => batchOf(test)));
+  // The ones of a batch that is opened again were in the last count.
+  const again = seen.filter((test) => batchOf(test)?.status === 'reopened').length;
   // What a suite says of itself, and that none of its tests says, stays in the count.
   const red = all.failures + all.errors - toCome.failures;
   const errors = Math.min(all.errors, red);
@@ -389,10 +437,8 @@ const tests: Read<'tests'> = async (root, expected, context) => {
   if (count.failures + count.errors > 0) return { ...read, reason: 'red-tests' };
   if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
   // A runner says no for one test that is red, whichever it is.
-  if (exitCode !== 0 && toCome.failures === 0) return { ...read, reason: 'exit-code' };
-  // The ones of a batch that is opened again were counted then.
-  if (count.tests + (await countAgain(root, seen, context.batch)) < atLeast)
-    return { ...read, reason: 'fewer-tests' };
+  if (exitCode !== 0 && !isOfRedTests(exitCode, toCome.failures)) return { ...read, reason: 'exit-code' };
+  if (count.tests + again < atLeast) return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
 };

@@ -69,6 +69,10 @@ async function namesOf(root: string, batch: string, from: string | undefined): P
     .sort();
 }
 
+/** The names alone of the files that the batch has changed, or nothing when nobody knows. */
+export const changedNames = async (root: string, batch: string): Promise<string[] | undefined> =>
+  namesOf(root, batch, await startedFrom(root, batch));
+
 /** What the batch has changed: the names of the files, and the lines of the ones git knew when it started. */
 export async function changedBy(root: string, batch: string): Promise<Changes> {
   const from = await startedFrom(root, batch);

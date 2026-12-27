@@ -251,10 +251,10 @@ const starts =
 const gitDoes = (what: string) =>
   new RegExp(
     `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]*\\/)?git(?:\\.exe)?` +
-      `(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+${what}(?![\\w-])`,
+      `(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+(?:${what})(?![\\w-])(?!\\s+(?:--help|-h)(?!\\S))`,
     'i',
   );
-const [commits, pushes] = [gitDoes('commit'), gitDoes('push')];
+const [commits, pushes] = [gitDoes('commit'), gitDoes('push|send-pack')];
 const unlicensed =
   'The first commit of a project holds its license, and no license is staged. At the kickoff, the person makes this ' +
   'commit from the app, with the starter kit they approve. If they ask you for it, stage the file of the license first, ' +
@@ -284,11 +284,14 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   // The marks that hide a name from this reading, and the slashes of Windows, are left out of both.
   const plain = (text: string) => folded(text.replace(/["'\\]/g, ''));
   const said = plain(command);
-  if (commits.test(said)) {
+  // A value between quotes is one word, whatever it holds.
+  const words = plain(command.replace(/"[^"]*"|'[^']*'/g, (one) => one.replace(/\s/g, '_')));
+  const isAsked = (what: RegExp) => what.test(said) || what.test(words);
+  if (isAsked(commits)) {
     const refused = (await lacksLicense(project.root)) ? unlicensed : await refusalToCommit(project);
     if (refused) return refused;
   }
-  if (pushes.test(said) && (await noPushOf(project)) === 'never')
+  if (isAsked(pushes) && (await noPushOf(project)) === 'never')
     return 'The identity sheet says that this project is never pushed: only the person changes that.';
   const names = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const isTheirs =

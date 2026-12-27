@@ -273,6 +273,19 @@ export function rangeOf(batches: Pick<BatchSeen, 'id' | 'needs' | 'status'>[], p
 
 const partsOf = (path: string): string[] => path.split(/[\\/.:]+/).filter(Boolean);
 
+/** Whether what a runner says of a test names this file, one of the acceptance tests at this place: with its ending, or not. */
+export function isOfFile(labels: string[], place: string, file: string): boolean {
+  const before = partsOf(place.slice(0, place.lastIndexOf('/'))).length;
+  const [all, own] = [partsOf(file), partsOf(file.replace(/\.[^./]+$/, '')).slice(before)];
+  return labels.some((label) => {
+    const parts = partsOf(label);
+    if (parts.some((_, i) => own.every((part, j) => parts[i + j] === part))) return true;
+    // The end of its path, as far as it is said.
+    const isLong = parts.length >= all.length - before;
+    return isLong && all.length >= parts.length && all.slice(-parts.length).join('/') === parts.join('/');
+  });
+}
+
 /**
  * Whether a test is one of a batch, from what its runner says of it: a file, or a name with dots. It names the place of
  * the batch and the folder before it, or it is the end of the path of one of its files.

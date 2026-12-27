@@ -252,6 +252,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'changedIn',
       'isLeft',
       'isOfBatch',
+      'isOfFile',
       'specsOpen',
       'rangeOf',
       'recordsOf',

@@ -389,6 +389,18 @@ describe('a batch that is opened again', () => {
     expect(await suite()).toMatchObject({ reason: 'fewer-tests' });
   });
 
+  it('can have its tests written again in the middle of another batch', async () => {
+    const project = await developed('base', 'slots');
+    await startBatch(project, 'notes', boxes);
+    await write(project, change, said({ Reopens: '`slots`' }));
+    await accept(project);
+    await write(project, 'tests/acceptance/slots/works.js', 'zone');
+    await made(project, 'notes');
+    // The next one starts with them there.
+    await startBatch(project, 'booking', boxes).catch(() => undefined);
+    expect(await statusOf(project)).toMatchObject({ slots: 'reopened', notes: 'done', booking: 'todo' });
+  });
+
   it('goes on from where it had started when it was at work', async () => {
     const project = await developed('base');
     await startBatch(project, 'slots', boxes);

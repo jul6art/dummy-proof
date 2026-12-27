@@ -35,12 +35,13 @@ const at = 'tests/acceptance/';
 const cases = readdirSync(at, { recursive: true }).filter((one) => one.endsWith('.js')).flatMap((name) =>
   readFileSync(at + name, 'utf8').trim().split(' ').map((says) => {
     const isThere = existsSync('src/' + name.split(/[\\\\/]/)[0] + '.js');
-    const inside = { code: isThere ? '' : '<failure/>', skipped: '<skipped/>', green: '' }[says];
-    return inside === undefined ? '' : '<testcase name="works" classname="' + at + name + '">' + inside + '</testcase>';
+    const inside = { code: isThere ? '' : '<failure/>', skipped: '<skipped/>', green: '', named: '<failure/>' }[says];
+    const other = says === 'named' ? ' file="tests/acceptance/booking/opens.js"' : '';
+    return inside === undefined ? '' : '<testcase name="works"' + other + ' classname="' + at + name + '">' + inside + '</testcase>';
   }),
 );
 writeFileSync('report.xml', '<testsuite name="all">' + cases.join('') + '</testsuite>');
-process.exitCode = 1;
+process.exitCode = existsSync('ends') ? Number(readFileSync('ends', 'utf8')) : 1;
 `;
 
 /** A project whose batch has just started: its tests say what its files say. */
@@ -220,6 +221,53 @@ describe('the whole suite of a batch', () => {
     const project = await started({ base: 'green', slots: 'green', booking: 'green' });
     // This runner always ends as if something had failed.
     expect(await suite(project)).toMatchObject({ reason: 'exit-code', toCome: 1 });
+  });
+
+  it('is not green either when the runner ends otherwise than for a red test', async () => {
+    const project = await started({ base: 'green', slots: 'green' });
+    expect(await suite(project)).toMatchObject({ passed: true, toCome: 1 });
+    // One that a signal ended, and one whose language gave up.
+    for (const code of ['139', '255']) {
+      await write(project, 'ends', code);
+      expect(await suite(project), code).toMatchObject({ reason: 'exit-code', toCome: 1 });
+    }
+    // Some of them count the red ones.
+    const many = Array(130).fill('code').join(' ');
+    const counted = await started({ base: 'green', slots: 'green', booking: many });
+    await write(counted, 'ends', '130');
+    expect(await suite(counted)).toMatchObject({ passed: true, toCome: 130 });
+  });
+
+  it('counts a red test that the batch puts among the ones to come, like any other', async () => {
+    const project = await started({ base: 'green', slots: 'green' });
+    await write(project, 'tests/acceptance/booking/more.js', 'code');
+    expect(await suite(project)).toMatchObject({
+      reason: 'red-tests',
+      count: { tests: 3, failures: 1 },
+      toCome: 1,
+    });
+    // Nor does it hide in one that was there.
+    await rm(join(project.root, 'tests/acceptance/booking/more.js'));
+    await write(project, 'tests/acceptance/booking/opens.js', 'code code');
+    expect(await suite(project)).toMatchObject({ reason: 'red-tests', count: { failures: 2 } });
+  });
+
+  it('does the same once they were accepted with the breakdown', async () => {
+    const project = await started({ base: 'green', slots: 'green' });
+    const file = 'batches/booking/batch.yaml';
+    const before = await text(project, file);
+    // It was there when the batch started, and nobody had accepted it.
+    await put(project, file, `${before}accepted: [tests/acceptance/booking/other.js]\n`);
+    expect(await suite(project)).toMatchObject({ reason: 'red-tests', count: { failures: 1 } });
+    await put(project, file, `${before}accepted: [tests/acceptance/booking/opens.js]\n`);
+    expect(await suite(project)).toMatchObject({ passed: true, toCome: 1 });
+    await write(project, 'tests/acceptance/booking/more.js', 'code');
+    expect(await suite(project)).toMatchObject({ reason: 'red-tests', count: { failures: 1 }, toCome: 1 });
+  });
+
+  it('does not take the test of a batch that is done for one to come, whatever else it names', async () => {
+    const project = await started({ base: 'named', slots: 'green' });
+    expect(await suite(project)).toMatchObject({ reason: 'red-tests', count: { failures: 1 }, toCome: 1 });
   });
 });
 

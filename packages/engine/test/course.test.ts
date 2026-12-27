@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -188,9 +188,15 @@ describe('the commit of a batch', () => {
 
     const never = await planned({ push: 'never' });
     git(never, 'remote', 'add', 'origin', await folder());
-    for (const command of ['git push', 'cd src && git -C .. push origin master', 'git push --tags'])
+    const pushes = [
+      'git push',
+      'cd src && git -C .. push origin master',
+      'git push --tags',
+      'git send-pack origin',
+    ];
+    for (const command of pushes)
       expect(await refusalToRun(never, command), command).toContain('never pushed');
-    for (const command of ['git stash push', 'git log --grep push', 'git status'])
+    for (const command of ['git stash push', 'git log --grep push', 'git status', 'git push --help'])
       expect(await refusalToRun(never, command), command).toBeUndefined();
     await startBatch(never, 'base', boxes);
     await made(never, 'base');
@@ -208,6 +214,9 @@ describe('the commit of a batch', () => {
     expect(refused).not.toContain('The box commit');
     await waive(project, { batch: 'base' }, 'written', 'not this time');
     expect(await refusalToRun(project, command)).toBeUndefined();
+    // A command wrote where the stage does not allow it: the gate is not open either.
+    await write(project, 'docs/specs.md', '# Something else\n');
+    expect(await refusalToRun(project, command)).toContain('- docs/specs.md: it changed');
   });
 
   it('is not refused where the gate asks for no commit', async () => {
@@ -354,6 +363,25 @@ describe('the return to a batch', () => {
     expect(await returnsOf(project)).toEqual({ base: ['slots'] });
     await returnTo(project, 'base', ['slots']);
     expect(await read(project, 'src/last.js')).toBe('base is done\n');
+  });
+
+  it('leaves alone what is beside the project in its repository', async () => {
+    const alone = await planned();
+    const around = await folder();
+    const project = { ...alone, root: join(around, 'clinic') };
+    await cp(alone.root, project.root, { recursive: true });
+    await rename(join(project.root, '.git'), join(around, '.git'));
+    const outer = { ...project, root: around };
+    git(outer, 'add', '-A');
+    git(outer, 'commit', '-qm', 'In a larger one');
+    await done(project, 'base', 'slots');
+    await writeFile(join(around, 'other.txt'), 'of another project\n');
+    git(outer, 'add', 'other.txt');
+    await returnTo(project, 'base', ['slots']);
+    expect(await read(project, 'src/slots.js')).toBeUndefined();
+    const written = git(outer, 'show', '--format=', '--name-only', '--no-renames', 'HEAD').trim().split('\n');
+    expect(written).toEqual(['clinic/src/last.js', 'clinic/src/slots.js']);
+    expect(git(outer, 'status', '--porcelain', '--', 'other.txt')).toBe('A  other.txt\n');
   });
 
   it('makes a commit of its own when nothing has to go back', async () => {

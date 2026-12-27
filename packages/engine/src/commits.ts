@@ -31,8 +31,8 @@ export async function startedFrom(root: string, batch: string): Promise<string |
   return isCommit(from) ? from : undefined;
 }
 
-/** What the engine writes at each step is never all committed. */
-const others = ['--', '.', ':(exclude).dummy-proof'];
+/** The project without what the engine writes at each step, that is never all committed. */
+export const others: string[] = ['--', '.', ':(exclude).dummy-proof'];
 
 /** The files that are not committed as they are, or nothing without a repository. */
 export async function notCommitted(root: string): Promise<string[] | undefined> {
