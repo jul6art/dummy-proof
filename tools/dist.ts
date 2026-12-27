@@ -140,7 +140,7 @@ async function configuration(): Promise<Configuration> {
       // The ones that its question is written in.
       installerLanguages: ['en_US', 'fr_FR'],
       differentialPackage: false,
-      include: join(root, 'tools/dist/uninstall.nsh'),
+      include: join(root, 'tools/windows/uninstall.nsh'),
     },
     linux: {
       icon: join(root, 'assets/brand/app/icons'),

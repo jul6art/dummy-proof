@@ -160,6 +160,7 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
     return all.filter((one) => !/^(dummy-proof|data|blob|devtools):|^127\.0\.0\.1/.test(one));
   };
   expect(await asked()).toEqual([]);
+  // It is the log of its pages: what its own program would open is held by the test of its connections, out of the package.
   // The log sees what goes out: this is not a page that the app could ask for, it is sent there from the outside.
   await window.goto('http://control.invalid/').catch(() => {});
   await expect.poll(asked).toContain('http://control.invalid/');
@@ -200,6 +201,7 @@ test('the licenses of what it is made of come with it', async () => {
   await access(join(app.resources, 'LICENSE.md'));
 });
 
+// On Windows, its own program removes it. On the others, the person throws the app away: it has nothing of its own to run.
 test('once removed, it leaves the projects and what the agent keeps as they are', async () => {
   const kept = join(folder, 'kept');
   await mkdir(join(kept, 'agent'), { recursive: true });

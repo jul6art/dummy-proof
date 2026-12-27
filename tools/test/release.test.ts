@@ -12,6 +12,33 @@ beforeEach(async () => {
 });
 afterEach(() => rm(folder, { recursive: true, force: true }));
 
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+describe('the packages', () => {
+  it('are made of files that the repository has', async () => {
+    const program = await readFile(join(root, 'tools/dist.ts'), 'utf8');
+    const named = [...program.matchAll(/join\(root, '([^']+)'\)/g)].map(([, one]) => one ?? '');
+    const own = named.filter((one) => !['release', 'node_modules'].includes(one));
+    expect(own).toContain('tools/windows/uninstall.nsh');
+    // What git leaves out is on this computer and on no other.
+    const { stdout } = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '--', ...own], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    const there = stdout.split('\n');
+    expect(own.filter((one) => !there.some((file) => `${file}/`.startsWith(`${one}/`)))).toEqual([]);
+  });
+
+  it('are made by actions that nobody can change under their name', async () => {
+    for (const name of ['ci', 'release']) {
+      const text = await readFile(join(root, `.github/workflows/${name}.yml`), 'utf8');
+      const used = [...text.matchAll(/uses: (\S+)/g)].map(([, one]) => one ?? '');
+      expect(used.length).toBeGreaterThan(1);
+      expect(used.filter((one) => !/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/.test(one))).toEqual([]);
+    }
+  });
+});
+
 describe('a release', () => {
   it('has its seven files, each with its checksum', async () => {
     const files = filesOf('1.2.3');
