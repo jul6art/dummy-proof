@@ -481,7 +481,9 @@ async function play(
 /** What only shows in a terminal: how the agent takes a paste, what it says when it waits, and how it is interrupted. */
 async function talk(): Promise<{ name: string; checks: Checks; trace: string }> {
   const { root, own } = await prepare({ boxes: brief });
-  const terminal = spawnInTerminal('claude', [...own, '--session-id', randomUUID()], {
+  // Whatever the person has chosen for their own sessions, this one asks for each permission.
+  const asks = ['--permission-mode', 'manual'];
+  const terminal = spawnInTerminal('claude', [...own, ...asks, '--session-id', randomUUID()], {
     name: 'xterm-256color',
     cols: 120,
     rows: 40,
@@ -513,7 +515,9 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
   checks['it starts, and takes a paste'] = await until(() => printed.includes('\x1b[?2004h'));
   checks['SessionStart is in the journal'] = await until(async () => (await count('SessionStart')) > 0);
   await wait(3_000);
-  await send('Answer with one word:\nPONG');
+  await send(
+    'Answer with one word, and use no tool. When you are sent back to work, answer with the same word again:\nPONG',
+  );
   checks['a paste of two lines and Enter is one message'] = await until(() => /PONG.*PONG/.test(plain()));
   checks['Stop sends the agent back in a terminal too'] = await until(
     async () => (await count('sent-back')) > 0,
