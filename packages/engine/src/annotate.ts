@@ -79,12 +79,26 @@ function checkPins(pictures: Pictured[], pins: Pin[]): void {
   }
 }
 
+/**
+ * The address as the report has it: what comes after the path can hold a key, like the link that signs somebody in. The
+ * person did not write it, and does not see that it is there.
+ */
+function withoutKeys(address: string): string {
+  const { origin, pathname, search, hash } = new URL(address);
+  const shorter = [
+    `${origin}${pathname}${search}${hash}`,
+    `${origin}${pathname}${search}`,
+    `${origin}${pathname}`,
+  ];
+  return shorter.find((one) => !looksSecret(one)) ?? `${origin}/`;
+}
+
 /** A name for each picture, and never the same: the batch gives them to its screens. */
 function namesOf(pictures: Pictured[]): string[] {
   const names: string[] = [];
   for (const { name, address } of pictures) {
     const plain = name.replace(/\s+/g, ' ').trim().slice(0, 60).trim();
-    const base = slugOf(plain) ? plain : new URL(address).pathname.slice(0, 60);
+    const base = slugOf(plain) && !looksSecret(plain) ? plain : new URL(address).pathname.slice(0, 60);
     let one = slugOf(base) ? base : 'Page';
     for (let i = 2; names.some((other) => slugOf(other) === slugOf(one)); i++) one = `${base} ${i}`;
     names.push(one);
@@ -93,17 +107,18 @@ function namesOf(pictures: Pictured[]): string[] {
 }
 
 /** Writes the report of what the person pinned, with the images that have a pin. The batch that corrects it has its date. */
-export async function writeCorrections(project: Project, pictures: Pictured[], pins: Pin[]): Promise<Report> {
-  checkPins(pictures, pins);
+export async function writeCorrections(project: Project, taken: Pictured[], pins: Pin[]): Promise<Report> {
+  checkPins(taken, pins);
+  const pictures = taken.map((one) => ({ ...one, address: withoutKeys(one.address) }));
   const { root } = project;
   return alone(root, async () => {
     const { blocked, ...state } = await readState(project);
     if (state.stage < 4)
       throw new EngineError('too-soon', 'There is no product to correct before the development');
-    const taken = (await reportsOf(project)).map(({ path }) => path);
+    const written = (await reportsOf(project)).map(({ path }) => path);
     const day = today();
     let name = day;
-    for (let i = 2; taken.includes(`${reportFolder}/${name}.md`) || (await isThere(root, name)); i++)
+    for (let i = 2; written.includes(`${reportFolder}/${name}.md`) || (await isThere(root, name)); i++)
       name = `${day}-${i}`;
     const [path, batch] = [`${reportFolder}/${name}.md`, `corrections-${name}`];
 

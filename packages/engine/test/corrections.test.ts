@@ -120,12 +120,60 @@ describe('the corrections that the person asks for', () => {
       [[{ ...slips, text: ' ' }], 'damaged'],
       [[{ ...slips, picture: 3 }], 'damaged'],
       [[{ ...slips, x: 1.2 }], 'damaged'],
+      [[{ ...slips, y: -0.1 }], 'damaged'],
       [[{ ...slips, text: `sk-${'a'.repeat(30)}` }], 'secret'],
     ] as const)
       await expect(writeCorrections(project, [booking], [...pins])).rejects.toMatchObject({ code });
     await at(project, 2);
     await expect(writeCorrections(project, [booking], three)).rejects.toMatchObject({ code: 'too-soon' });
     expect(existsSync(join(project.root, 'docs/corrections'))).toBe(false);
+  });
+
+  it('leave the keys of an address and of a title out of what is written', async () => {
+    const project = await developed('base');
+    const key = `sk-${'a'.repeat(30)}`;
+    const home = 'http://localhost:3000';
+    const pictures = [
+      picture('Sign in', `${home}/in?token=${key}`),
+      picture('Sign in', `${home}/in?day=2#${key}`),
+      picture('Reset', `${home}/reset/${key}?day=2`),
+      picture(key, `http://me:secret-of-mine-1@localhost:3000/account?day=2#top`),
+    ];
+    const pins = pictures.map((_, i) => ({ ...slips, picture: i }));
+    const { points } = await writeCorrections(project, pictures, pins);
+    expect(points.map(({ screen, address }) => [screen, address])).toEqual([
+      ['Sign in', `${home}/in`],
+      // Two pages with the same title are not the same screen, nor the same image.
+      ['Sign in 2', `${home}/in?day=2`],
+      ['Reset', `${home}/`],
+      ['/account', `${home}/account?day=2#top`],
+    ]);
+    expect(new Set(points.map(({ image }) => image)).size).toBe(4);
+    for (const one of [
+      await readFile(join(project.root, path()), 'utf8'),
+      await text(project, 'person.jsonl'),
+    ])
+      expect(one).not.toMatch(/sk-a|secret-of-mine/);
+  });
+
+  it('are words, whatever a pin or the title of a page has in it', async () => {
+    const project = await developed('base');
+    const words = 'a \\ `run` <b>x</b> [a](http://x) *b* _c_ | d';
+    await writeCorrections(project, [picture(words, 'http://localhost:3000/')], [{ ...slips, text: words }]);
+    const lines = (await readFile(join(project.root, path()), 'utf8')).split('\n');
+    const [row = ''] = lines.filter((line) => line.startsWith('| P-1'));
+    const plain = 'a \\\\ \\`run\\` \\<b>x\\</b> \\[a\\](http://x) \\*b\\* \\_c\\_ \\| d';
+    expect(row.split(plain)).toHaveLength(3);
+  });
+
+  it('wake up an agent that had said that it was blocked', async () => {
+    const project = await developed('base');
+    const state = JSON.parse(await text(project, 'state.json'));
+    const blocked = 'Nothing left';
+    await write(project, '.dummy-proof/state.json', JSON.stringify({ ...state, blocked }));
+    expect((await readState(project)).blocked).toBeDefined();
+    await writeCorrections(project, [booking], [slips]);
+    expect((await readState(project)).blocked).toBeUndefined();
   });
 
   it('are a batch to do: the stage does not end while nobody has planned it', async () => {
