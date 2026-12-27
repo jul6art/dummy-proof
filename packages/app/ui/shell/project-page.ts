@@ -15,6 +15,7 @@ import { Previews } from './previews';
 import { QuestionsPage } from './questions-page';
 import { Readings } from './readings';
 import { RecordsPage } from './records-page';
+import { RememberPage } from './remember-page';
 import { Requests } from './requests';
 import { ScreensPage } from './screens-page';
 import { SessionPanel } from './session-panel';
@@ -43,6 +44,7 @@ import { afterOf, Workbench } from './workbench';
     QuestionsPage,
     Readings,
     RecordsPage,
+    RememberPage,
     ScreensPage,
     SessionPanel,
     Signature,
@@ -154,6 +156,13 @@ import { afterOf, Workbench } from './workbench';
             (back)="isLooking.set(false)"
             (over)="afterLooking()"
           />
+        } @else if (isRemembering()) {
+          <dp-remember-page
+            role="tabpanel"
+            [attr.aria-label]="(active() === 'stages' ? 'tabs.stages' : 'tabs.session') | t"
+            [path]="project().path"
+            (over)="leaveRule()"
+          />
         } @else if (active() === 'stages') {
           <dp-stages-panel
             role="tabpanel"
@@ -185,10 +194,10 @@ import { afterOf, Workbench } from './workbench';
           <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openRule)="isRemembering.set(true)" />
             }
             <div class="work">
-              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" />
+              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" />
               <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
                 @if (isWhere()) {
                   <dp-where-panel
@@ -200,6 +209,7 @@ import { afterOf, Workbench } from './workbench';
                     (openRecords)="isReading.set(true)"
                     (openScreens)="isLooking.set(true)"
                     (openDelivery)="isDelivering.set(true)"
+                    (openRule)="isRemembering.set(true)"
                   />
                 }
                 @if (asksFor(); as only) {
@@ -280,6 +290,8 @@ export class ProjectPage {
   protected readonly isLooking = signal(false);
   /** They have the delivery record made, and sign it. */
   protected readonly isDelivering = signal(false);
+  /** They say what to keep as a rule, or read the one that the agent made of it. */
+  protected readonly isRemembering = signal(false);
   /** They read the files the project starts with, in its place too. */
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
@@ -292,6 +304,7 @@ export class ProjectPage {
     this.isReading,
     this.isLooking,
     this.isDelivering,
+    this.isRemembering,
   ];
   private readonly isElsewhere = computed(() => this.pages.some((is) => is()) || this.toSign() !== undefined);
   /** What they said on the launch screen that the agent takes after: it comes first, and stays there once it is chosen. */
@@ -416,6 +429,12 @@ export class ProjectPage {
     if (this.project().path === path) this.isLooking.set(false);
   }
 
+  /** Back to the agent, that is told what they said. */
+  protected leaveRule(): void {
+    this.isRemembering.set(false);
+    void this.requests.read(this.project().path);
+  }
+
   /** Back to the agent, that goes on. */
   protected leaveKit(): void {
     this.isKit.set(false);
@@ -437,6 +456,7 @@ export class ProjectPage {
       this.isReading.set(false);
       this.isLooking.set(false);
       this.isDelivering.set(false);
+      this.isRemembering.set(false);
       this.toSign.set(undefined);
       this.isOpened.set(false);
       this.requests.clear();

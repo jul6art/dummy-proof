@@ -26,7 +26,7 @@ import { Terminals } from './terminals';
   template: `
     <div class="session-screen ring" #frame></div>
     @if (session().state() === 'running') {
-      <dp-quick-bar [path]="path()" />
+      <dp-quick-bar [path]="path()" [canRemember]="canRemember()" (remember)="remember.emit()" />
     }
     <div class="session-foot">
       @switch (session().state()) {
@@ -84,6 +84,9 @@ export class SessionPanel {
   readonly path = input.required<string>();
   /** The person leaves the terminal for what is before it. */
   readonly back = output<void>();
+  readonly canRemember = input(false);
+  /** They want something kept as a rule. */
+  readonly remember = output<void>();
   /** They clicked the address of a page. */
   readonly follow = output<string>();
   protected readonly session = computed(() => this.terminals.of(this.path()));

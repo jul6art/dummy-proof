@@ -145,6 +145,20 @@ describe('the quick buttons', () => {
     expect(rankOf(event({ ctrlKey: true }), false)).toBeUndefined();
   });
 
+  it('have one more beside them, for a rule, once there is a file to write it in', async () => {
+    const { fixture, page } = await show({ doing: 'working' });
+    const names = () => [...page.querySelectorAll('button')].map((one) => one.textContent?.trim());
+    expect(names()).not.toContain('Remember this');
+    const remember = vi.fn();
+    fixture.componentInstance.remember.subscribe(remember);
+    fixture.componentRef.setInput('canRemember', true);
+    await fixture.whenStable();
+    expect(names().at(-1)).toBe('Remember this');
+    // The agent works: it is told when its turn ends.
+    [...page.querySelectorAll('button')].at(-1)?.click();
+    expect(remember).toHaveBeenCalledOnce();
+  });
+
   it('say when nothing was sent, in the language of the screen', async () => {
     const { bridge, buttons, fixture, page } = await show({ doing: 'reading' }, 'fr');
     expect(buttons[2]?.textContent).toContain('Commiter');

@@ -59,6 +59,10 @@ import { isClosed, Requests } from './requests';
       <span class="banner-acts">
         <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.choose' | t }}</button>
       </span>
+    } @else if (requests.asked().toKeep) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openRule.emit()">{{ 'remember.open' | t }}</button>
+      </span>
     }
   `,
 })
@@ -74,6 +78,8 @@ export class WaitingBanner {
   readonly openRecords = output<void>();
   /** They want the delivery record. */
   readonly openDelivery = output<void>();
+  /** They want to read the rule that the agent made of what they said. */
+  readonly openRule = output<void>();
   /** They want the page of what they sign. */
   readonly openSigning = output<void>();
   protected readonly requests = inject(Requests);
@@ -85,8 +91,18 @@ export class WaitingBanner {
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
   });
   protected readonly text = computed(() => {
-    const { waiting, isHeld, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart } =
-      this.requests.asked();
+    const {
+      waiting,
+      isHeld,
+      toSign,
+      toChoose,
+      toAccept,
+      toChange,
+      toSee,
+      toDeliver,
+      isToStart,
+      toKeep = 0,
+    } = this.requests.asked();
     if (!this.requests.isWaiting()) return isHeld ? this.translator.text('ask.held') : '';
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
@@ -111,6 +127,8 @@ export class WaitingBanner {
             ? [this.translator.text(toDeliver === 'sign' ? 'ask.delivery.sign' : 'ask.delivery.make')]
             : []),
           ...(isToStart ? [this.translator.text('ask.batch')] : []),
+          ...(toKeep === 1 ? [this.translator.text('ask.rules.one')] : []),
+          ...(toKeep > 1 ? [this.translator.text('ask.rules', { count: toKeep })] : []),
         ];
     return this.translator.text('ask.waiting', { what: what.join(', ') });
   });

@@ -1,4 +1,4 @@
-import { type Answer, isToWrite, type Standing } from '@dummy-proof/engine';
+import { type Answer, isToWrite, type Remark, type RuleSaid, type Standing } from '@dummy-proof/engine';
 import type { Failure } from '@dummy-proof/engine/person';
 import type { Speech } from './speech.ts';
 
@@ -14,6 +14,8 @@ export interface Returned {
   batch: string;
   undone: string[];
 }
+
+type Kept = Omit<Remark, 'at'>;
 
 const texts = {
   en: {
@@ -51,6 +53,12 @@ const texts = {
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
     corrections: (path: string, batch: string, points: number) =>
       `I went through the product and pinned what is wrong: ${points === 1 ? 'one point' : `${points} points`}, in ${path}. Plan them with the skill "corrections", as the batch "${batch}": I accept its record in the app.`,
+    remark: ({ id, text, scope, wantsBox }: Kept) =>
+      `Keep this as a rule, for ${scope === 'project' ? 'this project' : 'all my projects'}: “${text}”. Propose it with the skill "remember" (${id})${wantsBox ? ', with a box if a proof can say that it holds' : ', without a box'}: I read it in the app before it is written.`,
+    rule: ({ rule, isKept, file, line, box }: RuleSaid) =>
+      isKept
+        ? `I keep the rule “${rule}” ${file ? `in ${file}, line ${line}` : 'with my own, for all my projects'}: follow it from now on.${box ? ` The next batches have the box “${box}”.` : ''}`
+        : `I do not keep the rule “${rule}”. Leave it, and go on.`,
     changed: (record: string) => `I accept the change of decision ${record}.`,
     reopened: (batches: string) => `Batches to be done again: ${batches}.`,
     added: (batches: string) => `New batches: ${batches}.`,
@@ -94,6 +102,12 @@ const texts = {
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
     corrections: (path: string, batch: string, points: number) =>
       `J'ai parcouru le produit et épinglé ce qui ne va pas : ${points === 1 ? 'un point' : `${points} points`}, dans ${path}. Planifie-les avec le skill « corrections », dans le lot « ${batch} » : j'accepte sa fiche dans l'application.`,
+    remark: ({ id, text, scope, wantsBox }: Kept) =>
+      `Retiens ceci comme une règle, pour ${scope === 'project' ? 'ce projet' : 'tous mes projets'} : « ${text} ». Propose-la avec le skill « remember » (${id})${wantsBox ? ", avec une case si une preuve peut dire qu'elle tient" : ', sans case'} : je la lis dans l'application avant qu'elle soit écrite.`,
+    rule: ({ rule, isKept, file, line, box }: RuleSaid) =>
+      isKept
+        ? `Je garde la règle « ${rule} » ${file ? `dans ${file}, ligne ${line}` : 'avec les miennes, pour tous mes projets'} : suis-la dès maintenant.${box ? ` Les prochains lots ont la case « ${box} ».` : ''}`
+        : `Je ne garde pas la règle « ${rule} ». Laisse-la, et continue.`,
     changed: (record: string) => `J'accepte le changement de décision ${record}.`,
     reopened: (batches: string) => `Lots à refaire : ${batches}.`,
     added: (batches: string) => `Nouveaux lots : ${batches}.`,
@@ -127,6 +141,8 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
         const { path, batch, points } = one.corrections;
         return [text.corrections(path, batch, points)];
       }
+      if ('rule' in one) return [text.rule(one.rule)];
+      if ('remark' in one) return [text.remark(one.remark)];
       if ('change' in one) {
         const { record, reopened, added, dropped, specs } = one.change;
         const lines = [

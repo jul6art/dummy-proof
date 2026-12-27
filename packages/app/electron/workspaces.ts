@@ -60,6 +60,7 @@ import {
   readState,
   recordsOf,
   repositoryOf,
+  rulesProposed,
   type Shown,
   type Signal,
   type Standing,
@@ -83,10 +84,12 @@ import {
 import {
   acceptRecords,
   agree,
+  answerRule,
   answerWaiver,
   approveKit,
   type Choice,
   checkGates,
+  checkRulesFile,
   chooseMockups,
   closeReading,
   commitKit,
@@ -103,6 +106,7 @@ import {
   keepBrief,
   keepImages,
   keepLicense,
+  keepRemark,
   keepUsual,
   type Leak,
   lookAt,
@@ -117,11 +121,14 @@ import {
   type Pin,
   pageOf,
   printOfShots,
+  projectRules,
   readImage,
   removeJoined,
   returnsOf,
   returnTo,
   rule,
+  rulesFileName,
+  ruleToRead,
   runBatches,
   screensLeft,
   sign,
@@ -148,10 +155,13 @@ import type {
   GateSeen,
   Given,
   Identity,
+  Keeping,
   Outcome,
   PageTaken,
   Quick,
+  RemarkGiven,
   Request,
+  RuleAnswered,
   ShowcaseSeen,
   ToChoose,
   ToSee,
@@ -159,6 +169,7 @@ import type {
   Waiting,
 } from './api.ts';
 import { Images } from './images.ts';
+import type { OwnRules } from './own-rules.ts';
 import { checkText } from './sessions.ts';
 
 export function checkPlace(message: unknown): Place {
@@ -214,6 +225,18 @@ export function checkRemarks(message: unknown): { screen: string; text: string }
     const { screen, text } = Object(one) as Record<string, unknown>;
     return { screen: checkText(screen), text: checkText(text) };
   });
+}
+
+export function checkRemark(message: unknown): RemarkGiven {
+  const { text, scope, wantsBox } = Object(message) as Record<string, unknown>;
+  if (scope !== 'project' && scope !== 'all') throw new Error('Not a place for a rule');
+  return { text: checkText(text), scope, wantsBox: wantsBox === true };
+}
+
+export function checkRuleAnswer(message: unknown): { print: string; isKept: boolean; hasBox: boolean } {
+  const { print, isKept, hasBox } = Object(message) as Record<string, unknown>;
+  if (typeof isKept !== 'boolean' || typeof hasBox !== 'boolean') throw new Error('Not an answer');
+  return { print: checkText(print), isKept, hasBox };
 }
 
 /** What the person pinned on the pages they took. */
@@ -454,6 +477,9 @@ export class Workspaces {
     this.lookIfDue(path).catch(console.error);
   }
 
+  /** Where they said that their own rules are. */
+  ownRules?: OwnRules;
+
   /** The pages that the person took in each project, and that are in no report yet. */
   private readonly pages = new Map<string, { page: Pictured; seen: PageTaken }[]>();
 
@@ -632,6 +658,7 @@ export class Workspaces {
         : [],
     );
     const isToAgree = pending.some((one) => 'agreement' in one);
+    const toKeep = pending.filter((one) => 'rule' in one).length;
     const isHeld = (await untold(project)).length > 0;
     const state = await readState(project);
     const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
@@ -646,6 +673,7 @@ export class Workspaces {
       ...(toSee ? { toSee } : {}),
       ...(isToStart ? { isToStart } : {}),
       ...(isToAgree ? { isToAgree } : {}),
+      ...(toKeep > 0 ? { toKeep } : {}),
     };
   }
 
@@ -912,6 +940,61 @@ export class Workspaces {
     this.pages.delete(path);
     await this.tell(path);
     return outcome;
+  }
+
+  /** The document of the rules of all their projects, when it is still there. */
+  private async ownRulesNow(): Promise<string | undefined> {
+    const named = this.ownRules?.get();
+    return named === undefined ? undefined : checkRulesFile(named).catch(() => undefined);
+  }
+
+  async nameRules(chosen: string): Promise<Outcome> {
+    return outcomeOf(checkRulesFile(chosen).then((file) => this.ownRules?.set(file)));
+  }
+
+  async keeping(path: string): Promise<Keeping | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const own = await this.ownRulesNow();
+    const isMissing = (error: unknown) => {
+      if (error instanceof EngineError && error.code === 'unknown') return 'lost' as const;
+      throw error;
+    };
+    const read = await ruleToRead(project, own).catch(isMissing);
+    const where = { project: projectRules, ...(own ? { own: await rulesFileName(own) } : {}) };
+    if (read === 'lost') return { ...where, isLost: true };
+    if (!read) return where;
+    const { remark, rule, box, file, before, after, line, print } = read;
+    const its = { rule, file, after, line, print, text: remark.text, scope: remark.scope };
+    return {
+      ...where,
+      rule: { ...its, ...(box ? { box } : {}), ...(before === undefined ? {} : { before }) },
+    };
+  }
+
+  async remember(path: string, remark: RemarkGiven): Promise<Outcome> {
+    // Nobody would know where to write it.
+    if (remark.scope === 'all' && !(await this.ownRulesNow())) return 'changed';
+    const outcome = await this.act(path, (project) => keepRemark(project, remark));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  async answerRule(
+    path: string,
+    answer: { print: string; isKept: boolean; hasBox: boolean },
+  ): Promise<RuleAnswered> {
+    const own = await this.ownRulesNow();
+    let said: { file: string; line: number } | undefined;
+    const outcome = await this.act(path, async (project) => {
+      const [asked] = await rulesProposed(project);
+      // Their document was moved since they read it.
+      if (asked?.remark.scope === 'all' && own === undefined)
+        throw new EngineError('changed', 'Their document is gone');
+      said = await answerRule(project, this.packs, answer, own);
+    });
+    if (outcome === 'kept') await this.tell(path);
+    return { outcome, ...(outcome === 'kept' ? said : {}) };
   }
 
   /** Tries again for the person, who may have started the product meanwhile. */

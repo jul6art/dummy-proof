@@ -171,7 +171,7 @@ const asWritten = ({ path, as }: Pick<Reading, 'path' | 'as'>) => ({ path, as })
  * Whether it is where programs keep what is theirs, in the home folder of the person: their sign-in, and all that was
  * said to them about other projects. A document there can be the rules of the person: it is opened alone, by its name.
  */
-async function isOfPrograms(path: string, isFolder: boolean): Promise<boolean> {
+export async function isOfPrograms(path: string, isFolder: boolean): Promise<boolean> {
   const home = await realpath(homedir()).catch(homedir);
   const name = nameFrom(home, path);
   const isTheirs =

@@ -36,15 +36,18 @@ import {
   printedFor,
   proposeKit,
   proposeMockup,
+  proposeRule,
   prove,
   type Question,
   readingsOf,
   readState,
   recordsOf,
+  remarksOf,
   removeWorkaround,
   reportsOf,
   requestWaiver,
   resolveFinding,
+  rulesProposed,
   rulingsOf,
   type State,
   setBreakdown,
@@ -134,6 +137,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
           })),
         }
       : {}),
+    // What they want kept as a rule, and that no rule was proposed for.
+    remarks: await remarksIn(project),
     // What stands until something else follows. The ones "to-check" wait for you: see whether their check holds now.
     workarounds: await standingIn(project),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
@@ -145,6 +150,14 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
   };
+}
+
+/** What the person said, for the skill "remember" to make a rule of. */
+async function remarksIn(project: Project): Promise<unknown[]> {
+  const proposed = (await rulesProposed(project)).map(({ remark }) => remark.id);
+  return (await remarksOf(project)).flatMap(({ id, text, scope, wantsBox, isOver }) =>
+    isOver || proposed.includes(id) ? [] : [{ id, text, for: scope, wantsBox }],
+  );
 }
 
 /** What the packs can look up for a workaround. The agent names one of them, and never a program. */
@@ -864,6 +877,61 @@ export const tools: Record<string, Tool> = {
     run: async (project, { findings, leave, ...question }) => ({
       waiting: await askAboutFindings(project, findings, question as unknown as Question, leave),
     }),
+  },
+  rule_propose: {
+    title: 'Propose a rule',
+    description:
+      'Proposes the rule that a remark of the person makes, in one sentence. Nothing is written: they read it in the app, in ' +
+      'the file where it would go, and say yes or no. Propose it again to change your words. With a box when a proof can say ' +
+      'that the rule holds, and when they want one.',
+    takes: {
+      remark: text('The id of the remark, as "remarks" gives it in the tool "state"', 100),
+      rule: text('The rule, in one sentence, in the language of the documents', 500),
+      boxes: {
+        type: 'array',
+        maxItems: 1,
+        description:
+          'The box that each batch would have from now on. None when no proof can say that the rule holds',
+        items: {
+          type: 'object',
+          properties: {
+            id: text('Its name, like "footer-not-translated"', 60),
+            label: {
+              type: 'object',
+              description:
+                'What the box says, in each language of the pack of the project: "en" and "fr" when it has none',
+              additionalProperties: text('What it says in this language', 200),
+            },
+            command: {
+              type: 'array',
+              maxItems: 50,
+              items: text('A program, then its arguments', 1_000),
+              description: 'The program that ends with 0 when the rule holds',
+            },
+            prints: text(
+              'With a command: what it prints when the rule holds, and in no other case. A regular expression',
+              400,
+            ),
+            path: text('Without a command: the file that proves it', 400),
+            contains: text('And the words that it always holds', 400),
+          },
+          required: ['id', 'label'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { remark, rule, boxes }) => {
+      const [box] = (boxes as Record<string, unknown>[]).map(
+        ({ id, label, command, prints, path, contains }) => ({
+          id,
+          label,
+          expects: command ? { type: 'command', command, prints } : { type: 'file', path, contains },
+        }),
+      );
+      const proposed = await proposeRule(project, { remark, rule, box }, packsHere());
+      return { waiting: proposed.id, written: false };
+    },
   },
   point_ask: {
     title: 'Ask the person about points they pinned',

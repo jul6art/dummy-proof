@@ -19,7 +19,8 @@ import { filesAt, printOf, treeOf } from './tree.ts';
 
 /** The form of the files of a pack that this engine reads. */
 const packFormat = 1;
-const ownFolder = '.dummy-proof/pack';
+/** The pack that the project carries. */
+export const ownFolder = '.dummy-proof/pack';
 
 /** What a pack brings: data only. Its commands are run by the engine, once the person has taken the pack. */
 export interface Pack {

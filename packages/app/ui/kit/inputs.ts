@@ -41,6 +41,8 @@ export interface Choice {
   /** What it means, under its name. */
   about?: string | undefined;
   recommended?: boolean;
+  /** It cannot be chosen now: `about` says why. */
+  isDisabled?: boolean;
 }
 
 @Component({
@@ -55,6 +57,7 @@ export interface Choice {
             type="radio"
             [name]="id"
             [value]="option.value"
+            [disabled]="option.isDisabled === true"
             [checked]="option.value === value()"
             (change)="value.set(option.value)"
           />

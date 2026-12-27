@@ -1,4 +1,14 @@
-import { Component, computed, ElementRef, effect, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { Buttons, Quick } from '../../electron/api';
 import { Button } from '../kit/button';
 import type { PlainKey } from '../text/en';
@@ -52,6 +62,9 @@ const waits: Record<Buttons['doing'], PlainKey | undefined> = {
           }
         </span>
       }
+      @if (canRemember()) {
+        <button dpButton icon="pin" (click)="remember.emit()">{{ 'remember.this' | t }}</button>
+      }
     </div>
     @if (isMissed()) {
       <p class="failed" role="alert">{{ 'quick.missed' | t }}</p>
@@ -60,6 +73,10 @@ const waits: Record<Buttons['doing'], PlainKey | undefined> = {
 })
 export class QuickBar {
   readonly path = input.required<string>();
+  /** Before the starter kit, there is no file to write a rule in. */
+  readonly canRemember = input(false);
+  /** They want something kept as a rule. */
+  readonly remember = output<void>();
   protected readonly isMissed = signal(false);
   private readonly now = signal<Buttons>({ doing: 'unknown' });
   private readonly bridge = inject(BRIDGE);

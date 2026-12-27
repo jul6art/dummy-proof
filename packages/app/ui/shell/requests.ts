@@ -75,8 +75,9 @@ export class Requests {
   readonly asked = signal<Asked>(none);
   /** Whether something waits for them, that they can do now. */
   readonly isWaiting = computed(() => {
-    const { waiting, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart } = this.asked();
-    const count = waiting.length + toSign.length + toChoose + toAccept + toChange;
+    const { waiting, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart, toKeep } =
+      this.asked();
+    const count = waiting.length + toSign.length + toChoose + toAccept + toChange + (toKeep ?? 0);
     return count > 0 || !!toSee || !!toDeliver || !!isToStart;
   });
   readonly failure = signal<PlainKey | undefined>(undefined);

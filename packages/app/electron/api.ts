@@ -31,6 +31,7 @@ import type {
   ReadingFor,
   Reason,
   Role,
+  RuleScope,
   Sheet,
   Signal,
   Standing,
@@ -39,7 +40,7 @@ import type {
   Where,
   Work,
 } from '@dummy-proof/engine';
-import type { Choice, Device, Failure, Leak, Part, Pin } from '@dummy-proof/engine/person';
+import type { Choice, Device, Failure, Leak, Part, Pin, RuleRead } from '@dummy-proof/engine/person';
 
 export type {
   BoxSeen,
@@ -181,7 +182,35 @@ export interface Asked {
   isToStart?: boolean;
   /** A command to agree to before it runs: the session has it beside the agent. */
   isToAgree?: boolean;
+  /** How many rules the agent made of what they said, for them to keep or to leave. */
+  toKeep?: number;
 }
+
+/** What the person wants kept, and where. */
+export interface RemarkGiven {
+  text: string;
+  scope: RuleScope;
+  wantsBox: boolean;
+}
+
+/** Where a rule can go, and the one that waits for the word of the person. */
+export interface Keeping {
+  /** The document of the project, by its name there. */
+  project: string;
+  /** The document of the person for all their projects, when they have named one that is there. */
+  own?: string;
+  rule?: RuleSeen;
+  /** A rule waits for all their projects, and nobody knows where: they name the document. */
+  isLost?: boolean;
+}
+export type RuleSeen = Pick<RuleRead, 'rule' | 'box' | 'file' | 'before' | 'after' | 'line' | 'print'> & {
+  /** What they had said. */
+  text: string;
+  scope: RuleScope;
+};
+
+/** Where the rule is now, or why it is not. Left, it is nowhere. */
+export type RuleAnswered = { outcome: Outcome; file?: string; line?: number };
 
 /** A screen of the batch, at one width, in one theme, as the app took it. */
 export interface ShotSeen {
@@ -530,6 +559,17 @@ export interface Bridge {
   /** The person says yes to a site that the page asked for, in this project. */
   allowSite(path: string, site: string): Promise<void>;
   onPreview(listener: (path: string, seen: PreviewSeen) => void): void;
+  /** Where a rule goes, and the one that waits for them. */
+  keeping(path: string): Promise<Keeping | undefined>;
+  /** They want something kept as a rule: the agent proposes it. */
+  remember(path: string, remark: RemarkGiven): Promise<Outcome>;
+  /** They name the document of the rules of all their projects. Nothing when they gave it up. */
+  chooseRules(): Promise<Outcome | undefined>;
+  /** Their word on the rule they read. */
+  answerRule(
+    path: string,
+    answer: { print: string; isKept: boolean; hasBox: boolean },
+  ): Promise<RuleAnswered>;
   /** Takes the page that is on screen, beside the ones taken before. Nothing when no page is there. */
   takePage(path: string): Promise<PageTaken[] | undefined>;
   /** The person gives up the pages they took. */

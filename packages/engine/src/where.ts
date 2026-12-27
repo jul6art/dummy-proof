@@ -112,7 +112,8 @@ export async function whereOf(
     // Between two batches, and with no range that goes on by itself, the person starts the next one.
     const isToStart = areLeft && 'stage' in place && !state.next?.length;
     const by = isToSign ? 'signature' : isToStart ? 'batch' : hasAgent && turn ? 'message' : 'agent';
-    const why = pending.length > 0 ? 'answer' : by;
+    // A rule to read holds nobody.
+    const why = pending.some((one) => !('rule' in one)) ? 'answer' : by;
     return { status: 'waiting', for: why, ...(since ? { since } : {}) };
   };
   return {

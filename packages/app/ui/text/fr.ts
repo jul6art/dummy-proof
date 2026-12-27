@@ -1023,6 +1023,47 @@ export const fr: Catalogue = {
   'annotate.drop': 'Abandonner',
   'annotate.sent':
     'Votre rapport est écrit. L’agent en fait un lot, et vous demande d’accepter sa fiche de décision.',
+  'ask.rules.one': 'une règle à lire',
+  'ask.rules': '{count} règles à lire',
+  'where.yours.rules.one':
+    'L’agent a tiré une règle de ce que vous avez dit : lisez-la avant qu’elle soit écrite. Il continue en attendant.',
+  'where.yours.rules':
+    'L’agent a tiré {count} règles de ce que vous avez dit : lisez-les avant qu’elles soient écrites. Il continue en attendant.',
+  'remember.this': 'Retiens ça',
+  'remember.open': 'Lire la règle',
+  'remember.title': 'Garder comme règle',
+  'remember.read': 'La règle, avant qu’elle soit écrite',
+  'remember.what': 'Ce que l’agent doit retenir',
+  'remember.for': 'Où elle vaut',
+  'remember.for.project': 'Pour ce projet',
+  'remember.for.all': 'Pour tous mes projets',
+  'remember.for.all.not-yet':
+    'Choisissez d’abord le document de vos propres règles : rien ne s’écrit ailleurs.',
+  'remember.file': 'Sera écrite dans {file}',
+  'remember.choose': 'Choisir le document de mes règles',
+  'remember.choose.other': 'Choisir un autre document',
+  'remember.not-a-document':
+    'Ce n’est pas un document de texte où écrire une règle : choisissez un fichier Markdown ou un fichier texte.',
+  'remember.box': 'En faire une case de la checklist',
+  'remember.box.hint': 'Quand un programme peut la prouver, elle est vérifiée à chaque lot',
+  'remember.then':
+    'L’agent en fait une phrase. Vous lisez cette phrase, et l’endroit où elle va, avant que rien ne soit écrit.',
+  'remember.cancel': 'Annuler',
+  'remember.send': 'Garder',
+  'remember.said': 'Vous aviez dit :',
+  'remember.where': '{file}, ligne {line}',
+  'remember.box.command': 'À chaque lot, ce programme est lancé, et doit afficher « {prints} » :',
+  'remember.box.file': 'À chaque lot, ce fichier doit contenir « {words} » :',
+  'remember.box.none':
+    'Aucun programme ne peut prouver cette règle : elle est écrite, et n’est pas sur la checklist.',
+  'remember.later': 'Plus tard',
+  'remember.leave': 'Ne pas la garder',
+  'remember.keep': 'Écrire la règle',
+  'remember.written': 'La règle est écrite dans {file}, à la ligne {line}.',
+  'remember.lost':
+    'Une règle pour tous vos projets vous attend, et le document de vos propres règles n’est plus là. Choisissez-le à nouveau.',
+  'remember.changed':
+    'Rien n’a été écrit : le fichier ou la règle a changé depuis votre lecture. Voici où ils en sont.',
   'preview.address': 'Adresse',
   'preview.address.hint': 'http://localhost:3000',
   'preview.back': 'Page précédente',

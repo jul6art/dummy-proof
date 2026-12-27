@@ -223,6 +223,8 @@ const sayOf = (answers: Answer[]) =>
       if ('waiver' in one) return one.waiver;
       if ('change' in one) return { changeAccepted: one.change };
       if ('corrections' in one) return { correctionsAsked: one.corrections };
+      if ('remark' in one) return { toKeepAsARule: one.remark };
+      if ('rule' in one) return { ruleAnswered: one.rule };
       return 'mockup' in one ? one.mockup : { screensSeen: one.screens };
     }),
   );
@@ -260,6 +262,7 @@ function waitsFor(one: Pending): string {
   if ('delivery' in one)
     return `the delivery record, that they ${one.delivery.isMade ? 'read and sign' : 'make'} in the app: ${one.delivery.box}`;
   if ('change' in one) return `their word on a change of decision: ${one.change.path}`;
+  if ('rule' in one) return `their word on a rule that you proposed: ${one.rule.rule}`;
   return `their eyes on the screens: ${one.screens.box}`;
 }
 

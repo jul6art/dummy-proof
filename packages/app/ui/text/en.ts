@@ -1007,6 +1007,46 @@ export const en = {
   'annotate.drop': 'Give up',
   'annotate.sent':
     'Your report is written. The agent plans it as one batch, and asks you to accept its decision record.',
+  'ask.rules.one': 'a rule to read',
+  'ask.rules': '{count} rules to read',
+  'where.yours.rules.one':
+    'The agent made a rule of what you said: read it before it is written. It goes on meanwhile.',
+  'where.yours.rules':
+    'The agent made {count} rules of what you said: read them before they are written. It goes on meanwhile.',
+  'remember.this': 'Remember this',
+  'remember.open': 'Read the rule',
+  'remember.title': 'Keep as a rule',
+  'remember.read': 'The rule, before it is written',
+  'remember.what': 'What the agent has to remember',
+  'remember.for': 'Where it holds',
+  'remember.for.project': 'For this project',
+  'remember.for.all': 'For all my projects',
+  'remember.for.all.not-yet':
+    'Choose the document of your own rules first: nothing is written anywhere else.',
+  'remember.file': 'Will be written to {file}',
+  'remember.choose': 'Choose the document of my rules',
+  'remember.choose.other': 'Choose another document',
+  'remember.not-a-document':
+    'This is not a text document that a rule can go in: choose a Markdown or a text file.',
+  'remember.box': 'Make it a checklist box',
+  'remember.box.hint': 'When a program can prove it, it is checked on each batch',
+  'remember.then':
+    'The agent puts it in one sentence. You read the sentence, and where it goes, before anything is written.',
+  'remember.cancel': 'Cancel',
+  'remember.send': 'Keep',
+  'remember.said': 'You had said:',
+  'remember.where': '{file}, line {line}',
+  'remember.box.command': 'On each batch, this program is run, and has to print “{prints}”:',
+  'remember.box.file': 'On each batch, this file has to hold “{words}”:',
+  'remember.box.none': 'No program can prove this rule: it is written, and it is not on the checklist.',
+  'remember.later': 'Later',
+  'remember.leave': 'Do not keep it',
+  'remember.keep': 'Write the rule',
+  'remember.written': 'The rule is written in {file}, at line {line}.',
+  'remember.lost':
+    'A rule for all your projects waits for you, and the document of your own rules is not there any more. Choose it again.',
+  'remember.changed':
+    'Nothing was written: the file or the rule has changed since you read it. Here is what it is now.',
   'preview.address': 'Address',
   'preview.address.hint': 'http://localhost:3000',
   'preview.back': 'Back',

@@ -123,6 +123,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.choose' | t }}</button>
               </div>
             }
+            @if (theirs.rules > 0) {
+              <p>{{ (theirs.rules === 1 ? 'where.yours.rules.one' : 'where.yours.rules') | t: { count: theirs.rules } }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openRule.emit()">{{ 'remember.open' | t }}</button>
+              </div>
+            }
             @if (theirs.isToSign) {
               <p>{{ 'where.yours.sign' | t }}</p>
             }
@@ -156,6 +162,7 @@ export class WherePanel {
   readonly openRecords = output<void>();
   readonly openScreens = output<void>();
   readonly openDelivery = output<void>();
+  readonly openRule = output<void>();
   protected readonly imagesToSee = imagesToSee;
   protected readonly headings = headings;
   protected readonly badges: Record<Where['status'], PlainKey> = {
@@ -197,13 +204,26 @@ export class WherePanel {
       'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
     );
     const { isToSign } = where;
-    return { commands, boxes, choices, records, changes, images, delivery, isToSign, isKit, isToStart };
+    const rules = where.pending.filter((one) => 'rule' in one).length;
+    return {
+      commands,
+      boxes,
+      choices,
+      records,
+      changes,
+      images,
+      delivery,
+      isToSign,
+      isKit,
+      isToStart,
+      rules,
+    };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
     const isAsked =
       theirs &&
-      (theirs.commands + theirs.boxes + theirs.choices + theirs.records + theirs.changes > 0 ||
+      (theirs.commands + theirs.boxes + theirs.choices + theirs.records + theirs.changes + theirs.rules > 0 ||
         theirs.images !== undefined ||
         theirs.delivery !== undefined ||
         theirs.isToSign ||

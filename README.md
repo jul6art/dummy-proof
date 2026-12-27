@@ -97,6 +97,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   yes to its site;
 - pins on what is wrong, put on the page as you see it or on a screenshot of the batch. The ones of the
   product make one report, and one batch corrects it: each pin gets a test that names it;
+- a **Remember this** button: what you say once becomes a written rule, in the project or in the document of
+  your own rules, once you have read it where it goes. With a box of the checklist, when a program can prove it;
 - the register of workarounds, that says which ones are ready to remove, and the delivery record;
 - gauges: the use of your plan, the model and effort, the cost of the stage;
 - the model and the effort, chosen per project and per role handed to a sub-agent, without touching
@@ -110,8 +112,6 @@ The first release is the smallest product that proves the whole chain on a real 
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
 - one tab per sub-agent and per background process, with its log;
-- a **Remember this** button that turns a remark into a written rule, and into a box of the checklist
-  when it can be proved;
 - a panel with the local URLs and the demo accounts of the project;
 - messages from one session to another, and one window per project;
 - an away mode, with a notification on your phone through a channel you choose;

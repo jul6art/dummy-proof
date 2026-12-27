@@ -66,6 +66,29 @@ it('says what they keep of the proposals, with the id of the element, and what t
   );
 });
 
+it('has a remark made a rule, and says what became of the rule', () => {
+  const id = 'k-1';
+  const text = 'Never <b>translate</b> it';
+  const remark = (scope: 'project' | 'all', wantsBox: boolean): Answer[] => [
+    { id, remark: { id, text, scope, wantsBox } },
+  ];
+  expect(messageOf(en, remark('project', true))).toBe(
+    `Keep this as a rule, for this project: “${text}”. Propose it with the skill "remember" (k-1), with a box if a proof can say that it holds: I read it in the app before it is written.`,
+  );
+  expect(messageOf(fr, remark('all', false))).toMatch(/pour tous mes projets : .* \(k-1\), sans case :/);
+  const said = (more: object): Answer[] => [{ id, rule: { rule: 'It holds.', isKept: true, ...more } }];
+  expect(messageOf(en, said({ scope: 'project', file: 'CLAUDE.md', line: 7, box: 'footer' }))).toBe(
+    'I keep the rule “It holds.” in CLAUDE.md, line 7: follow it from now on. The next batches have the box “footer”.',
+  );
+  expect(messageOf(en, said({ scope: 'all' }))).toBe(
+    'I keep the rule “It holds.” with my own, for all my projects: follow it from now on.',
+  );
+  expect(messageOf(en, said({ isKept: false }))).toBe(
+    'I do not keep the rule “It holds.”. Leave it, and go on.',
+  );
+  expect(messageOf(fr, said({ isKept: false }))).toMatch(/^Je ne garde pas la règle « It holds\. »\./);
+});
+
 it('says what is wrong in the screens of a batch, each by its name, in one message', () => {
   const said = (remarks: { name: string; text: string }[]): Answer[] => [
     { id: 's-1', screens: { batch: 'slots', remarks } },

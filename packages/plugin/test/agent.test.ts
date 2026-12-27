@@ -951,6 +951,7 @@ describe('the server', () => {
       ['review_end', []],
       ['finding_resolve', ['finding', 'change', 'proof']],
       ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
+      ['rule_propose', ['remark', 'rule', 'boxes']],
       ['point_ask', ['batch', 'points', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['waiver_request', ['box', 'why']],
     ]);
@@ -1093,6 +1094,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'readings',
     'review_end',
     'review_start',
+    'rule_propose',
     'screens_set',
     'state',
     'template',
@@ -1549,6 +1551,50 @@ it('has a skill for the corrections, and says which points of the person are lef
     `{"correctionsAsked":{"path":"${line.path}","batch":"${line.batch}","points":2}}`,
   );
   for (const tool of ['state', 'ask', 'point_ask', 'template', 'screens_set']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(tools).toContain(`"name":"${tool}"`);
+  }
+});
+
+it('has a skill for what the person wants kept, and proposes the rule without writing it', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/remember/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'remember' });
+  const project = await start(box('brief'));
+  const { root } = project;
+  await goTo(project, 1);
+  await write(project, 'CLAUDE.md', '# Clinic\n');
+  // Only the app writes this: no program of the plugin does.
+  const remark = { text: 'Never translate it', scope: 'project', wantsBox: true };
+  const said = { at: new Date().toISOString(), by: 'them', request: 'k-1', act: 'remark', ...remark };
+  await write(project, '.dummy-proof/person.jsonl', `${JSON.stringify(said)}\n`);
+  const label = { en: 'The footer is not translated', fr: 'Le pied n’est pas traduit' };
+  const boxes = [{ id: 'footer', label, command: ['node', 'check.mjs'], prints: '0 wrong' }];
+  const given = { remark: 'k-1', rule: 'The footer is never translated.', boxes };
+  const [before, wrong, blind, waiting, tools, welcome, after] = await play(
+    root,
+    [
+      { call: 'state' },
+      { call: 'rule_propose', input: { ...given, remark: 'k-7' } },
+      { call: 'rule_propose', input: { ...given, boxes: [{ ...boxes[0], prints: undefined }] } },
+      { call: 'rule_propose', input: given },
+      { tools: true },
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { call: 'state' },
+    ],
+    { env: packs },
+  );
+  expect(read(before).value.remarks).toEqual([
+    { id: 'k-1', text: remark.text, for: 'project', wantsBox: true },
+  ]);
+  expect(read(wrong)).toMatchObject({ isError: true, value: { refused: 'unknown' } });
+  expect(read(blind)).toMatchObject({ isError: true, value: { refused: 'damaged' } });
+  expect(read(waiting).isError).not.toBe(true);
+  expect(welcome).toContain('{"toKeepAsARule":{"id":"k-1","text":"Never translate it"');
+  expect(read(after).value.remarks).toEqual([]);
+  expect(await pendingOf(project)).toMatchObject([{ rule: { remark: 'k-1', rule: given.rule } }]);
+  expect(await readFile(join(root, 'CLAUDE.md'), 'utf8')).toBe('# Clinic\n');
+  expect(tools).not.toMatch(/"name":"rule_(keep|answer|write)/);
+  for (const tool of ['state', 'ask', 'rule_propose']) {
     expect(text).toContain(`\`${tool}\``);
     expect(tools).toContain(`"name":"${tool}"`);
   }

@@ -128,6 +128,7 @@ export {
   type Pending,
   pendingOf,
   type Question,
+  type RuleSaid,
   requestWaiver,
   untold,
 } from './questions.ts';
@@ -139,6 +140,14 @@ export {
   readingsOf,
   refusalToRead,
 } from './readings.ts';
+export {
+  proposeRule,
+  type Remark,
+  type RuleProposed,
+  type RuleScope,
+  remarksOf,
+  rulesProposed,
+} from './remarks.ts';
 export {
   askAboutFindings,
   confirmFinding,

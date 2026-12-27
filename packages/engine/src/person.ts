@@ -51,6 +51,15 @@ export {
 } from './delivery.ts';
 export { valueFrom } from './identity.ts';
 export { joinImage, removeJoined } from './joined.ts';
+export {
+  answerRule,
+  checkRulesFile,
+  keepRemark,
+  projectRules,
+  type RuleRead,
+  rulesFileName,
+  ruleToRead,
+} from './keep.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
 export {
   type Failure,

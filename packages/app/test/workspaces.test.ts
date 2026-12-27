@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -28,10 +29,12 @@ import {
   type Project,
   planBatches,
   proposeMockup,
+  proposeRule,
   prove,
   readPack,
   readState,
   refusalToStop,
+  remarksOf,
   requestWaiver,
   setBreakdown,
   setScreens,
@@ -42,6 +45,7 @@ import {
 import { fillIdentity, NotTaken, rule, sign, type Take, type Took, waive } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Quick } from '../electron/api.ts';
+import { OwnRules } from '../electron/own-rules.ts';
 import {
   checkAnswers,
   checkApproval,
@@ -51,7 +55,9 @@ import {
   checkPart,
   checkPaths,
   checkPlace,
+  checkRemark,
   checkRemarks,
+  checkRuleAnswer,
   checkStage,
   checkWords,
   type Say,
@@ -1469,6 +1475,82 @@ it('tells the agent what is kept once all of it is chosen, with the remarks', as
       { id: expect.any(String), mockup: { element: 'logo', kept: [], remark: 'Rounder' } },
     ],
   ]);
+});
+
+it('keeps what the person said as a rule, and writes it where they read it once they say yes', async () => {
+  await openStage(1);
+  writeFileSync(join(root, 'CLAUDE.md'), '# Clinic\n');
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await note(project, 'SessionStart');
+  await noteTold(project, await untold(project));
+  await note(project, 'Stop');
+  const remark = { text: 'Never translate it', scope: 'project', wantsBox: true } as const;
+  expect(await workspaces.keeping(root)).toEqual({ project: 'CLAUDE.md' });
+  // Nobody said where the rules of all their projects are.
+  expect(await workspaces.remember(root, { ...remark, scope: 'all' })).toBe('changed');
+  expect(await workspaces.remember(root, remark)).toBe('kept');
+  const id = (await remarksOf(project))[0]?.id;
+  expect(say.mock.calls.at(-1)?.[1]).toEqual([{ id, remark: { id, ...remark } }]);
+  const rules = { core, packs: join(work, 'packs') };
+  await proposeRule(project, { remark: id, rule: 'The signature is never translated.' }, rules);
+  expect(await workspaces.asked(root)).toMatchObject({ toKeep: 1 });
+  const { rule: read } = (await workspaces.keeping(root)) ?? {};
+  expect(read).toMatchObject({ text: remark.text, scope: 'project', file: 'CLAUDE.md', line: 5 });
+  const given = { print: read?.print ?? '', isKept: true, hasBox: false };
+  expect(await workspaces.answerRule(root, { ...given, print: 'x' })).toEqual({ outcome: 'changed' });
+  await note(project, 'Stop');
+  expect(await workspaces.answerRule(root, given)).toEqual({ outcome: 'kept', file: 'CLAUDE.md', line: 5 });
+  expect(readFileSync(join(root, 'CLAUDE.md'), 'utf8')).toBe(read?.after);
+  expect(say.mock.calls.at(-1)?.[1]).toMatchObject([{ rule: { isKept: true, file: 'CLAUDE.md', line: 5 } }]);
+  expect(await workspaces.asked(root)).not.toHaveProperty('toKeep');
+});
+
+it('writes the rules of all their projects in the one document that they named', async () => {
+  await openStage(1);
+  const kept = join(work, 'rules.json');
+  workspaces.ownRules = new OwnRules(kept);
+  const [own, settings] = [join(work, 'mine.md'), join(work, 'settings.json')];
+  writeFileSync(own, '# Mine\n');
+  writeFileSync(settings, '{}');
+  expect(await workspaces.nameRules(settings)).not.toBe('kept');
+  expect(await workspaces.keeping(root)).toEqual({ project: 'CLAUDE.md' });
+  expect(await workspaces.nameRules(own)).toBe('kept');
+  // The app is opened again.
+  workspaces.ownRules = new OwnRules(kept);
+  expect(await workspaces.keeping(root)).toEqual({ project: 'CLAUDE.md', own });
+  expect(await workspaces.remember(root, { text: 'Be short', scope: 'all', wantsBox: false })).toBe('kept');
+  const rules = { core, packs: join(work, 'packs') };
+  await proposeRule(project, { remark: (await remarksOf(project))[0]?.id, rule: 'Be short.' }, rules);
+  const { rule: read } = (await workspaces.keeping(root)) ?? {};
+  expect(read).toMatchObject({ scope: 'all', file: own, line: 5 });
+  // It is moved before they answer: nothing is written, and they are asked where it is.
+  const given = { print: read?.print ?? '', isKept: true, hasBox: false };
+  renameSync(own, join(work, 'moved.md'));
+  expect((await workspaces.answerRule(root, given)).outcome).not.toBe('kept');
+  expect(await workspaces.keeping(root)).toEqual({ project: 'CLAUDE.md', isLost: true });
+  renameSync(join(work, 'moved.md'), own);
+  expect(await workspaces.answerRule(root, given)).toEqual({ outcome: 'kept', file: own, line: 5 });
+  expect(readFileSync(own, 'utf8')).toBe('# Mine\n\n## Rules to keep\n\n- Be short.\n');
+  expect(readFileSync(settings, 'utf8')).toBe('{}');
+  expect(existsSync(join(root, 'CLAUDE.md'))).toBe(false);
+});
+
+it('takes a remark and an answer for what they are, and nothing else', () => {
+  const remark = { text: 'a', scope: 'all', wantsBox: true };
+  expect(checkRemark({ ...remark, more: 1 })).toEqual(remark);
+  for (const wrong of [undefined, { ...remark, text: 1 }, { ...remark, scope: '/etc' }])
+    expect(() => checkRemark(wrong)).toThrow();
+  const answer = { print: 'a', isKept: true, hasBox: false };
+  expect(checkRuleAnswer({ ...answer, more: 1 })).toEqual(answer);
+  for (const wrong of [
+    undefined,
+    { ...answer, isKept: 1 },
+    { ...answer, hasBox: undefined },
+    { ...answer, print: 2 },
+  ])
+    expect(() => checkRuleAnswer(wrong)).toThrow();
 });
 
 /** The project in the development of a batch that says which screens it changes. */

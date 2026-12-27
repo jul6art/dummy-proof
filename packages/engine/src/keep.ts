@@ -1,0 +1,200 @@
+// The person has something kept as a rule: they say it, they read where the rule would go, and they say yes or no.
+import { createHash, randomBytes } from 'node:crypto';
+import { realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute } from 'node:path';
+import { parseDocument, stringify } from 'yaml';
+import { changeAgreement } from './agreements.ts';
+import { format } from './checklist.ts';
+import { languageNamed } from './conversation.ts';
+import { EngineError } from './errors.ts';
+import { alone, append, read, write } from './files.ts';
+import { log } from './gate.ts';
+import { identityOf } from './identity.ts';
+import { ownFolder, type PackSources, packsOf, readPack } from './packs.ts';
+import type { Project } from './project.ts';
+import { isText } from './questions.ts';
+import { isOfPrograms } from './readings.ts';
+import { type RuleProposed, type RuleScope, rulesProposed, withRule } from './remarks.ts';
+import { looksSecret } from './secrets.ts';
+import { readState } from './state.ts';
+import { takeFiles } from './strays.ts';
+import { personFile } from './words.ts';
+
+/** The file of the project that its agent reads first. */
+export const projectRules = 'CLAUDE.md';
+
+const idNow = (at: string) => `k-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
+
+/** What the person wants kept, in their words. The agent is told, and makes a rule of it. */
+export async function keepRemark(
+  project: Project,
+  { text, scope, wantsBox }: { text: string; scope: RuleScope; wantsBox: boolean },
+): Promise<void> {
+  if (!isText(text) || (scope !== 'project' && scope !== 'all'))
+    throw new EngineError('damaged', 'A remark says something, for this project or for all of them');
+  // It is in the project, and the agent reads it.
+  if (looksSecret(text)) throw new EngineError('secret', 'This remark holds what looks like a key');
+  await alone(project.root, async () => {
+    if ((await readState(project)).stage < 1)
+      throw new EngineError('too-soon', 'The project has no rules before its starter kit');
+    const at = new Date().toISOString();
+    const said = { text: text.trim(), scope, wantsBox };
+    await append(project.root, personFile, {
+      at,
+      by: 'the person',
+      act: 'remark',
+      request: idNow(at),
+      ...said,
+    });
+    await log(project, 'remark', { scope, wantsBox });
+  });
+}
+
+/** The file that the person named for the rules of all their projects: a document, that is there. By the place it is at. */
+export async function checkRulesFile(chosen: unknown): Promise<string> {
+  const real =
+    typeof chosen === 'string' && isAbsolute(chosen)
+      ? await realpath(chosen).catch(() => undefined)
+      : undefined;
+  if (!real || !(await stat(real)).isFile()) throw new EngineError('unknown', 'There is no such file');
+  if (!/\.(md|mdc|markdown|txt)$/i.test(real))
+    throw new EngineError('damaged', 'The rules of the person are in a document');
+  // Never what a program keeps for itself, like the settings of the agent: only a document, by its name.
+  if (await isOfPrograms(real, false))
+    throw new EngineError('outside', 'This is where programs keep what is theirs');
+  return real;
+}
+
+/** A rule as the person reads it: in its file, with what is around it. */
+export interface RuleRead extends RuleProposed {
+  /** In the project, by its name there. The one of the person is shown from their home folder. */
+  file: string;
+  /** What is in the file now, and what would be. Nothing before: the file is made. */
+  before?: string;
+  after: string;
+  line: number;
+  /** The mark of all this: they say yes to what they read, and to nothing else. */
+  print: string;
+}
+
+/** Shown from their home folder: the rest of the path is only longer. */
+export async function rulesFileName(file: string): Promise<string> {
+  const home = await realpath(homedir()).catch(homedir);
+  return file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
+}
+
+interface At {
+  root: string;
+  path: string;
+  name: string;
+}
+
+async function placeOf({ root }: Project, scope: RuleScope, own: string | undefined): Promise<At> {
+  if (scope === 'project') return { root, path: projectRules, name: projectRules };
+  if (own === undefined) throw new EngineError('unknown', 'The person has named no file for their rules');
+  const file = await checkRulesFile(own);
+  return { root: dirname(file), path: basename(file), name: await rulesFileName(file) };
+}
+
+async function readOne(project: Project, one: RuleProposed, { root, path, name }: At): Promise<RuleRead> {
+  const before = await read(root, path);
+  const { documentsLanguage } = (await identityOf(project)).values;
+  const language = languageNamed(documentsLanguage)?.language === 'fr' ? 'fr' : 'en';
+  const { text: after, line } = withRule(before ?? '', one.rule, language);
+  const print = createHash('sha256')
+    .update(JSON.stringify([one.id, name, before ?? null, after, one.box ?? null]))
+    .digest('hex');
+  return { ...one, file: name, ...(before === undefined ? {} : { before }), after, line, print };
+}
+
+/** The first rule that waits for the word of the person. `own`: the file they named for all their projects. */
+export async function ruleToRead(project: Project, own?: string): Promise<RuleRead | undefined> {
+  const [one] = await rulesProposed(project);
+  return one && readOne(project, one, await placeOf(project, one.remark.scope, own));
+}
+
+const about = {
+  en: 'What the rules of this project ask of each batch',
+  fr: 'Ce que les règles de ce projet demandent à chaque lot',
+};
+
+/** Adds a box to the pack of the project, that is made when there is none. The person has read it: they agree to it here. */
+async function addBox(project: Project, { box }: RuleProposed, sources: PackSources): Promise<void> {
+  if (!box) return;
+  const { root } = project;
+  if ((await packsOf(project, sources)).waiting) throw new EngineError('changed', 'The pack has changed');
+  if ((await read(root, `${ownFolder}/pack.yaml`)) === undefined) {
+    const pack = {
+      format: 1,
+      name: 'project-rules',
+      version: '1',
+      languages: ['en', 'fr'],
+      description: about,
+    };
+    await write(root, `${ownFolder}/pack.yaml`, stringify(pack, format));
+  }
+  const path = `${ownFolder}/batch.yaml`;
+  const text = await read(root, path);
+  if (text === undefined) await write(root, path, stringify({ boxes: [box] }, format));
+  else {
+    const document = parseDocument(text);
+    if (document.errors.length > 0) throw new EngineError('damaged', `Not a file of a pack: ${path}`);
+    if (document.has('boxes')) document.addIn(['boxes'], document.createNode(box));
+    else document.set('boxes', document.createNode([box]));
+    await write(root, path, document.toString(format));
+  }
+  const { print } = await readPack(`${root}/${ownFolder}`);
+  const its = 'command' in box.expects && box.expects.command ? [box.expects.command] : [];
+  await changeAgreement(project, ({ commands, ...rest }) => ({
+    ...rest,
+    pack: print,
+    commands: [...commands, ...its],
+  }));
+}
+
+/**
+ * The word of the person on a rule: it is written where they read it, with its box if they want it, or it is left. Says
+ * where it is.
+ */
+export async function answerRule(
+  project: Project,
+  sources: PackSources,
+  { print, isKept, hasBox }: { print: string; isKept: boolean; hasBox: boolean },
+  own?: string,
+): Promise<{ file: string; line: number } | undefined> {
+  const { root } = project;
+  const one = await ruleToRead(project, own);
+  if (one?.print !== print) throw new EngineError('changed', 'This rule has changed since it was read');
+  const at = new Date().toISOString();
+  const { remark, rule, file, line } = one;
+  const isBoxed = isKept && hasBox && one.box !== undefined;
+  const said = {
+    at,
+    by: 'the person',
+    act: 'rule',
+    request: idNow(at),
+    remark: remark.id,
+    rule,
+    isKept,
+    // The place of a file of theirs is not for the project to know.
+    ...(isKept ? (remark.scope === 'project' ? { scope: 'project', file, line } : { scope: 'all' }) : {}),
+    ...(isBoxed ? { box: one.box?.id } : {}),
+  };
+  if (isKept && remark.scope === 'all') {
+    const { root: folder, path } = await placeOf(project, 'all', own);
+    await alone(folder, () => write(folder, path, one.after), { path: `${path}.lock` });
+  }
+  await alone(root, async () => {
+    if (isKept && remark.scope === 'project') {
+      if ((await read(root, projectRules)) !== one.before)
+        throw new EngineError('changed', 'This file has changed since it was read');
+      await write(root, projectRules, one.after);
+    }
+    if (isBoxed) await addBox(project, one, sources);
+    await append(root, personFile, said);
+    await log(project, 'rule', { remark: remark.id, isKept, hasBox: isBoxed });
+    if (isKept && remark.scope === 'project') await takeFiles(project, [projectRules]);
+  });
+  return isKept ? { file, line } : undefined;
+}

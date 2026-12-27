@@ -17,6 +17,7 @@ import { launchIn } from './launch.ts';
 import { elementsFrom, least, mockupsOf } from './mockups.ts';
 import { emptyBefore, waitsFor } from './order.ts';
 import { type Project, readSheet } from './project.ts';
+import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
 import { placeAtWork, readState } from './state.ts';
@@ -71,7 +72,9 @@ export type Pending =
   /** The delivery record to make, or to read and sign once it is made. */
   | { delivery: { place: Place; box: string; isMade: boolean } }
   /** A change of decision to read and accept, by its record. */
-  | { change: { path: string; number: string; title: string } };
+  | { change: { path: string; number: string; title: string } }
+  /** A rule that the agent made of what they said, to read where it would be written. The agent goes on without it. */
+  | { rule: { remark: string; rule: string } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
 export type Answer = { id: string } & (
@@ -85,7 +88,21 @@ export type Answer = { id: string } & (
   | { corrections: { path: string; batch: string; points: number } }
   /** A change of decision that they accepted: what it opens again, adds and takes away, and the specs to write again. */
   | { change: Pick<Changed, 'record' | 'reopened' | 'added' | 'dropped' | 'specs'> }
+  /** What they want kept as a rule: for the agent to propose it. */
+  | { remark: Omit<Remark, 'at'> }
+  /** A rule that they kept, and where, or that they left. */
+  | { rule: RuleSaid }
 );
+
+/** Kept in the project, its place is there. In a file of theirs, only that. */
+export interface RuleSaid {
+  rule: string;
+  isKept: boolean;
+  scope?: RuleScope;
+  file?: string;
+  line?: number;
+  box?: string;
+}
 
 const journal = '.dummy-proof/journal.jsonl';
 const longest = 4_000;
@@ -327,7 +344,10 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const toChange = changes
     .filter(({ problems }) => problems.length === 0)
     .map(({ path, number, title }): Pending => ({ change: { path, number, title } }));
-  return [...left, ...toChange, ...toAgree, ...toKeep, ...toSee, ...toSign];
+  const toRead = (await rulesProposed(project)).map(
+    ({ remark, rule }): Pending => ({ rule: { remark: remark.id, rule } }),
+  );
+  return [...left, ...toChange, ...toAgree, ...toKeep, ...toSee, ...toSign, ...toRead];
 }
 
 async function namesOfScreens(project: Project, batch: string): Promise<Map<string, string>> {
@@ -411,6 +431,20 @@ export async function untold(project: Project): Promise<Answer[]> {
         at: String(at),
         corrections: { path: String(path), batch: String(batch), points: count },
       });
+      continue;
+    }
+    if (act === 'remark') {
+      const { text, scope, wantsBox } = line;
+      const remark = { id, text: String(text), scope: scope as RuleScope, wantsBox: wantsBox === true };
+      others.set(id, { id, at: String(at), remark });
+      continue;
+    }
+    if (act === 'rule') {
+      const { rule, isKept, scope, file, line: at0, box } = line;
+      const said = { rule: String(rule), isKept: isKept === true };
+      const where = { scope, file, line: at0, box };
+      const known = Object.entries(where).filter(([, value]) => value !== undefined);
+      others.set(id, { id, at: String(at), rule: { ...said, ...Object.fromEntries(known) } });
       continue;
     }
     if (act === 'choose') {

@@ -40,7 +40,7 @@ const waiver = {
 @Component({
   imports: [QuestionsPage, WaitingBanner],
   template: `
-    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" (openDelivery)="delivering = delivering + 1" />
+    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" (openDelivery)="delivering = delivering + 1" (openRule)="keeping = keeping + 1" />
     @if (requests.asked().waiting.length > 0) {
       <dp-questions-page path="/work/clinic" />
     }
@@ -53,6 +53,7 @@ class Host {
   reading = 0;
   looking = 0;
   delivering = 0;
+  keeping = 0;
   readonly requests = inject(Requests);
 }
 
@@ -490,6 +491,19 @@ describe('the line of what waits', () => {
       await press('Open the delivery record', banner);
     }
     expect(fixture.componentInstance.delivering).toBe(2);
+    for (const [toKeep, text] of [
+      [1, 'a rule to read'],
+      [2, '2 rules to read'],
+    ] as const) {
+      bridge.asked.mockImplementation(async () => ({
+        ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 },
+        toKeep,
+      }));
+      await set([]);
+      expect(banner?.textContent).toContain(`Waiting for you: ${text}`);
+      await press('Read the rule', banner);
+    }
+    expect(fixture.componentInstance.keeping).toBe(2);
     await waits([], []);
     expect(banner?.hidden).toBe(true);
   });

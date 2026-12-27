@@ -354,6 +354,16 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'licenses',
       'refusalToRead',
       'refusalToRun',
+      // The file of a rule is one of the project, or the one that the person named: see remarks.test.ts.
+      'answerRule',
+      'checkRulesFile',
+      'keepRemark',
+      'projectRules',
+      'proposeRule',
+      'rulesFileName',
+      'remarksOf',
+      'ruleToRead',
+      'rulesProposed',
       // The agreements are kept out of the project: see agreements.test.ts.
       'agree',
       'waitingIn',

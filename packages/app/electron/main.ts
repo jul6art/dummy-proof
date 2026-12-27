@@ -39,6 +39,7 @@ import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { checkModels, Models } from './models.ts';
+import { OwnRules } from './own-rules.ts';
 import { origin, scheme, serve } from './page.ts';
 import { checkPlaces, checkPreviewAct, Previews } from './preview.ts';
 import { Sites } from './preview-rules.ts';
@@ -57,7 +58,9 @@ import {
   checkPaths,
   checkPins,
   checkPlace,
+  checkRemark,
   checkRemarks,
+  checkRuleAnswer,
   checkStage,
   checkWords,
   Workspaces,
@@ -199,6 +202,7 @@ function serveProjects(
       if (!window.isDestroyed()) window.webContents.send('project:gauged', path);
     },
   );
+  workspaces.ownRules = new OwnRules(join(data, 'rules.json'));
   workspaces.draw = draw;
   workspaces.take = take;
   workspaces.print = printRecord;
@@ -220,6 +224,15 @@ function serveProjects(
     previews.of(list.check(path)).place(places === undefined ? undefined : checkPlaces(places)),
   );
   answer('project:act-on-preview', (path, act) => previews.of(list.check(path)).act(checkPreviewAct(act)));
+  answer('project:keeping', (path) => workspaces.keeping(list.check(path)));
+  answer('project:remember', (path, remark) => workspaces.remember(list.check(path), checkRemark(remark)));
+  answer('rules:choose', async () => {
+    const picked = await pick('openFile');
+    return picked && workspaces.nameRules(picked);
+  });
+  answer('project:answer-rule', (path, message) =>
+    workspaces.answerRule(list.check(path), checkRuleAnswer(message)),
+  );
   answer('project:take-page', async (message) => {
     const path = list.check(message);
     const page = await previews.of(path).take();
