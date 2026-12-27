@@ -1004,8 +1004,9 @@ export class Workspaces {
   private async makeImages(path: string, isAgain = false): Promise<void> {
     const project = await this.open(path);
     const left = project && (await imagesLeft(project));
-    if (!project || !left) return;
     const last = this.made.get(path);
+    // Drawn by another call, that has not ticked their boxes yet: they are there once it has.
+    if (!project || !left) return last?.done;
     if (last?.left === left && !(isAgain && last.hasFailed)) return last.done;
     const made: Made = { left, hasFailed: false, done: Promise.resolve() };
     made.done = keepImages(project, (page) => this.drawOnce(page)).catch((error: unknown) => {
