@@ -226,6 +226,7 @@ const sayOf = (answers: Answer[]) =>
       if ('change' in one) return { changeAccepted: one.change };
       if ('refused' in one) return { changeRefused: one.refused };
       if ('corrections' in one) return { correctionsAsked: one.corrections };
+      if ('takenOut' in one) return { correctionsTakenOut: one.takenOut };
       if ('remark' in one) return { toKeepAsARule: one.remark };
       if ('rule' in one) return { ruleAnswered: one.rule };
       return 'mockup' in one ? one.mockup : { screensSeen: one.screens };

@@ -31,6 +31,7 @@ const progress = [
   'batch',
   'returned',
   'aside',
+  'taken-out',
   'planned',
   'finding',
   'taken',

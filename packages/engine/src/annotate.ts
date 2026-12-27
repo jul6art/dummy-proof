@@ -1,9 +1,10 @@
 // The person says what is wrong on images of the product. The engine writes the report, and nobody else does.
 import { randomBytes } from 'node:crypto';
+import { isLeft } from './breakdown.ts';
 import { languageNamed } from './conversation.ts';
 import { type Point, type Report, reportFolder, reportsOf } from './corrections.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read, write, writeImage } from './files.ts';
+import { alone, append, read, wholly, write, writeImage } from './files.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import { slugOf } from './mockups.ts';
@@ -41,6 +42,8 @@ const words = {
     heads: ['Point', 'Screen', 'Width', 'Place', 'What is wrong', 'Image'],
     devices: { desktop: 'desktop', phone: 'phone' },
     of: 'of',
+    out: (ids: string, day: string) =>
+      `Taken out by the person on ${day}: ${ids}. No test and no screen is asked for that any more.`,
   },
   fr: {
     title: 'Corrections',
@@ -50,6 +53,8 @@ const words = {
     heads: ['Point', 'Écran', 'Largeur', 'Endroit', 'Ce qui ne va pas', 'Image'],
     devices: { desktop: 'ordinateur', phone: 'téléphone' },
     of: 'sur',
+    out: (ids: string, day: string) =>
+      `Retiré par la personne le ${day} : ${ids}. Il n'y faut plus ni test ni capture.`,
   },
 };
 
@@ -144,8 +149,7 @@ export async function writeCorrections(project: Project, taken: Pictured[], pins
         image: file,
       };
     });
-    const { documentsLanguage } = (await identityOf(project)).values;
-    const its = words[languageNamed(documentsLanguage)?.language === 'fr' ? 'fr' : 'en'];
+    const its = await wordsOf(project);
     const rows = points.map(({ id, screen, address, device, at, size, text, image }) => [
       id,
       `${cell(screen)}, ${cell(address)}`,
@@ -166,7 +170,7 @@ export async function writeCorrections(project: Project, taken: Pictured[], pins
       at,
       by: 'the person',
       act: 'correct',
-      request: `s-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`,
+      request: requestAt(at),
       path,
       batch,
       points,
@@ -176,6 +180,66 @@ export async function writeCorrections(project: Project, taken: Pictured[], pins
     if (blocked) await writeState(root, state);
     await log(project, 'corrections', { report: path, points: points.length });
     return { path, batch, at, points: points.map((one) => ({ ...one, isOut: false })) };
+  });
+}
+
+/** In the language of the documents, when it is one of these. */
+async function wordsOf(project: Project): Promise<(typeof words)['en']> {
+  const { documentsLanguage } = (await identityOf(project)).values;
+  return words[languageNamed(documentsLanguage)?.language === 'fr' ? 'fr' : 'en'];
+}
+
+const requestAt = (at: string): string =>
+  `s-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
+
+/**
+ * Takes points out of a report that was sent: they stay in it, that says so, and their batch does not correct them. With no
+ * point left, there is no batch: one that is there already is dropped. One that is done has corrected them.
+ */
+export async function takeOut(project: Project, batch: string, ids: string[]): Promise<void> {
+  const { root } = project;
+  await alone(root, async () => {
+    const { blocked: _, ...state } = await readState(project);
+    const report = (await reportsOf(project)).find((one) => one.batch === batch);
+    if (!report || !Array.isArray(ids) || !ids.every((id) => report.points.some((one) => one.id === id)))
+      throw new EngineError('unknown', `The person pinned no such points: ${batch}, ${String(ids)}`);
+    const its = state.batches.find(({ id }) => id === batch);
+    if (its && !isLeft(its.status))
+      throw new EngineError('changed', `The batch ${batch} is over: nothing goes out of it`);
+    const left = report.points.filter(({ isOut }) => !isOut).map(({ id }) => id);
+    const out = left.filter((id) => ids.includes(id));
+    if (out.length === 0) throw new EngineError('changed', 'These points are out already');
+    const { path } = report;
+    const said = await read(root, path);
+    const at = new Date().toISOString();
+    const isDropped = its !== undefined && out.length === left.length;
+    await wholly(root, async () => {
+      await append(root, personFile, {
+        at,
+        by: 'the person',
+        act: 'take-out',
+        request: requestAt(at),
+        path,
+        batch,
+        points: out,
+      });
+      if (said !== undefined) {
+        await write(
+          root,
+          path,
+          `${said.trimEnd()}\n\n${(await wordsOf(project)).out(out.join(', '), today())}\n`,
+        );
+        await takeFiles(project, [path]);
+      }
+      const { next = [], ...rest } = state;
+      const after = next.filter((id) => !isDropped || id !== batch);
+      const batches = isDropped
+        ? state.batches.map((one) => (one.id === batch ? { ...one, status: 'dropped' as const } : one))
+        : state.batches;
+      await writeState(root, { ...rest, batches, ...(after.length > 0 ? { next: after } : {}) });
+    });
+    await log(project, 'taken-out', { report: path, points: out });
+    if (isDropped) await log(project, 'batch', { batch, status: 'dropped' });
   });
 }
 

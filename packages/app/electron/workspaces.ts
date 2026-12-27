@@ -62,11 +62,13 @@ import {
   previewSince,
   type Reading,
   type ReadingFor,
+  type Report,
   rangeOf,
   readingsOf,
   readPack,
   readState,
   recordsOf,
+  reportsOf,
   repositoryOf,
   rulesProposed,
   type Shown,
@@ -148,6 +150,7 @@ import {
   stopAfter,
   type Take,
   type Took,
+  takeOut,
   takeScreens,
   valueFrom,
   widths,
@@ -178,6 +181,7 @@ import type {
   PageTaken,
   Quick,
   RemarkGiven,
+  ReportSeen,
   Request,
   RuleAnswered,
   Sent,
@@ -1075,6 +1079,38 @@ export class Workspaces {
     if (outcome !== 'kept') return outcome;
     this.pages.delete(path);
     await this.tell(path);
+    return outcome;
+  }
+
+  /** What they pinned and sent, the last one first, and where each batch is. */
+  async reports(path: string): Promise<ReportSeen[]> {
+    const project = await this.open(path);
+    if (!project) return [];
+    const [{ batches }, reports] = [await readState(project), await reportsOf(project)];
+    const stateOf = ({ batch, points }: Report): ReportSeen['state'] => {
+      const status = batches.find(({ id }) => id === batch)?.status;
+      if (status === 'done') return 'done';
+      if (status === 'dropped' || points.every(({ isOut }) => isOut)) return 'over';
+      if (status === undefined) return 'unplanned';
+      return status === 'todo' ? 'planned' : 'at-work';
+    };
+    return reports.toReversed().map((report) => ({
+      path: report.path,
+      batch: report.batch,
+      at: report.at,
+      state: stateOf(report),
+      points: report.points.map(({ id, screen, device, at, size, text, image, outAt }) => ({
+        ...{ id, screen, device, at, size, text },
+        image: this.images.add([path, image], () => readImage(project, image)),
+        ...(outAt === undefined ? {} : { outAt }),
+      })),
+    }));
+  }
+
+  /** What they pinned by mistake is not to be corrected any more. */
+  async takeOut(path: string, batch: string, ids: string[]): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => takeOut(project, batch, ids));
+    if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
 

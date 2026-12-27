@@ -658,6 +658,7 @@ describe('what the person pins on their product', () => {
     shots: [{ device: 'desktop' as const, width: 1280, height: 800, image: Buffer.from(name) }],
   });
   const pin = { picture: 0, device: 'desktop' as const, x: 0.5, y: 0.5, text: 'It slips' };
+  const nameIn = (address = '') => address.replace(/^drawn\/|\.png$/g, '');
 
   it('is on ten pages at most, and is told to the agent once it is sent', soon, async () => {
     await openStage(4);
@@ -675,6 +676,57 @@ describe('what the person pins on their product', () => {
     expect(await workspaces.sendCorrections(root, [pin])).toBe('damaged');
     expect(workspaces.keepPage(root, page('Another')).map(({ name }) => name)).toEqual(['Another']);
   });
+
+  it(
+    'is read again once it is sent, and taken out until it is corrected: the agent is told',
+    soon,
+    async () => {
+      await openStage(4);
+      const say = vi.fn<Say>(() => true);
+      workspaces.say = say;
+      workspaces.hasAgent = () => true;
+      await note(project, 'SessionStart', { source: 'startup' });
+      expect(await workspaces.reports(root)).toEqual([]);
+      workspaces.keepPage(root, page('Booking'));
+      await workspaces.sendCorrections(root, [pin, { ...pin, text: 'It is late' }]);
+      const [report, ...others] = await workspaces.reports(root);
+      if (!report) throw new Error('No report');
+      expect(others).toEqual([]);
+      expect(report).toMatchObject({
+        state: 'unplanned',
+        points: [
+          { id: 'P-1', screen: 'Booking', text: 'It slips', at: { x: 640, y: 400 } },
+          { id: 'P-2', text: 'It is late' },
+        ],
+      });
+      const [first] = report.points;
+      expect((await workspaces.images.read(nameIn(first?.image)))?.toString()).toBe('Booking');
+      const stateIs = async (status: string) => {
+        const file = join(root, '.dummy-proof/state.json');
+        const state = JSON.parse(readFileSync(file, 'utf8'));
+        writeFileSync(file, JSON.stringify({ ...state, batches: [{ id: report.batch, status }] }));
+        return (await workspaces.reports(root))[0]?.state;
+      };
+      expect(await stateIs('todo')).toBe('planned');
+      expect(await stateIs('in-progress')).toBe('at-work');
+      expect(await stateIs('done')).toBe('done');
+      expect(await workspaces.takeOut(root, report.batch, ['P-1'])).toBe('changed');
+      await stateIs('todo');
+      await note(project, 'UserPromptSubmit');
+      await note(project, 'Stop');
+      say.mockClear();
+      expect(await workspaces.takeOut(root, report.batch, ['P-1'])).toBe('kept');
+      expect((await workspaces.reports(root))[0]?.points.map(({ outAt }) => outAt !== undefined)).toEqual([
+        true,
+        false,
+      ]);
+      expect(say.mock.calls.map(([, message]) => message)).toMatchObject([
+        [{ takenOut: { points: ['P-1'], isNone: false } }],
+      ]);
+      expect(await workspaces.takeOut(root, report.batch, ['P-2'])).toBe('kept');
+      expect((await workspaces.reports(root))[0]?.state).toBe('over');
+    },
+  );
 });
 
 describe('what the workarounds wait for', () => {

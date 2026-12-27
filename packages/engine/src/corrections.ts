@@ -24,13 +24,13 @@ export interface Point {
   image: string;
 }
 
-/** What the person asked for in one go. `isOut`: they took the point out, when the agent asked about it. */
+/** What the person asked for in one go. `isOut`: they took the point out, by themselves or when the agent asked about it. */
 export interface Report {
   path: string;
   /** The batch that corrects it. */
   batch: string;
   at: string;
-  points: (Point & { isOut: boolean })[];
+  points: (Point & { isOut: boolean; outAt?: string })[];
 }
 
 export const reportFolder = 'docs/corrections';
@@ -47,6 +47,22 @@ const isPoint = (value: unknown): value is Point => {
   );
 };
 
+/** The points that the person took out by themselves, and when. Nothing puts one back: they pin it again. */
+async function takenOut(root: string): Promise<Map<string, string>> {
+  const lines = (await readLines(root, personFile)).filter(({ act }) => act === 'take-out');
+  return new Map(
+    lines.flatMap(({ at, batch, points }) =>
+      (Array.isArray(points) ? points : []).map((id): [string, string] => [`${batch} ${id}`, String(at)]),
+    ),
+  );
+}
+
+/** Whether the person has taken out every one of these points: nobody has to decide about them any more. */
+export async function areOut(root: string, batch: string, ids: string[]): Promise<boolean> {
+  const out = await takenOut(root);
+  return ids.every((id) => out.has(`${batch} ${id}`));
+}
+
 /**
  * The reports of the person, the oldest first. They are read where only the person writes, and not in the document: the
  * agent has that one to read.
@@ -54,19 +70,25 @@ const isPoint = (value: unknown): value is Point => {
 export async function reportsOf({ root }: Pick<Project, 'root'>): Promise<Report[]> {
   const lines = (await readLines(root, personFile)).filter(({ act }) => act === 'correct');
   if (lines.length === 0) return [];
-  const answers = new Map((await rulingsOf({ root })).map(({ question, answer }) => [question, answer]));
-  const out = new Set<string>();
+  const answers = new Map((await rulingsOf({ root })).map((one) => [one.question, one]));
+  const out = new Map<string, string>();
   for (const { id, question } of await readLines(root, askedFile)) {
     const { points } = Object(question) as { points?: { batch: string; ids: string[]; leave: string } };
     if (!points) continue;
     const answer = answers.get(String(id));
     // Asked again, the last answer holds.
-    if (answer !== undefined)
-      for (const one of points.ids) out[answer === points.leave ? 'add' : 'delete'](`${points.batch} ${one}`);
+    if (answer === undefined) continue;
+    for (const one of points.ids)
+      if (answer.answer === points.leave) out.set(`${points.batch} ${one}`, answer.at);
+      else out.delete(`${points.batch} ${one}`);
   }
+  for (const [one, at] of await takenOut(root)) out.set(one, at);
   return lines.flatMap(({ at, path, batch, points }) => {
     if (typeof path !== 'string' || typeof batch !== 'string' || !Array.isArray(points)) return [];
-    const its = points.filter(isPoint).map((one) => ({ ...one, isOut: out.has(`${batch} ${one.id}`) }));
+    const its = points.filter(isPoint).map((one) => {
+      const outAt = out.get(`${batch} ${one.id}`);
+      return { ...one, isOut: outAt !== undefined, ...(outAt === undefined ? {} : { outAt }) };
+    });
     return [{ path, batch, at: String(at), points: its }];
   });
 }
@@ -113,5 +135,7 @@ export async function pointsNamed(project: Project, batch: unknown, ids: unknown
   const unknown = ids.filter((id) => !all.includes(id));
   if (unknown.length > 0)
     throw new EngineError('unknown', `Not a point of ${report.path}: ${unknown.join(', ')}`);
+  if (await areOut(project.root, name, ids.map(String)))
+    throw new EngineError('exists', 'The person took these points out: there is nothing to decide');
   return [...new Set(ids.map(String))];
 }

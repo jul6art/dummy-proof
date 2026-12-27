@@ -82,6 +82,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   takePage: (path) => ipcRenderer.invoke('project:take-page', path),
   dropPages: (path) => ipcRenderer.invoke('project:drop-pages', path),
   sendCorrections: (path, pins) => ipcRenderer.invoke('project:send-corrections', path, pins),
+  reports: (path) => ipcRenderer.invoke('project:reports', path),
+  takeOut: (path, batch, ids) => ipcRenderer.invoke('project:take-out', path, batch, ids),
   onPreview: (listener) => {
     ipcRenderer.on('project:previewed', (_event, path, seen) => listener(path, seen));
   },

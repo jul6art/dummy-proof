@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { PreviewSeen } from '../../electron/api';
+import type { PreviewSeen, ReportSeen } from '../../electron/api';
 import { BRIDGE, Preferences } from './preferences';
 import { PreviewPage } from './preview-page';
 
@@ -34,6 +34,8 @@ async function show(first: Partial<PreviewSeen> = {}, language: 'en' | 'fr' = 'e
     allowSite: vi.fn(async (_path: string, _site: string) => {}),
     takeBackSite: vi.fn(async (_path: string, _site: string) => {}),
     preview: async () => shown,
+    reports: vi.fn(async (_path: string): Promise<ReportSeen[]> => []),
+    onProject: () => {},
     onPreview: (listener: typeof tell) => {
       tell = listener;
     },

@@ -22,7 +22,10 @@ point has a test that was seen red, and the person sees its screen again at the 
   once the person picks that one, the point is out of the batch, and the skill `change` leads it.
 - You do not understand it, or two answers are possible: ask with the tool `ask`, with what you recommend and why.
 
-A point that you find useless is not yours to drop: only the person takes one out, with their answer.
+A point that you find useless is not yours to drop: only the person takes one out, with their answer, or by themselves in the
+app as long as the batch is not done. `isOut` says it in `state`. It needs neither a test nor a screen any more. What you
+corrected for it already can stay, when it breaks nothing. When none is left, there is no batch: plan nothing, and delete the
+record that you had proposed for it if the person has not accepted it.
 
 ## Plan it
 

@@ -9,7 +9,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { PreviewAct, Room } from '../../electron/api';
+import type { PreviewAct, ReportSeen, Room } from '../../electron/api';
 import { Button } from '../kit/button';
 import { T } from '../text/translator';
 import { drawn } from '../text/written';
@@ -17,6 +17,8 @@ import { AnnotatePage } from './annotate-page';
 import { Annotations, mostPages } from './annotations';
 import { BRIDGE } from './preferences';
 import { Previews } from './previews';
+import { ReportsPage } from './reports-page';
+import { Workbench } from './workbench';
 
 /** Inside its frame: the page is drawn over the window, and not in it. */
 function roomOf(frame: HTMLElement): Room {
@@ -28,11 +30,13 @@ function roomOf(frame: HTMLElement): Room {
 /** A page, in the width of a computer and of a phone. The main process draws both where this page leaves them room. */
 @Component({
   selector: 'dp-preview-page',
-  imports: [AnnotatePage, Button, T],
+  imports: [AnnotatePage, Button, ReportsPage, T],
   host: { class: 'card preview' },
   template: `
     @if (taken().isOpen) {
       <dp-annotate-page [path]="path()" (sent)="isSent.set(true)" />
+    } @else if (isReading() && reports().length) {
+      <dp-reports-page [path]="path()" [reports]="reports()" (over)="isReading.set(false)" />
     } @else {
     <form class="preview-bar" (submit)="open($event)">
       <button
@@ -90,6 +94,9 @@ function roomOf(frame: HTMLElement): Room {
           <button dpButton (click)="annotations.change(path(), { isOpen: true })">
             {{ 'annotate.back' | t: { count: taken().pins.length } }}
           </button>
+        }
+        @if (reports().length) {
+          <button dpButton (click)="isReading.set(true)">{{ 'reports.open' | t: { count: reports().length } }}</button>
         }
       }
     </form>
@@ -231,6 +238,10 @@ export class PreviewPage {
   protected readonly canTake = computed(
     () => this.seen().status === 'shown' && this.taken().pages.length < mostPages && !this.isTaking(),
   );
+  /** What they sent before, and whether they are reading it. */
+  protected readonly reports = signal<readonly ReportSeen[]>([]);
+  protected readonly isReading = signal(false);
+  private readonly workbench = inject(Workbench);
   /** The report was written, or the page could not be taken: said until they go on. */
   protected readonly isSent = signal(false);
   protected readonly isUntaken = signal(false);
@@ -251,6 +262,16 @@ export class PreviewPage {
       void this.previews.read(this.path());
       this.isListed.set(false);
       this.hasKept.set(false);
+      this.isReading.set(false);
+      this.reports.set([]);
+    });
+    effect(() => {
+      const path = this.path();
+      this.workbench.changesOf(path);
+      if (!this.canAnnotate()) return;
+      this.bridge.reports(path).then((reports) => {
+        if (this.path() === path) this.reports.set(reports);
+      }, console.error);
     });
     effect(() => {
       // They are here: the page of their own product needs nothing more, when no other one is there.

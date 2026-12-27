@@ -197,6 +197,17 @@ it('says that the person did what the agent waited for, and what is left', () =>
   );
 });
 
+it('says which points go out of a report, and that there is no batch once none is left', () => {
+  const about = { path: 'docs/corrections/2027-01-04.md', batch: 'corrections-2027-01-04' };
+  const out = (points: string[], isNone: boolean) => [{ id: 's-1', takenOut: { ...about, points, isNone } }];
+  expect(messageOf(en, out(['P-1', 'P-3'], false))).toBe(
+    'I take out of docs/corrections/2027-01-04.md: P-1, P-3. Correct nothing for that, and write neither test nor screen for it.',
+  );
+  expect(messageOf(fr, out(['P-2'], true))).toBe(
+    "Je retire de docs/corrections/2027-01-04.md : P-2. N'y corrige rien, et n'écris pour cela ni test ni capture. Il ne reste rien dans ce rapport : le lot « corrections-2027-01-04 » n'est plus à faire, et une fiche qui m'attendrait pour lui ne sert plus.\n\nRéponds en français.",
+  );
+});
+
 it('says that a change of decision is refused, and why', () => {
   const refused = { record: 'docs/adr/0009-zones.md', reason: 'We stay on local days' };
   expect(messageOf(en, [{ id: 'refuse-0009', refused }])).toBe(

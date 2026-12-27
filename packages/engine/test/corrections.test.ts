@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   amendmentsOf,
@@ -10,6 +10,7 @@ import {
   isOfPoint,
   lookOf,
   noteTold,
+  type Project,
   pendingOf,
   prove,
   readState,
@@ -29,6 +30,8 @@ import {
   type Pictured,
   printOfShots,
   rule,
+  runBatches,
+  takeOut,
   takeScreens,
   writeCorrections,
 } from '@dummy-proof/engine/person';
@@ -317,6 +320,163 @@ describe('a batch of corrections', () => {
     expect((await readState(project)).batches.at(-1)).toMatchObject({ id: batch(), status: 'in-progress' });
     expect(git(project, 'status', '--porcelain', 'docs/corrections')).toContain('docs/corrections/');
     expect(await text(project, `batches/${batch()}/batch.yaml`)).toContain('id: red');
+  });
+});
+
+describe('a point that the person takes out of a report', () => {
+  const shownOut = async (project: Project) =>
+    (await reportsOf(project))[0]?.points.map(({ id, isOut, outAt }) => [id, isOut, outAt !== undefined]);
+
+  it('needs neither a test nor a screen, and stays in the report, that says who took it out and when', async () => {
+    const project = await planned({ 'P-1': 'one', 'P-2': 'two' });
+    const place = { batch: batch() };
+    const before = await readFile(join(project.root, path()), 'utf8');
+    expect(await prove(project, place, 'red')).toMatchObject({
+      reason: 'points-not-tested',
+      points: ['P-3'],
+    });
+    await takeOut(project, batch(), ['P-3']);
+    expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
+    expect(await shownOut(project)).toEqual([
+      ['P-1', false, false],
+      ['P-2', false, false],
+      ['P-3', true, true],
+    ]);
+    // What was asked that day is still there, to the last word.
+    const after = await readFile(join(project.root, path()), 'utf8');
+    expect(after).toBe(
+      `${before}\nTaken out by the person on ${day()}: P-3. No test and no screen is asked for that any more.\n`,
+    );
+    // The engine wrote it: nobody has to let it go.
+    expect((await gateOf(project, place)).strays).toEqual([]);
+    expect((await readState(project)).batches.at(-1)).toMatchObject({ id: batch(), status: 'in-progress' });
+  });
+
+  it('does not ask for the screen that had this point alone', async () => {
+    const project = await developed('base');
+    await writeCorrections(
+      project,
+      [booking, picture('Rooms', 'http://localhost:3000/rooms')],
+      [slips, { ...french, picture: 1 }],
+    );
+    await write(project, change, said({ Adds: `\`${batch()}\`` }));
+    for (const one of ['P-1', 'P-2']) await write(project, `tests/acceptance/${batch()}/${one}.js`, one);
+    await acceptRecords(project, await marks(project, change));
+    await startBatch(project, batch(), boxes);
+    await fillIdentity(project, { localAddress: ['http://localhost:3000'] });
+    const screens = [{ name: 'Booking', address: 'http://localhost:3000/book', steps: [] }];
+    await expect(setScreens(project, screens)).rejects.toThrow('"Rooms"');
+    await takeOut(project, batch(), ['P-2']);
+    expect(await setScreens(project, screens)).toEqual(['booking']);
+  });
+
+  it('lets the stage end once none is left in a report that nobody has planned', async () => {
+    const project = await developed('base', 'slots', 'booking', 'notes');
+    await writeCorrections(project, [booking], three);
+    const place = { stage: 4 };
+    expect(await prove(project, place, 'batches')).toMatchObject({ reason: 'batches-left' });
+    await takeOut(project, batch(), ['P-1', 'P-2']);
+    expect(await prove(project, place, 'batches')).toMatchObject({ reason: 'batches-left' });
+    await takeOut(project, batch(), ['P-3']);
+    expect(await prove(project, place, 'batches')).toMatchObject({ passed: true });
+  });
+
+  it('drops the batch with the last one, whether it is at work or in the range', async () => {
+    const project = await planned();
+    const state = await readState(project);
+    await takeOut(project, batch(), ['P-1', 'P-2', 'P-3']);
+    const statuses = async () => (await readState(project)).batches.map(({ status }) => status);
+    expect(await statuses()).toEqual([...state.batches.slice(0, -1).map(({ status }) => status), 'dropped']);
+    // The next one can start.
+    await startBatch(project, 'slots', boxes);
+
+    const other = await developed('base');
+    await writeCorrections(other, [booking], [slips]);
+    await write(other, change, said({ Adds: `\`${batch()}\`` }));
+    await write(other, `tests/acceptance/${batch()}/P-1.js`, 'one');
+    await acceptRecords(other, await marks(other, change));
+    await runBatches(other, ['slots', batch()], boxes);
+    expect((await readState(other)).next).toEqual([batch()]);
+    await takeOut(other, batch(), ['P-1']);
+    expect((await readState(other)).next).toBeUndefined();
+  });
+
+  it('is told to the agent once, with the others that were taken out before it heard of them', async () => {
+    const project = await developed('base');
+    await writeCorrections(project, [booking], three);
+    await noteTold(project, await untold(project));
+    await takeOut(project, batch(), ['P-1']);
+    await takeOut(project, batch(), ['P-3']);
+    const about = { path: path(), batch: batch() };
+    const answers = await untold(project);
+    expect(answers).toMatchObject([{ takenOut: { ...about, points: ['P-1', 'P-3'], isNone: false } }]);
+    await noteTold(project, answers);
+    expect(await untold(project)).toEqual([]);
+    await takeOut(project, batch(), ['P-2']);
+    expect(await untold(project)).toMatchObject([{ takenOut: { ...about, points: ['P-2'], isNone: true } }]);
+  });
+
+  it('is out for good: nobody asks about it, and no answer puts it back', async () => {
+    const project = await planned();
+    const question = {
+      text: 'ADR-0002 says otherwise. Keep it?',
+      options: ['Leave it', 'Correct it'],
+      recommended: 'Leave it',
+      why: 'It was decided',
+    };
+    const [one, two] = [
+      await askAboutPoints(project, batch(), ['P-1'], question, 'Leave it'),
+      await askAboutPoints(project, batch(), ['P-1', 'P-2'], question, 'Leave it'),
+    ];
+    const waiting = async () =>
+      (await pendingOf(project)).flatMap((one) => ('question' in one ? [one.id] : []));
+    expect(await waiting()).toEqual([one, two]);
+    await takeOut(project, batch(), ['P-1']);
+    // The other one is about a point that is still there.
+    expect(await waiting()).toEqual([two]);
+    await rule(project, [{ id: two, answer: 'Correct it' }]);
+    expect((await shownOut(project))?.map(([, isOut]) => isOut)).toEqual([true, false, false]);
+    await expect(askAboutPoints(project, batch(), ['P-1'], question, 'Leave it')).rejects.toMatchObject({
+      code: 'exists',
+    });
+  });
+
+  it('is one of the report, and of a batch that is not over', async () => {
+    const project = await planned();
+    const lines = async () => (await text(project, 'person.jsonl').catch(() => '')).length;
+    const before = await lines();
+    for (const [name, ids, code] of [
+      [batch(), ['P-9'], 'unknown'],
+      [batch(), ['P-1', 'P-9'], 'unknown'],
+      ['corrections-2020-01-01', ['P-1'], 'unknown'],
+      [batch(), [], 'changed'],
+    ] as const)
+      await expect(takeOut(project, name, [...ids])).rejects.toMatchObject({ code });
+    const file = join(project.root, '.dummy-proof/state.json');
+    const state = await readFile(file, 'utf8');
+    await writeFile(file, state.replace('"in-progress"', '"done"'));
+    await expect(takeOut(project, batch(), ['P-1'])).rejects.toMatchObject({ code: 'changed' });
+    expect(await lines()).toBe(before);
+    expect((await shownOut(project))?.map(([, isOut]) => isOut)).toEqual([false, false, false]);
+  });
+
+  it('is out by the word of the person only, whatever a file says', async () => {
+    const project = await planned();
+    for (const file of [path(), '.dummy-proof/person.jsonl'])
+      expect(await refusalToWrite(project, file)).toBeDefined();
+    const report = await readFile(join(project.root, path()), 'utf8');
+    await writeFile(join(project.root, path()), `${report}\nTaken out by the person on ${day()}: P-1.\n`);
+    expect((await shownOut(project))?.map(([, isOut]) => isOut)).toEqual([false, false, false]);
+    expect(await untold(project)).toMatchObject([{ corrections: { points: 3 } }, { change: {} }]);
+  });
+
+  it('is said in the language of the documents', async () => {
+    const project = await developed('base');
+    await fillIdentity(project, { documentsLanguage: 'fr' });
+    await writeCorrections(project, [booking], [slips]);
+    await takeOut(project, batch(), ['P-1']);
+    const said = await readFile(join(project.root, path()), 'utf8');
+    expect(said).toContain(`Retiré par la personne le ${day()} : P-1.`);
   });
 });
 

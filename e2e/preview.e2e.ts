@@ -89,6 +89,15 @@ async function show(window: Page, name: string): Promise<void> {
   await expect(window.locator('.xterm-rows')).toContainText('ready');
 }
 
+/** Has the agent say these. */
+async function tell(window: Page, steps: object[]): Promise<void> {
+  await window.locator('.xterm-helper-textarea').focus();
+  for (const step of steps) {
+    await window.keyboard.insertText(JSON.stringify(step));
+    await window.keyboard.press('Enter');
+  }
+}
+
 /** Runs something in both pages: the one of a computer, then the one of a phone. */
 function inPages<T>(app: ElectronApplication, code: string): Promise<T[]> {
   return app.evaluate(async ({ BrowserWindow, WebContentsView }, code) => {
@@ -642,11 +651,7 @@ for (const [theme, language] of [
       (await readFile(join(path, '.dummy-proof/stages/0.yaml'), 'utf8')).replace('stage: 0', 'stage: 4'),
     );
     // The agent has begun, and waits for a message.
-    await window.locator('.xterm-helper-textarea').focus();
-    for (const step of [{ event: 'SessionStart', with: { source: 'startup' } }, { event: 'Interrupt' }]) {
-      await window.keyboard.insertText(JSON.stringify(step));
-      await window.keyboard.press('Enter');
-    }
+    await tell(window, [{ event: 'SessionStart', with: { source: 'startup' } }, { event: 'Interrupt' }]);
     await expect(window.locator('.xterm-rows')).toContainText('told');
     await window.getByRole('tab', { name: said('Preview', 'Aperçu') }).click();
     const field = window.getByRole('textbox', { name: said('Address', 'Adresse') });
@@ -711,6 +716,34 @@ for (const [theme, language] of [
     ]);
     await window.getByRole('tab', { name: 'Session' }).click();
     await expect(window.locator('.xterm-rows')).toContainText(said('Plan them with', 'Planifie-les avec'));
+
+    // One was a mistake: it goes out of the report, that still has it, and the agent is told.
+    await window.getByRole('tab', { name: said('Preview', 'Aperçu') }).click();
+    await window.getByRole('button', { name: said('Sent (1)', 'Envoyées (1)') }).click();
+    const sent = window.locator('dp-reports-page');
+    await expect(sent.locator('li')).toHaveCount(3);
+    await expect
+      .poll(() =>
+        sent
+          .locator('img')
+          .evaluateAll((all) => all.every((one) => (one as HTMLImageElement).naturalWidth > 0)),
+      )
+      .toBe(true);
+    await expect(sent).toContainText(said('Not planned yet', 'Pas encore planifiées'));
+    await sent.getByRole('button', { name: said('Take out P-2', 'Retirer P-2') }).focus();
+    await window.keyboard.press('Enter');
+    await expect(sent.locator('li').nth(1)).toContainText(said('Taken out by you', 'Retiré par vous'));
+    await expect(sent.getByRole('button', { name: /P-2/ })).toHaveCount(0);
+    await window.screenshot({ path: test.info().outputPath(`sent-${theme}.png`), scale: 'css' });
+    expect(await readFile(join(folder, report), 'utf8')).toMatch(/Taken out by the person on [\d-]+: P-2\./);
+    await sent.getByRole('button', { name: said('Take all out', 'Tout retirer') }).click();
+    await expect(sent).toContainText(said('Nothing left to correct', 'Plus rien à corriger'));
+    await expect(sent.getByRole('button')).toHaveCount(1);
+    await sent.getByRole('button', { name: said('Back to the page', 'Revenir à la page') }).click();
+    await expect.poll(() => inPages(app, 'document.title')).toEqual(['Booking', 'Booking']);
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await tell(window, [{ event: 'UserPromptSubmit' }, { event: 'Interrupt' }]);
+    await expect(window.locator('.xterm-rows')).toContainText(said('I take out of', 'Je retire de'));
     await quit(app);
   });
 }

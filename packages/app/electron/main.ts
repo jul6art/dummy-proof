@@ -284,6 +284,10 @@ function serveProjects(
   answer('project:send-corrections', (path, pins) =>
     workspaces.sendCorrections(list.check(path), checkPins(pins)),
   );
+  answer('project:reports', (path) => workspaces.reports(list.check(path)));
+  answer('project:take-out', (path, batch, ids) =>
+    workspaces.takeOut(list.check(path), checkText(batch), checkPaths(ids)),
+  );
   answer('project:allow-site', (path, site) => previews.of(list.check(path)).allow(checkText(site)));
   answer('project:take-back-site', (path, site) => previews.of(list.check(path)).takeBack(checkText(site)));
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {

@@ -2385,6 +2385,81 @@ button.project {
   min-width: 0;
 }
 
+/* What was sent. A part of the image, with its pin in the middle, says where each point is. */
+.reports {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.report-head .button {
+  margin-left: auto;
+}
+
+.reports ul {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reports li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.reports li .button {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.report-part {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--ground);
+}
+
+.report-part img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.report-part .pins-number {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.report-words {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.report-out .report-part {
+  opacity: 0.45;
+}
+
+.report-out .report-text {
+  color: var(--text-quiet);
+  text-decoration: line-through;
+}
+
 .remembering {
   display: block;
 }

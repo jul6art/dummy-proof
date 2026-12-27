@@ -427,6 +427,26 @@ export interface Connections {
   server: boolean;
 }
 
+/** What the person pinned and sent, and where it is. */
+export interface ReportSeen {
+  path: string;
+  batch: string;
+  at: string;
+  /** `over`: nothing is left to correct in it. */
+  state: 'unplanned' | 'planned' | 'at-work' | 'done' | 'over';
+  points: {
+    id: string;
+    screen: string;
+    device: Device;
+    at: { x: number; y: number };
+    size: { width: number; height: number };
+    text: string;
+    image: ImageAddress;
+    /** When they took it out. */
+    outAt?: string;
+  }[];
+}
+
 /** What became of an answer: written, or why nothing was. */
 export type Outcome =
   | 'kept'
@@ -684,6 +704,10 @@ export interface Bridge {
   dropPages(path: string): Promise<void>;
   /** Writes the report of what they pinned on these pages, and has the agent plan it. */
   sendCorrections(path: string, pins: Pin[]): Promise<Outcome>;
+  /** The reports that they sent, the last one first. */
+  reports(path: string): Promise<ReportSeen[]>;
+  /** Takes points out of a report, and tells the agent. */
+  takeOut(path: string, batch: string, ids: string[]): Promise<Outcome>;
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;

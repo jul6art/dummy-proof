@@ -253,6 +253,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'doingOf',
       'noPushOf',
       'noteTold',
+      'takeOut',
       'rule',
       'rulingsOf',
       'untold',

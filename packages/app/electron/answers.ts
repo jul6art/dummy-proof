@@ -54,6 +54,8 @@ const texts = {
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
     corrections: (path: string, batch: string, points: number) =>
       `I went through the product and pinned what is wrong: ${points === 1 ? 'one point' : `${points} points`}, in ${path}. Plan them with the skill "corrections", as the batch "${batch}": I accept its record in the app.`,
+    takenOut: (path: string, batch: string, ids: string, isNone: boolean) =>
+      `I take out of ${path}: ${ids}. Correct nothing for that, and write neither test nor screen for it.${isNone ? ` Nothing is left in this report: the batch "${batch}" is not to be made, and a record that waits for me for it is not needed.` : ''}`,
     remark: ({ id, text, scope, wantsBox }: Kept) =>
       `Keep this as a rule, for ${scope === 'project' ? 'this project' : 'all my projects'}: “${text}”. Propose it with the skill "remember" (${id})${wantsBox ? ', with a box if a proof can say that it holds' : ', without a box'}: I read it in the app before it is written.`,
     rule: ({ rule, isKept, file, line, box }: RuleSaid) =>
@@ -110,6 +112,8 @@ const texts = {
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
     corrections: (path: string, batch: string, points: number) =>
       `J'ai parcouru le produit et épinglé ce qui ne va pas : ${points === 1 ? 'un point' : `${points} points`}, dans ${path}. Planifie-les avec le skill « corrections », dans le lot « ${batch} » : j'accepte sa fiche dans l'application.`,
+    takenOut: (path: string, batch: string, ids: string, isNone: boolean) =>
+      `Je retire de ${path} : ${ids}. N'y corrige rien, et n'écris pour cela ni test ni capture.${isNone ? ` Il ne reste rien dans ce rapport : le lot « ${batch} » n'est plus à faire, et une fiche qui m'attendrait pour lui ne sert plus.` : ''}`,
     remark: ({ id, text, scope, wantsBox }: Kept) =>
       `Retiens ceci comme une règle, pour ${scope === 'project' ? 'ce projet' : 'tous mes projets'} : « ${text} ». Propose-la avec le skill « remember » (${id})${wantsBox ? ", avec une case si une preuve peut dire qu'elle tient" : ', sans case'} : je la lis dans l'application avant qu'elle soit écrite.`,
     rule: ({ rule, isKept, file, line, box }: RuleSaid) =>
@@ -154,6 +158,10 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
       if ('corrections' in one) {
         const { path, batch, points } = one.corrections;
         return [text.corrections(path, batch, points)];
+      }
+      if ('takenOut' in one) {
+        const { path, batch, points, isNone } = one.takenOut;
+        return [text.takenOut(path, batch, points.join(', '), isNone)];
       }
       if ('rule' in one) return [text.rule(one.rule)];
       if ('remark' in one) return [text.remark(one.remark)];

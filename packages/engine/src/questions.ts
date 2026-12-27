@@ -5,7 +5,7 @@ import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
-import { pointsNamed } from './corrections.ts';
+import { areOut, pointsNamed, pointsOf } from './corrections.ts';
 import { deliveryFolder } from './delivery.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
@@ -87,6 +87,8 @@ export type Answer = { id: string } & (
   | { screens: { batch: string; remarks: { name: string; text: string }[] } }
   /** What they pinned on images of the product, and the batch that corrects it. */
   | { corrections: { path: string; batch: string; points: number } }
+  /** Points of a report that they took out. `isNone`: there is nothing left in it to correct. */
+  | { takenOut: { path: string; batch: string; points: string[]; isNone: boolean } }
   /** A change of decision that they accepted: what it opens again, adds and takes away, and the specs to write again. */
   | { change: Pick<Changed, 'record' | 'reopened' | 'added' | 'dropped' | 'specs'> }
   /** A change of decision that they refused, and why: the decision before it holds. */
@@ -275,8 +277,14 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const asked = (await readLines(root, askedFile)) as unknown as Extract<Pending, { id: string }>[];
   const isAboutKeys = asked.some((one) => 'waiver' in one && 'file' in one.waiver && one.waiver.secret);
   const keys = isAboutKeys ? new Map(await secretsUnder(project, '.')) : new Map<string, string>();
+  const decided = new Set<string>();
+  for (const one of asked)
+    if ('question' in one && one.question.points && !answered.has(one.id)) {
+      const { batch, ids } = one.question.points;
+      if (await areOut(root, batch, ids)) decided.add(one.id);
+    }
   const left = asked.flatMap((one): Pending[] => {
-    if (typeof one.id !== 'string' || answered.has(one.id)) return [];
+    if (typeof one.id !== 'string' || answered.has(one.id) || decided.has(one.id)) return [];
     if (!('waiver' in one)) return [one];
     const { waiver } = one;
     if (!samePlace(place, waiver.place)) return [];
@@ -445,6 +453,19 @@ export async function untold(project: Project): Promise<Answer[]> {
         at: String(at),
         corrections: { path: String(path), batch: String(batch), points: count },
       });
+      continue;
+    }
+    if (act === 'take-out') {
+      const [path, batch] = [String(line.path), String(line.batch)];
+      const name = `take-out ${batch}`;
+      // Several in a row are told at once. The ones that the agent was told of already are not told again.
+      const before = others.get(name);
+      const points = [
+        ...(before && 'takenOut' in before && !told.has(before.id) ? before.takenOut.points : []),
+        ...(Array.isArray(line.points) ? line.points.map(String) : []),
+      ];
+      const isNone = (await pointsOf(project, batch)).length === 0;
+      others.set(name, { id, at: String(at), takenOut: { path, batch, points, isNone } });
       continue;
     }
     if (act === 'remark') {

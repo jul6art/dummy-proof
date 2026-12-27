@@ -59,6 +59,7 @@ async function open(
           onProject: () => {},
           onPreview: () => {},
           preview: async () => undefined,
+          reports: async () => [],
           demo: async () => undefined,
           logs: async () => undefined,
           messages: async () => [],
