@@ -1244,6 +1244,7 @@ button.project {
   margin: 0;
   padding: 0;
   overflow-wrap: anywhere;
+  white-space: pre-line;
   list-style: none;
 }
 
@@ -2190,4 +2191,68 @@ button.project {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--ground);
+}
+
+/* The pins that the person puts on an image. */
+.pinned {
+  display: block;
+  position: relative;
+}
+
+.pinned-all {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: crosshair;
+}
+
+.pinned-one,
+.pins-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1.5px solid var(--on-accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pinned-one {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.pins {
+  display: grid;
+  gap: 8px;
+  max-height: 30vh;
+  /* The outline of the field that has the keyboard is not cut. */
+  margin: -4px;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+}
+
+.pins li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pins-number,
+.pins .button {
+  flex-shrink: 0;
+}
+
+.pins .field-input {
+  flex: 1;
+  min-width: 0;
 }

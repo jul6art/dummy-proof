@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
 import { format, readChecklist } from './checklist.ts';
+import { pointsOf } from './corrections.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, readLines, readYaml, write } from './files.ts';
 import { printOfCode } from './findings.ts';
@@ -203,6 +204,16 @@ export async function themesOf(project: Pick<Project, 'root'>): Promise<(Theme |
   return Array.isArray(themes) && themes.length > 0 ? (themes as Theme[]) : [undefined];
 }
 
+/** A batch that corrects what the person pinned shows them these screens again. */
+async function checkPointed(project: Project, batch: string, ids: string[]): Promise<void> {
+  const names = [...new Set((await pointsOf(project, batch)).map(({ screen }) => screen))];
+  const missing = names.filter((name) => !ids.includes(slugOf(name)));
+  if (missing.length > 0)
+    throw damaged(
+      `The person sees again the screens that they pinned something on: name them the same way, ${missing.map((name) => `"${name}"`).join(', ')}`,
+    );
+}
+
 /** Says which screens the batch at work changes. None is an answer too, and the review checks it. */
 export async function setScreens(project: Project, given: unknown): Promise<string[]> {
   if (!Array.isArray(given) || given.length > mostScreens)
@@ -213,6 +224,7 @@ export async function setScreens(project: Project, given: unknown): Promise<stri
   if (new Set(ids).size < ids.length) throw damaged('Two screens have the same name');
   await alone(project.root, async () => {
     const batch = await batchAtWork(project);
+    await checkPointed(project, batch, ids);
     // The same ones: what was taken of them stays.
     const before = await screensOf(project, batch);
     if (isDeepStrictEqual(before?.screens, screens)) return;

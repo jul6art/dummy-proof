@@ -17,6 +17,7 @@ import {
 import { changedNames, whyNotWritten } from './changes.ts';
 import { fileOf, readChecklist } from './checklist.ts';
 import { commitOf, notCommitted, saysVersion, startedFrom, versionOf } from './commits.ts';
+import { isOfPoint, pointsOf, toPlan } from './corrections.ts';
 import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
@@ -113,6 +114,8 @@ const reasons = [
   'not-planned',
   /** These batches have no file of tests. */
   'no-acceptance-test',
+  /** No test of the batch names these points of the person. */
+  'points-not-tested',
   /** What runs the tests does not see the ones of these batches. */
   'not-seen',
   /** These batches have tests that pass before their code is there. */
@@ -191,6 +194,8 @@ export interface Evidence {
   batches?: string[];
   /** What the review found and that is closed, or what is not. */
   findings?: string[];
+  /** What the person pinned, and that the tests are about, or that no test names. */
+  points?: string[];
   /** The screens that the person saw, or the ones that wait. None: the batch changes no screen. */
   screens?: string[];
   /** The workarounds that the batch leaves, or the ones that the register says otherwise. */
@@ -242,6 +247,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   sections: (value) => Array.isArray(value) && value.every((one) => isTexts(Object.values(Object(one)))),
   questions: isNumber,
   findings: isTexts,
+  points: isTexts,
   screens: isTexts,
   workarounds: isTexts,
   commit: isText,
@@ -805,8 +811,12 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes }, co
   const place = acceptancePlace(String(convention), batch.id);
   const its = seen.filter(({ labels }) => isOfBatch(labels, place, batch.tests));
   const count = countOf(its);
-  const read = { ...evidence, ...own, count, report: digest(written), batches };
+  const read: Evidence = { ...evidence, ...own, count, report: digest(written), batches };
   if (count.tests === 0 || count.skipped > 0) return { ...read, reason: 'not-seen' };
+  const points = (await pointsOf({ root }, batch.id)).map(({ id }) => id);
+  const untested = points.filter((id) => !its.some((test) => isOfPoint(test, id)));
+  if (untested.length > 0) return { ...read, reason: 'points-not-tested', points: untested };
+  if (points.length > 0) read.points = points;
   // Opened again, its code is there: what the change does not touch is green.
   if (what === 'red') {
     const isRed = batch.reopenedBy ? count.failures > 0 : count.failures === count.tests;
@@ -824,6 +834,7 @@ const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], 
   if (what === 'batches') return { batches };
   if (what === 'done') {
     const left = all.filter(({ status }) => isLeft(status)).map(({ id }) => id);
+    left.push(...(await toPlan({ root }, batches)));
     return left.length > 0 ? { reason: 'batches-left', batches: left } : { batches };
   }
   if (what === 'tests') return redIn(root, all, context, minutes);

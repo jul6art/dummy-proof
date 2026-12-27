@@ -23,6 +23,7 @@ import { isUnder, nameOf } from './tree.ts';
 import { personFile } from './words.ts';
 
 export { acceptRecords } from './acceptance.ts';
+export { type Pictured, type Pin, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { keepBrief, type Piece } from './brief.ts';
 export {

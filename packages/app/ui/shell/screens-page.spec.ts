@@ -109,6 +109,64 @@ describe('the screens of a batch', () => {
     expect(over).toHaveBeenCalledOnce();
   });
 
+  it('take pins on their images, each with its place in the words that the agent reads', async () => {
+    const { bridge, named, page, press, settle, write } = await show(
+      taken(['light', 'dark'], {
+        screens: [
+          {
+            id: 'home',
+            name: 'Home',
+            shots: shots('home', ['light', 'dark']),
+            points: [{ id: 'P-2', text: 'It slips' }],
+          },
+        ],
+      }),
+    );
+    expect(page.textContent).toContain('You had pinned this here:');
+    expect(page.querySelector('.looking-said')?.textContent).toContain('P-2 It slips');
+    const pin = async (label: string) => {
+      page.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click();
+      await settle();
+    };
+    const say = async (index: number, text: string) => {
+      const field = page.querySelectorAll<HTMLInputElement>('.pins input')[index];
+      if (!field) throw new Error('No pin');
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+      await settle();
+    };
+    await pin('Put a pin on the page in the width of a phone');
+    expect(document.activeElement).toBe(page.querySelector('.pins input'));
+    // It says nothing yet, and it is not a yes.
+    expect(named('They are right')).toBeUndefined();
+    expect(named('Send what is wrong')?.disabled).toBe(true);
+    await say(0, 'Too small');
+    expect(named('Send what is wrong')?.disabled).toBe(false);
+    await press('Dark');
+    // The pins of a theme are not on the images of the other.
+    expect(page.querySelectorAll('.pinned-one')).toHaveLength(0);
+    await pin('Put a pin on the page in the width of a computer');
+    expect(named('Send what is wrong')?.disabled).toBe(true);
+    await say(1, 'Not readable');
+    page.querySelector('.pinned-one')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await settle();
+    await pin('Put a pin on the page in the width of a computer');
+    page.querySelector<HTMLElement>('[aria-label="Remove pin 3"]')?.click();
+    await settle();
+    await write('And the title');
+    page.querySelector('.pins input')?.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(named('Light')?.getAttribute('aria-pressed')).toBe('true');
+    await press('Send what is wrong');
+    expect(bridge.lookAt).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'print-1', [
+      {
+        screen: 'home',
+        text: 'And the title\n1 · Phone, Light, at 195 × 600: Too small\n2 · Computer, Dark, at 734 × 600: Not readable',
+      },
+    ]);
+    expect(page.querySelectorAll('.pinned-one')).toHaveLength(0);
+  });
+
   it('take a remark each, that is kept when the person looks elsewhere, and goes in one time', async () => {
     const { bridge, named, open, over, press, write } = await show(taken(['light']));
     await write('The button is under the footer');

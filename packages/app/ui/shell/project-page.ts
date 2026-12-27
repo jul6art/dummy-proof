@@ -103,6 +103,7 @@ import { afterOf, Workbench } from './workbench';
             role="tabpanel"
             [attr.aria-label]="'tabs.preview' | t"
             [path]="project().path"
+            [canAnnotate]="progress.stage >= 4"
           />
         } @else if (active() === 'workarounds') {
           <dp-workarounds-page

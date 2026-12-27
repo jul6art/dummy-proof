@@ -1,0 +1,227 @@
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  amendmentsOf,
+  askAboutPoints,
+  gateOf,
+  isOfPoint,
+  noteTold,
+  pendingOf,
+  prove,
+  readState,
+  refusalToWrite,
+  reportsOf,
+  setScreens,
+  startBatch,
+  untold,
+} from '@dummy-proof/engine';
+import {
+  acceptRecords,
+  fillIdentity,
+  type Pictured,
+  rule,
+  writeCorrections,
+} from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { at, boxes, change, developed, marks, said, write } from './helpers/developed.ts';
+import { text } from './helpers/project.ts';
+import { git } from './helpers/repository.ts';
+
+const day = () => {
+  const now = new Date();
+  const two = (one: number) => String(one).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+};
+const picture = (name: string, address: string): Pictured => ({
+  name,
+  address,
+  shots: [
+    { device: 'desktop', width: 1280, height: 800, image: Buffer.from(`${name} on a computer`) },
+    { device: 'phone', width: 390, height: 844, image: Buffer.from(`${name} on a phone`) },
+  ],
+});
+const booking = picture('Booking', 'http://localhost:3000/book?day=2');
+const slips = {
+  picture: 0,
+  device: 'phone',
+  x: 0.6,
+  y: 0.8,
+  text: 'The “Book” button | slips\nunder',
+} as const;
+const french = { picture: 0, device: 'desktop', x: 0.62, y: 0.3, text: 'Not translated: “Suivant”' } as const;
+const slot = { picture: 0, device: 'desktop', x: 0.7, y: 0.74, text: 'The slot is not shown again' } as const;
+const three = [slips, french, slot];
+const batch = () => `corrections-${day()}`;
+const path = () => `docs/corrections/${day()}.md`;
+
+/** The report, its record accepted, its tests written, and its batch at work. */
+async function planned(tests: Record<string, string> = { 'P-1': 'one', 'P-2': 'two', 'P-3': 'three' }) {
+  const project = await developed('base');
+  await writeCorrections(project, [booking], three);
+  await write(project, change, said({ Adds: `\`${batch()}\`` }));
+  for (const [name, words] of Object.entries(tests))
+    await write(project, `tests/acceptance/${batch()}/${name}.js`, words);
+  await acceptRecords(project, await marks(project, change));
+  await startBatch(project, batch(), boxes);
+  return project;
+}
+
+describe('the corrections that the person asks for', () => {
+  it('are a report with a line for each pin: its screen, its width, its place, its words and its image', async () => {
+    const project = await developed('base');
+    const report = await writeCorrections(
+      project,
+      [booking, picture('Home', 'http://localhost:3000/')],
+      three,
+    );
+    expect(report).toMatchObject({ path: path(), batch: batch() });
+    const lines = (await readFile(join(project.root, path()), 'utf8')).split('\n');
+    const rows = lines.filter((line) => line.startsWith('| P-'));
+    expect(rows).toEqual([
+      `| P-1 | Booking, http://localhost:3000/book?day=2 | phone, 390 px | 234 × 675 of 390 × 844 | The “Book” button \\| slips under | ![P-1](${day()}/booking-phone.png) |`,
+      `| P-2 | Booking, http://localhost:3000/book?day=2 | desktop, 1280 px | 794 × 240 of 1280 × 800 | Not translated: “Suivant” | ![P-2](${day()}/booking-desktop.png) |`,
+      `| P-3 | Booking, http://localhost:3000/book?day=2 | desktop, 1280 px | 896 × 592 of 1280 × 800 | The slot is not shown again | ![P-3](${day()}/booking-desktop.png) |`,
+    ]);
+    // The images that have a pin, and no other.
+    const image = await readFile(join(project.root, `docs/corrections/${day()}/booking-phone.png`), 'utf8');
+    expect(image).toBe('Booking on a phone');
+    expect(existsSync(join(project.root, `docs/corrections/${day()}/home-phone.png`))).toBe(false);
+    // The person wrote it: the stage does not hold it against the agent, that cannot change it.
+    expect((await gateOf(project, { stage: 4 })).strays).toEqual([]);
+    expect(await refusalToWrite(project, path())).toBeDefined();
+  });
+
+  it('are written in the language of the documents', async () => {
+    const project = await developed('base');
+    await fillIdentity(project, { documentsLanguage: 'fr' });
+    await writeCorrections(project, [booking], [slips]);
+    const written = await readFile(join(project.root, path()), 'utf8');
+    expect(written).toContain('| Point | Écran | Largeur |');
+    expect(written).toContain('| téléphone, 390 px | 234 × 675 sur 390 × 844 |');
+  });
+
+  it('are told to the agent once, and are another report the next time', async () => {
+    const project = await developed('base');
+    await writeCorrections(project, [booking], three);
+    const waiting = await untold(project);
+    expect(waiting).toMatchObject([{ corrections: { path: path(), batch: batch(), points: 3 } }]);
+    await noteTold(project, waiting);
+    expect(await untold(project)).toEqual([]);
+    const second = await writeCorrections(project, [booking], [slot]);
+    expect(second).toMatchObject({ path: `docs/corrections/${day()}-2.md`, batch: `${batch()}-2` });
+    expect((await reportsOf(project)).map(({ points }) => points.length)).toEqual([3, 1]);
+  });
+
+  it('are refused without a pin, without its words, with a key in them, or before there is a product', async () => {
+    const project = await developed('base');
+    for (const [pins, code] of [
+      [[], 'damaged'],
+      [[{ ...slips, text: ' ' }], 'damaged'],
+      [[{ ...slips, picture: 3 }], 'damaged'],
+      [[{ ...slips, x: 1.2 }], 'damaged'],
+      [[{ ...slips, text: `sk-${'a'.repeat(30)}` }], 'secret'],
+    ] as const)
+      await expect(writeCorrections(project, [booking], [...pins])).rejects.toMatchObject({ code });
+    await at(project, 2);
+    await expect(writeCorrections(project, [booking], three)).rejects.toMatchObject({ code: 'too-soon' });
+    expect(existsSync(join(project.root, 'docs/corrections'))).toBe(false);
+  });
+
+  it('are a batch to do: the stage does not end while nobody has planned it', async () => {
+    const project = await developed('base', 'slots', 'booking', 'notes');
+    const place = { stage: 4 };
+    expect(await prove(project, place, 'batches')).toMatchObject({ passed: true });
+    await writeCorrections(project, [booking], three);
+    expect((await gateOf(project, place)).open).toBe(false);
+    const proof = await prove(project, place, 'batches');
+    expect(proof).toMatchObject({ passed: false, reason: 'batches-left', batches: [batch()] });
+  });
+});
+
+describe('a batch of corrections', () => {
+  it('has the gate of any batch, and a test seen red for each point', async () => {
+    const project = await planned({ 'P-1': 'one', 'P-2': 'two' });
+    const place = { batch: batch() };
+    const proof = await prove(project, place, 'red');
+    expect(proof).toMatchObject({ passed: false, reason: 'points-not-tested', points: ['P-3'] });
+    await write(project, `tests/acceptance/${batch()}/P-3.js`, 'three');
+    expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
+    // The same boxes as the batch before it.
+    const boxesOf = async (id: string) =>
+      (await gateOf(project, { batch: id })).boxes.map(({ id, expects }) => [id, expects]);
+    expect(await boxesOf(batch())).toEqual(await boxesOf('base'));
+  });
+
+  it('asks the person about a point that goes against a decision, and does it unless they take it out', async () => {
+    const project = await planned({ 'P-1': 'one', 'P-2': 'two' });
+    const place = { batch: batch() };
+    const question = {
+      text: 'ADR-0002 says that the slot is shown once. Change this decision?',
+      options: ['Make a change of decision for it', 'Correct it all the same'],
+      recommended: 'Make a change of decision for it',
+      why: 'It is a decision, and not a defect',
+    };
+    const leave = 'Make a change of decision for it';
+    await expect(askAboutPoints(project, batch(), ['P-9'], question, leave)).rejects.toMatchObject({
+      code: 'unknown',
+    });
+    await expect(askAboutPoints(project, batch(), ['P-3'], question, 'Else')).rejects.toMatchObject({
+      code: 'damaged',
+    });
+    const id = await askAboutPoints(project, batch(), ['P-3'], question, leave);
+    expect(await pendingOf(project)).toMatchObject([{ id, question: { points: { ids: ['P-3'], leave } } }]);
+    // As long as they have not answered, it is one of the batch.
+    expect(await prove(project, place, 'red')).toMatchObject({ reason: 'points-not-tested' });
+    await rule(project, [{ id, answer: leave }]);
+    expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
+    expect((await reportsOf(project))[0]?.points.map(({ isOut }) => isOut)).toEqual([false, false, true]);
+  });
+
+  it('can be asked about before it is planned, and has nothing to do when nothing is left', async () => {
+    const project = await developed('base', 'slots', 'booking', 'notes');
+    await writeCorrections(project, [booking], [slips]);
+    const question = {
+      text: 'The footer is fixed by ADR-0003. Keep it?',
+      options: ['Leave it', 'Correct it'],
+      recommended: 'Leave it',
+      why: 'It was decided',
+    };
+    const id = await askAboutPoints(project, batch(), ['P-1'], question, 'Leave it');
+    await rule(project, [{ id, answer: 'Leave it' }]);
+    expect(await prove(project, { stage: 4 }, 'batches')).toMatchObject({ passed: true });
+  });
+
+  it('shows the screens of its points again, by their names, for the person to sign them', async () => {
+    const project = await planned();
+    await fillIdentity(project, { localAddress: ['http://localhost:3000'] });
+    const home = { name: 'Home', address: 'http://localhost:3000/', steps: [] };
+    await expect(setScreens(project, [])).rejects.toThrow('"Booking"');
+    await expect(setScreens(project, [home])).rejects.toMatchObject({ code: 'damaged' });
+    // Reached by another way, it is the same one.
+    expect(await setScreens(project, [{ ...home, name: 'Booking' }, home])).toEqual(['booking', 'home']);
+  });
+
+  it('leaves nothing behind when it is planned: its record adds it, and its report is in the commit', async () => {
+    const project = await planned();
+    expect(await amendmentsOf(project)).toEqual([]);
+    expect((await readState(project)).batches.at(-1)).toMatchObject({ id: batch(), status: 'in-progress' });
+    expect(git(project, 'status', '--porcelain', 'docs/corrections')).toContain('docs/corrections/');
+    expect(await text(project, `batches/${batch()}/batch.yaml`)).toContain('id: red');
+  });
+});
+
+describe('the point that a test names', () => {
+  it('is said by its name or by its file, and P-1 is not in P-12', () => {
+    const test = (name: string, ...labels: string[]) => ({ name, labels, outcome: 'red' as const });
+    for (const one of [
+      test('P-1: the button'),
+      test('p1 shows it'),
+      test('works', 'a/P-1.js'),
+      test('x P_1'),
+    ])
+      expect(isOfPoint(one, 'P-1'), JSON.stringify(one)).toBe(true);
+    for (const one of [test('P-12'), test('works'), test('MAP-1'), test('P-2', 'a/P-3.js')])
+      expect(isOfPoint(one, 'P-1'), JSON.stringify(one)).toBe(false);
+  });
+});

@@ -3017,12 +3017,21 @@ for (const [theme, language] of [
     }
     await expect(right).toBeVisible();
     await page.getByRole('textbox').fill(said('The title is too close', 'Le titre est trop près'));
+    // A pin on the image of a phone, and its place in the words that go.
+    await page
+      .getByRole('button', { name: said('width of a phone', 'largeur de téléphone') })
+      .click({ position: { x: 60, y: 90 } });
+    await expect(page.locator('.pins input')).toBeFocused();
+    await window.keyboard.type(said('Too small here', 'Trop petit ici'));
     await window.screenshot({ path: test.info().outputPath(`screens-remark-${theme}.png`), scale: 'css' });
     await page.getByRole('button', { name: said('Send what is wrong', 'Envoyer ce qui ne va pas') }).click();
     // One message, that names the screen, and the agent goes on.
     const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, ' ') ?? '';
     await expect.poll(printed).toContain(said('The title is too close', 'Le titre est trop près'));
     expect(await printed()).toContain(agenda);
+    expect(await printed()).toMatch(
+      theme === 'dark' ? /1 · Phone, \w+, at 9\d × 1\d\d: Too/ : /1 · Téléphone, \S+, à 9\d × 1\d\d : Trop/,
+    );
 
     // Corrected and reviewed again, they are taken again. This time they are right.
     await expect(banner).toBeHidden();

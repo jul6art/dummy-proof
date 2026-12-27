@@ -8,6 +8,8 @@ export interface Count {
 
 /** A test as its report names it: its file, its class, the suites it is in. Its own name only when it has nothing else. */
 export interface TestSeen {
+  /** The words of the test itself. */
+  name: string;
   labels: string[];
   outcome: 'green' | 'red' | 'skipped';
 }
@@ -67,7 +69,9 @@ export function countTests(text: string, seen?: (test: TestSeen) => void): Count
   ];
   /** What names each suite that is open. */
   const around: string[][] = [];
-  let test: { failed: boolean; broken: boolean; skipped: boolean; labels: string[] } | undefined;
+  let test:
+    | { failed: boolean; broken: boolean; skipped: boolean; name: string; labels: string[] }
+    | undefined;
   let rooted = false;
 
   const close = (name: string) => {
@@ -77,7 +81,11 @@ export function countTests(text: string, seen?: (test: TestSeen) => void): Count
       else if (test.failed) count.failures++;
       else if (test.skipped) count.skipped++;
       const isRed = test.broken || test.failed;
-      seen?.({ labels: test.labels, outcome: isRed ? 'red' : test.skipped ? 'skipped' : 'green' });
+      seen?.({
+        name: test.name,
+        labels: test.labels,
+        outcome: isRed ? 'red' : test.skipped ? 'skipped' : 'green',
+      });
       test = undefined;
     }
     if (name === 'testsuite' || name === 'testsuites') {
@@ -132,6 +140,7 @@ export function countTests(text: string, seen?: (test: TestSeen) => void): Count
         failed: /^(fail|error)/i.test(said(tag, 'status')),
         broken: false,
         skipped: false,
+        name: said(tag, 'name'),
         labels: own.length > 0 ? own : named(tag, 'name'),
       };
     } else if (test) {

@@ -135,7 +135,9 @@ export class QuestionsPage {
         about:
           option === question.findings?.leave
             ? this.translator.text('ask.leaves', { ids: question.findings.ids.join(', ') })
-            : aboutOf(question, option, this.translator),
+            : option === question.points?.leave
+              ? this.translator.text('ask.takes-out', { ids: question.points.ids.join(', ') })
+              : aboutOf(question, option, this.translator),
         recommended: option === question.recommended,
       })),
       ...(takesOwnWords(question) ? [{ value: 'own', label: this.translator.text('ask.own') }] : []),

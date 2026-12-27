@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type FSWatcher, watch } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -49,6 +50,7 @@ import {
   pathInside,
   pendingOf,
   placeAtWork,
+  pointsOf,
   previewSince,
   type Reading,
   type ReadingFor,
@@ -66,6 +68,7 @@ import {
   showcaseOf,
   signals,
   signalsSince,
+  slugOf,
   standingOf,
   type Turn,
   turnOf,
@@ -109,7 +112,9 @@ import {
   openReading,
   type Page,
   type Part,
+  type Pictured,
   type Piece,
+  type Pin,
   pageOf,
   printOfShots,
   readImage,
@@ -127,6 +132,7 @@ import {
   takeScreens,
   valueFrom,
   widths,
+  writeCorrections,
 } from '@dummy-proof/engine/person';
 import type { NotTakenYet, Returned } from './answers.ts';
 import type {
@@ -143,6 +149,7 @@ import type {
   Given,
   Identity,
   Outcome,
+  PageTaken,
   Quick,
   Request,
   ShowcaseSeen,
@@ -206,6 +213,17 @@ export function checkRemarks(message: unknown): { screen: string; text: string }
   return message.map((one) => {
     const { screen, text } = Object(one) as Record<string, unknown>;
     return { screen: checkText(screen), text: checkText(text) };
+  });
+}
+
+/** What the person pinned on the pages they took. */
+export function checkPins(message: unknown): Pin[] {
+  if (!Array.isArray(message)) throw new Error('Not pins');
+  return message.map((one) => {
+    const { picture, device, x, y, text } = Object(one) as Record<string, unknown>;
+    if (device !== 'desktop' && device !== 'phone') throw new Error('Not a width');
+    if (![picture, x, y].every(Number.isFinite)) throw new Error('Not a place');
+    return { picture: Number(picture), device, x: Number(x), y: Number(y), text: checkText(text) };
   });
 }
 
@@ -313,6 +331,8 @@ interface Made {
 
 /** How long a message that was typed is held to be at work, when the plugin says nothing of it. */
 const hearing = 60_000;
+/** More pages than that in one report, nobody goes through them. Their images are in memory. */
+const mostPages = 10;
 /** How long what happens in a project is gathered before it is told. */
 const settling = 700;
 
@@ -433,6 +453,9 @@ export class Workspaces {
     this.takeLeft(path).catch(console.error);
     this.lookIfDue(path).catch(console.error);
   }
+
+  /** The pages that the person took in each project, and that are in no report yet. */
+  private readonly pages = new Map<string, { page: Pictured; seen: PageTaken }[]>();
 
   /** Several things happen at once, like the end of a turn and the one of a batch: the one that says the most is told. */
   private listen(path: string): Promise<void> {
@@ -812,6 +835,7 @@ export class Workspaces {
     const remarks = 'remarks' in look ? look.remarks : {};
     const dropped = 'dropped' in look ? look.dropped : [];
     const failed = 'failed' in look ? look.failed : undefined;
+    const pinned = await pointsOf(project, place.batch);
     return {
       batch: place.batch,
       state: look.state,
@@ -833,7 +857,16 @@ export class Workspaces {
             height,
             image: this.images.add([path, file, print], () => readImage(project, file)),
           }));
-        return { id, name, shots, ...(said ? { remark: said } : {}) };
+        const points = pinned
+          .filter(({ screen }) => slugOf(screen) === id)
+          .map(({ id, text }) => ({ id, text }));
+        return {
+          id,
+          name,
+          shots,
+          ...(said ? { remark: said } : {}),
+          ...(points.length > 0 ? { points } : {}),
+        };
       }),
       ...(failed
         ? {
@@ -850,6 +883,34 @@ export class Workspaces {
   async lookAt(path: string, print: string, remarks: { screen: string; text: string }[]): Promise<Outcome> {
     const outcome = await this.act(path, (project) => lookAt(project, print, remarks));
     if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  /** Keeps a page that the person took, for them to pin what is wrong on it. */
+  keepPage(path: string, page: Pictured): PageTaken[] {
+    const shots = page.shots.map(({ image, ...shot }) => ({
+      ...shot,
+      image: this.images.add([path, 'page', randomUUID()], async () => image),
+    }));
+    const one = { page, seen: { name: page.name, address: page.address, shots } };
+    const pages = [...(this.pages.get(path) ?? []), one].slice(0, mostPages);
+    this.pages.set(path, pages);
+    return pages.map(({ seen }) => seen);
+  }
+
+  dropPages(path: string): void {
+    this.pages.delete(path);
+  }
+
+  /** Writes the report of what they pinned, and tells the agent. The pages are not needed after that. */
+  async sendCorrections(path: string, pins: Pin[]): Promise<Outcome> {
+    const pages = this.pages.get(path)?.map(({ page }) => page) ?? [];
+    const outcome = await this.act(path, async (project) => {
+      await writeCorrections(project, pages, pins);
+    });
+    if (outcome !== 'kept') return outcome;
+    this.pages.delete(path);
+    await this.tell(path);
     return outcome;
   }
 

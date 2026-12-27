@@ -5,6 +5,7 @@ import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
+import { pointsNamed } from './corrections.ts';
 import { deliveryFolder } from './delivery.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
@@ -37,6 +38,8 @@ export interface Question {
   about?: Topic;
   /** What the review found, for the person to decide. `leave`: the option that lets these go. */
   findings?: { batch: string; ids: string[]; leave: string };
+  /** What they pinned themselves, that goes against a decision. `leave`: the option that takes these out of the batch. */
+  points?: { batch: string; ids: string[]; leave: string };
 }
 
 /**
@@ -78,6 +81,8 @@ export type Answer = { id: string } & (
   | { mockup: { element: string; kept: string[]; remark?: string } }
   /** What they said of the screens of a batch, by the names of these. None: they are right. */
   | { screens: { batch: string; remarks: { name: string; text: string }[] } }
+  /** What they pinned on images of the product, and the batch that corrects it. */
+  | { corrections: { path: string; batch: string; points: number } }
   /** A change of decision that they accepted: what it opens again, adds and takes away, and the specs to write again. */
   | { change: Pick<Changed, 'record' | 'reopened' | 'added' | 'dropped' | 'specs'> }
 );
@@ -149,6 +154,27 @@ export async function ask(project: Project, questions: Question[]): Promise<stri
   return alone(project.root, async () => {
     await readState(project);
     return addQuestions(project, entries);
+  });
+}
+
+/**
+ * Asks the person about points that they pinned and that go against a decision. `leave`: the option that takes these out of
+ * the batch that corrects the others.
+ */
+export async function askAboutPoints(
+  project: Project,
+  batch: unknown,
+  ids: unknown,
+  question: Question,
+  leave: unknown,
+): Promise<string> {
+  const { field: _, about: __, ...said } = checkQuestion(question);
+  if (typeof leave !== 'string' || !said.options.includes(leave))
+    throw new EngineError('damaged', 'One of the options takes them out: say which one');
+  return alone(project.root, async () => {
+    const points = { batch: String(batch), ids: await pointsNamed(project, batch, ids), leave };
+    const [id = ''] = await addQuestions(project, [{ question: { ...said, points } }]);
+    return id;
   });
 }
 
@@ -375,6 +401,16 @@ export async function untold(project: Project): Promise<Answer[]> {
     if (act === 'accept') {
       const { record, reopened, added, dropped, specs } = Object(line.change) as Changed;
       others.set(id, { id, at: String(at), change: { record, reopened, added, dropped, specs } });
+      continue;
+    }
+    if (act === 'correct') {
+      const { path, batch, points } = line;
+      const count = Array.isArray(points) ? points.length : 0;
+      others.set(id, {
+        id,
+        at: String(at),
+        corrections: { path: String(path), batch: String(batch), points: count },
+      });
       continue;
     }
     if (act === 'choose') {

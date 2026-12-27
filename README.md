@@ -95,6 +95,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - your product inside the app, in the width of a computer and of a phone side by side: click an address in
   the terminal, write one, or have the agent show it. A page of another machine is loaded once you say
   yes to its site;
+- pins on what is wrong, put on the page as you see it or on a screenshot of the batch. The ones of the
+  product make one report, and one batch corrects it: each pin gets a test that names it;
 - the register of workarounds, that says which ones are ready to remove, and the delivery record;
 - gauges: the use of your plan, the model and effort, the cost of the stage;
 - the model and the effort, chosen per project and per role handed to a sub-agent, without touching
@@ -108,7 +110,6 @@ The first release is the smallest product that proves the whole chain on a real 
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
 - one tab per sub-agent and per background process, with its log;
-- screenshots you annotate, each pin becoming a line of a batch of corrections;
 - a **Remember this** button that turns a remark into a written rule, and into a box of the checklist
   when it can be proved;
 - a panel with the local URLs and the demo accounts of the project;

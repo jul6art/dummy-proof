@@ -393,6 +393,7 @@ describe('the line under a box', () => {
       'not-chosen': true,
       'not-planned': true,
       'no-acceptance-test': true,
+      'points-not-tested': true,
       'not-seen': true,
       'green-tests': true,
       'not-accepted': true,

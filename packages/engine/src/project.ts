@@ -28,6 +28,7 @@ export const documents: string[] = [
   'brief/',
   'specs.md',
   'adr/',
+  'corrections/',
   'handoff.md',
   'workarounds.md',
 ];

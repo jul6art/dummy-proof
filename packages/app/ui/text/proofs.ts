@@ -367,6 +367,8 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'green-tests':
     case 'batches-left':
       return t.text(ofBatches[reason], { batches: proof.batches?.join(', ') ?? '' });
+    case 'points-not-tested':
+      return t.text('reason.points-not-tested', { points: proof.points?.join(', ') ?? '' });
     case 'batch-not-named': {
       const batches = proof.batches?.join(', ') ?? '';
       return files.length > 0

@@ -55,6 +55,7 @@ import {
   checkMarks,
   checkPart,
   checkPaths,
+  checkPins,
   checkPlace,
   checkRemarks,
   checkStage,
@@ -219,6 +220,15 @@ function serveProjects(
     previews.of(list.check(path)).place(places === undefined ? undefined : checkPlaces(places)),
   );
   answer('project:act-on-preview', (path, act) => previews.of(list.check(path)).act(checkPreviewAct(act)));
+  answer('project:take-page', async (message) => {
+    const path = list.check(message);
+    const page = await previews.of(path).take();
+    return page && workspaces.keepPage(path, page);
+  });
+  answer('project:drop-pages', (path) => workspaces.dropPages(list.check(path)));
+  answer('project:send-corrections', (path, pins) =>
+    workspaces.sendCorrections(list.check(path), checkPins(pins)),
+  );
   answer('project:allow-site', (path, site) => previews.of(list.check(path)).allow(checkText(site)));
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);

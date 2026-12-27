@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -349,3 +349,97 @@ test('a page reaches nothing of the app, of the files, nor of this computer from
   expect(await readFile(join(data(), 'sites.json'), 'utf8')).not.toContain('evil');
   await quit(app);
 });
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`what the person pins on a page is a report, and the agent is told of it: ${theme}`, async () => {
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const cards = ['Mon 9:00', 'Tue 14:00', 'Wed 8:15'].map(
+      (one) => `<p style="margin:12px;padding:32px;background:#dde3ea">${one}</p>`,
+    );
+    const site = await serve(() => ({
+      '/': pageOf('Booking', `${cards.join('')}<div style="height:1500px"></div><footer>The end</footer>`),
+    }));
+    const { app, window, path } = await open({ isStarted: true, settings: { theme, language } });
+    await window.setViewportSize({ width: 1440, height: 900 });
+    const file = join(path, '.dummy-proof/state.json');
+    await writeFile(file, (await readFile(file, 'utf8')).replace('"stage": 0', '"stage": 4'));
+    await writeFile(
+      join(path, '.dummy-proof/stages/4.yaml'),
+      (await readFile(join(path, '.dummy-proof/stages/0.yaml'), 'utf8')).replace('stage: 0', 'stage: 4'),
+    );
+    // The agent has begun, and waits for a message.
+    await window.locator('.xterm-helper-textarea').focus();
+    for (const step of [{ event: 'SessionStart', with: { source: 'startup' } }, { event: 'Interrupt' }]) {
+      await window.keyboard.insertText(JSON.stringify(step));
+      await window.keyboard.press('Enter');
+    }
+    await expect(window.locator('.xterm-rows')).toContainText('told');
+    await window.getByRole('tab', { name: said('Preview', 'Aperçu') }).click();
+    const field = window.getByRole('textbox', { name: said('Address', 'Adresse') });
+    await field.fill(`http://localhost:${site.port}/`);
+    await field.press('Enter');
+    const take = window.getByRole('button', { name: said('Annotate', 'Annoter') });
+    await expect(take).toBeEnabled();
+    await expect.poll(() => inPages(app, 'document.title')).toEqual(['Booking', 'Booking']);
+    // The page as they have it in front of them, where they scrolled.
+    await inPages(app, 'scrollTo(0, 100)');
+    const sizes = await inPages<[number, number]>(app, '[innerWidth, innerHeight]');
+    await take.click();
+
+    const page = window.locator('dp-annotate-page');
+    const pictures = page.locator('dp-picture img');
+    await expect(pictures).toHaveCount(2);
+    const natural = () =>
+      pictures.evaluateAll((all) =>
+        all.map((one) => [(one as HTMLImageElement).naturalWidth, (one as HTMLImageElement).naturalHeight]),
+      );
+    // One pixel for each of the page: the places of the report are in these.
+    await expect.poll(natural).toEqual(sizes);
+    const [desktop, phone] = [
+      page.getByRole('button', { name: said('width of a computer', 'largeur d’ordinateur') }),
+      page.getByRole('button', { name: said('width of a phone', 'largeur de téléphone') }),
+    ];
+    const words = [
+      said('The “Book” button slips', 'Le bouton « Réserver » glisse'),
+      said('Not translated: “Suivant”', 'Pas traduit : « Next »'),
+      said('The slot is not shown again', 'Le créneau n’est pas redit'),
+    ];
+    for (const [i, one] of [phone, desktop, desktop].entries()) {
+      await one.click({ position: { x: 60 + 90 * i, y: 40 + 50 * i } });
+      // It is written at once, with no click.
+      await expect(page.locator('.pins input').nth(i)).toBeFocused();
+      await window.keyboard.type(words[i] ?? '');
+    }
+    await expect(page.locator('.pinned-one')).toHaveText(['2', '3', '1']);
+    await window.screenshot({ path: test.info().outputPath(`annotate-${theme}.png`), scale: 'css' });
+    await page.getByRole('button', { name: said('Create the report', 'Créer le rapport') }).click();
+    await expect(window.getByRole('status')).toContainText(
+      said('Your report is written', 'Votre rapport est écrit'),
+    );
+    await window.screenshot({ path: test.info().outputPath(`annotated-${theme}.png`), scale: 'css' });
+
+    const folder = join(path, 'docs/corrections');
+    const [images = '', report = ''] = (await readdir(folder)).sort();
+    const rows = (await readFile(join(folder, report), 'utf8'))
+      .split('\n')
+      .filter((line) => /^\| P-/.test(line));
+    expect(rows).toHaveLength(3);
+    for (const [i, device] of ['phone', 'desktop', 'desktop'].entries()) {
+      expect(rows[i]).toContain(`| P-${i + 1} | Booking, http://localhost:${site.port}/ |`);
+      expect(rows[i]).toContain(`${device === 'phone' ? 390 : 1280} px |`);
+      expect(rows[i]).toMatch(/\| \d+ × \d+ of \d+ × \d+ \|/);
+      expect(rows[i]).toContain(words[i]);
+      expect(rows[i]).toContain(`(${images}/booking-${device}.png)`);
+    }
+    expect((await readdir(join(folder, images))).sort()).toEqual([
+      'booking-desktop.png',
+      'booking-phone.png',
+    ]);
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await expect(window.locator('.xterm-rows')).toContainText(said('Plan them with', 'Planifie-les avec'));
+    await quit(app);
+  });
+}

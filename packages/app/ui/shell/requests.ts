@@ -1,5 +1,5 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
-import type { Asked, Given, Outcome, Question, Request } from '../../electron/api';
+import type { Asked, Device, Given, Look, Outcome, Question, Request } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { optionsFor } from '../text/identity';
 import { BRIDGE } from './preferences';
@@ -14,8 +14,8 @@ export interface Draft {
 
 /** Two options that fit on two buttons. What it means to keep the documents out needs more room. */
 export function isClosed(question: Question): boolean {
-  // One of its answers lets a finding go, or closes a stage: its page says which one.
-  if (question.findings || question.about === 'mockups') return false;
+  // One of its answers lets a finding go, takes a point out, or closes a stage: its page says which one.
+  if (question.findings || question.points || question.about === 'mockups') return false;
   const options = optionsFor(question);
   return (
     question.field !== 'documents' &&
@@ -48,6 +48,19 @@ const none: Asked = { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAcc
 export interface Picked {
   kept?: readonly string[];
   remark?: string;
+  /** The pins they put on the images of a screen. */
+  pins?: readonly ScreenPin[];
+}
+
+/** A pin on the image of a screen, in one width and one theme. */
+export interface ScreenPin {
+  id: number;
+  device: Device;
+  theme?: Look;
+  /** From the left and from the top, in pixels of the image. */
+  x: number;
+  y: number;
+  text: string;
 }
 
 /** What the agent of the project on screen asks. What the person has begun to answer is kept when they look elsewhere. */

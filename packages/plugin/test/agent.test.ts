@@ -951,6 +951,7 @@ describe('the server', () => {
       ['review_end', []],
       ['finding_resolve', ['finding', 'change', 'proof']],
       ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
+      ['point_ask', ['batch', 'points', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['waiver_request', ['box', 'why']],
     ]);
     expect(tools.every(({ inputSchema }) => Object(inputSchema).additionalProperties === false)).toBe(true);
@@ -1086,6 +1087,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'kit',
     'kit_propose',
     'mockup_propose',
+    'point_ask',
     'preview_open',
     'prove',
     'readings',
@@ -1489,6 +1491,67 @@ it('has a skill for a change of decision, whose record the engine reads', async 
   await writeFile(join(root, change), record);
   const [ready] = await play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
   expect(ready).toContain(`- their word on a change of decision: ${change}`);
+});
+
+it('has a skill for the corrections, and says which points of the person are left to do', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/corrections/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'corrections' });
+  const project = await start(box('brief'));
+  const { root } = project;
+  await goTo(project, 4);
+  const points = ['P-1', 'P-2'].map((id) => ({
+    id,
+    screen: 'Booking',
+    address: 'http://localhost:3000/',
+    device: 'phone',
+    at: { x: 10, y: 20 },
+    size: { width: 390, height: 844 },
+    text: `What is wrong with ${id}`,
+    image: 'docs/corrections/2026-01-31/booking-phone.png',
+  }));
+  // Only the app writes this: no program of the plugin does.
+  const line = {
+    act: 'correct',
+    path: 'docs/corrections/2026-01-31.md',
+    batch: 'corrections-2026-01-31',
+    points,
+  };
+  const said = { at: new Date().toISOString(), by: 'them', request: 's-1', ...line };
+  await write(project, '.dummy-proof/person.jsonl', `${JSON.stringify(said)}\n`);
+  const about = {
+    text: 'It goes against ADR-0002',
+    options: ['Leave it', 'Do it'],
+    recommended: 'Do it',
+    why: 'Yes',
+  };
+  const asked = { batch: line.batch, points: ['P-2'], leave: 'Leave it', language: 'en', ...about };
+  const [before, wrong, waiting, tools, welcome] = await play(root, [
+    { call: 'state' },
+    { call: 'point_ask', input: { ...asked, points: ['P-7'] } },
+    { call: 'point_ask', input: asked },
+    { tools: true },
+    { event: 'SessionStart', with: { source: 'startup' } },
+  ]);
+  expect(read(before).value.corrections).toMatchObject([
+    {
+      report: line.path,
+      batch: line.batch,
+      isPlanned: false,
+      points: [{ id: 'P-1', isOut: false }, { id: 'P-2' }],
+    },
+  ]);
+  expect(read(wrong)).toMatchObject({ isError: true, value: { refused: 'unknown' } });
+  expect(read(waiting).value.waiting).toMatch(/^q-/);
+  expect(await pendingOf(project)).toMatchObject([
+    { question: { points: { ids: ['P-2'], leave: 'Leave it' } } },
+  ]);
+  expect(welcome).toContain(
+    `{"correctionsAsked":{"path":"${line.path}","batch":"${line.batch}","points":2}}`,
+  );
+  for (const tool of ['state', 'ask', 'point_ask', 'template', 'screens_set']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(tools).toContain(`"name":"${tool}"`);
+  }
 });
 
 it('has a skill for the go-live, that asks once for what the project has of its own', async () => {

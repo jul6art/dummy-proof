@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { addressOf, type Device } from '@dummy-proof/engine';
+import type { Pictured } from '@dummy-proof/engine/person';
 import {
   type BrowserWindow,
   clipboard,
   type OnBeforeRequestListenerDetails,
   type Session,
+  screen,
   session,
   shell,
   type WebContents,
@@ -103,6 +105,30 @@ class Preview {
     if (!this.seen.sites.includes(site)) return;
     this.sites.allow(this.path, site);
     void this.open(this.seen.address, false);
+  }
+
+  /** The page as the person has it in front of them, in both widths: where they scrolled, with what they opened. */
+  async take(): Promise<Pictured | undefined> {
+    const { address, status } = this.seen;
+    if (status !== 'shown' || !this.places) return undefined;
+    // One pixel of the image for one of the page, whatever the screen: the report says where a pin is in these.
+    const scale = 1 / screen.getDisplayMatching(this.window.getBounds()).scaleFactor;
+    const shots = await Promise.all(
+      devices.map(async (device) => {
+        const page = this.views.get(device)?.webContents;
+        if (!page) throw new Error('No page');
+        const { cssVisualViewport: here } = await page.debugger.sendCommand('Page.getLayoutMetrics');
+        const [width, height] = [Math.round(here.clientWidth), Math.round(here.clientHeight)];
+        const { data } = await page.debugger.sendCommand('Page.captureScreenshot', {
+          format: 'png',
+          clip: { x: here.pageX, y: here.pageY, width, height, scale },
+        });
+        return { device, width, height, image: Buffer.from(String(data), 'base64') };
+      }),
+    );
+    // The page went elsewhere meanwhile: the two would not be of the same one.
+    if (this.seen.address !== address) return undefined;
+    return { name: this.views.get(this.leader)?.webContents.getTitle() ?? '', address, shots };
   }
 
   close(): void {

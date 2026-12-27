@@ -1,0 +1,104 @@
+// What the person wants corrected: the points they pinned on images of the product. A report is made as one batch.
+import { EngineError } from './errors.ts';
+import { readLines } from './files.ts';
+import type { TestSeen } from './junit.ts';
+import type { Project } from './project.ts';
+import { askedFile, rulingsOf } from './rulings.ts';
+import type { Device } from './screens.ts';
+import { checkName } from './state.ts';
+import { personFile } from './words.ts';
+
+/** A point that the person pinned on an image of the product. */
+export interface Point {
+  /** `P-3`: the name that its acceptance test has too. */
+  id: string;
+  /** The page, by the name that the person saw, and the address it had. */
+  screen: string;
+  address: string;
+  device: Device;
+  /** Where it is, and the size of the image, in pixels of the page. */
+  at: { x: number; y: number };
+  size: { width: number; height: number };
+  text: string;
+  /** The path of the image. */
+  image: string;
+}
+
+/** What the person asked for in one go. `isOut`: they took the point out, when the agent asked about it. */
+export interface Report {
+  path: string;
+  /** The batch that corrects it. */
+  batch: string;
+  at: string;
+  points: (Point & { isOut: boolean })[];
+}
+
+export const reportFolder = 'docs/corrections';
+
+const isPoint = (value: unknown): value is Point => {
+  const { id, screen, address, device, at, size, text, image } = Object(value) as Record<string, unknown>;
+  const { x, y } = Object(at) as Record<string, unknown>;
+  const { width, height } = Object(size) as Record<string, unknown>;
+  return (
+    /^P-\d{1,3}$/.test(String(id)) &&
+    [screen, address, text, image].every((one) => typeof one === 'string') &&
+    (device === 'desktop' || device === 'phone') &&
+    [x, y, width, height].every(Number.isFinite)
+  );
+};
+
+/**
+ * The reports of the person, the oldest first. They are read where only the person writes, and not in the document: the
+ * agent has that one to read.
+ */
+export async function reportsOf({ root }: Pick<Project, 'root'>): Promise<Report[]> {
+  const lines = (await readLines(root, personFile)).filter(({ act }) => act === 'correct');
+  if (lines.length === 0) return [];
+  const answers = new Map((await rulingsOf({ root })).map(({ question, answer }) => [question, answer]));
+  const out = new Set<string>();
+  for (const { id, question } of await readLines(root, askedFile)) {
+    const { points } = Object(question) as { points?: { batch: string; ids: string[]; leave: string } };
+    if (!points) continue;
+    const answer = answers.get(String(id));
+    // Asked again, the last answer holds.
+    if (answer !== undefined)
+      for (const one of points.ids) out[answer === points.leave ? 'add' : 'delete'](`${points.batch} ${one}`);
+  }
+  return lines.flatMap(({ at, path, batch, points }) => {
+    if (typeof path !== 'string' || typeof batch !== 'string' || !Array.isArray(points)) return [];
+    const its = points.filter(isPoint).map((one) => ({ ...one, isOut: out.has(`${batch} ${one.id}`) }));
+    return [{ path, batch, at: String(at), points: its }];
+  });
+}
+
+/** The points that a batch corrects. None: it is a batch like the others. */
+export async function pointsOf(project: Pick<Project, 'root'>, batch: string): Promise<Point[]> {
+  const report = (await reportsOf(project)).find((one) => one.batch === batch);
+  return report?.points.filter(({ isOut }) => !isOut) ?? [];
+}
+
+/** The batches that the person asked for by a report, and that nobody has planned. */
+export async function toPlan(project: Pick<Project, 'root'>, planned: string[]): Promise<string[]> {
+  return (await reportsOf(project)).flatMap(({ batch, points }) =>
+    planned.includes(batch) || points.every(({ isOut }) => isOut) ? [] : [batch],
+  );
+}
+
+/** Whether a test says that it is the one of a point: `P-1` is not in `P-12`. */
+export function isOfPoint({ name, labels }: Pick<TestSeen, 'name' | 'labels'>, id: string): boolean {
+  const words = new RegExp(`(?<![\\p{L}\\p{N}])P[-_ ]?${id.slice(2)}(?!\\p{N})`, 'iu');
+  return [name, ...labels].some((one) => words.test(one));
+}
+
+/** The report of a batch, and these points of it. */
+export async function pointsNamed(project: Project, batch: unknown, ids: unknown): Promise<string[]> {
+  const name = checkName(String(batch));
+  const report = (await reportsOf(project)).find((one) => one.batch === name);
+  if (!report) throw new EngineError('unknown', `The person asked for no corrections under "${name}"`);
+  if (!Array.isArray(ids) || ids.length === 0) throw new EngineError('damaged', 'Which points?');
+  const all = report.points.map(({ id }) => id);
+  const unknown = ids.filter((id) => !all.includes(id));
+  if (unknown.length > 0)
+    throw new EngineError('unknown', `Not a point of ${report.path}: ${unknown.join(', ')}`);
+  return [...new Set(ids.map(String))];
+}

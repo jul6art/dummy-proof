@@ -222,6 +222,7 @@ const sayOf = (answers: Answer[]) =>
       if ('ruling' in one) return one.ruling;
       if ('waiver' in one) return one.waiver;
       if ('change' in one) return { changeAccepted: one.change };
+      if ('corrections' in one) return { correctionsAsked: one.corrections };
       return 'mockup' in one ? one.mockup : { screensSeen: one.screens };
     }),
   );

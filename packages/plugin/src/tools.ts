@@ -4,6 +4,7 @@ import {
   amendmentsOf,
   ask,
   askAboutFindings,
+  askAboutPoints,
   askPreview,
   breakdownOf,
   confirmFinding,
@@ -41,9 +42,11 @@ import {
   readState,
   recordsOf,
   removeWorkaround,
+  reportsOf,
   requestWaiver,
   resolveFinding,
   rulingsOf,
+  type State,
   setBreakdown,
   setScreens,
   setWorkarounds,
@@ -111,6 +114,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 6 ? { online: await onlineIn(project) } : {}),
     ...(stage === 7 ? { showcase: await showcaseIn(project) } : {}),
     ...(stage > 2 ? { changes: await changesIn(project) } : {}),
+    ...(stage > 3 ? { corrections: await correctionsIn(project, batches) } : {}),
     // What the review found in the batch at work, and that is not closed.
     ...('batch' in place
       ? {
@@ -292,6 +296,15 @@ async function changesIn(project: Project): Promise<Record<string, unknown>> {
     proposed: proposed.map(({ batches: _, print: __, title: ___, number: ____, ...one }) => one),
     ...(open ? { specs: { sections: open.sections, toWrite: open.left } } : {}),
   };
+}
+
+/** What the person pinned on images of the product, as long as it is not corrected. `isOut`: they took this point out. */
+async function correctionsIn(project: Project, batches: State['batches']): Promise<unknown[]> {
+  return (await reportsOf(project)).flatMap(({ path, batch, points }) => {
+    const status = batches.find(({ id }) => id === batch)?.status;
+    if (status === 'done' || status === 'dropped' || points.every(({ isOut }) => isOut)) return [];
+    return [{ report: path, batch, isPlanned: status !== undefined, points }];
+  });
 }
 
 /** What is to be drawn, what was, and what the person said of it. Without a theme, the field waits for its question. */
@@ -850,6 +863,38 @@ export const tools: Record<string, Tool> = {
     isReadOnly: false,
     run: async (project, { findings, leave, ...question }) => ({
       waiting: await askAboutFindings(project, findings, question as unknown as Question, leave),
+    }),
+  },
+  point_ask: {
+    title: 'Ask the person about points they pinned',
+    description:
+      'Asks the person to decide about points of a report of corrections that go against a decision they accepted. Until ' +
+      'they answer, these points are in the batch like the others.',
+    takes: {
+      batch: text('The batch of the report, as "corrections" gives it in the tool "state"', 100),
+      points: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 100,
+        items: text('The id of a point, like "P-3"', 10),
+      },
+      text: text('The question, with the record and what it says, in the language the person writes in'),
+      options: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 10,
+        items: text('An answer the person can pick: change the decision, correct it all the same, leave it'),
+      },
+      recommended: text('The option you would take, word for word'),
+      why: text('Why you would take it'),
+      language,
+      leave: text(
+        'The option that takes these points out of the batch, word for word: the app says so under it',
+      ),
+    },
+    isReadOnly: false,
+    run: async (project, { batch, points, leave, ...question }) => ({
+      waiting: await askAboutPoints(project, batch, points, question as unknown as Question, leave),
     }),
   },
   waiver_request: {

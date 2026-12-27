@@ -11,17 +11,19 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { Look, ToSee } from '../../electron/api';
+import type { Look, ShotSeen, ToSee } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Writing } from '../kit/inputs';
 import { Card, Chip } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { failures } from '../text/proofs';
-import { T } from '../text/translator';
+import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { Picture } from './picture';
+import { Pinned } from './pinned';
+import { Pins } from './pins';
 import { BRIDGE } from './preferences';
-import { Requests, refusalOf } from './requests';
+import { Requests, refusalOf, type ScreenPin } from './requests';
 import { Workbench } from './workbench';
 
 type Screen = ToSee['screens'][number];
@@ -32,13 +34,18 @@ interface View {
   theme?: Look;
 }
 
+/** From 0 to 1, in an image. */
+type Place = { x: number; y: number };
+/** The last pin put on a screen. */
+let pinned = 0;
+
 const themes: Record<Look, PlainKey> = { light: 'choose.theme.light', dark: 'choose.theme.dark' };
 const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([screen.id, theme]);
 
 /** The screens of a batch, as the app took them. The person goes through all of them, then says what is wrong, or signs. */
 @Component({
   selector: 'dp-screens-page',
-  imports: [Button, Card, Chip, Picture, T, Writing],
+  imports: [Button, Card, Chip, Picture, Pinned, Pins, T, Writing],
   host: { class: 'looking' },
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'screens.page' | t }}</h2>
@@ -55,7 +62,21 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
                 [attr.aria-label]="(one.device === 'phone' ? 'screens.phone' : 'screens.desktop') | t"
                 #frame
               >
-                <dp-picture [address]="one.image" [name]="drawn(view.screen.name)" [width]="one.width" [height]="one.height" />
+                @if (seen.state === 'to-see') {
+                  <dp-pinned
+                    [address]="one.image"
+                    [name]="drawn(view.screen.name)"
+                    [label]="(one.device === 'phone' ? 'annotate.on.phone' : 'annotate.on.desktop') | t"
+                    [width]="one.width"
+                    [height]="one.height"
+                    [pins]="pinsOn(view, one)"
+                    (added)="list()?.focus(pin(view, one, $event))"
+                    (moved)="place(view.screen, one, $event)"
+                    (picked)="list()?.focus($event)"
+                  />
+                } @else {
+                  <dp-picture [address]="one.image" [name]="drawn(view.screen.name)" [width]="one.width" [height]="one.height" />
+                }
               </div>
             </section>
           }
@@ -104,6 +125,20 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
               />
             }
             @if (view(); as view) {
+              @if (view.screen.points; as points) {
+                <p>{{ 'screens.pinned' | t }}</p>
+                <ul class="looking-said">
+                  @for (one of points; track one.id) {
+                    <li><strong>{{ one.id }}</strong> {{ drawn(one.text) }}</li>
+                  }
+                </ul>
+              }
+              <dp-pins
+                [pins]="lines(view.screen)"
+                (written)="change(view.screen, $event.id, { text: $event.text })"
+                (removed)="unpin(view.screen, $event)"
+                (reached)="turnTo(view.screen, $event)"
+              />
               <dp-writing
                 [label]="'screens.remark' | t: { name: drawn(view.screen.name) }"
                 [value]="remarkOf(view.screen)"
@@ -157,7 +192,7 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
                 </button>
               }
               @if (remarks().length > 0) {
-                <button dpButton="primary" [disabled]="sending()" (click)="send(seen, remarks())">{{ 'screens.send' | t }}</button>
+                <button dpButton="primary" [disabled]="sending() || isUnsaid()" (click)="send(seen, remarks())">{{ 'screens.send' | t }}</button>
               } @else if (!left()) {
                 <button dpButton="primary" [disabled]="sending()" (click)="send(seen, [])">
                   {{ (views().length > 0 ? 'screens.right' : 'screens.without') | t }}
@@ -197,6 +232,8 @@ export class ScreensPage {
   private readonly gone = signal<{ print: string; names: readonly string[] }>({ print: '', names: [] });
   private readonly bridge = inject(BRIDGE);
   private readonly requests = inject(Requests);
+  private readonly translator = inject(Translator);
+  protected readonly list = viewChild(Pins);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private reads = 0;
 
@@ -225,9 +262,14 @@ export class ScreensPage {
   protected readonly left = computed(() => this.views().find((one) => !this.looked().includes(one)));
   protected readonly remarks = computed(() =>
     this.named(this.seen()).flatMap((screen) => {
-      const text = this.remarkOf(screen).trim();
+      const pins = this.pinsOf(screen).map((one, i) => this.said(one, i + 1));
+      const text = [this.remarkOf(screen).trim(), ...pins].filter(Boolean).join('\n');
       return text ? [{ screen: screen.id, text }] : [];
     }),
+  );
+  /** A pin says nothing yet. */
+  protected readonly isUnsaid = computed(() =>
+    this.named(this.seen()).some((screen) => this.pinsOf(screen).some(({ text }) => !text.trim())),
   );
 
   constructor() {
@@ -271,6 +313,67 @@ export class ScreensPage {
 
   protected write(screen: Named, remark: string): void {
     this.requests.pick(this.path(), this.keyOf(screen), { remark });
+  }
+
+  private pinsOf(screen: Named): readonly ScreenPin[] {
+    return this.requests.pickedFor(this.path(), this.keyOf(screen)).pins ?? [];
+  }
+
+  /** The words of a pin, for the agent to find the place on the image that it reads. */
+  private said({ device, theme, x, y, text }: ScreenPin, number: number): string {
+    const width = this.translator.text(device === 'phone' ? 'screens.phone' : 'screens.desktop');
+    const where = theme ? `${width}, ${this.translator.text(themes[theme])}` : width;
+    return this.translator.text('screens.pin', { number, where, x, y, text: text.trim() });
+  }
+
+  protected lines(screen: Screen) {
+    return this.pinsOf(screen).map(({ id, text }, i) => ({
+      id,
+      number: i + 1,
+      on: drawn(screen.name),
+      text,
+    }));
+  }
+
+  /** The ones of an image, with their numbers in the screen. */
+  protected pinsOn({ screen }: View, { device, theme, width, height }: ShotSeen) {
+    return this.pinsOf(screen)
+      .map((pin, i) => ({ ...pin, number: i + 1, x: pin.x / width, y: pin.y / height }))
+      .filter((pin) => pin.device === device && pin.theme === theme);
+  }
+
+  protected pin({ screen }: View, { device, theme, width, height }: ShotSeen, { x, y }: Place): number {
+    const id = ++pinned;
+    const where = {
+      device,
+      ...(theme ? { theme } : {}),
+      x: Math.round(x * width),
+      y: Math.round(y * height),
+    };
+    this.requests.pick(this.path(), this.keyOf(screen), {
+      pins: [...this.pinsOf(screen), { id, ...where, text: '' }],
+    });
+    return id;
+  }
+
+  protected place(screen: Screen, { width, height }: ShotSeen, { id, x, y }: Place & { id: number }): void {
+    this.change(screen, id, { x: Math.round(x * width), y: Math.round(y * height) });
+  }
+
+  protected change(screen: Screen, id: number, some: Partial<ScreenPin>): void {
+    const pins = this.pinsOf(screen).map((one) => (one.id === id ? { ...one, ...some } : one));
+    this.requests.pick(this.path(), this.keyOf(screen), { pins });
+  }
+
+  protected unpin(screen: Screen, id: number): void {
+    const pins = this.pinsOf(screen).filter((one) => one.id !== id);
+    this.requests.pick(this.path(), this.keyOf(screen), { pins });
+  }
+
+  /** The images of the pin whose words they write. */
+  protected turnTo(screen: Screen, id: number): void {
+    const pin = this.pinsOf(screen).find((one) => one.id === id);
+    if (pin) this.show(screen, pin.theme);
   }
 
   protected async send(seen: ToSee, remarks: { screen: string; text: string }[]): Promise<void> {

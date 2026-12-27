@@ -49,6 +49,8 @@ const texts = {
     readAgain: 'The files are not as you knew them: read the state again. I start the next batch.',
     goOn: (boxes: string) => `I have done what waited for me in the app. You can go on: ${boxes}.`,
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
+    corrections: (path: string, batch: string, points: number) =>
+      `I went through the product and pinned what is wrong: ${points === 1 ? 'one point' : `${points} points`}, in ${path}. Plan them with the skill "corrections", as the batch "${batch}": I accept its record in the app.`,
     changed: (record: string) => `I accept the change of decision ${record}.`,
     reopened: (batches: string) => `Batches to be done again: ${batches}.`,
     added: (batches: string) => `New batches: ${batches}.`,
@@ -90,6 +92,8 @@ const texts = {
     readAgain: "Les fichiers ne sont plus comme tu les connaissais : relis l'état. Je lance le lot suivant.",
     goOn: (boxes: string) => `J'ai fait ce qui m'attendait dans l'application. Tu peux continuer : ${boxes}.`,
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
+    corrections: (path: string, batch: string, points: number) =>
+      `J'ai parcouru le produit et épinglé ce qui ne va pas : ${points === 1 ? 'un point' : `${points} points`}, dans ${path}. Planifie-les avec le skill « corrections », dans le lot « ${batch} » : j'accepte sa fiche dans l'application.`,
     changed: (record: string) => `J'accepte le changement de décision ${record}.`,
     reopened: (batches: string) => `Lots à refaire : ${batches}.`,
     added: (batches: string) => `Nouveaux lots : ${batches}.`,
@@ -118,6 +122,10 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
         if (remarks.length === 0) return [text.right(batch)];
         const each = remarks.map(({ name, text: said }) => `${name}\n→ ${said}`);
         return [[text.wrong(batch), ...each, text.again].join('\n\n')];
+      }
+      if ('corrections' in one) {
+        const { path, batch, points } = one.corrections;
+        return [text.corrections(path, batch, points)];
       }
       if ('change' in one) {
         const { record, reopened, added, dropped, specs } = one.change;

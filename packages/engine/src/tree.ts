@@ -182,6 +182,7 @@ const aside = [
   'docs/brief',
   'docs/specs.md',
   'docs/adr',
+  'docs/corrections',
   'docs/handoff.md',
   'docs/workarounds.md',
 ];

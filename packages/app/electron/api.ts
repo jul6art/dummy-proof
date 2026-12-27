@@ -39,13 +39,14 @@ import type {
   Where,
   Work,
 } from '@dummy-proof/engine';
-import type { Choice, Device, Failure, Leak, Part } from '@dummy-proof/engine/person';
+import type { Choice, Device, Failure, Leak, Part, Pin } from '@dummy-proof/engine/person';
 
 export type {
   BoxSeen,
   Choice,
   DecisionRecord,
   Depth,
+  Device,
   Effort,
   Expected,
   Failure,
@@ -58,6 +59,7 @@ export type {
   ModelChoice,
   ModelsChosen,
   Part,
+  Pin,
   Place,
   Progress,
   Question,
@@ -195,7 +197,14 @@ export interface ToSee {
   batch: string;
   state: LookSeen['state'];
   /** Without images as long as they are not taken. The words are what the person said of one. */
-  screens: { id: string; name: string; shots: ShotSeen[]; remark?: string }[];
+  screens: {
+    id: string;
+    name: string;
+    shots: ShotSeen[];
+    remark?: string;
+    /** What they had pinned on it, when the batch corrects that. */
+    points?: { id: string; text: string }[];
+  }[];
   /** What they were shown before, and that the batch has taken off its list since. The words are the last ones of theirs. */
   dropped: { id: string; name: string; remark?: string }[];
   /** None when the product has no theme. */
@@ -220,6 +229,14 @@ export interface Board {
   changes: Change[];
   /** During the development alone. */
   course?: Course;
+}
+
+/** A page as the person had it in front of them, to pin what is wrong on it. */
+export interface PageTaken {
+  name: string;
+  address: string;
+  /** In the width of a computer and of a phone, with the size that the page had. */
+  shots: { device: Device; width: number; height: number; image: ImageAddress }[];
 }
 
 /** A decision record that changes another one. */
@@ -513,6 +530,12 @@ export interface Bridge {
   /** The person says yes to a site that the page asked for, in this project. */
   allowSite(path: string, site: string): Promise<void>;
   onPreview(listener: (path: string, seen: PreviewSeen) => void): void;
+  /** Takes the page that is on screen, beside the ones taken before. Nothing when no page is there. */
+  takePage(path: string): Promise<PageTaken[] | undefined>;
+  /** The person gives up the pages they took. */
+  dropPages(path: string): Promise<void>;
+  /** Writes the report of what they pinned on these pages, and has the agent plan it. */
+  sendCorrections(path: string, pins: Pin[]): Promise<Outcome>;
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;

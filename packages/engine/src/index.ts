@@ -29,6 +29,7 @@ export {
 export type { Box, BoxTemplate, Place } from './checklist.ts';
 export { type NoPush, noPushOf, versionOf } from './commits.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
+export { isOfPoint, type Point, pointsOf, type Report, reportsOf } from './corrections.ts';
 export {
   type Costs,
   costsAt,
@@ -80,6 +81,7 @@ export {
   nothingToDraw,
   type Proposal,
   proposeMockup,
+  slugOf,
   type Theme,
 } from './mockups.ts';
 export {
@@ -120,6 +122,7 @@ export { filesToSign, outputOf, printedFor, prove, runningOf, type ToRead, toSig
 export {
   type Answer,
   ask,
+  askAboutPoints,
   type FilesToWaive,
   noteTold,
   type Pending,

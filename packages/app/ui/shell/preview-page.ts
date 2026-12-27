@@ -12,6 +12,8 @@ import {
 import type { PreviewAct, Room } from '../../electron/api';
 import { Button } from '../kit/button';
 import { T } from '../text/translator';
+import { AnnotatePage } from './annotate-page';
+import { Annotations, mostPages } from './annotations';
 import { BRIDGE } from './preferences';
 import { Previews } from './previews';
 
@@ -25,9 +27,12 @@ function roomOf(frame: HTMLElement): Room {
 /** A page, in the width of a computer and of a phone. The main process draws both where this page leaves them room. */
 @Component({
   selector: 'dp-preview-page',
-  imports: [Button, T],
+  imports: [AnnotatePage, Button, T],
   host: { class: 'card preview' },
   template: `
+    @if (taken().isOpen) {
+      <dp-annotate-page [path]="path()" (sent)="isSent.set(true)" />
+    } @else {
     <form class="preview-bar" (submit)="open($event)">
       <button
         dpButton
@@ -78,7 +83,21 @@ function roomOf(frame: HTMLElement): Room {
         [disabled]="!seen().address"
         (click)="act('outside')"
       ></button>
+      @if (canAnnotate()) {
+        <button dpButton icon="pin" [disabled]="!canTake()" (click)="take()">{{ 'annotate.take' | t }}</button>
+        @if (taken().pages.length) {
+          <button dpButton (click)="annotations.change(path(), { isOpen: true })">
+            {{ 'annotate.back' | t: { count: taken().pins.length } }}
+          </button>
+        }
+      }
     </form>
+    @if (isSent()) {
+      <p role="status">{{ 'annotate.sent' | t }}</p>
+    }
+    @if (isUntaken()) {
+      <p class="failed" role="alert">{{ 'annotate.failed' | t }}</p>
+    }
     @if (isWrong()) {
       <p class="failed" role="alert">{{ 'preview.wrong' | t }}</p>
     }
@@ -148,16 +167,28 @@ function roomOf(frame: HTMLElement): Room {
         </div>
       }
     }
+    }
   `,
 })
 export class PreviewPage {
   readonly path = input.required<string>();
+  /** There is a product to correct: before the development, there is none. */
+  readonly canAnnotate = input(false);
   private readonly bridge = inject(BRIDGE);
   private readonly previews = inject(Previews);
   protected readonly seen = computed(() => this.previews.of(this.path()));
   /** What they are writing in the place of the address. */
   protected readonly typed = signal<string | undefined>(undefined);
   protected readonly isWrong = signal(false);
+  protected readonly annotations = inject(Annotations);
+  protected readonly taken = computed(() => this.annotations.of(this.path()));
+  protected readonly canTake = computed(
+    () => this.seen().status === 'shown' && this.taken().pages.length < mostPages && !this.isTaking(),
+  );
+  /** The report was written, or the page could not be taken: said until they go on. */
+  protected readonly isSent = signal(false);
+  protected readonly isUntaken = signal(false);
+  private readonly isTaking = signal(false);
   private readonly desktop = viewChild<ElementRef<HTMLElement>>('desktop');
   private readonly phone = viewChild<ElementRef<HTMLElement>>('phone');
 
@@ -168,6 +199,7 @@ export class PreviewPage {
       address();
       this.typed.set(undefined);
       this.isWrong.set(false);
+      this.isUntaken.set(false);
     });
     effect((clean) => {
       const path = this.path();
@@ -197,6 +229,16 @@ export class PreviewPage {
     if (this.path() !== path) return;
     this.isWrong.set(!isOne);
     if (isOne) this.typed.set(undefined);
+  }
+
+  /** The page as it is on screen, to pin what is wrong on it. */
+  protected async take(): Promise<void> {
+    const path = this.path();
+    this.isSent.set(false);
+    this.isTaking.set(true);
+    const isTaken = await this.annotations.take(path);
+    this.isTaking.set(false);
+    if (this.path() === path) this.isUntaken.set(!isTaken);
   }
 
   protected act(act: PreviewAct): void {
