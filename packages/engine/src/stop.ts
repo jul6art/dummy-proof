@@ -17,6 +17,9 @@ import { isUnder } from './tree.ts';
 
 /** After so many refusals in a row, one more would change nothing: the person is needed. */
 const patience = 3;
+/** Nothing for the agent to do: it says it, and does not write there. */
+export const movedElsewhere =
+  'The gate is closed: something else than the app changed the state of the project. Tell the person, who looks at it in the app, and change nothing of it.';
 export const strayed = 'The gate is closed: these files changed, and the stage does not allow it.';
 /** What the journal says when something moved. */
 const progress = [

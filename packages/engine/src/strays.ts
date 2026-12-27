@@ -1,8 +1,8 @@
-import { longestLines, read, readLines, write } from './files.ts';
+import { longestLines, read, write } from './files.ts';
 import { documents, type Project } from './project.ts';
 import { allowedNow, isAllowed, settingsOf } from './rules.ts';
+import { saidIn } from './signed.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 /**
  * The project as it was when its stage started. A command writes what it wants, and no hook sees it: what has changed
@@ -105,7 +105,7 @@ export async function straysOf(project: Project, keep = false): Promise<Map<stri
     }
   }
   const allowed = await allowedNow(project);
-  const waived = (await readLines(root, personFile)).filter(
+  const waived = (await saidIn(root)).filter(
     (one) => one.act === 'waive' && typeof one.file === 'string' && String(one.at) >= at,
   );
   const isKnown = (name: string, print: string) =>

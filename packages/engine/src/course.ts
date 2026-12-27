@@ -1,23 +1,25 @@
 // What the person starts, stops and undoes in the development. The batches of a range follow each other by themselves.
+
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { isProvenHere } from './again.ts';
 import { changedIn } from './amendments.ts';
 import { awaySince, nextWithout, putAside } from './away.ts';
 import { breakdownOf, rangeOf, recordsFolder } from './breakdown.ts';
 import { type BoxTemplate, fileOf } from './checklist.ts';
 import { marked, notCommitted, others, restore } from './commits.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read } from './files.ts';
+import { alone, read } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
 import { pendingOf, untold } from './questions.ts';
 import { specs } from './sections.ts';
+import { personFile, say } from './signed.ts';
 import { atWork, finish, start } from './stages.ts';
 import { readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
 import { git } from './tree.ts';
-import { personFile } from './words.ts';
 
 function checkDevelopment({ stage }: State): void {
   if (stage !== 4) throw new EngineError('not-at-work', 'The batches are made at the stage 4');
@@ -80,7 +82,8 @@ export async function goOn(project: Project, checklist: () => Promise<BoxTemplat
     if (state.stage !== 4) return went;
     const batch = atWork(state);
     if (batch) {
-      if (!(await gateOf(project, { batch: batch.id })).open) return went;
+      const place = { batch: batch.id };
+      if (!(await gateOf(project, place)).open || !(await isProvenHere(project, place))) return went;
       state = await finish(project, state, batch.id);
       went.finished = batch.id;
     }
@@ -182,7 +185,7 @@ export async function returnTo(project: Project, batch: string, seen: string[]):
     const batches = state.batches.map((one) =>
       undone.includes(one.id) ? { ...one, status: 'todo' as const } : one,
     );
-    await append(root, personFile, {
+    await say(root, personFile, {
       at: new Date().toISOString(),
       by: 'the person',
       act: 'return',

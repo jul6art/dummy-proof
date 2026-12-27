@@ -201,9 +201,11 @@ export {
   setScreens,
   wantScreens,
 } from './screens.ts';
+export type { Moved } from './seals.ts';
 export { isNeverThere, type SecretRule, secretsIn } from './secrets.ts';
 export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
 export { type Signal, signals, signalsIn, signalsSince } from './signals.ts';
+export { canSign as isSigning, isSignedBy, type Keys, useKeys } from './signed.ts';
 export {
   advance,
   type BatchPlan,
@@ -213,7 +215,8 @@ export {
   startBatch,
 } from './stages.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
-export { leftForAgent, refusalToStop, strayed } from './stop.ts';
+export { leftForAgent, movedElsewhere, refusalToStop, strayed } from './stop.ts';
+export { type Stranger, type Strangers, strangersOf } from './strangers.ts';
 export { askForThere, type There, thereLeft } from './there.ts';
 export { besideOf, type Doing, doingOf, hasTalked, type Turn, turnOf } from './turn.ts';
 export { type Repository, type Where, whereOf } from './where.ts';

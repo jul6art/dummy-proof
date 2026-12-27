@@ -1,10 +1,12 @@
 // What only the person does. The app is the only program that uses these: neither the plugin nor its server can.
+
 import { isDeepStrictEqual } from 'node:util';
+import { isProvenHere } from './again.ts';
 import { changeAgreement } from './agreements.ts';
 import type { Place } from './checklist.ts';
 import { decide } from './decision.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, readLines } from './files.ts';
+import { alone, readLines } from './files.ts';
 import { boxAtWork, changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
 import { secretsLeft } from './guard.ts';
 import { type Identity, isCommandField, valueFrom } from './identity.ts';
@@ -17,12 +19,13 @@ import { type FilesToWaive, isText, pendingOf, type Question, stillThere } from 
 import { readingsOf } from './readings.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { looksSecret } from './secrets.ts';
+import { personFile, say } from './signed.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { straysOf, takeFiles } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 export { acceptRecords, refuseChange } from './acceptance.ts';
+export { isProvenHere, proveAgain } from './again.ts';
 export { type Pictured, type Pin, takeOut, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { comeBack, stepAway } from './away.ts';
@@ -75,11 +78,12 @@ export {
 } from './looks.ts';
 export { closeReading, openReading } from './readings.ts';
 export type { Device } from './screens.ts';
+export { answerStrangers } from './strangers.ts';
 export { takeThere } from './there.ts';
 
 /** No name and no address: the files of a project can be public. */
 async function write({ root }: Project, act: 'sign' | 'waive' | 'refuse', about: object): Promise<void> {
-  await append(root, personFile, { at: new Date().toISOString(), by: 'the person', act, ...about });
+  await say(root, personFile, { at: new Date().toISOString(), by: 'the person', act, ...about });
 }
 
 /**
@@ -94,6 +98,11 @@ export async function sign(project: Project, seen: string): Promise<void> {
     if (print !== seen) {
       throw new EngineError('changed', `The gate of the stage ${place.stage} has changed since it was read`);
     }
+    if (!(await isProvenHere(project, place)))
+      throw new EngineError(
+        'unproven',
+        `The app has not run the proofs of the stage ${place.stage} by itself`,
+      );
     await write(project, 'sign', { place, gate: print });
     state.status = 'signed';
     await writeState(project.root, state);
@@ -265,10 +274,12 @@ export async function rule(
     // They have just read these commands, and chosen them: they are not asked again before the first run.
     if (commands.length > 0) await agreeTo(project, commands);
     for (const [findings, answer] of decisions) await decide(project, findings, answer);
-    const last = Math.max(0, ...(await rulingsOf(project)).map(({ id }) => Number(id.slice(2))));
+    // One that is not theirs, or not from here, has its name too: nothing takes it.
+    const all = await readLines(project.root, rulingsFile);
+    const last = Math.max(0, ...all.map(({ id }) => Number(/^R-(\d{1,9})$/.exec(String(id))?.[1] ?? 0)));
     const at = new Date().toISOString();
     const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));
-    await append(project.root, rulingsFile, ...rulings);
+    await say(project.root, rulingsFile, ...rulings);
     await unblock(project);
     await log(project, 'ruled', { rulings: rulings.map(({ id }) => id) });
     return rulings;

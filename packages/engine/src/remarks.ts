@@ -1,5 +1,6 @@
 // What the person asked to have kept as a rule. The agent writes the rule in one sentence, and proposes it: nothing is
 // written where it goes before the person has read it there.
+
 import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import type { Expected } from './expected.ts';
@@ -8,8 +9,8 @@ import { log } from './gate.ts';
 import { ownFolder, type PackSources, packsOf, readPack } from './packs.ts';
 import type { Project } from './project.ts';
 import { looksSecret } from './secrets.ts';
+import { saidIn, say } from './signed.ts';
 import { checkName } from './state.ts';
-import { personFile } from './words.ts';
 
 /** Where the rule goes: in the project, or in a file of the person, for all of theirs. */
 export type RuleScope = 'project' | 'all';
@@ -40,7 +41,7 @@ const isScope = (value: unknown): value is RuleScope => value === 'project' || v
 
 /** All that the person asked to have kept, the oldest first. `isOver`: they have said yes or no to a rule for it. */
 export async function remarksOf({ root }: Pick<Project, 'root'>): Promise<(Remark & { isOver: boolean })[]> {
-  const lines = await readLines(root, personFile);
+  const lines = await saidIn(root);
   const over = new Set(lines.filter(({ act }) => act === 'rule').map(({ remark }) => remark));
   return lines.flatMap(({ act, request: id, at, text, scope, wantsBox }) =>
     act === 'remark' && typeof id === 'string' && typeof text === 'string' && isScope(scope)

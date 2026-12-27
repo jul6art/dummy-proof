@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Box, Place } from './checklist.ts';
 import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, inside, writeImage } from './files.ts';
+import { alone, inside, writeImage } from './files.ts';
 import { printOfCode } from './findings.ts';
 import { gateOf, log } from './gate.ts';
 import type { Theme } from './mockups.ts';
@@ -28,9 +28,9 @@ import {
   widths,
   writeScreens,
 } from './screens.ts';
+import { personFile, say } from './signed.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { digestOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 export { type Failure, printOfShots, wantScreens, widths } from './screens.ts';
 
@@ -179,7 +179,7 @@ export async function lookAt(
     if (!Array.isArray(remarks) || !remarks.every(({ screen, text }) => names.has(screen) && isText(text)))
       throw new EngineError('damaged', 'A remark names a screen, and says something of it');
     const at = new Date().toISOString();
-    await append(project.root, personFile, {
+    await say(project.root, personFile, {
       at,
       by: 'the person',
       act: 'look',

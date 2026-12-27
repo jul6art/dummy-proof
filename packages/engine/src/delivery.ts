@@ -10,7 +10,7 @@ import { notCommitted, others } from './commits.ts';
 import { languageNamed } from './conversation.ts';
 import { pageOf } from './delivery-page.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, readLines, readYaml, write, writeImage } from './files.ts';
+import { alone, inside, read, readYaml, write, writeImage } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { type BoxSeen, gateOf, log } from './gate.ts';
 import { isGuarded } from './guard.ts';
@@ -25,9 +25,9 @@ import { type Device, screensOf } from './screens.ts';
 import { looksSecret } from './secrets.ts';
 import { market, specs } from './sections.ts';
 import { settle } from './settle.ts';
+import { saidIn } from './signed.ts';
 import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt, git } from './tree.ts';
-import { personFile } from './words.ts';
 import type { Work } from './work.ts';
 
 export const deliveryFolder = '.dummy-proof/delivery';
@@ -203,7 +203,7 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
     identityOf(project),
     // It says what was decided, and not what was left out.
     recordsOf(project).then((all) => all.filter(({ status }) => status !== 'refused')),
-    readLines(root, personFile),
+    saidIn(root),
     mockupsOf(project),
   ]);
   const { stage } = await readState(project);

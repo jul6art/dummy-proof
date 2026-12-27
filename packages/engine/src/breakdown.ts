@@ -3,13 +3,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { fileOf, format } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, readLines, write } from './files.ts';
+import { alone, inside, read, write } from './files.ts';
 import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
+import { saidIn, say } from './signed.ts';
 import { type BatchStatus, checkName, readState, writeState } from './state.ts';
 import { filesAt, treeOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 /** Where the decision records are, and the name each one has. */
 export const recordsFolder = 'docs/adr';
@@ -203,7 +203,7 @@ const partOf = /(?:superseded in part by|remplacée en partie par) ADR-(\d+)/gi;
 /** The mark of each record the person accepted last, as it was then. */
 export async function acceptedIn(root: string): Promise<Map<string, string>> {
   const accepted = new Map<string, string>();
-  for (const { act, records } of await readLines(root, personFile)) {
+  for (const { act, records } of await saidIn(root)) {
     if (act !== 'accept') continue;
     for (const [path, print] of Object.entries(Object(records) as object))
       if (typeof print === 'string') accepted.set(path, print);
@@ -214,7 +214,7 @@ export async function acceptedIn(root: string): Promise<Map<string, string>> {
 /** The records that the person refused, each with why. They stay as they are, and nothing takes their number. */
 export async function refusedIn(root: string): Promise<Map<string, string>> {
   return new Map(
-    (await readLines(root, personFile)).flatMap(({ act, records, reason }) =>
+    (await saidIn(root)).flatMap(({ act, records, reason }) =>
       act === 'refuse-change'
         ? Object.keys(Object(records) as object).map((path): [string, string] => [path, String(reason)])
         : [],

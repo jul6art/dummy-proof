@@ -5,11 +5,13 @@ import { stringify } from 'yaml';
 import { isAgreed } from './agreements.ts';
 import { type Box, boxOf, format, type Place, readChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
+import { type Evidence, evidenceOf, printToSign, type Suites } from './evidence.ts';
+import type { Expected } from './expected.ts';
 import { alone, endOf, inside, isLocked, read, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf } from './gate.ts';
 import { checkOrder, takeLaunch } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
+import { signedHere } from './signed.ts';
 import { acceptTests } from './stages.ts';
 import { readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
@@ -50,14 +52,19 @@ async function floorOf(project: Project, place: Place, id: string): Promise<numb
 }
 
 /** Whether two proofs say the same thing, whenever each one was read. */
-const isSame = (one: Proof, other: Proof): boolean =>
-  written({ ...one, at: '' }) === written({ ...other, at: '' });
+const isSame = (one: Proof, other: Proof): boolean => {
+  const bare = (proof: Proof & { project?: unknown; key?: unknown; signature?: unknown }) => {
+    const { project: _, key: __, signature: ___, ...said } = proof;
+    return written({ ...said, at: '' });
+  };
+  return bare(one) === bare(other);
+};
 
 /**
  * Writes what was read, and ticks the box or empties it. Read again and found the same, a full box keeps its proof: the
  * person can have the gate on screen, and what they sign is what it was made of.
  */
-async function record(project: Project, proof: Proof, isRun: boolean): Promise<void> {
+async function record(project: Project, proof: Proof, hasRun: boolean): Promise<void> {
   const { place, box: id, at } = proof;
   await changeBox(project, place, id, async (box, { since }, isFull) => {
     if (!isDeepStrictEqual(box.expects, proof.expected) || Date.parse(at) < Date.parse(since)) {
@@ -69,14 +76,25 @@ async function record(project: Project, proof: Proof, isRun: boolean): Promise<v
       const status = box.status === 'waived' ? 'waived' : 'empty';
       return { event: 'refused', status, ...(proof.reason ? { reason: proof.reason } : {}) };
     }
-    const before = isFull && !isRun ? await proofOf(project.root, place, box, since) : undefined;
+    const before = isFull && !hasRun ? await proofOf(project.root, place, box, since) : undefined;
     if (before && isSame(before, proof)) return undefined;
     // Readable, and never the same twice.
     const name = `${id}-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
-    await write(project.root, `.dummy-proof/proofs/${name}.yaml`, written(proof));
+    await write(
+      project.root,
+      `.dummy-proof/proofs/${name}.yaml`,
+      written(await signedHere(project.root, proof)),
+    );
     return { event: 'ticked', status: 'ticked', proof: name };
   });
 }
+
+/** Whether a program of the project is run to prove it. The other ones are read. */
+export const isRun = (expected: Expected): boolean =>
+  ['tests', 'coverage', 'command', 'filled', 'acceptance'].includes(expected.type) ||
+  (expected.type === 'breakdown' && expected.holds === 'tests');
+
+export type { Suites } from './evidence.ts';
 
 /**
  * Proves a box of the gate at work: the engine reads what the box expects, and ticks it or says why it does not. The
@@ -86,7 +104,11 @@ export async function prove(
   project: Project,
   place: Place,
   id: string,
-  { env = process.env, signal }: { env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
+  {
+    env = process.env,
+    signal,
+    suites,
+  }: { env?: NodeJS.ProcessEnv; signal?: AbortSignal; suites?: Suites } = {},
 ): Promise<Proof> {
   const { root } = project;
   const {
@@ -94,18 +116,12 @@ export async function prove(
     checklist,
   } = await boxAtWork(project, place, id);
   const isOnce = expected.type === 'command' && expected.once === true;
-  const isRun =
-    expected.type === 'tests' ||
-    expected.type === 'coverage' ||
-    expected.type === 'command' ||
-    expected.type === 'filled' ||
-    expected.type === 'acceptance' ||
-    (expected.type === 'breakdown' && expected.holds === 'tests');
   const work = async (): Promise<Proof> => {
     const at = new Date().toISOString();
     const evidence: Evidence = await evidenceOf(root, expected, {
       env,
       ...(signal ? { signal } : {}),
+      ...(suites ? { suites } : {}),
       output: lastRunOf(place, id).output,
       tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
       floor: () => floorOf(project, place, id),
@@ -128,7 +144,7 @@ export async function prove(
     });
     const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
     // Stopped on the way, it says nothing of the code: the box stays as it was.
-    if (proof.reason !== 'cancelled') await record(project, proof, isRun);
+    if (proof.reason !== 'cancelled') await record(project, proof, isRun(expected));
     const isRed = proof.passed && expected.type === 'acceptance' && expected.holds === 'red';
     // Seen red, they do not change any more.
     if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));
@@ -140,7 +156,7 @@ export async function prove(
     if (seen?.status === 'ticked' && seen.last) return seen.last;
     checkOrder(boxes, id);
   }
-  if (!isRun) return work();
+  if (!isRun(expected)) return work();
   // One run at a time: two of them would write the same report.
   await mkdir(await inside(root, raw), { recursive: true });
   const run = async () => {

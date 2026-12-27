@@ -1,4 +1,5 @@
 // A decision that changes, by a new record: what this one says it does, and what stands in its way.
+
 import { createHash } from 'node:crypto';
 import {
   acceptedIn,
@@ -12,11 +13,11 @@ import {
   refusedIn,
   statusLine,
 } from './breakdown.ts';
-import { read, readLines } from './files.ts';
+import { read } from './files.ts';
 import type { Project } from './project.ts';
 import { partsOf, specs, titleOf } from './sections.ts';
+import { saidIn } from './signed.ts';
 import { type BatchStatus, checkName, readState } from './state.ts';
-import { personFile } from './words.ts';
 
 /** The first lines of a record that changes a decision, and their names in French. */
 const lines = {
@@ -325,7 +326,7 @@ const listIn = (value: unknown): string[] => (Array.isArray(value) ? value.map(S
 
 /** Every change of decision that the person accepted, the oldest first. */
 export async function changedIn(root: string): Promise<Changed[]> {
-  return (await readLines(root, personFile)).flatMap(({ act, at, change }) => {
+  return (await saidIn(root)).flatMap(({ act, at, change }) => {
     if (act !== 'accept' || typeof change !== 'object' || change === null) return [];
     const { record, number, replaced, reopened, added, dropped, specs, parts } = change as Record<
       string,
@@ -377,9 +378,7 @@ export interface SpecsOpen {
 
 export async function specsOpen(root: string): Promise<SpecsOpen | undefined> {
   const closed = new Set(
-    (await readLines(root, personFile)).flatMap(({ act, box }) =>
-      act === 'sign' || act === 'waive' ? [String(box)] : [],
-    ),
+    (await saidIn(root)).flatMap(({ act, box }) => (act === 'sign' || act === 'waive' ? [String(box)] : [])),
   );
   const open = (await changedIn(root)).filter(
     ({ specs, number }) => specs.length > 0 && !closed.has(boxForSpecs(number)),

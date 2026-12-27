@@ -1,10 +1,11 @@
 // The person says what is wrong on images of the product. The engine writes the report, and nobody else does.
+
 import { randomBytes } from 'node:crypto';
 import { isLeft } from './breakdown.ts';
 import { languageNamed } from './conversation.ts';
 import { type Point, type Report, reportFolder, reportsOf } from './corrections.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read, wholly, write, writeImage } from './files.ts';
+import { alone, read, wholly, write, writeImage } from './files.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import { slugOf } from './mockups.ts';
@@ -12,9 +13,9 @@ import type { Project } from './project.ts';
 import { isText } from './questions.ts';
 import type { Device } from './screens.ts';
 import { looksSecret } from './secrets.ts';
+import { personFile, say } from './signed.ts';
 import { readState, writeState } from './state.ts';
 import { takeFiles } from './strays.ts';
-import { personFile } from './words.ts';
 
 /** A page of the product, as the app took it: the size is the one of the page, whatever the one of the image. */
 export interface Pictured {
@@ -166,7 +167,7 @@ export async function writeCorrections(project: Project, taken: Pictured[], pins
       `# ${its.title} — ${name}\n\n${its.lead(points.length, batch)}\n\n${table.join('')}`,
     );
     const at = new Date().toISOString();
-    await append(root, personFile, {
+    await say(root, personFile, {
       at,
       by: 'the person',
       act: 'correct',
@@ -214,7 +215,7 @@ export async function takeOut(project: Project, batch: string, ids: string[]): P
     const at = new Date().toISOString();
     const isDropped = its !== undefined && out.length === left.length;
     await wholly(root, async () => {
-      await append(root, personFile, {
+      await say(root, personFile, {
         at,
         by: 'the person',
         act: 'take-out',

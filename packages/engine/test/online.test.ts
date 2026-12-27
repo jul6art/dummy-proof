@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -13,10 +14,20 @@ import {
   readPack,
   showcaseOf,
   toSign,
+  useKeys,
   waitingIn,
 } from '@dummy-proof/engine';
-import { agree, fillIdentity, joinImage, removeJoined, signBox, valueFrom } from '@dummy-proof/engine/person';
+import {
+  agree,
+  fillIdentity,
+  joinImage,
+  proveAgain,
+  removeJoined,
+  signBox,
+  valueFrom,
+} from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
+import { installation } from './helpers/keys.ts';
 import { file, folder, start, text } from './helpers/project.ts';
 import { agreeTo, git, repository, script } from './helpers/repository.ts';
 
@@ -134,6 +145,38 @@ describe('a step of the go-live', () => {
     expect((await proven()).reason).toBe('exit-code');
     expect((await proven()).reason).toBe('not-agreed');
     expect(await times()).toBe(2);
+  });
+
+  it('is not deployed once more by the app, that runs the other proofs by itself', async () => {
+    const ours = installation();
+    useKeys(ours);
+    try {
+      const at = (name: string) => join(tmpdir(), `${name}-${Date.now()}.log`);
+      const [there, checked] = [at('online'), at('check')];
+      const counted = (path: string) =>
+        script("fs.appendFileSync(process.argv[1], 'x'); console.log('ok')", path);
+      const [launch, check] = [counted(there), counted(checked)];
+      const project = await repository({
+        one: { type: 'command', command: check, prints: 'ok' },
+        two: step('deployment'),
+      });
+      await fillIdentity(project, { deployCommand: launch });
+      const known = await agreeTo(project, launch, check);
+      // The server of the agent has not the key that signs.
+      useKeys({ key: ours.key });
+      expect(await prove(known, stage, 'one')).toMatchObject({ passed: true });
+      expect((await prove(known, stage, 'two')).reason).toBe('not-agreed');
+      await agree(known, sources, (await waitingIn(known, sources))?.print ?? '');
+      expect(await prove(known, stage, 'two')).toMatchObject({ passed: true });
+      useKeys(ours);
+      expect((await gateOf(known, stage)).open).toBe(true);
+      expect(await proveAgain(known, stage)).toEqual([]);
+      expect((await gateOf(known, stage)).open).toBe(true);
+      expect(await readFile(checked, 'utf8')).toBe('xx');
+      expect(await readFile(there, 'utf8')).toBe('x');
+    } finally {
+      useKeys(undefined);
+    }
   });
 
   it('deploys after what comes before it in the gate', async () => {

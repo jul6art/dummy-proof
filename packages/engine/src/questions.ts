@@ -20,10 +20,10 @@ import { type Project, readSheet } from './project.ts';
 import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
+import { saidIn, say } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { filesAt, isUnder } from './tree.ts';
-import { personFile } from './words.ts';
 
 export interface Question {
   text: string;
@@ -280,8 +280,8 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const strays = names.length > 0 ? await straysOf(project) : new Map<string, string>();
   const empty = boxes.filter(({ status }) => status === 'empty');
   const answered = new Set([
-    ...(await readLines(root, rulingsFile)).map(({ question }) => question),
-    ...(await readLines(root, personFile)).map(({ request }) => request),
+    ...(await saidIn(root, rulingsFile)).map(({ question }) => question),
+    ...(await saidIn(root)).map(({ request }) => request),
   ]);
   const asked = (await readLines(root, askedFile)) as unknown as Extract<Pending, { id: string }>[];
   const isAboutKeys = asked.some((one) => 'waiver' in one && 'file' in one.waiver && one.waiver.secret);
@@ -437,7 +437,7 @@ export async function untold(project: Project): Promise<Answer[]> {
   }));
   const others = new Map<string, Answer & { at: string }>();
   const chosen = new Map<string, Answer & { at: string }>();
-  const lines = await readLines(root, personFile);
+  const lines = await saidIn(root);
   for (const line of lines) {
     const { act, at, request: id, box, file, reason, asked } = line;
     if (typeof id !== 'string') continue;
@@ -522,8 +522,7 @@ export async function untold(project: Project): Promise<Answer[]> {
   const hasChosen = [...chosen.values()].some(isNew);
   const isChoosing = hasChosen && (await toChoose(project)) > 0;
   // The last choice may have been made since these lines were read: without it, the agent would be told of a part.
-  if (hasChosen && !isChoosing && (await readLines(root, personFile)).length > lines.length)
-    return untold(project);
+  if (hasChosen && !isChoosing && (await saidIn(root)).length > lines.length) return untold(project);
   return [...rulings, ...others.values(), ...(isChoosing ? [] : chosen.values())]
     .filter(isNew)
     .sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))

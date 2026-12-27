@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, rm, stat } from 'node:fs/promises';
+import { copyFile, readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
@@ -359,8 +359,19 @@ async function runFor(
   return { evidence, run: done };
 }
 
+interface Ran {
+  evidence: Evidence;
+  written?: Buffer;
+  exitCode?: number | undefined;
+}
+
+/** The runs of the tests that several boxes read, one after the other, and where each one printed. */
+export type Suites = Map<string, { ran: Ran; output: string }>;
+
 export interface Context {
   env: NodeJS.ProcessEnv;
+  /** Filled in for the boxes of a gate that are proven together: the same tests are run once. */
+  suites?: Suites;
   /** Stops the program when nobody waits for it any more. */
   signal?: AbortSignal;
   /** Where what the program prints is kept. */
@@ -410,13 +421,20 @@ async function reportOf(
   root: string,
   expected: Pick<Suite, 'command' | 'report' | 'covers' | 'minutes' | 'lines'>,
   context: Context,
-): Promise<{ evidence: Evidence; written?: Buffer; exitCode?: number | undefined }> {
+): Promise<Ran> {
   const refused = (evidence: Evidence) => ({ evidence });
   const command = expected.command ?? context.tests.command;
   const report = expected.report ?? context.tests.report;
   if (!isCommand(command) || !isReport(report)) return refused({ reason: 'no-command' });
   if (!(await context.isAgreed(command))) return refused({ reason: 'not-agreed', command });
   const reports = [report, ...(expected.lines ? [expected.lines] : [])];
+  const about = JSON.stringify([command, reports, expected.covers]);
+  const known = context.suites?.get(about);
+  if (known) {
+    // What it printed is read under the name of each box.
+    await copyFile(await inside(root, known.output), await inside(root, context.output));
+    return known.ran;
+  }
   for (const one of reports) {
     const why = await whyNoRoom(root, one);
     if (why) return refused(why);
@@ -430,7 +448,9 @@ async function reportOf(
   if (!done) return { evidence };
   const written = await content(root, report);
   if (!written) return { evidence: { ...evidence, reason: 'no-report' } };
-  return { evidence, written, exitCode: done.exitCode };
+  const ran = { evidence, written, exitCode: done.exitCode };
+  context.suites?.set(about, { ran, output: context.output });
+  return ran;
 }
 
 /**

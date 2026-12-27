@@ -1,4 +1,5 @@
 // The person has something kept as a rule: they say it, they read where the rule would go, and they say yes or no.
+
 import { createHash, randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -9,7 +10,7 @@ import { changeAgreement } from './agreements.ts';
 import { format } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, read, write } from './files.ts';
+import { alone, read, write } from './files.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import { ownFolder, type PackSources, packsOf, readPack } from './packs.ts';
@@ -18,9 +19,9 @@ import { isText } from './questions.ts';
 import { isOfPrograms } from './readings.ts';
 import { type RuleProposed, type RuleScope, rulesProposed, withRule } from './remarks.ts';
 import { looksSecret } from './secrets.ts';
+import { personFile, say } from './signed.ts';
 import { readState } from './state.ts';
 import { takeFiles } from './strays.ts';
-import { personFile } from './words.ts';
 
 /** The file of the project that its agent reads first. */
 export const projectRules = 'CLAUDE.md';
@@ -41,7 +42,7 @@ export async function keepRemark(
       throw new EngineError('too-soon', 'The project has no rules before its starter kit');
     const at = new Date().toISOString();
     const said = { text: text.trim(), scope, wantsBox };
-    await append(project.root, personFile, {
+    await say(project.root, personFile, {
       at,
       by: 'the person',
       act: 'remark',
@@ -207,7 +208,7 @@ export async function answerRule(
     // The rule is the last one: a box that is not taken leaves no rule behind it, that a second yes would write again.
     if (isBoxed) await addBox(project, one, sources);
     if (isKept) await writeRule(one, await placeOf(project, remark.scope, own));
-    await append(root, personFile, {
+    await say(root, personFile, {
       at,
       by: 'the person',
       act: 'rule',

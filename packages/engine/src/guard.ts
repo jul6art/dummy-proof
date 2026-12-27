@@ -4,13 +4,13 @@
 import { readFile, stat } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { unlessOutside } from './errors.ts';
-import { inside, read, readLines, write } from './files.ts';
+import { inside, read, write } from './files.ts';
 import { isCommit } from './forms.ts';
 import { usualIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { isNeverThere, type SecretRule, secretRules, secretsIn } from './secrets.ts';
+import { saidIn } from './signed.ts';
 import { gitWith, isOne, listed } from './tree.ts';
-import { personFile } from './words.ts';
 
 /** Something that looks like a key. Without a line, it is the file itself, by its name. */
 export interface Found {
@@ -202,7 +202,7 @@ async function foundIn(root: string, files: Map<string, Line[]>): Promise<Found[
 /** What the person let go, each file with its mark. */
 const letGoIn = async (root: string): Promise<Set<string>> =>
   new Set(
-    (await readLines(root, personFile)).flatMap(({ act, secret, file, print }) =>
+    (await saidIn(root)).flatMap(({ act, secret, file, print }) =>
       act === 'waive' && secret === true && print ? [`${file}\0${print}`] : [],
     ),
   );

@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { EngineError } from './errors.ts';
 import { type Context, evidenceOf } from './evidence.ts';
 import type { Expected } from './expected.ts';
-import { alone, append, inside, read, write, writeImage } from './files.ts';
+import { alone, inside, read, write, writeImage } from './files.ts';
 import { log } from './gate.ts';
 import {
   brandFolder,
@@ -17,10 +17,10 @@ import {
 import type { Project } from './project.ts';
 import { isText } from './questions.ts';
 import { settle } from './settle.ts';
+import { personFile, say } from './signed.ts';
 import { readState, writeState } from './state.ts';
 import { takeFiles } from './strays.ts';
 import { digestOf, filesAt } from './tree.ts';
-import { personFile } from './words.ts';
 
 const place = { stage: 2 };
 const made = `${mockupsFolder}/brand.json`;
@@ -56,7 +56,7 @@ export async function chooseMockups(project: Project, choices: Choice[]): Promis
       const request = `m-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
       return { at, by: 'the person', act: 'choose', place, request, ...line };
     });
-    await append(root, personFile, ...chosen);
+    await say(root, personFile, ...chosen);
     if (blocked) await writeState(root, state);
     await log(project, 'chosen', { elements: lines.map(({ element }) => element) });
   });

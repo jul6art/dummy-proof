@@ -1,7 +1,7 @@
 import { chmod } from 'node:fs/promises';
 import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, inside, write } from './files.ts';
+import { alone, inside, write } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import { kitOf, ownLicense } from './kit.ts';
 import { isLicense, lacksLicense } from './licenses.ts';
@@ -10,10 +10,10 @@ import type { Project } from './project.ts';
 import { isText } from './questions.ts';
 import { looksSecret } from './secrets.ts';
 import { settle } from './settle.ts';
+import { personFile, say } from './signed.ts';
 import { readState } from './state.ts';
 import { takeFiles } from './strays.ts';
 import { git, treeOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 const kickoff: Place = { stage: 0 };
 
@@ -60,7 +60,7 @@ export async function approveKit(
     if (names.length === 0) return;
     const marks = Object.fromEntries(await treeOf(root, names));
     const about = { place: kickoff, files: marks };
-    await append(root, personFile, {
+    await say(root, personFile, {
       at: new Date().toISOString(),
       by: 'the person',
       act: 'approve',

@@ -6,16 +6,16 @@ import { format, readChecklist } from './checklist.ts';
 import { pointsOf } from './corrections.ts';
 import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, readLines, readYaml, write } from './files.ts';
+import { alone, inside, readYaml, write } from './files.ts';
 import { printOfCode } from './findings.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import { slugOf, type Theme } from './mockups.ts';
 import type { Project } from './project.ts';
 import { looksSecret } from './secrets.ts';
+import { saidIn, say } from './signed.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
-import { personFile } from './words.ts';
 import { printOfLeft } from './workarounds.ts';
 
 /** How wide a screen is taken: the window of a computer, and a phone. */
@@ -270,7 +270,7 @@ export async function printToReview(root: string, batch: string): Promise<string
 
 /** The marks of the images that the person saw, and found right, in every batch. */
 export async function seenImages(root: string): Promise<Set<string>> {
-  const right = (await readLines(root, personFile)).filter(
+  const right = (await saidIn(root)).filter(
     ({ act, remarks }) => act === 'look' && Object.keys(Object(remarks)).length === 0,
   );
   return new Set(right.flatMap(({ images }) => Object.values(Object(images)).map(String)));
@@ -342,7 +342,7 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
   }
   const marks = marksOf(taken.images);
   // The same images again, after a remark: what they said of them still holds.
-  const word = (await readLines(root, personFile)).findLast(
+  const word = (await saidIn(root)).findLast(
     ({ act, place, images, without = [] }) =>
       act === 'look' &&
       Object(place).batch === batch &&

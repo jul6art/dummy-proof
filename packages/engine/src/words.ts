@@ -1,11 +1,10 @@
 import { type Box, type Checklist, type Place, readChecklist, samePlace } from './checklist.ts';
-import { readLines } from './files.ts';
 import type { Project } from './project.ts';
 import { rulingsOf } from './rulings.ts';
+import { saidIn } from './signed.ts';
 import { isUnder } from './tree.ts';
 
-/** What the person did, one line for each: they signed, waived, refused, or approved. */
-export const personFile = '.dummy-proof/person.jsonl';
+export { personFile } from './signed.ts';
 
 /** What the person did in a gate, since its checklist is there. */
 export async function wordsOf(
@@ -13,7 +12,7 @@ export async function wordsOf(
   place: Place,
   { since }: Checklist,
 ): Promise<Record<string, unknown>[]> {
-  return (await readLines(root, personFile)).filter(
+  return (await saidIn(root)).filter(
     ({ at, place: its }) => samePlace(place, its) && Date.parse(String(at)) >= Date.parse(since),
   );
 }

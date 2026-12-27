@@ -13,12 +13,13 @@ import {
 } from './checklist.ts';
 import { headOf, mark, unstash } from './commits.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, readLines, write } from './files.ts';
+import { alone, inside, read, write } from './files.ts';
 import { log, openGate } from './gate.ts';
 import type { Project } from './project.ts';
+import { seal } from './seals.ts';
+import { saidIn, sayOfApp } from './signed.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
 import { takeFiles, takeReference } from './strays.ts';
-import { personFile } from './words.ts';
 import { workInSheet } from './work.ts';
 
 /**
@@ -32,7 +33,7 @@ export async function advance(project: Project, checklist: BoxTemplate[]): Promi
     if (state.stage === 7) throw new EngineError('too-soon', 'Nothing comes after the last stage');
     const place = { stage: state.stage };
     const { print } = await openGate(project, place);
-    const signed = (await readLines(project.root, personFile)).some(
+    const signed = (await saidIn(project.root)).some(
       (line) => line.act === 'sign' && samePlace(place, line.place) && line.gate === print,
     );
     if (!signed)
@@ -156,6 +157,7 @@ export async function start(
   plan.set('work', await workInSheet(project));
   if (!isBack) plan.set('boxes', plan.createNode(boxes));
   await write(project.root, fileOf({ batch: id }), plan.toString(format));
+  await seal(project.root, { batch: id });
   if (!isUnderWay) await keepStart(project, id, boxes);
   const batches = state.batches.map((one) =>
     one.id === id ? { ...one, status: 'in-progress' as const } : one,
@@ -183,13 +185,14 @@ export async function finishBatch(project: Project): Promise<void> {
 /** The same, for who is alone at work on the project already. Its commit is marked: the person can return to it. */
 export async function finish(project: Project, state: State, id: string): Promise<State> {
   const { root } = project;
-  const { boxes } = await openGate(project, { batch: id });
+  const { boxes, print } = await openGate(project, { batch: id });
   // The person can have let them go without a red one: they stay as they are all the same.
   await acceptTests(project, id);
   const plan = await readPlan(root, id);
   plan.set('finished', new Date().toISOString());
   plan.delete('reopened');
   await write(root, fileOf({ batch: id }), plan.toString(format));
+  await sayOfApp(root, 'close', { place: { batch: id }, gate: print });
   if (boxes.some(({ expects, status }) => expects.type === 'commit' && status === 'ticked'))
     await mark(root, id);
   const batches = state.batches.map((one) => (one.id === id ? { ...one, status: 'done' as const } : one));

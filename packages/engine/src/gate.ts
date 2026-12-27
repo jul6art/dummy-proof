@@ -16,6 +16,7 @@ import { type Evidence, isEvidence, isStale } from './evidence.ts';
 import type { Expected } from './expected.ts';
 import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
+import { isMoved, type Moved, movedIn } from './seals.ts';
 import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
 import { hasReference, straysOf, takeReference } from './strays.ts';
 import { wordsOf } from './words.ts';
@@ -28,6 +29,8 @@ export interface Proof extends Evidence {
   expected: Expected;
   at: string;
   passed: boolean;
+  /** The app took it by itself, and signed it. */
+  signature?: string;
 }
 
 /** A box as it is, not as its file says. */
@@ -47,6 +50,8 @@ export interface Gate {
   missing: string[];
   /** The files that changed and that the stage does not allow. One of them closes the gate. */
   strays: string[];
+  /** What the state says, and that was not done from the app. It closes the gate until the person takes it on. */
+  moved?: Moved;
   boxes: BoxSeen[];
   /** The mark of all that is above, proofs included: the person signs this, and nothing that is written later. */
   print: string;
@@ -170,9 +175,10 @@ async function readBox(
 async function toRead(project: Project, place: Place) {
   const checklist = await readChecklist(project, place);
   // What is behind is shown as it was: the project has moved on since.
-  const atWork = isAtWork(await readState(project), place);
+  const state = await readState(project);
+  const atWork = isAtWork(state, place);
   const waivers = (await wordsOf(project.root, place, checklist)).filter(({ act }) => act === 'waive');
-  return { ...checklist, atWork, waivers };
+  return { ...checklist, state, atWork, waivers };
 }
 
 /** One box of a gate, without the time that it takes to read the others. */
@@ -197,14 +203,29 @@ export async function gateOf(project: Project, place: Place): Promise<Gate> {
   for (const box of all) boxes.push(await readBox(root, place, box, known));
   const missing = boxes.filter(({ status }) => status === 'empty').map(({ id }) => id);
   const print = createHash('sha256').update(JSON.stringify(boxes)).digest('hex');
-  return { open: missing.length === 0 && strays.length === 0, missing, strays, boxes, print };
+  const moved = known.atWork ? await movedIn(root, known.state, known) : undefined;
+  const isElsewhere = moved !== undefined && isMoved(moved);
+  return {
+    open: missing.length === 0 && strays.length === 0 && !isElsewhere,
+    missing,
+    strays,
+    boxes,
+    print,
+    ...(isElsewhere ? { moved } : {}),
+  };
 }
 
 /** Refuses a gate that is closed, and names what is missing. */
 export async function openGate(project: Project, place: Place): Promise<Gate> {
   const gate = await gateOf(project, place);
   if (!gate.open) {
-    const why = [...gate.missing, ...gate.strays].join(', ');
+    const { stages = [], batches = [], checklist } = gate.moved ?? {};
+    const moved = [
+      ...stages.map((stage) => `the stage ${stage} is not signed`),
+      ...batches.map((id) => `the batch ${id} was not closed`),
+      ...(checklist ? ['its checklist was changed'] : []),
+    ];
+    const why = [...gate.missing, ...gate.strays, ...moved].join(', ');
     throw new EngineError('closed', `The gate of ${placeName(place)} is closed: ${why}`);
   }
   return gate;

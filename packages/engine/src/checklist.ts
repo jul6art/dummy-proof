@@ -5,6 +5,7 @@ import { read, write } from './files.ts';
 import type { IdentityField } from './identity.ts';
 import { ownIn } from './online.ts';
 import { type Project, readSheet } from './project.ts';
+import { seal } from './seals.ts';
 import { checkName } from './state.ts';
 
 /** A box as a pack writes it. */
@@ -101,6 +102,7 @@ export function emptied(document: Document): void {
 
 export async function writeChecklist(root: string, place: Place, boxes: Box[]): Promise<void> {
   await write(root, fileOf(place), stringify({ ...place, since: new Date().toISOString(), boxes }, format));
+  await seal(root, place);
 }
 
 export interface Checklist {

@@ -5,9 +5,9 @@ import { identityOf } from './identity.ts';
 import type { Project } from './project.ts';
 import { rulingsOf } from './rulings.ts';
 import { looksSecret } from './secrets.ts';
+import { saidIn } from './signed.ts';
 import { readState } from './state.ts';
 import { digestOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 export const mockupsFolder = '.dummy-proof/mockups';
 /** The images of what the person kept. */
@@ -130,7 +130,7 @@ export async function mockupsOf(project: Pick<Project, 'root'>): Promise<Mockups
     rulingsOf({ root }),
     identityOf({ root }),
     readLines(root, proposed),
-    readLines(root, personFile),
+    saidIn(root),
   ]);
   // Decided again, the last list is the one.
   const list = rulings.findLast(({ about }) => about === 'mockups');

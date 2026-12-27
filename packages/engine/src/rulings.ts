@@ -1,5 +1,6 @@
 import { isTopic, type Topic } from './expected.ts';
 import { readLines } from './files.ts';
+import { saidIn } from './signed.ts';
 
 /** What the person decided when the agent asked. The documents name it by its id, where it applies. */
 export interface Ruling {
@@ -26,7 +27,7 @@ export const askedFile = '.dummy-proof/questions.jsonl';
 
 /** The rulings of a project, the oldest first. */
 export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
-  const lines = (await readLines(root, rulingsFile)) as unknown as Ruling[];
+  const lines = (await saidIn(root, rulingsFile)) as unknown as Ruling[];
   return lines.filter(
     ({ id, at, by, question, text, answer, about, field }) =>
       /^R-\d{1,9}$/.test(id) &&

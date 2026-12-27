@@ -1,4 +1,5 @@
 // What the person does with the decision records: the plugin has no way here.
+
 import { rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { parseDocument, stringify } from 'yaml';
@@ -6,18 +7,19 @@ import { type Amendment, amendmentsOf, boxForSpecs, type Changed, partsOfSpecs }
 import { type DecisionRecord, recordsOf, statusLine } from './breakdown.ts';
 import { emptied, fileOf, format, type Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, inside, read, wholly, write } from './files.ts';
+import { alone, inside, read, wholly, write } from './files.ts';
 import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import { joinedTo } from './online.ts';
 import type { Project } from './project.ts';
+import { seal } from './seals.ts';
 import { looksSecret } from './secrets.ts';
 import { specs } from './sections.ts';
 import { settle } from './settle.ts';
+import { personFile, say } from './signed.ts';
 import { readState, type State, writeState } from './state.ts';
 import { straysOf, takeFiles, takeReference } from './strays.ts';
 import { treeOf } from './tree.ts';
-import { personFile } from './words.ts';
 
 const isFrench = (text: string) => /statut/i.test(statusLine.exec(text)?.[2] ?? '');
 
@@ -46,6 +48,7 @@ async function emptyGate(root: string, place: Place, plan: Record<string, unknow
     else document.set(key, document.createNode(value));
   }
   await write(root, file, document.toString(format));
+  await seal(root, place);
 }
 
 /** Plans the batches again as the change says: the ones it opens again go through their whole gate. */
@@ -98,6 +101,7 @@ async function askForSpecs(root: string, stage: number, number: string): Promise
   };
   document.addIn(['boxes'], document.createNode(box));
   await write(root, file, document.toString(format));
+  await seal(root, { stage });
 }
 
 /**
@@ -126,8 +130,8 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
         throw new EngineError('changed', `${path} has changed since it was read`);
       if (record.status !== 'proposed')
         throw new EngineError('changed', `${path} is ${record.status} already`);
-      const say = (isFrench: boolean) => `${isFrench ? 'Acceptée' : 'Accepted'} — ${day}`;
-      texts.set(path, withStatus(record, say));
+      const now = (isFrench: boolean) => `${isFrench ? 'Acceptée' : 'Accepted'} — ${day}`;
+      texts.set(path, withStatus(record, now));
     }
     if (state.stage > 3 && paths.some((path) => path !== change?.path && !change?.brings.includes(path)))
       throw new EngineError(
@@ -159,7 +163,7 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
         specs: change.specs,
         parts: change.specs.length > 0 ? await partsOfSpecs(root) : {},
       };
-      await append(root, personFile, {
+      await say(root, personFile, {
         at,
         by: 'the person',
         act: 'accept',
@@ -222,17 +226,17 @@ export async function refuseChange(
     const day = new Date().toISOString().slice(0, 10);
     // A comment or a tag that opens in it would hide the rest of the record.
     const words = reason.replace(/<(?=[a-z/!?])/gi, '&lt;');
-    const say = (isFrench: boolean) =>
+    const now = (isFrench: boolean) =>
       isFrench ? `Refusée — ${day} : ${words}` : `Refused — ${day}: ${words}`;
     const texts = its.map((path) => {
       const record = all.get(path);
       if (!record || record.print !== seen[path])
         throw new EngineError('changed', `${path} has changed since it was read`);
-      return [path, withStatus(record, say)] as const;
+      return [path, withStatus(record, now)] as const;
     });
     await wholly(root, async () => {
       for (const [path, text] of texts) await write(root, path, text);
-      await append(root, personFile, {
+      await say(root, personFile, {
         at: new Date().toISOString(),
         by: 'the person',
         act: 'refuse-change',

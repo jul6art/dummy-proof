@@ -1,12 +1,13 @@
 // What the person wants corrected: the points they pinned on images of the product. A report is made as one batch.
+
 import { EngineError } from './errors.ts';
 import { readLines } from './files.ts';
 import type { TestSeen } from './junit.ts';
 import type { Project } from './project.ts';
 import { askedFile, rulingsOf } from './rulings.ts';
 import type { Device } from './screens.ts';
+import { saidIn } from './signed.ts';
 import { checkName } from './state.ts';
-import { personFile } from './words.ts';
 
 /** A point that the person pinned on an image of the product. */
 export interface Point {
@@ -49,7 +50,7 @@ const isPoint = (value: unknown): value is Point => {
 
 /** The points that the person took out by themselves, and when. Nothing puts one back: they pin it again. */
 async function takenOut(root: string): Promise<Map<string, string>> {
-  const lines = (await readLines(root, personFile)).filter(({ act }) => act === 'take-out');
+  const lines = (await saidIn(root)).filter(({ act }) => act === 'take-out');
   return new Map(
     lines.flatMap(({ at, batch, points }) =>
       (Array.isArray(points) ? points : []).map((id): [string, string] => [`${batch} ${id}`, String(at)]),
@@ -68,7 +69,7 @@ export async function areOut(root: string, batch: string, ids: string[]): Promis
  * agent has that one to read.
  */
 export async function reportsOf({ root }: Pick<Project, 'root'>): Promise<Report[]> {
-  const lines = (await readLines(root, personFile)).filter(({ act }) => act === 'correct');
+  const lines = (await saidIn(root)).filter(({ act }) => act === 'correct');
   if (lines.length === 0) return [];
   const answers = new Map((await rulingsOf({ root })).map((one) => [one.question, one]));
   const out = new Map<string, string>();

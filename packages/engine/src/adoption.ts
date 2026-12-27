@@ -1,12 +1,13 @@
 // A project that had code before this product was there. The person takes it on: no stage is skipped, each one is filled
 // from what is there, and what was there before is never said to be proven.
+
 import { readFile } from 'node:fs/promises';
 import { EngineError } from './errors.ts';
-import { append, inside, readLines } from './files.ts';
+import { inside } from './files.ts';
 import { isLicense, type License, licenseNamed } from './licenses.ts';
 import type { Project } from './project.ts';
+import { personFile, saidIn, say } from './signed.ts';
 import { git } from './tree.ts';
-import { personFile } from './words.ts';
 
 /** What was there when the person took the project on. */
 export interface Adoption {
@@ -36,7 +37,7 @@ export async function codeIn(root: string): Promise<{ commit: string; files: str
 export async function keepAdoption(root: string): Promise<void> {
   const code = await codeIn(root);
   if (!code) throw new EngineError('unknown', 'There is no code in a commit here: nothing to take on');
-  await append(root, personFile, {
+  await say(root, personFile, {
     at: new Date().toISOString(),
     by: 'the person',
     act: 'adopt',
@@ -47,7 +48,7 @@ export async function keepAdoption(root: string): Promise<void> {
 
 /** Nothing for a project that started from an idea. */
 export async function adoptionOf({ root }: Pick<Project, 'root'>): Promise<Adoption | undefined> {
-  const said = (await readLines(root, personFile)).find(({ act }) => act === 'adopt');
+  const said = (await saidIn(root)).find(({ act }) => act === 'adopt');
   if (!said) return undefined;
   return { at: String(said.at), commit: String(said.commit), files: Number(said.files) };
 }
