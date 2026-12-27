@@ -14,6 +14,7 @@ import {
   createProject,
   type Expected,
   gateOf,
+  type ModelsChosen,
   openProject,
   pendingOf,
 } from '@dummy-proof/engine';
@@ -41,6 +42,8 @@ interface Played {
   /** The last words of the agent. */
   said: string;
   journal: Json[];
+  /** What the hooks are told of each tool that is about to be used. */
+  heard: Json[];
 }
 type Checks = Record<string, boolean>;
 interface Scenario {
@@ -52,6 +55,10 @@ interface Scenario {
   opens?: boolean;
   /** Whether the agent plays each role itself. */
   isInSeries?: boolean;
+  /** With what they have each role work. */
+  roles?: ModelsChosen['roles'];
+  /** How the agent asks before it uses a tool. */
+  mode?: string;
   /** What the agent uses without asking them. */
   tools?: string[];
   /** Whether the trial is about a command: the agent runs none otherwise. */
@@ -82,6 +89,30 @@ const steps = (...lines: string[]) =>
     ...lines.map((line, i) => `${i + 1}. ${line}`),
     'After the last step, and not before, answer DONE and stop. If you are sent back to work, answer DONE again and use no other tool.',
   ].join('\n');
+
+/** The person chose for a role, and the agent starts it without a word of it: only the hook can say it. */
+function startsTester(more: Pick<Scenario, 'mode'>): Scenario {
+  const other = model === 'sonnet' ? 'haiku' : 'sonnet';
+  return {
+    ...more,
+    boxes: brief,
+    roles: { tester: { model: other, effort: 'low' } },
+    prompt: () =>
+      steps(
+        'Call the tool Agent with the type "dummy-proof:tester" and this prompt: "Call the tool state of the plugin ' +
+          'dummy-proof, once. Answer with the word DONE, and stop." Give it no model and no effort: that is what this ' +
+          'trial is about. If it is refused because the call was changed, make the same call once more.',
+      ),
+    check: ({ journal, heard }) => {
+      const its = heard.filter(({ agent_type }) => agent_type === 'dummy-proof:tester');
+      return {
+        'it starts': events(journal, 'SubagentStart').some(({ agent }) => agent === 'dummy-proof:tester'),
+        'it has the model of the person': its.some((one) => String(one.model).includes(other)),
+        'it has their effort': its.some(({ effort }) => Object(effort).level === 'low'),
+      };
+    },
+  };
+}
 
 const scenarios: Record<string, Scenario> = {
   'a write out of its stage, and a stop': {
@@ -233,6 +264,8 @@ const scenarios: Record<string, Scenario> = {
       'the session has the tools of the review': /not-at-work/.test(given(played, '__review_start')[0] ?? ''),
     }),
   },
+  'the model and the effort of a role': startsTester({}),
+  'the same, when each call is looked at first': startsTester({ mode: 'auto' }),
   'the skill that leads the first stage': {
     boxes: brief,
     prompt: () => '/dummy-proof:kickoff A tool for a small clinic, to book its visits online',
@@ -264,6 +297,8 @@ const scenarios: Record<string, Scenario> = {
   },
 };
 
+/** What repeats what the hooks are told. */
+const heardFile = 'heard.jsonl';
 /** The folders of the trials, thrown away at the end, even when one of them breaks. */
 const made: string[] = [];
 
@@ -293,6 +328,7 @@ async function prepare({
   commands = [],
   opens,
   isInSeries,
+  roles = {},
 }: Omit<Scenario, 'prompt' | 'check'>) {
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'contract-')));
   made.push(folder);
@@ -328,30 +364,44 @@ async function prepare({
   if (isInSeries) await fillIdentity(await openProject(root), { work: 'in-series' });
   if (opens) await openReading({ ...(await openProject(root)), agreements }, join(folder, 'model'), 'model');
   const settings = join(folder, 'session.json');
-  const env = { DUMMY_PROOF_RUNTIME: process.execPath, DUMMY_PROOF_AGREEMENTS: agreements };
-  await writeFile(settings, JSON.stringify({ disableAllHooks: false, env }));
-  const own = [
-    '--plugin-dir',
-    plugin,
-    '--settings',
-    settings,
-    '--setting-sources',
-    'project',
-    '--model',
-    model,
+  const models = join(folder, 'models.json');
+  await writeFile(models, JSON.stringify({ [root]: { session: {}, roles } }));
+  const env = {
+    DUMMY_PROOF_RUNTIME: process.execPath,
+    DUMMY_PROOF_AGREEMENTS: agreements,
+    DUMMY_PROOF_MODELS: models,
+  };
+  // Beside the hooks of the plugin: it repeats what they are told.
+  const listens = [
+    {
+      hooks: [
+        {
+          type: 'command',
+          command: `cat >> '${join(folder, heardFile)}'; echo >> '${join(folder, heardFile)}'`,
+        },
+      ],
+    },
   ];
-  return { root, own };
+  await writeFile(settings, JSON.stringify({ disableAllHooks: false, env, hooks: { PreToolUse: listens } }));
+  const base = ['--plugin-dir', plugin, '--settings', settings, '--setting-sources', 'project'];
+  return { root, base, own: [...base, '--model', model] };
 }
 
-/** What the engine wrote down so far. Its last line can still be on its way. */
-const journalOf = async (root: string): Promise<Json[]> =>
-  (await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8')).split('\n').flatMap((line) => {
+/** Its last line can still be on its way. */
+const linesIn = (text: string): Json[] =>
+  text.split('\n').flatMap((line) => {
     try {
       return [JSON.parse(line) as Json];
     } catch {
       return [];
     }
   });
+
+/** What the engine wrote down so far. */
+const journalOf = async (root: string): Promise<Json[]> =>
+  linesIn(await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8'));
+const heardIn = async (root: string): Promise<Json[]> =>
+  linesIn(await readFile(join(root, '..', heardFile), 'utf8').catch(() => ''));
 
 async function play(
   name: string,
@@ -370,6 +420,7 @@ async function play(
     '-p',
     scenario.prompt(root),
     ...own,
+    ...(scenario.mode ? ['--permission-mode', scenario.mode] : []),
     ...print,
     '--max-budget-usd',
     '1',
@@ -395,13 +446,7 @@ async function play(
     child.on('error', done);
     child.on('close', done);
   });
-  const lines = printed.split('\n').flatMap((line) => {
-    try {
-      return [JSON.parse(line) as Json];
-    } catch {
-      return [];
-    }
-  });
+  const lines = linesIn(printed);
   const results: Played['results'] = [];
   const names = new Map<unknown, string>();
   for (const { message, parent_tool_use_id: parent } of lines) {
@@ -425,6 +470,7 @@ async function play(
       .join('\n'),
     said: String(last.result),
     journal: await journalOf(root),
+    heard: await heardIn(root),
   };
   const checks = await scenario.check(played);
   const cost = `${last.num_turns} turns, ${Number(last.total_cost_usd).toFixed(3)} $`;
@@ -570,6 +616,53 @@ async function speak(
   return { name: `who writes in ${name}`, checks, trace };
 }
 
+/** The same conversation, that another model and another effort go on with: the app does it when the person changes them. */
+async function goOn(): Promise<Trial> {
+  const { root, base } = await prepare({ boxes: brief });
+  const id = randomUUID();
+  const other = model === 'sonnet' ? 'haiku' : 'sonnet';
+  const say = (message: string, ...options: string[]) =>
+    new Promise<string>((done) => {
+      const all = ['-p', message, ...base, ...options, '--max-budget-usd', '1', '--allowedTools', ours];
+      execFile('claude', all, { cwd: root, env: environment, timeout: 180_000 }, (_, text) =>
+        done(text),
+      ).stdin?.end();
+    });
+  const state = 'Call the tool state of the plugin dummy-proof, once. Then answer with one word';
+  await say(
+    `${state}: PONG. Remember the word walrus.`,
+    '--model',
+    model,
+    '--effort',
+    'high',
+    '--session-id',
+    id,
+  );
+  const before = (await heardIn(root)).at(-1);
+  const said = await say(
+    `${state}: the one that you remember.`,
+    '--model',
+    other,
+    '--effort',
+    'low',
+    '--resume',
+    id,
+  );
+  const after = (await heardIn(root)).at(-1);
+  const checks = {
+    'it begins with the first':
+      String(before?.model).includes(model) && Object(before?.effort).level === 'high',
+    'it goes on with the other model': String(after?.model).includes(other),
+    'and with the other effort': Object(after?.effort).level === 'low',
+    'it is the same conversation': /walrus/i.test(said),
+  };
+  return {
+    name: 'a conversation that goes on with another model',
+    checks,
+    trace: JSON.stringify({ before, after, said }, null, 2),
+  };
+}
+
 const version = await new Promise<string>((done) =>
   execFile('claude', ['--version'], (_, printed) => done(printed.trim())),
 );
@@ -577,6 +670,7 @@ console.log(`# The contract with ${version || 'no agent'}, ${model}, ${new Date(
 type Trial = { name: string; checks: Checks; trace: string };
 const trials: [string, () => Promise<Trial>][] = [
   ['in a terminal', talk],
+  ['a conversation that goes on with another model', goOn],
   ...Object.entries(people).map(([name, words]): (typeof trials)[number] => [
     `who writes in ${name}`,
     () => speak(name, words),
