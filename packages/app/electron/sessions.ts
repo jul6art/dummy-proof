@@ -1,45 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
+import type { Beginning, Files } from './adapters.ts';
 import type { Installed } from './agent.ts';
 import type { Printed, SessionEvent, Size, Start } from './api.ts';
-
-interface Files {
-  /** The plugin the agent loads for the session, and only for it. */
-  plugin: string;
-  /** The settings of the session, in the data of the app. */
-  settings: string;
-  /** What the app tells the plugin. It is in the settings too, above the ones of the project. */
-  env: Record<string, string>;
-}
-
-/** What a session starts with, beside how it starts. */
-export interface Beginning {
-  /** The message of a new conversation. */
-  prompt?: string | undefined;
-  /** What the person chose for this project. */
-  chosen?: ModelChoice;
-  /** The conversation to go on with, as the agent said it last: it can have begun another one by itself. */
-  current?: string | undefined;
-}
-
-/**
- * Three options, and the message that a new conversation starts with. The model and the effort come after them when the
- * person chose some for this project: otherwise they are the ones of the person, as the permissions always are. What they
- * opened out of the project is not here: an option for it would load the skills and the agents of that folder, when the
- * plugin lets the agent read it, and no more.
- */
-export function argumentsOf(
-  { plugin, settings }: Pick<Files, 'plugin' | 'settings'>,
-  id: string,
-  resumed: boolean,
-  { prompt, chosen: { model, effort } = {} }: Beginning = {},
-): string[] {
-  const chosen = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
-  const start = [resumed ? '--resume' : '--session-id', id];
-  const own = ['--plugin-dir', plugin, '--settings', settings, ...chosen, ...start];
-  return prompt ? [...own, prompt] : own;
-}
 
 /** What a terminal sends for a paste: the lines of a text are one message, until Enter. */
 export function asPaste(text: string): string {
@@ -257,13 +221,17 @@ export class Sessions {
       stopped: Number.NEGATIVE_INFINITY,
       chosen: { ...beginning.chosen },
     };
-    const terminal = spawn(agent.file, argumentsOf(this.files, session.id, resumed, beginning), {
-      name: 'xterm-256color',
-      cwd: path,
-      cols: size.columns,
-      rows: size.rows,
-      env: environmentOf(agent.env, this.files.env),
-    });
+    const terminal = spawn(
+      agent.file,
+      agent.adapter.argumentsOf(this.files, session.id, resumed, beginning),
+      {
+        name: 'xterm-256color',
+        cwd: path,
+        cols: size.columns,
+        rows: size.rows,
+        env: environmentOf(agent.env, { ...this.files.env, ...agent.adapter.env }),
+      },
+    );
     session.terminal = terminal;
     this.sessions.set(path, session);
     terminal.onData((data) => {

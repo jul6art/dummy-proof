@@ -1,0 +1,118 @@
+// What is of one agent and of no other: the names of its program, how it says its version, and what it is started with. The
+// hooks, the state and the gates are the same behind each of them.
+import { join } from 'node:path';
+import type { ModelChoice } from '@dummy-proof/engine';
+
+export interface Files {
+  /** The plugin the agent loads for the session, and only for it. */
+  plugin: string;
+  /** The settings of the session, in the data of the app. */
+  settings: string;
+  /** What the app tells the plugin. It is in the settings too, above the ones of the project. */
+  env: Record<string, string>;
+}
+
+/** What a session starts with, beside how it starts. */
+export interface Beginning {
+  /** The message of a new conversation. */
+  prompt?: string | undefined;
+  /** What the person chose for this project. */
+  chosen?: ModelChoice;
+  /** The conversation to go on with, as the agent said it last: it can have begun another one by itself. */
+  current?: string | undefined;
+}
+
+export interface Adapter {
+  /** As its own documentation writes it. */
+  name: string;
+  /** Its program, on Windows and on the other systems. */
+  programs: { win32: string[]; other: string[] };
+  /** The line that says its version. Anything else it prints can hold another number. */
+  version: RegExp;
+  /** What the plugin is told of it. */
+  env: Record<string, string>;
+  argumentsOf(files: Files, id: string, isResumed: boolean, beginning?: Beginning): string[];
+}
+
+/**
+ * Three options, and the message that a new conversation starts with. The model and the effort come after them when the
+ * person chose some for this project: otherwise they are the ones of the person, as the permissions always are. What they
+ * opened out of the project is not here: an option for it would load the skills and the agents of that folder, when the
+ * plugin lets the agent read it, and no more.
+ */
+export const claudeCode: Adapter = {
+  name: 'Claude Code',
+  programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
+  version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
+  env: {},
+  argumentsOf({ plugin, settings }, id, isResumed, { prompt, chosen: { model, effort } = {} } = {}) {
+    const chosen = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
+    const start = [isResumed ? '--resume' : '--session-id', id];
+    const own = ['--plugin-dir', plugin, '--settings', settings, ...chosen, ...start];
+    return prompt ? [...own, prompt] : own;
+  },
+};
+
+/** A value as TOML writes it: what a JSON text is made of, but for the names of a table. */
+const toml = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(toml).join(', ')}]`;
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  return `{ ${Object.entries(value)
+    .map(([name, one]) => `${name} = ${toml(one)}`)
+    .join(', ')} }`;
+};
+
+/** One word of a line for a shell. */
+const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+
+/** The events that the plugin has a rule for, and the seconds that each one is given. */
+const events: Record<string, number> = {
+  SessionStart: 30,
+  UserPromptSubmit: 30,
+  PreToolUse: 30,
+  PostToolUse: 30,
+  PermissionRequest: 30,
+  Stop: 60,
+  SubagentStart: 30,
+  SubagentStop: 30,
+  Interrupt: 3,
+  SessionEnd: 3,
+};
+
+/**
+ * Codex, after its documentation (hooks, configuration and command line, read on 2026-12-27). It loads no plugin for one
+ * session: each of its settings is given on its command line instead, and nothing is written in the ones of the person. It
+ * runs these hooks once the person has trusted them, in its own command "/hooks": nothing here does it for them. The models
+ * that they choose in the app are the ones of the other agent: this one works with what it is set to.
+ */
+export const codex: Adapter = {
+  name: 'Codex',
+  programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
+  version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
+  env: { DUMMY_PROOF_AGENT: 'codex' },
+  argumentsOf({ plugin, env }, _id, isResumed, { prompt, current } = {}) {
+    const launcher = join(plugin, 'launcher/run');
+    const command = `${quoted(launcher)} ${quoted(join(plugin, 'dist/hook.mjs'))}`;
+    const hooks = Object.entries(events).map(([event, timeout]) => {
+      // It would keep the half of a long text otherwise, and show its beginning.
+      const more = event === 'SessionStart' ? { additionalContextLimit: 10_000 } : {};
+      return [`hooks.${event}`, [{ hooks: [{ type: 'command', command, timeout, ...more }] }]];
+    });
+    const server = {
+      command: launcher,
+      args: [join(plugin, 'dist/server.mjs')],
+      // A server is given the variables that its settings name, and no other.
+      env_vars: [...Object.keys(env), 'DUMMY_PROOF_AGENT'],
+      // A proof runs the tests of the project: that is longer than a minute.
+      tool_timeout_sec: 3_600,
+      required: true,
+    };
+    const settings = [
+      ...Object.entries(server).map(([name, value]) => [`mcp_servers.dummy_proof.${name}`, value]),
+      ...hooks,
+    ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
+    // It names its conversations by itself: without the name of the last one, another begins.
+    const start = isResumed && current ? ['resume', current] : [];
+    return [...start, ...settings, ...(prompt ? [prompt] : [])];
+  },
+};

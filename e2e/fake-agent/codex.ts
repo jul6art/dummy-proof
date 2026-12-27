@@ -1,0 +1,121 @@
+// Stands in for Codex, after its documentation (hooks, configuration and MCP, read on 2026-12-27). It reads its command line
+// as the real one does, and nothing of the settings of this computer.
+// DUMMY_PROOF_FAKE_AGENT_SCENARIO names a JSON file, a list of steps played in order. Each one prints a line:
+//   { "patch": "*** Begin Patch…" }        has a patch applied, if no hook refuses it. Only the files that it adds are written
+//   { "run": "ls" }                        runs a command, if no hook refuses it
+//   { "call": "prove", "input": {…} }      calls a tool of the server "dummy_proof", if no hook refuses it
+//   { "stop": true }                       ends its turn, if no hook sends it back
+//   { "event": "SessionStart", "with": {} } tells the hooks of anything else
+//   { "tools": true }                      lists the tools of the server
+import { execSync } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { Client, run } from './plugin.ts';
+
+type Json = Record<string, unknown>;
+
+/** A value of its settings: the part of TOML that a command line has. */
+function read(toml: string): unknown {
+  const names = /("(?:[^"\\]|\\.)*")|([\w-]+)\s*=/g;
+  return JSON.parse(toml.replace(names, (_, text, name) => text ?? `"${name}":`));
+}
+
+const settings = new Map<string, unknown>();
+for (const [i, option] of process.argv.entries()) {
+  if (option !== '-c') continue;
+  const [, name = '', value = ''] = /^([^=]+)=(.*)$/s.exec(process.argv[i + 1] ?? '') ?? [];
+  settings.set(name, read(value));
+}
+
+interface Hook {
+  matcher?: string;
+  hooks: { type: string; command: string; timeout?: number }[];
+}
+
+/** Tells its hooks of an event. A refusal says why, and the rest is what they add for the agent. */
+async function tell(event: string, about: Json): Promise<{ refused?: string; context?: string }> {
+  const input = {
+    session_id: 'fake',
+    cwd: process.cwd(),
+    hook_event_name: event,
+    model: 'fake',
+    turn_id: 't-1',
+    ...about,
+  };
+  const outcome: { refused?: string; context?: string } = {};
+  for (const { matcher, hooks } of (settings.get(`hooks.${event}`) ?? []) as Hook[]) {
+    if (matcher && !new RegExp(matcher).test(String(about.tool_name))) continue;
+    for (const { command, timeout = 600 } of hooks) {
+      const how = { cwd: process.cwd(), env: process.env, timeout: timeout * 1_000 };
+      const { printed, errors, code } = await run('/bin/sh', ['-c', command], how, input);
+      if (code === 2) outcome.refused = errors;
+      // It lets the tool go on when a hook fails.
+      if (code !== 0 || !printed) continue;
+      const said = JSON.parse(printed) as Json;
+      const its = Object(said.hookSpecificOutput) as Json;
+      if (its.hookEventName !== undefined && its.hookEventName !== event) throw new Error('another event');
+      if (its.permissionDecision === 'deny') outcome.refused = String(its.permissionDecisionReason);
+      if (said.decision === 'block') outcome.refused = String(said.reason);
+      if (typeof its.additionalContext === 'string') outcome.context = its.additionalContext;
+    }
+  }
+  return outcome;
+}
+
+let client: Client | undefined;
+function server(): Client {
+  const its = (name: string) => settings.get(`mcp_servers.dummy_proof.${name}`);
+  // A server has the variables that its settings name, and what a program needs to start.
+  const names = ['PATH', 'HOME', ...((its('env_vars') ?? []) as string[])];
+  const env = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  client ??= new Client(String(its('command')), its('args') as string[], { cwd: process.cwd(), env });
+  return client;
+}
+
+/** Uses a tool, when no hook refuses it, and tells them what it did. */
+async function use(tool: string, input: Json, does: () => Promise<string>): Promise<string> {
+  const about = { tool_name: tool, tool_use_id: 'u-1', tool_input: input };
+  const { refused } = await tell('PreToolUse', about);
+  if (refused !== undefined) return `refused: ${refused}`;
+  const done = await does();
+  const { context } = await tell('PostToolUse', { ...about, tool_response: done });
+  return context ? `${done}\n${context}` : done;
+}
+
+async function act(step: Json): Promise<string> {
+  const { patch, run: command, call, event } = step;
+  if (typeof patch === 'string')
+    return use('apply_patch', { command: patch }, async () => {
+      for (const [, path = '', body = ''] of patch.matchAll(/^\*\*\* Add File: (.*)\n((?:\+.*\n)*)/gm)) {
+        await mkdir(dirname(resolve(path)), { recursive: true });
+        await writeFile(path, body.replace(/^\+/gm, ''));
+      }
+      return 'done';
+    });
+  if (typeof command === 'string')
+    return use('Bash', { command }, async () => {
+      execSync(command, { stdio: 'ignore' });
+      return 'done';
+    });
+  if (typeof call === 'string') {
+    const input = Object(step.input) as Json;
+    return use(`mcp__dummy_proof__${call}`, input, async () =>
+      JSON.stringify(await server().request('tools/call', { name: call, arguments: input })),
+    );
+  }
+  if (step.tools) return JSON.stringify(await server().request('tools/list', {}));
+  const said = await tell(step.stop ? 'Stop' : String(event), Object(step.with) as Json);
+  if (said.refused !== undefined) return `refused: ${said.refused}`;
+  return said.context ?? (step.stop ? 'stopped' : 'told');
+}
+
+if (process.argv.includes('--version')) {
+  // No real version is 0.0.0.
+  console.log('codex-cli 0.0.0');
+} else {
+  const steps = JSON.parse(
+    await readFile(String(process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO), 'utf8'),
+  ) as Json[];
+  for (const step of steps) console.log(typeof step.say === 'string' ? step.say : await act(step));
+  client?.close();
+}

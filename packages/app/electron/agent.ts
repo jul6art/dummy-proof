@@ -2,6 +2,7 @@ import { type SpawnOptions, spawn } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { type Adapter, claudeCode } from './adapters.ts';
 import type { Agent } from './api.ts';
 
 const longest = 1024 * 1024;
@@ -77,8 +78,12 @@ function runs(file: string, platform: NodeJS.Platform): boolean {
   }
 }
 
-export function findAgent(path: string, platform: NodeJS.Platform): string | undefined {
-  const names = platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'];
+export function findAgent(
+  path: string,
+  platform: NodeJS.Platform,
+  { programs }: Pick<Adapter, 'programs'> = claudeCode,
+): string | undefined {
+  const names = platform === 'win32' ? programs.win32 : programs.other;
   return path
     .split(delimiter)
     .filter(isAbsolute)
@@ -90,10 +95,10 @@ export async function versionOf(
   file: string,
   env: NodeJS.ProcessEnv,
   timeout = 10_000,
+  { version }: Pick<Adapter, 'version'> = claudeCode,
 ): Promise<string | undefined> {
   const printed = await outputOf(file, ['--version'], { env, timeout });
-  // As its documentation writes it. Anything else it prints can hold another number.
-  return printed?.match(/^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m)?.[1];
+  return printed?.match(version)?.[1];
 }
 
 /** Its own environment, with the shell of the account when nothing names it. */
@@ -110,20 +115,21 @@ function own(): NodeJS.ProcessEnv {
 export interface Installed {
   file: string;
   env: NodeJS.ProcessEnv;
+  adapter: Adapter;
 }
 
 /** What the programs of the person find when they start them by themselves. */
 export const environmentHere = (): Promise<NodeJS.ProcessEnv> => loginEnvironment(own(), process.platform);
 
 /** Looks for the agent. Its sign-in and its files are none of the app's business. */
-export async function locateAgent(): Promise<Installed | undefined> {
+export async function locateAgent(adapter: Adapter = claudeCode): Promise<Installed | undefined> {
   const env = await environmentHere();
-  const file = findAgent(pathOf(env), process.platform);
-  return file ? { file, env } : undefined;
+  const file = findAgent(pathOf(env), process.platform, adapter);
+  return file ? { file, env, adapter } : undefined;
 }
 
 export async function describeAgent(installed: Installed | undefined): Promise<Agent> {
   if (!installed) return { found: false };
-  const version = await versionOf(installed.file, installed.env);
+  const version = await versionOf(installed.file, installed.env, undefined, installed.adapter);
   return version ? { found: true, version } : { found: true };
 }

@@ -28,14 +28,87 @@ export interface Outcome {
 
 type Json = Record<string, unknown>;
 
+interface How {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  timeout?: number;
+}
+
+/** Runs the program of a hook on what it is told, and reads all that it says. */
+export async function run(
+  command: string,
+  args: string[],
+  how: How,
+  input: object,
+): Promise<{ printed: string; errors: string; code: number | null }> {
+  const child = spawn(command, args, { ...how, stdio: 'pipe' });
+  child.stdin.on('error', () => {});
+  child.stdin.end(JSON.stringify(input));
+  const exit = new Promise<number | null>((done) => {
+    child.on('error', () => done(null));
+    child.on('close', done);
+  });
+  const read = async (stream: Readable) => (await stream.setEncoding('utf8').toArray()).join('');
+  const [printed, errors, code] = await Promise.all([read(child.stdout), read(child.stderr), exit]);
+  return { printed, errors, code };
+}
+
+/** What an agent is for a server of tools, on its standard streams. */
+export class Client {
+  readonly #server: ChildProcessByStdio<Writable, Readable, null>;
+  readonly #waiting = new Map<number, (message: Json) => void>();
+  readonly #greeting: Promise<unknown>;
+  #requests = 0;
+
+  constructor(command: string, args: string[], how: How) {
+    this.#server = spawn(command, args, { ...how, stdio: ['pipe', 'pipe', 'inherit'] });
+    let left = '';
+    this.#server.stdout.setEncoding('utf8').on('data', (chunk) => {
+      const lines = (left + chunk).split('\n');
+      left = lines.pop() ?? '';
+      for (const line of lines) {
+        const message = JSON.parse(line) as Json;
+        this.#waiting.get(message.id as number)?.(message);
+      }
+    });
+    this.#greeting = this.#greet();
+  }
+
+  #send(message: object): void {
+    this.#server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  }
+
+  #ask(method: string, params: object): Promise<unknown> {
+    const id = ++this.#requests;
+    return new Promise((done, fail) => {
+      this.#waiting.set(id, ({ result, error }) =>
+        error ? fail(new Error(String(Object(error).message))) : done(result),
+      );
+      this.#send({ id, method, params });
+    });
+  }
+
+  async #greet(): Promise<void> {
+    const clientInfo = { name: 'fake-agent', version: '0.0.0' };
+    await this.#ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo });
+    this.#send({ method: 'notifications/initialized' });
+  }
+
+  async request(method: string, params: object): Promise<unknown> {
+    await this.#greeting;
+    return this.#ask(method, params);
+  }
+
+  close(): void {
+    this.#server.stdin.end();
+  }
+}
+
 export class Plugin {
   readonly #folder: string;
   readonly #project: string;
   readonly #hooks: Hooks;
-  #server: ChildProcessByStdio<Writable, Readable, null> | undefined;
-  #greeting: Promise<unknown> | undefined;
-  readonly #waiting = new Map<number, (message: Json) => void>();
-  #requests = 0;
+  #server: Client | undefined;
 
   constructor(folder: string, project: string) {
     this.#folder = folder;
@@ -68,20 +141,13 @@ export class Plugin {
   }
 
   async #run(hook: Hook, event: string, input: object): Promise<Outcome> {
-    const child = spawn(this.#resolve(hook.command), hook.args.map(this.#resolve), {
+    const how = {
       cwd: this.#project,
       env: this.#environment(),
-      stdio: 'pipe',
       timeout: (hook.timeout ?? 600) * 1_000,
-    });
-    child.stdin.on('error', () => {});
-    child.stdin.end(JSON.stringify(input));
-    const exit = new Promise<number | null>((done) => {
-      child.on('error', () => done(null));
-      child.on('close', done);
-    });
-    const read = async (stream: Readable) => (await stream.setEncoding('utf8').toArray()).join('');
-    const [printed, errors, code] = await Promise.all([read(child.stdout), read(child.stderr), exit]);
+    };
+    const args = hook.args.map(this.#resolve);
+    const { printed, errors, code } = await run(this.#resolve(hook.command), args, how, input);
     if (code === 2) return { refused: errors };
     try {
       if (code !== 0) throw new Error(errors);
@@ -101,7 +167,7 @@ export class Plugin {
     }
   }
 
-  #start(): ChildProcessByStdio<Writable, Readable, null> {
+  #start(): Client {
     const { state } = this.#read('.mcp.json').mcpServers as Record<
       string,
       { command: string; args: string[]; env: Record<string, string> }
@@ -110,52 +176,19 @@ export class Plugin {
     const env = Object.fromEntries(
       Object.entries(state.env).map(([name, value]) => [name, this.#resolve(value)]),
     );
-    const server = spawn(this.#resolve(state.command), state.args.map(this.#resolve), {
+    return new Client(this.#resolve(state.command), state.args.map(this.#resolve), {
       cwd: this.#project,
       env: { ...this.#environment(), ...env },
-      stdio: ['pipe', 'pipe', 'inherit'],
     });
-    let left = '';
-    server.stdout.setEncoding('utf8').on('data', (chunk) => {
-      const lines = (left + chunk).split('\n');
-      left = lines.pop() ?? '';
-      for (const line of lines) {
-        const message = JSON.parse(line) as Json;
-        this.#waiting.get(message.id as number)?.(message);
-      }
-    });
-    return server;
-  }
-
-  #send(message: object): void {
-    this.#server?.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-  }
-
-  #ask(method: string, params: object): Promise<unknown> {
-    const id = ++this.#requests;
-    return new Promise((done, fail) => {
-      this.#waiting.set(id, ({ result, error }) =>
-        error ? fail(new Error(String(Object(error).message))) : done(result),
-      );
-      this.#send({ id, method, params });
-    });
-  }
-
-  async #greet(): Promise<void> {
-    this.#server = this.#start();
-    const clientInfo = { name: 'fake-agent', version: '0.0.0' };
-    await this.#ask('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo });
-    this.#send({ method: 'notifications/initialized' });
   }
 
   /** Asks the server of the plugin, started at the first request. */
   async request(method: string, params: object): Promise<unknown> {
-    this.#greeting ??= this.#greet();
-    await this.#greeting;
-    return this.#ask(method, params);
+    this.#server ??= this.#start();
+    return this.#server.request(method, params);
   }
 
   close(): void {
-    this.#server?.stdin.end();
+    this.#server?.close();
   }
 }

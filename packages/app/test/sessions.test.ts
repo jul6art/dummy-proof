@@ -4,23 +4,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { claudeCode } from '../electron/adapters.ts';
 import type { SessionEvent } from '../electron/api.ts';
-import {
-  argumentsOf,
-  asPaste,
-  checkKeys,
-  checkSize,
-  checkText,
-  endOf,
-  Sessions,
-} from '../electron/sessions.ts';
+import { asPaste, checkKeys, checkSize, checkText, endOf, Sessions } from '../electron/sessions.ts';
+
+const { argumentsOf } = claudeCode;
 
 describe('the command of a session', () => {
   const files = { plugin: '/app/plugin', settings: '/data/session.json' };
 
   it('is the agent with three options, and no other', () => {
     for (const nothing of [undefined, {}, { chosen: {} }])
-      expect(argumentsOf(files, 'some-id', false, nothing)).toEqual([
+      expect(argumentsOf({ ...files, env: {} }, 'some-id', false, nothing)).toEqual([
         '--plugin-dir',
         '/app/plugin',
         '--settings',
@@ -32,8 +27,8 @@ describe('the command of a session', () => {
 
   it('has the model and the effort that the person chose, and nothing more than what they chose', () => {
     const added = (chosen: ModelChoice, isResumed = false) => {
-      const all = argumentsOf(files, 'some-id', isResumed, { chosen, prompt: 'Go' });
-      const usual = argumentsOf(files, 'some-id', isResumed, { prompt: 'Go' });
+      const all = argumentsOf({ ...files, env: {} }, 'some-id', isResumed, { chosen, prompt: 'Go' });
+      const usual = argumentsOf({ ...files, env: {} }, 'some-id', isResumed, { prompt: 'Go' });
       expect([...all.slice(0, 4), ...all.slice(-3)]).toEqual(usual);
       return all.slice(4, -3);
     };
@@ -50,14 +45,14 @@ describe('the command of a session', () => {
   });
 
   it('begins with a message, and what the person opened is for the plugin to let it read', () => {
-    const all = argumentsOf(files, 'some-id', false, { prompt: '/dummy-proof:kickoff' });
+    const all = argumentsOf({ ...files, env: {} }, 'some-id', false, { prompt: '/dummy-proof:kickoff' });
     // It is a message, and not the value of an option.
     expect(all.slice(-3)).toEqual(['--session-id', 'some-id', '/dummy-proof:kickoff']);
     expect(all).toHaveLength(7);
   });
 
   it('asks for the same conversation when it is resumed', () => {
-    expect(argumentsOf(files, 'some-id', true).slice(4)).toEqual(['--resume', 'some-id']);
+    expect(argumentsOf({ ...files, env: {} }, 'some-id', true).slice(4)).toEqual(['--resume', 'some-id']);
   });
 });
 
@@ -123,6 +118,7 @@ describe('the sessions', () => {
       ),
     ),
     env: { ...process.env, DUMMY_PROOF_NODE: process.execPath },
+    adapter: claudeCode,
   };
   const size = { columns: 100, rows: 30 };
   let folders: string[];

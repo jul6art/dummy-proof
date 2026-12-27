@@ -1,0 +1,163 @@
+// Codex, as the app starts it: the fake one reads its command line, and the hooks and the server of the plugin answer it.
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type BoxTemplate, createProject, type Project } from '@dummy-proof/engine';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type Adapter, type Beginning, claudeCode, codex } from '../electron/adapters.ts';
+import { findAgent, versionOf } from '../electron/agent.ts';
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const fakes = new Map<Adapter, string>([
+  [claudeCode, here('../../../e2e/fake-agent/agent.ts')],
+  [codex, here('../../../e2e/fake-agent/codex.ts')],
+]);
+const box = (id: string): BoxTemplate => ({
+  id,
+  label: { en: `The box ${id}`, fr: `La case ${id}` },
+  expects: { type: 'file', path: `docs/${id}.md` },
+});
+
+let work: string;
+let project: Project;
+beforeEach(async () => {
+  work = realpathSync(mkdtempSync(join(tmpdir(), "the agent's-")));
+  const root = join(work, 'clinic');
+  mkdirSync(root);
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  project = await createProject(root, { documents: 'repository', checklist: [box('history'), box('sheet')] });
+});
+afterEach(() => rmSync(work, { recursive: true, force: true }));
+
+/** Has a fake agent do these things, started as the app starts the real one. One line for each. */
+function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): string[] {
+  const env = {
+    DUMMY_PROOF_RUNTIME: process.execPath,
+    DUMMY_PROOF_AGREEMENTS: join(work, 'agreements.json'),
+  };
+  // The app of the person can be in a folder whose name has a space.
+  const files = { plugin: here('../../plugin'), settings: join(work, 'session.json'), env };
+  writeFileSync(files.settings, JSON.stringify({ env }));
+  const scenario = join(work, 'scenario.json');
+  writeFileSync(scenario, JSON.stringify(steps.flatMap((step) => [step, { say: '\u001e' }])));
+  const args = adapter.argumentsOf(files, 's-1', false, beginning);
+  const { stdout, stderr, status } = spawnSync(process.execPath, [fakes.get(adapter) ?? '', ...args], {
+    cwd: project.root,
+    encoding: 'utf8',
+    env: { ...process.env, ...env, ...adapter.env, DUMMY_PROOF_FAKE_AGENT_SCENARIO: scenario },
+  });
+  if (status !== 0) throw new Error(stderr);
+  return stdout
+    .split('\u001e\n')
+    .slice(0, -1)
+    .map((said) => said.trimEnd());
+}
+const patch = (path: string, ...lines: string[]) =>
+  `*** Begin Patch\n*** Add File: ${path}\n${lines.map((line) => `+${line}\n`).join('')}*** End Patch`;
+
+describe.skipIf(process.platform === 'win32')('Codex', () => {
+  it('writes nothing out of its stage, and does not stop with an empty box', () => {
+    const said = play(codex, [
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { patch: patch('src/slots.js', 'export {};') },
+      { run: 'touch .dummy-proof/state.json' },
+      { patch: patch('docs/history.md', '# The idea', 'A clinic') },
+      { stop: true },
+    ]);
+    expect(said[0]).toContain('Dummy-Proof leads this project through eight stages');
+    expect(said[0]).toMatch(/The file \S.*\/skills\/kickoff\/SKILL\.md leads this stage\./);
+    expect(said[1]).toMatch(/^refused: "src\/slots\.js" is not written now/);
+    expect(existsSync(join(project.root, 'src'))).toBe(false);
+    expect(said[2]).toMatch(/^refused: \.dummy-proof\/ belongs to the engine/);
+    expect(said[3]).toBe('done');
+    expect(readFileSync(join(project.root, 'docs/history.md'), 'utf8')).toBe('# The idea\nA clinic\n');
+    expect(said[4]).toMatch(/^refused: [\s\S]*- history: /);
+  });
+
+  it('is told of what a command left where the stage writes nothing', () => {
+    const [, said = ''] = play(codex, [
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { run: 'mkdir src && touch src/a.js' },
+    ]);
+    expect(said).toMatch(/^done\n[\s\S]*\["src\/a\.js"\]/);
+  });
+
+  it('has the same answers of the same server as the other agent', () => {
+    const steps = [
+      { tools: true },
+      { call: 'prove', input: { box: 'history' } },
+      { call: 'prove', input: { box: 'nothing' } },
+      { call: 'kit' },
+      { call: 'readings' },
+    ];
+    const [theirs, others] = [play(claudeCode, steps), play(codex, steps)];
+    const plain = (said: string[]) => said.map((one) => one.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'at'));
+    expect(plain(others)).toEqual(plain(theirs));
+    expect(theirs[0]).toContain('"name":"prove"');
+    expect(theirs[1]).toContain('no-file');
+  });
+});
+
+describe('the command line of Codex', () => {
+  const files = {
+    plugin: '/app/plugin',
+    settings: '/data/session.json',
+    env: { DUMMY_PROOF_RUNTIME: '/app/run' },
+  };
+  const settingsIn = (args: string[]) =>
+    args.flatMap((one, i) => (args[i - 1] === '-c' ? [one.slice(0, one.indexOf('='))] : []));
+
+  it('gives it the server and the hooks for this session, and touches nothing of what the person has set', () => {
+    const args = codex.argumentsOf(files, 'some-id', false);
+    expect(args.filter((_, i) => i % 2 === 0)).toEqual(args.map(() => '-c').slice(args.length / 2));
+    const names = settingsIn(args);
+    expect(names.every((name) => /^(mcp_servers\.dummy_proof|hooks)\./.test(name))).toBe(true);
+    expect(names).toEqual(expect.arrayContaining(['hooks.PreToolUse', 'hooks.Stop']));
+    expect(args).toContain('mcp_servers.dummy_proof.env_vars=["DUMMY_PROOF_RUNTIME", "DUMMY_PROOF_AGENT"]');
+    // Its permissions, its sandbox and its trust in the hooks are for the person.
+    expect(args.join(' ')).not.toMatch(/dangerously|yolo|bypass|trust|sandbox|approval|api_key|token|auth/i);
+  });
+
+  it('has the conversation that it says and the message, and no model of the other agent', () => {
+    const usual = codex.argumentsOf(files, 'some-id', false);
+    const chosen = { model: 'opus', effort: 'high' } as const;
+    expect(codex.argumentsOf(files, 'some-id', false, { chosen, prompt: 'Go' })).toEqual([...usual, 'Go']);
+    // The name that the app gave it is none of its own.
+    expect(codex.argumentsOf(files, 'some-id', true)).toEqual(usual);
+    expect(codex.argumentsOf(files, 'some-id', true, { current: 'its-own' })).toEqual([
+      'resume',
+      'its-own',
+      ...usual,
+    ]);
+  });
+});
+
+it.skipIf(process.platform === 'win32')(
+  'is found by its own name, with its own words for its version',
+  async () => {
+    const bin = join(work, 'bin');
+    mkdirSync(bin);
+    for (const [name, says] of [
+      ['claude', '2.1.7 (Claude Code)'],
+      ['codex', 'codex-cli 0.150.1'],
+    ] as const) {
+      writeFileSync(join(bin, name), `#!/bin/sh\necho "${says}"\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+    expect(findAgent(bin, 'darwin', codex)).toBe(join(bin, 'codex'));
+    expect(findAgent(bin, 'win32', codex)).toBeUndefined();
+    expect(await versionOf(join(bin, 'codex'), {}, undefined, codex)).toBe('0.150.1');
+    expect(await versionOf(join(bin, 'claude'), {}, undefined, codex)).toBeUndefined();
+  },
+);
