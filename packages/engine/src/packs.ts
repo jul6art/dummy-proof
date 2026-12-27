@@ -354,8 +354,11 @@ export function commandsOf(pack: Pack): { box: string; command: string[] }[] {
   const all = [pack, ...Object.values(pack.gates)];
   return all
     .flatMap(({ stages, batch }) => [...stages.flat(), ...batch])
-    .flatMap(({ id, expects }) =>
-      'command' in expects && expects.command ? [{ box: id, command: expects.command }] : [],
+    .flatMap(({ id, expects, adopted }) =>
+      // The box has another proof in a project that had code: the person does not know yet which one it will be.
+      [expects, ...(adopted ? [adopted.expects] : [])].flatMap((its) =>
+        'command' in its && its.command ? [{ box: id, command: its.command }] : [],
+      ),
     );
 }
 

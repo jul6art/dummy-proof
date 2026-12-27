@@ -55,6 +55,17 @@ describe('a pack', () => {
     ]);
   });
 
+  it('says every program that it runs, the ones for a project that had code included', async () => {
+    const adopted = { label, expects: { type: 'command', command: ['node', 'there.mjs'], prints: 'ok' } };
+    const quiet = { id: 'said', label, expects: { type: 'signature' }, adopted };
+    const trial = await readPack(await pack({ 'batch.yaml': { boxes: [quiet, { ...audit, adopted }] } }));
+    expect(commandsOf(trial)).toEqual([
+      { box: 'said', command: ['node', 'there.mjs'] },
+      { box: 'audit', command: ['node', 'audit.mjs'] },
+      { box: 'audit', command: ['node', 'there.mjs'] },
+    ]);
+  });
+
   it.each([
     ['format 2', { 'pack.yaml': { ...about, format: 2 } }, 'newer', 'format 2'],
     ['no format', { 'pack.yaml': { name: 'trial' } }, 'damaged', 'its format'],
