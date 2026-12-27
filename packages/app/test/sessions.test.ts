@@ -326,6 +326,16 @@ describe('the sessions', () => {
     expect(sessions.open).toEqual([]);
   });
 
+  it('say the end of the one that stayed, when it leaves after all', async () => {
+    const [path = ''] = folders;
+    sessions.start(path, 'open', size, agent);
+    await until('ready');
+    // No time to leave: the next one does not start over it.
+    await sessions.replace(path, 'resume', agent, async () => ({}), 0);
+    await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 5_000 });
+    expect(sessions.open).toEqual([]);
+  });
+
   it('refuse what is meant for a project that has none', () => {
     for (const act of [
       () => sessions.type('/nowhere', 'a'),

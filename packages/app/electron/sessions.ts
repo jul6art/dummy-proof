@@ -171,6 +171,8 @@ export class Sessions {
       this.say({ path, data: blank });
       this.start(path, how, size, agent, beginning);
     } finally {
+      // The one that has not left yet is still theirs, and its end is one.
+      delete session.isReplaced;
       // It could not start, or the app is leaving: the person sees that there is none.
       if (!this.sessions.get(path)?.terminal) this.say({ path, ended: true });
     }
