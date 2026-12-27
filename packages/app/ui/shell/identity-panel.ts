@@ -90,14 +90,17 @@ import { Workbench } from './workbench';
                   @if (options(); as options) {
                     <dp-choices [label]="row.label" [options]="options" [(value)]="words" />
                   } @else if (row.field === 'packs' && sheet.packs.length > 0) {
-                    @for (pack of sheet.packs; track pack.name) {
-                      <dp-toggle
-                        [label]="shown('packs', pack.name)"
-                        [hint]="aboutPack(pack.description)"
-                        [on]="names().includes(pack.name)"
-                        (onChange)="takePack(pack.name, $event)"
-                      />
-                    }
+                    <fieldset class="choices">
+                      <legend class="field-label">{{ row.label }}</legend>
+                      @for (pack of sheet.packs; track pack.name) {
+                        <dp-toggle
+                          [label]="shown('packs', pack.name)"
+                          [hint]="aboutPack(pack.description)"
+                          [on]="names().includes(pack.name)"
+                          (onChange)="takePack(pack.name, $event)"
+                        />
+                      }
+                    </fieldset>
                   } @else {
                     <dp-field [label]="row.label" [(value)]="words" />
                   }

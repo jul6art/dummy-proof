@@ -1121,13 +1121,15 @@ button.project {
   gap: 8px;
 }
 
-.work-side.work-long {
+.work-side.work-long,
+.work-side:has(.identity-rows) {
   flex-basis: 300px;
 }
 
 /* Beside the terminal, a long panel scrolls: it does not push the buttons of the session out of the window. */
 @media (min-width: 1100px) {
-  .work-side.work-long {
+  .work-side.work-long,
+  .work-side:has(.identity-rows) {
     overflow-y: auto;
     contain: size;
   }

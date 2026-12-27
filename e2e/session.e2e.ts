@@ -4152,3 +4152,62 @@ for (const [theme, language] of [
     await quit(again);
   });
 }
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the pack of a stack is taken with what is usual for it: ${theme}, ${language}`, async () => {
+    const said = (en: string, fr: string) => (language === 'fr' ? fr : en);
+    const { root } = await kickoff('packed');
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'packed').click();
+    const panel = window.locator('dp-identity-panel');
+    const row = (field: string) => panel.locator(`[data-field="${field}"]`);
+    await expect(row('packs')).toBeVisible();
+    await expect(row('testCommand')).toHaveCount(0);
+    await row('packs').click();
+    const pack = panel.getByRole('switch', { name: 'web-typescript' });
+    await expect(panel).toContainText(said('with Node, Vitest and Biome', 'avec Node, Vitest et Biome'));
+    await pack.press('Space');
+    await expect(pack).toBeChecked();
+    await expect(panel.getByRole('group', { name: said('Packs', 'Paquets') })).toBeVisible();
+    await window.screenshot({ path: test.info().outputPath(`pack-${theme}.png`), scale: 'css' });
+    await panel.getByRole('button', { name: said('Save', 'Enregistrer') }).click();
+    await expect(row('packs')).toContainText('core, web-typescript');
+    // It is said, and it is not taken.
+    await expect(row('testCommand')).toContainText('npm test');
+    await expect(row('testCommand')).toContainText(said('to answer', 'à répondre'));
+    const sheet = () => readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
+    expect(await sheet()).not.toContain('npm');
+    await row('testCommand').scrollIntoViewIfNeeded();
+    await window.screenshot({ path: test.info().outputPath(`offered-${theme}.png`), scale: 'css' });
+    await quit(app);
+
+    // Later, as long as something of it waits, it is there beside the specs, and nothing else of the sheet is.
+    const later = test.info().outputPath('later');
+    await mkdir(later);
+    await planning(later);
+    await appendFile(join(later, '.dummy-proof/project.yaml'), 'packs: [core, web-typescript]\n');
+    const again = await launch(data(), { settings: { theme, language } });
+    const back = await again.firstWindow();
+    await back.setViewportSize({ width: 1440, height: 900 });
+    await project(back, 'clinic').click();
+    const stack = back.locator('dp-identity-panel');
+    await expect(stack.getByRole('heading')).toHaveText(
+      said('What is usual for your stack', 'Ce qui est habituel pour votre stack'),
+    );
+    await expect(stack.locator('.identity-row')).toHaveCount(7);
+    // However long it is, the buttons of the session stay in the window.
+    await expect(back.getByRole('button', { name: said('Stop', 'Arrêter') })).toBeInViewport({
+      ratio: 1,
+    });
+    await back.screenshot({ path: test.info().outputPath(`stack-${theme}.png`), scale: 'css' });
+    await stack.getByRole('button', { name: said('Take what is usual', "Prendre l'habituel") }).click();
+    await expect(stack.locator('dp-card')).toHaveCount(0);
+    expect(await readFile(join(later, '.dummy-proof/project.yaml'), 'utf8')).toContain('npm');
+    await quit(again);
+  });
+}
