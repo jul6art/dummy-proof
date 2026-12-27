@@ -451,6 +451,11 @@ describe('the frank look at a project that is made for others', () => {
       // Nobody else can read what is on this computer, and a number is no site.
       [sources3.replace(/\w+:\/\/\w+\.example/g, 'http://localhost:3000'), 0],
       [sources3.replace(/\w+:\/\/\w+\.example/g, 'https://1'), 0],
+      [sources3.replace(/\w+:\/\/\w+\.example/g, 'https://nas.local'), 0],
+      // A line of a list has a space after its mark.
+      [sources3.replaceAll('- ', '-'), 0],
+      // A comment that begins after a block of code is one.
+      [`\`\`\`html\n<p>\n\`\`\`\n<!--\n${sources3}`, 0],
     ];
     for (const [said, named] of without) {
       await write(project, market, `${text}\n${said}\n`);
@@ -470,8 +475,9 @@ describe('the frank look at a project that is made for others', () => {
     const pages = letters.map((one) => `- https://en.wiki.example/wiki/Name_(${one}) 2026-12-27`).join('\n');
     // What is written as code opens no comment.
     const code = `A comment begins with \`<!--\`.\n\n${sources3}`;
+    const block = `\`\`\`html\n<!-- it goes on\n\`\`\`\n\n${sources3}`;
     const list = sources3.replaceAll('- ', '  * ');
-    for (const said of [sources3, beside, list, numbered, table, quoted, pages, code]) {
+    for (const said of [sources3, beside, list, numbered, table, quoted, pages, code, block]) {
       await write(project, market, `${text}\n${said}\n`);
       expect(await reasonOf(project, 'market-sources'), said).toBe('passed');
     }

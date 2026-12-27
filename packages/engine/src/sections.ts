@@ -15,7 +15,10 @@ export const titleOf = (title: string): string =>
 
 /** Nobody reads a comment. What is written as code, on a line, opens none. */
 const withoutComments = (text: string): string =>
-  text.replace(/(?<!`)(`+)(?!`)[^`\n]+\1|<!--[\s\S]*?(?:-->|$)/g, (one) => (one.startsWith('`') ? one : ''));
+  text.replace(
+    /(?<=^|\n) {0,3}(`{3,}(?![^\n]*`)|~{3,})[\s\S]*?(?:\n {0,3}\1[^\n]*|$)|(?<!`)(`+)(?!`)[^`\n]+\2|<!--[\s\S]*?(?:-->|$)/g,
+    (one) => (one.startsWith('<!--') ? '' : one),
+  );
 
 /** The titles of a document, and whether something is written under each one. A comment is nothing: nobody reads it. */
 function sectionsOf(text: string): Map<string, boolean> {
@@ -51,11 +54,15 @@ export function sectionsMissing(text: string, wanted: Record<string, string>[]):
 /** An address ends where the text around it goes on. A page can have a name in parentheses. */
 const addresses = /https?:\/\/(?:[^\s<>()[\]|,;"'`]|\([^\s<>()[\]|,;"'`]*\))+/gi;
 
-/** The page of an address, whatever it is written with. Nothing for this computer, or for what is no name of a site. */
+/**
+ * The page of an address, whatever it is written with. Nothing for this computer or its network, or for
+ * what is no name of a site.
+ */
 function pageOf(address: string): string | undefined {
   if (!URL.canParse(address)) return undefined;
   const at = new URL(address.replace(/[.:!?]+$/, ''));
-  if (!/\.[a-z][a-z\d-]*$/.test(at.hostname)) return undefined;
+  if (!/\.[a-z][a-z\d-]*$/.test(at.hostname) || /\.(local|internal|test|invalid)$/.test(at.hostname))
+    return undefined;
   for (const name of [...at.searchParams.keys()]) if (name.startsWith('utm_')) at.searchParams.delete(name);
   return `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/+$/, '')}${at.search}`;
 }
@@ -75,7 +82,7 @@ const isPast = (day: string): boolean => {
 export function sourcesIn(text: string): number {
   const found = new Set<string>();
   for (const line of withoutComments(text).split(/\r?\n/)) {
-    if (!/^[\s>]*([-*+]|\d+[.)]|\|)\s*\S/.test(line)) continue;
+    if (!/^[\s>]*(([-*+]|\d+[.)])\s|\|)\s*\S/.test(line)) continue;
     // A day in an address is the one of the page.
     if (!line.replace(addresses, ' ').match(days)?.some(isPast)) continue;
     const other = line
