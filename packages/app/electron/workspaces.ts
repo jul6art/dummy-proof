@@ -810,7 +810,7 @@ export class Workspaces {
       if (!command) return;
       const questions = asked.waiting.filter((one) => 'question' in one).length;
       const said = { project: this.nameOf(path), text: awayText(this.language(), questions) };
-      const isSent = await tellAway(project, command, said, await this.environment()).catch(() => false);
+      const isSent = await tellAway(command, said, await this.environment()).catch(() => false);
       if (isSent) this.unsent.delete(path);
       else this.unsent.add(path);
       this.changed(path);

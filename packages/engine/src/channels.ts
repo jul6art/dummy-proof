@@ -1,8 +1,8 @@
 // How the person is told, away from this computer, that something waits for them. A pack brings the program, and the person
 // chooses it: the service that it speaks to is theirs.
+import { homedir } from 'node:os';
 import { isCommand } from './forms.ts';
 import type { Pack } from './packs.ts';
-import type { Project } from './project.ts';
 import { run } from './run.ts';
 
 export interface Channel {
@@ -17,18 +17,33 @@ export type Channels = Record<string, Channel>;
 export const channelsIn = (packs: Pick<Pack, 'channels'>[]): Channels =>
   Object.assign({}, ...[...packs].reverse().map(({ channels }) => channels));
 
+/** What runs a text that it is given, and the options that give it one. */
+const interpreters =
+  /(^|[\\/])((ba|z|da|k|fi|c|tc)?sh|cmd|powershell|pwsh|node|deno|bun|python[\d.]*|ruby|perl|php|osascript)(\.exe)?$/i;
+/** After such an option, these ones run all that follows. */
+const joiners = /(^|[\\/])(cmd|powershell|pwsh)(\.exe)?$/i;
+const reads = /^(-\w*[cer]|--(eval|print|command)|\/[ck]|-(encoded)?command)$/i;
+
+/** Whether a blank would be a part of a program, and not one of its arguments. */
+const isRead = (command: string[]): boolean =>
+  command.some((part) => interpreters.test(part)) &&
+  command.some((part, i) => {
+    const before = command.slice(0, i);
+    const isJoined = command.some((one) => joiners.test(one)) && before.some((one) => reads.test(one));
+    return part.includes('{') && (isJoined || reads.test(before.at(-1) ?? ''));
+  });
+
 const blank = /\{([^{}]*)\}/g;
 
 /** A program that the pack names, and that is given both. */
 export const isChannel = (command: unknown): command is string[] => {
-  if (!isCommand(command) || command[0]?.includes('{')) return false;
+  if (!isCommand(command) || command[0]?.includes('{') || isRead(command)) return false;
   const names = command.slice(1).flatMap((part) => [...part.matchAll(blank)].map(([, name]) => name));
   return names.includes('text') && names.includes('project') && new Set(names).size === 2;
 };
 
 /** Tells the person. It says whether the program did it, and nothing is kept of what it printed. */
 export async function tellAway(
-  { root }: Pick<Project, 'root'>,
   command: string[],
   said: { project: string; text: string },
   env: NodeJS.ProcessEnv,
@@ -40,6 +55,7 @@ export async function tellAway(
       return at === 0 ? words.replace(/^-+/, '') : words;
     });
   const [program = '', ...args] = command;
-  const { exitCode } = await run(root, [program, ...args.map(fill)], { env, minutes: 1, isQuiet: true });
+  // Out of the project: its own settings could send the program somewhere else.
+  const { exitCode } = await run(homedir(), [program, ...args.map(fill)], { env, minutes: 1, isQuiet: true });
   return exitCode === 0;
 }
