@@ -1,0 +1,143 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  type Log,
+  logsOf,
+  logText,
+  note,
+  noteBeside,
+  noteWords,
+  type Project,
+  prove,
+} from '@dummy-proof/engine';
+import { expect, it } from 'vitest';
+import { repository, script } from './helpers/repository.ts';
+
+/** It says one line, then waits for a file before it says the other one. */
+const talks = `
+const { existsSync } = require('node:fs');
+console.log('\\u001b[31mfirst\\u001b[0m <b>line</b>');
+const clock = setInterval(() => { if (existsSync('out/go')) { clearInterval(clock); console.log('last line'); } }, 20);`;
+const start = () =>
+  repository({
+    tests: { type: 'command', command: script(talks), prints: 'last line' },
+    lint: { type: 'command', command: script('console.log("no")'), prints: 'yes' },
+    brief: { type: 'file', path: 'brief.md' },
+  });
+
+const at = { stage: 0 };
+const inShort = (logs: Log[]) => logs.map(({ kind, name, state }) => [kind, name, state]);
+const seen = (project: Project, hasAgent = true) => logsOf(project, { hasAgent });
+
+const textOf = async (project: Project, one?: Log) => one && logText(project, one);
+
+it('has what a proof prints while it runs, then how it ended', async () => {
+  const project = await start();
+  expect(await seen(project)).toEqual([]);
+  const run = prove(project, at, 'tests');
+  let one: Log | undefined;
+  await expect
+    .poll(async () => {
+      [one] = await seen(project);
+      return one && (await logText(project, one));
+    })
+    .toBe('\u001b[31mfirst\u001b[0m <b>line</b>\n');
+  expect(one).toMatchObject({ kind: 'proof', state: 'running', place: at, box: { id: 'tests' } });
+  expect(Date.now() - Date.parse(one?.at ?? '')).toBeLessThan(10_000);
+  await mkdir(join(project.root, 'out'), { recursive: true });
+  await writeFile(join(project.root, 'out/go'), '');
+  await run;
+  await prove(project, at, 'lint');
+  // One that runs nothing has no log.
+  await writeFile(join(project.root, 'brief.md'), 'A clinic');
+  await prove(project, at, 'brief');
+  const [lint, tests, ...others] = await seen(project);
+  expect(others).toEqual([]);
+  expect(lint).toMatchObject({ state: 'failed', box: { id: 'lint', last: { reason: 'not-printed' } } });
+  expect(tests).toMatchObject({ state: 'passed', box: { id: 'tests', status: 'ticked' } });
+  expect(await textOf(project, tests)).toMatch(/first.*\nlast line\n$/s);
+  expect(await textOf(project, lint)).toBe('no\n');
+  // Again: it is there once, as it is now.
+  await prove(project, at, 'tests');
+  expect((await seen(project)).map(({ box }) => box?.id)).toEqual(['tests', 'lint']);
+});
+
+it('has the agents of the agent, from their start to their end', async () => {
+  const project = await start();
+  await note(project, 'start');
+  await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-1' });
+  await note(project, 'SubagentStart', { agent: 'Explore', id: 'a-2' });
+  expect(inShort(await seen(project))).toEqual([
+    ['agent', 'Explore', 'running'],
+    ['agent', 'dummy-proof:quality', 'running'],
+  ]);
+  await noteWords(project, 'a-1', '7 points, 1 finding');
+  await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
+  const [explore, quality] = await seen(project);
+  expect(quality).toMatchObject({ state: 'over', ended: expect.any(String) });
+  expect(await textOf(project, quality)).toBe('7 points, 1 finding');
+  expect(await textOf(project, explore)).toBeUndefined();
+  // What it said is not in the journal, that says only what happened.
+  expect(await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8')).not.toContain('finding');
+
+  // Nobody said that it ended, and the agent has nothing beside it any more.
+  await noteBeside(project, []);
+  expect(inShort(await seen(project))[0]).toEqual(['agent', 'Explore', 'lost']);
+  // One that goes on again is not over.
+  await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-1' });
+  expect(inShort(await seen(project))[0]).toEqual(['agent', 'dummy-proof:quality', 'running']);
+  // The agent is not there any more, and nothing goes on without it.
+  expect(inShort(await seen(project, false)).map(([, , state]) => state)).toEqual(['lost', 'lost']);
+  // Another conversation has its own.
+  await note(project, 'start');
+  expect(await seen(project)).toEqual([]);
+});
+
+it('has the programs that the agent left at work, as it says them at the end of its turn', async () => {
+  const project = await start();
+  await note(project, 'start');
+  const server = { id: 't-1', type: 'shell', description: 'The site', command: 'npm run dev' };
+  const drafter = { id: 't-2', type: 'subagent', description: 'A mock-up', agent_type: 'Explore' };
+  await noteBeside(project, [server, drafter, 'nothing', { id: 3 }]);
+  const [first, ...others] = await seen(project);
+  expect(others).toEqual([]);
+  expect(first).toMatchObject({
+    kind: 'program',
+    name: 'The site',
+    command: 'npm run dev',
+    state: 'running',
+  });
+  await noteBeside(project, [server]);
+  expect((await seen(project))[0]?.at).toBe(first?.at);
+  await noteBeside(project, []);
+  expect((await seen(project))[0]).toMatchObject({ state: 'over', ended: expect.any(String) });
+  // Nobody says where it writes.
+  expect(await textOf(project, first)).toBeUndefined();
+  await noteBeside(project, [server]);
+  expect((await seen(project))[0]).toMatchObject({ state: 'running' });
+  expect((await seen(project, false))[0]).toMatchObject({ state: 'over' });
+  await note(project, 'start');
+  expect(await seen(project)).toEqual([]);
+});
+
+it('keeps no file for a name that is a path, and cuts what is long', async () => {
+  const project = await start();
+  await note(project, 'start');
+  for (const id of ['../../../out', 'a/b', '', '..', 'x'.repeat(200)]) await noteWords(project, id, 'words');
+  await expect(readFile(join(project.root, 'out.txt'))).rejects.toThrow();
+  // Long words are cut: a log is not the memory of a model.
+  await note(project, 'SubagentStart', { agent: 'Explore', id: 'a-1' });
+  await noteWords(project, 'a-1', 'a'.repeat(300_000));
+  expect((await textOf(project, (await seen(project))[0]))?.length).toBe(64 * 1024);
+});
+
+it('goes on when a file of it is damaged, or gone', async () => {
+  const project = await start();
+  await note(project, 'start');
+  await noteBeside(project, [{ id: 't-1', type: 'shell', description: 'The site' }]);
+  await writeFile(join(project.root, '.dummy-proof/proofs/raw/beside.json'), '{ "at": 3, ');
+  expect(await seen(project)).toEqual([]);
+  await prove(project, at, 'lint');
+  await rm(join(project.root, '.dummy-proof/proofs/raw/stages'), { recursive: true });
+  expect(await seen(project)).toEqual([]);
+});

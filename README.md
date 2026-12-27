@@ -106,6 +106,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - gauges: the use of your plan, the model and effort, the cost of the stage;
 - the model and the effort, chosen per project and per role handed to a sub-agent, without touching
   your own settings;
+- the logs: what a proof prints while it runs, the sub-agents from their start to their last words, and the
+  programs that the agent left at work;
 - several projects side by side, each with its own agent;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
 
@@ -114,7 +116,6 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 The first release is the smallest product that proves the whole chain on a real project: one agent,
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
-- one tab per sub-agent and per background process, with its log;
 - messages from one session to another, and one window per project;
 - an away mode, with a notification on your phone through a channel you choose;
 - a page of gauges, with costs measured stage by stage;

@@ -20,6 +20,15 @@ export function whenOf(at: string, now: number, translator: Translator): string 
   return translator.date(at);
 }
 
+/** How long something took, or takes: an estimate has no seconds past the hour. */
+export function durationOf(milliseconds: number, translator: Translator): string {
+  const seconds = Math.max(0, Math.round(milliseconds / 1000));
+  if (seconds < 60) return translator.text('time.seconds', { n: seconds });
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return translator.text('time.minutes.seconds', { m: minutes, s: seconds % 60 });
+  return translator.text('time.hours.minutes', { h: Math.floor(minutes / 60), m: minutes % 60 });
+}
+
 function testsOf({ tests, failures, errors, skipped }: NonNullable<Proof['count']>, t: Translator): string {
   const passed = tests - failures - errors - skipped;
   const text = tests === 1 ? t.text('proof.tests.one', { passed }) : t.text('proof.tests', { tests, passed });

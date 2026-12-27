@@ -2372,3 +2372,107 @@ button.project {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+/* What runs and what ran: the list, and beside it what the one that is open says. */
+.logs {
+  display: flex;
+  flex: 1;
+  gap: 14px;
+  min-height: 0;
+}
+
+.logs-list {
+  flex: 0 0 260px;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.logs-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-one {
+  align-items: center;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.log-one:hover,
+.log-one[aria-current="true"] {
+  background: var(--column);
+}
+
+.log-one .box-text {
+  gap: 0;
+}
+
+.log-one strong,
+.log h3,
+.log-command {
+  overflow-wrap: anywhere;
+}
+
+.log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--terminal);
+  color: var(--terminal-text);
+  font: 13px / 1.6 var(--mono);
+}
+
+.log h3,
+.log p {
+  margin: 0;
+  font: inherit;
+}
+
+.log h3,
+.log-line {
+  color: var(--text-quiet);
+}
+
+.log-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.log .log-hint {
+  margin-top: 12px;
+  color: var(--text-quiet);
+  font-family: var(--body);
+}
+
+@media (width < 1000px) {
+  .logs {
+    flex-direction: column;
+  }
+
+  .logs-list {
+    flex: 0 1 auto;
+    max-height: 40%;
+  }
+}

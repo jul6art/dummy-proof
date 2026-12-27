@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { Connections, DemoSeen, Place, Project, ReadingFor } from '../../electron/api';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
@@ -9,6 +9,7 @@ import { DeliveryPage } from './delivery-page';
 import { DemoPage } from './demo-page';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
+import { LogsPage } from './logs-page';
 import { MockupsPage } from './mockups-page';
 import { BRIDGE } from './preferences';
 import { PreviewPage } from './preview-page';
@@ -41,6 +42,7 @@ import { afterOf, Workbench } from './workbench';
     DemoPage,
     IdentityPanel,
     KitPage,
+    LogsPage,
     MockupsPage,
     PreviewPage,
     QuestionsPage,
@@ -118,6 +120,8 @@ import { afterOf, Workbench } from './workbench';
             (preview)="show($event)"
             (signedIn)="active.set('preview')"
           />
+        } @else if (active() === 'logs') {
+          <dp-logs-page role="tabpanel" [attr.aria-label]="'tabs.logs' | t" [path]="project().path" />
         } @else if (active() === 'workarounds') {
           <dp-workarounds-page
             role="tabpanel"
@@ -356,6 +360,10 @@ export class ProjectPage {
           },
         ]
       : []),
+    // From the first thing that runs.
+    ...(this.hasLogs() || this.active() === 'logs'
+      ? [{ id: 'logs', label: this.translator.text('tabs.logs') }]
+      : []),
     // There is no code to work around before.
     ...((this.project().progress?.stage ?? 0) >= 4
       ? [{ id: 'workarounds', label: this.translator.text('tabs.workarounds') }]
@@ -365,6 +373,8 @@ export class ProjectPage {
       ? [{ id: 'demo', label: this.translator.text('tabs.demo') }]
       : []),
   ]);
+  /** Something has run in this project. */
+  private readonly hasLogs = signal(false);
   /** Where the product answers, and who goes in it, once the agent has said it. */
   private readonly demo = signal<DemoSeen | undefined>(undefined);
   protected readonly demoNow = computed(() => (this.active() === 'demo' ? this.demo() : undefined));
@@ -488,6 +498,21 @@ export class ProjectPage {
       const asked = path();
       this.workbench.changesOf(asked);
       void this.requests.read(asked);
+    });
+    effect(() => {
+      path();
+      this.hasLogs.set(false);
+    });
+    effect(() => {
+      const asked = path();
+      this.workbench.changesOf(asked);
+      if (untracked(this.hasLogs)) return;
+      bridge
+        .logs(asked)
+        .catch(() => undefined)
+        .then((logs) => {
+          if (asked === path() && logs?.all.length) this.hasLogs.set(true);
+        });
     });
     effect((clean) => {
       const asked = path();

@@ -32,6 +32,8 @@ import {
   type Kit,
   kitOf,
   leftForAgent,
+  logsOf,
+  logText,
   lookOf,
   lookUp,
   lookupsIn,
@@ -157,6 +159,7 @@ import type {
   Given,
   Identity,
   Keeping,
+  Logs,
   Outcome,
   PageTaken,
   Quick,
@@ -561,6 +564,16 @@ export class Workspaces {
   async output(path: string, place: Place, box: string): Promise<string | undefined> {
     const project = await this.open(path);
     return project && outputOf(project, place, box);
+  }
+
+  async logs(path: string, open?: string): Promise<Logs | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const all = await logsOf(project, { hasAgent: this.hasAgent(path) });
+    // Only one of the list is read, whatever the name says.
+    const one = all.find(({ id }) => id === open);
+    const text = one && (await logText(project, one));
+    return { all, ...(text === undefined ? {} : { text }) };
   }
 
   async findings(path: string, place: Place): Promise<Finding[]> {

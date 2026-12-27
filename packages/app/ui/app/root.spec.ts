@@ -59,6 +59,7 @@ async function open(
           onProject: () => {},
           onPreview: () => {},
           demo: async () => undefined,
+          logs: async () => undefined,
           where: async () => undefined,
           asked: async () => ({
             waiting: [],

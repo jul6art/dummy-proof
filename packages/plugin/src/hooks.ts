@@ -10,9 +10,11 @@ import {
   isOpened,
   lineOf,
   note,
+  noteBeside,
   noteCommits,
   noteModel,
   noteStrays,
+  noteWords,
   type Pending,
   type Project,
   pendingOf,
@@ -375,6 +377,8 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return { hookSpecificOutput: { hookEventName: event, additionalContext: all } };
     }
     case 'Stop': {
+      // True of one that is sent back to its boxes too.
+      if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       // It answered where the project is: it is not sent back to its boxes for that.
       const isAnswered = (await turnOf(project))?.isQuestion;
       const reason = isAnswered ? undefined : await refusalToStop(project);
@@ -412,7 +416,9 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return undefined;
     case 'SubagentStart':
     case 'SubagentStop':
-      await note(project, event, { agent: input.agent_type });
+      if (event === 'SubagentStop') await noteWords(project, input.agent_id, input.last_assistant_message);
+      await note(project, event, { agent: input.agent_type, id: input.agent_id });
+      if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       return undefined;
     case 'Notification':
       await note(project, event, { type: input.notification_type });

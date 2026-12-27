@@ -268,6 +268,84 @@ test('what a command printed is read as it is, and does nothing', async () => {
   await quit(app);
 });
 
+/** Says a line, then waits to be let go on. */
+const waits = `
+const { existsSync } = require('node:fs');
+console.log('Suite of the booking page');
+console.log('  the form asks for a day <b>and</b> an hour');
+const clock = setInterval(() => {
+  if (!existsSync('out/go')) return;
+  clearInterval(clock);
+  console.log('\\u001b[32m2 tests passed\\u001b[0m');
+}, 20);`;
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`what runs is read as it prints it, and so is what the agent has beside it: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (theme === 'light' ? french : english);
+    const slow: Expected = {
+      type: 'command',
+      command: ['node', '-e', waits],
+      prints: '2 tests passed',
+    };
+    const made = await inBatch([
+      box('slow', 'The booking page', 'La page de réservation', slow),
+      box('lint', 'Lint and types', 'Lint et types', suite('lint', 30, 2)),
+    ]);
+    const { app, window } = await open({ settings: { theme, language: said('en', 'fr') as 'en' } });
+    const logs = tab(window, said('Logs', 'Journaux'));
+    await expect(window.getByRole('tab')).toHaveCount(4);
+    await expect(logs).toHaveCount(0);
+    await prove(made, { batch }, 'lint');
+    const running = prove(made, { batch }, 'slow');
+    // The agent of this project says what it has beside it.
+    const say = async (step: object) => {
+      await window.locator('.xterm-helper-textarea').focus();
+      await window.keyboard.insertText(JSON.stringify(step));
+      await window.keyboard.press('Enter');
+    };
+    const quality = { agent_id: 'a-1', agent_type: 'dummy-proof:quality' };
+    const server = { id: 't-1', type: 'shell', description: said('Local server', 'Serveur local') };
+    await say({ event: 'SubagentStart', with: quality });
+    await logs.click();
+    const list = window.locator('.logs-list');
+    const [page, agent] = [
+      said('The booking page', 'La page de réservation'),
+      said('Quality agent', 'Agent qualité'),
+    ];
+    const row = (name: string) => list.getByRole('button', { name });
+    await expect(row(page)).toContainText(said('running for', 'en cours depuis'));
+    const text = window.locator('.log-text');
+    await expect(text).toHaveText(
+      'Suite of the booking page\n  the form asks for a day <b>and</b> an hour\n',
+      { useInnerText: true },
+    );
+    await expect(row(agent)).toContainText(said('at work for', 'au travail depuis'));
+    await picture(window, `logs-running-${theme}`);
+    await writeFile(join(made.root, 'out/go'), '');
+    await running;
+    // It is followed up to its end, without a hand on anything.
+    await expect(text).toContainText('␛[32m2 tests passed␛[0m');
+    await expect(row(page)).not.toContainText(said('running for', 'en cours depuis'));
+    await expect(row(said('Lint and types', 'Lint et types'))).toBeVisible();
+
+    await tab(window, 'Session').click();
+    await expect(window.getByRole('textbox', { name: /^Terminal/ })).toBeFocused();
+    const words = 'Reviewed against the record: 7 points.\n1 finding: booking.html, line 42.';
+    await say({
+      event: 'SubagentStop',
+      with: { ...quality, last_assistant_message: words, background_tasks: [server] },
+    });
+    await logs.click();
+    await row(agent).click();
+    await expect(row(agent)).toContainText(said('finished in', 'terminé en'));
+    await expect(text).toHaveText(words, { useInnerText: true });
+    await expect(row(server.description)).toContainText(said('running', 'en cours'));
+    await picture(window, `logs-${theme}`);
+    await quit(app);
+  });
+}
+
 test('two hundred boxes scroll without a jolt', async () => {
   const many = Array.from({ length: 200 }, (_, i) =>
     box(`box-${i}`, `The box number ${i}`, `La case ${i}`, { type: 'file', path: `docs/${i}.md` }),

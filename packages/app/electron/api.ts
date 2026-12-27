@@ -14,6 +14,7 @@ import type {
   IdentityField,
   Kit,
   KitFile,
+  Log,
   Theme as Look,
   LookSeen,
   MockupElement,
@@ -42,6 +43,12 @@ import type {
 } from '@dummy-proof/engine';
 import type { Choice, Device, Failure, Leak, Part, Pin, RuleRead } from '@dummy-proof/engine/person';
 
+/** `text`: nothing when nobody kept what the open one says. */
+export interface Logs {
+  all: Log[];
+  text?: string;
+}
+
 export type {
   BoxSeen,
   Choice,
@@ -55,6 +62,7 @@ export type {
   IdentityField,
   Kit,
   KitFile,
+  Log,
   Look,
   Model,
   ModelChoice,
@@ -528,6 +536,8 @@ export interface Bridge {
   checklist(path: string, stage?: number): Promise<Checklist | undefined>;
   /** What the last run of a box printed, as it is. Nothing when it is not on this machine any more. */
   output(path: string, place: Place, box: string): Promise<string | undefined>;
+  /** What runs and what ran, and what the one that is open says up to now. */
+  logs(path: string, open?: string): Promise<Logs | undefined>;
   /** What the review found in a batch, the closed ones too. */
   findings(path: string, place: Place): Promise<Finding[]>;
   /**

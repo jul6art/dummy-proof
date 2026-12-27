@@ -108,6 +108,7 @@ test('the interface has no access to the system', async () => {
       'keeping',
       'kit',
       'listProjects',
+      'logs',
       'lookAt',
       'lookUp',
       'makeDelivery',

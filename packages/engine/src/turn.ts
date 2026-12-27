@@ -12,11 +12,16 @@ export interface Turn {
 const over = ['Stop', 'StopFailure', 'Interrupt', 'SessionStart', 'SessionEnd'];
 const inside = ['UserPromptSubmit', 'Question', 'PermissionRequest', 'PostToolBatch'];
 
-/** What the plugin wrote of the agent that the app started last. */
-async function sinceStart({ root }: Project): Promise<Record<string, unknown>[]> {
+/** What the plugin wrote of the agent that the app started last, and when it started it. */
+export async function lastSession({
+  root,
+}: Pick<Project, 'root'>): Promise<{ start: string; events: Record<string, unknown>[] }> {
   const events = await readLines(root, '.dummy-proof/journal.jsonl');
-  return events.slice(events.findLastIndex(({ event }) => event === 'session/start') + 1);
+  const i = events.findLastIndex(({ event }) => event === 'session/start');
+  return { start: String(events[i]?.at ?? ''), events: events.slice(i + 1) };
 }
+
+const sinceStart = async (project: Project) => (await lastSession(project)).events;
 
 /**
  * How much goes on beside the agent, and would be lost with its session: agents of its own, programs, what it is to wake up

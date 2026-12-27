@@ -24,6 +24,8 @@ import {
   fieldsToAsk,
   gateOf,
   licenses,
+  logsOf,
+  logText,
   note,
   pendingOf,
   planBatches,
@@ -445,6 +447,36 @@ describe('the hooks', () => {
     expect(journal).toContain('"event":"session/SessionEnd","reason":"other"');
     // What was said in the session stays there.
     expect(journal).not.toContain('a secret');
+  });
+
+  it('keep what the agent has beside it, for the person to follow', async () => {
+    const project = await start();
+    await note(project, 'start');
+    const [helper, server] = [
+      { agent_id: 'a-1', agent_type: 'Explore' },
+      { id: 't-1', type: 'shell', status: 'running', description: 'The site', command: 'npm run dev' },
+    ];
+    await play(project.root, [
+      { event: 'SubagentStart', with: helper },
+      { event: 'SubagentStart', with: { agent_id: 'a-2', agent_type: 'Plan' } },
+      {
+        event: 'SubagentStop',
+        with: { ...helper, last_assistant_message: 'Three files', background_tasks: [server] },
+      },
+    ]);
+    const all = await logsOf(project, { hasAgent: true });
+    expect(all.map(({ id, state }) => [id, state])).toEqual([
+      ['agent:a-2', 'lost'],
+      ['agent:a-1', 'over'],
+      ['program:t-1', 'running'],
+    ]);
+    expect(all[1] && (await logText(project, all[1]))).toBe('Three files');
+    expect(all[2]).toMatchObject({ name: 'The site', command: 'npm run dev' });
+    // The words are not in what the project keeps of itself.
+    const journal = await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8');
+    expect(journal).not.toMatch(/Three files|npm run dev/);
+    await play(project.root, [{ stop: true, with: { background_tasks: [] } }]);
+    expect((await logsOf(project, { hasAgent: true })).at(-1)).toMatchObject({ state: 'over' });
   });
 
   it('say where the agent is in its turn, and not a word of what is said', async () => {
