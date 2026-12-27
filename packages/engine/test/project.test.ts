@@ -263,6 +263,10 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'lineOf',
       'lookOf',
       'setScreens',
+      // It has a file of its own, and names no path: see demo.test.ts.
+      'demoOf',
+      'setDemo',
+      'stepsTo',
       'wantScreens',
       'NotTaken',
       'lookAt',

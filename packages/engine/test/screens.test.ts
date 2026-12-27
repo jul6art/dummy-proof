@@ -12,6 +12,7 @@ import {
   prove,
   refusalToRun,
   refusalToStop,
+  setDemo,
   setScreens,
   startBatch,
   startReview,
@@ -111,6 +112,67 @@ describe('the screens of a batch', () => {
       await expect(setScreens(project, wrong), JSON.stringify(wrong)).rejects.toMatchObject({ code });
     expect(await setScreens(project, [home, agenda])).toEqual(['home-page', 'the-agenda']);
     expect((await startReview(project)).screens).toMatchObject([{ id: 'home-page' }, agenda]);
+  });
+
+  it('are signed in first with an account of the demonstration, as it is when they are taken', async () => {
+    const project = await developed();
+    const as = { ...home, account: 'Administrator' };
+    await expect(setScreens(project, [as])).rejects.toMatchObject({ code: 'too-soon' });
+    const account = {
+      role: 'Administrator',
+      login: 'admin@example.test',
+      password: 'test-admin-1',
+      demo: true,
+    };
+    const signIn = {
+      address: 'http://localhost:3000/login',
+      login: 'Email',
+      password: 'Password',
+      press: 'Go',
+    };
+    const demo = { addresses: [], accounts: [account], signIn };
+    await setDemo(project, { ...demo, signIn: undefined });
+    await expect(setScreens(project, [as])).rejects.toMatchObject({ code: 'unknown' });
+    await setDemo(project, { ...demo, signIn: { ...signIn, address: 'http://localhost:8025/' } });
+    await expect(setScreens(project, [as])).rejects.toMatchObject({ code: 'outside' });
+    await setDemo(project, demo);
+    await expect(setScreens(project, [{ ...as, account: 'Nobody' }])).rejects.toMatchObject({
+      code: 'unknown',
+    });
+    await setScreens(project, [as, agenda]);
+    // Nothing of the password is with the batch.
+    expect(await text(project, 'batches/slots/screens.yaml')).toContain('account: Administrator');
+    expect(await text(project, 'batches/slots/screens.yaml')).not.toContain('test-admin-1');
+    await review(project);
+    const take = camera();
+    await takeScreens(project, take);
+    const [first] = take.mock.calls[0] ?? [];
+    expect(first?.signIn).toEqual({
+      address: signIn.address,
+      steps: [
+        { fill: 'Email', with: account.login },
+        { fill: 'Password', with: account.password },
+        { press: 'Go' },
+      ],
+    });
+    expect(take.mock.calls[4]?.[0]).not.toHaveProperty('signIn');
+  });
+
+  it('say which account is not there any more', async () => {
+    const project = await developed();
+    const account = { role: 'Patient', login: 'patient', password: 'test-patient', demo: true };
+    const signIn = { address: 'http://localhost:3000/', login: 'Email', password: 'Password', press: 'Go' };
+    await setDemo(project, { addresses: [], accounts: [account], signIn });
+    await setScreens(project, [{ ...home, account: 'Patient' }]);
+    await review(project);
+    await setDemo(project, { addresses: [], accounts: [], signIn });
+    const take = camera();
+    await takeScreens(project, take);
+    expect(take).not.toHaveBeenCalled();
+    expect(await lookOf(project, 'slots')).toMatchObject({
+      state: 'to-take',
+      failed: { why: 'no-step', about: 'Patient' },
+    });
   });
 
   it('are at names that never leave this computer', () => {

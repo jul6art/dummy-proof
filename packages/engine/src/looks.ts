@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Box, Place } from './checklist.ts';
+import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, inside, writeImage } from './files.ts';
 import { printOfCode } from './findings.ts';
@@ -39,6 +40,8 @@ export interface Take {
   steps: Step[];
   device: Device;
   theme?: Theme;
+  /** What is done before, to go in with an account of demonstration. */
+  signIn?: { address: string; steps: Step[] };
   /** The only places it can reach. */
   origins: string[];
 }
@@ -106,13 +109,18 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
   const images: [Omit<Shot, 'print'>, Uint8Array][] = [];
   const blocked = new Set<string>();
   let failed: Screens['failed'];
-  for (const { id, address, steps } of screens) {
+  const demo = screens.some(({ account }) => account !== undefined) ? await demoOf(project) : undefined;
+  for (const { id, address, steps, account } of screens) {
     for (const theme of themes) {
       for (const device of Object.keys(widths) as Device[]) {
         if (failed) continue;
         const about = { device, ...(theme ? { theme } : {}) };
         try {
-          const { image, height, ...took } = await take({ address, steps, origins, ...about });
+          // It was there when the agent named it: the accounts have changed since.
+          if (account !== undefined && !demo?.accounts.some(({ role }) => role === account))
+            throw new NotTaken('no-step', account);
+          const as = demo && account !== undefined ? { signIn: stepsTo(demo, account) } : {};
+          const { image, height, ...took } = await take({ address, steps, origins, ...as, ...about });
           const path = `${shotsFolder(batch)}/${[id, device, ...(theme ? [theme] : [])].join('-')}.png`;
           images.push([{ path, screen: id, ...about, height }, image]);
           for (const one of took.blocked) blocked.add(one);

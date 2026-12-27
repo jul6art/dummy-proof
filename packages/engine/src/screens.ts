@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
 import { format, readChecklist } from './checklist.ts';
 import { pointsOf } from './corrections.ts';
+import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, readLines, readYaml, write } from './files.ts';
 import { printOfCode } from './findings.ts';
@@ -30,6 +31,8 @@ export interface Screen {
   name: string;
   address: string;
   steps: Step[];
+  /** The role of the account of demonstration that is signed in first. */
+  account?: string;
 }
 
 /** A screen as the app took it, once. */
@@ -99,12 +102,13 @@ function isStep(value: unknown): value is Step {
 }
 
 const isScreen = (value: unknown): value is Screen => {
-  const { id, name, address, steps } = Object(value) as Record<string, unknown>;
+  const { id, name, address, steps, account } = Object(value) as Record<string, unknown>;
   return (
     isLine(id, 60) &&
     slugOf(id) === id &&
     isLine(name, 80) &&
     isLine(address, 500) &&
+    (account === undefined || isLine(account, 80)) &&
     Array.isArray(steps) &&
     steps.length <= 20 &&
     steps.every(isStep)
@@ -168,8 +172,9 @@ export async function batchAtWork(project: Project): Promise<string> {
 
 /** Checks a screen that the agent gives, and its address: on this computer, where the person said that the product answers. */
 function screenFrom(value: unknown, origins: string[]): Screen {
-  const { name, address, steps } = Object(value) as Record<string, unknown>;
-  const screen = { id: slugOf(String(name)), name, address, steps };
+  const { name, address, steps, account } = Object(value) as Record<string, unknown>;
+  const as = account === undefined ? {} : { account };
+  const screen = { id: slugOf(String(name)), name, address, steps, ...as };
   if (!isScreen(screen))
     throw damaged(
       'A screen has a short name, an address, and its steps: { "fill": a label, "with": a text } or { "press": the words of ' +
@@ -214,12 +219,30 @@ async function checkPointed(project: Project, batch: string, ids: string[]): Pro
     );
 }
 
+/** Each account is one of the demonstration, and signs in where the screens are taken. */
+async function checkAccounts(project: Project, screens: Screen[], origins: string[]): Promise<void> {
+  const roles = new Set(screens.flatMap(({ account }) => (account === undefined ? [] : [account])));
+  if (roles.size === 0) return;
+  const demo = await demoOf(project);
+  if (!demo)
+    throw new EngineError('too-soon', 'There is no account of demonstration yet: say them with "demo_set"');
+  for (const role of roles) {
+    const { address } = stepsTo(demo, role);
+    if (!origins.includes(new URL(address).origin))
+      throw new EngineError(
+        'outside',
+        `The screens are taken at ${origins.join(', ')}: one signs in there too`,
+      );
+  }
+}
+
 /** Says which screens the batch at work changes. None is an answer too, and the review checks it. */
 export async function setScreens(project: Project, given: unknown): Promise<string[]> {
   if (!Array.isArray(given) || given.length > mostScreens)
     throw damaged(`The screens of a batch are a list, with ${mostScreens} of them at most`);
   const origins = await originsOf(project);
   const screens = given.map((one) => screenFrom(one, origins));
+  await checkAccounts(project, screens, origins);
   const ids = screens.map(({ id }) => id);
   if (new Set(ids).size < ids.length) throw damaged('Two screens have the same name');
   await alone(project.root, async () => {

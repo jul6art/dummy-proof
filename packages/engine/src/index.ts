@@ -42,6 +42,15 @@ export {
   sessionFile,
   usualCosts,
 } from './costs.ts';
+export {
+  type Demo,
+  type DemoAccount,
+  type DemoAddress,
+  demoOf,
+  type SignIn,
+  setDemo,
+  stepsTo,
+} from './demo.ts';
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
 export type { Expected, ProofType, Topic } from './expected.ts';
@@ -172,6 +181,7 @@ export {
   lookOf,
   type Screen,
   type Shot,
+  type Step,
   setScreens,
   wantScreens,
 } from './screens.ts';

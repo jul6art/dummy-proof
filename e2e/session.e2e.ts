@@ -2878,7 +2878,7 @@ async function product() {
     <style>body{margin:0;font:20px sans-serif;background:#fff;color:#111}main{height:1500px;padding:20px}
     @media(prefers-color-scheme:dark){body{background:#111;color:#fff}}nav{background:#ffc400;padding:20px}
     @media(max-width:500px){nav{background:#2f7de1}}</style><nav>Clinic</nav><main>${body}</main>`;
-  const form = `<form method="post" action="/enter"><label>Email <input name="email"></label><button>Sign in</button></form>`;
+  const form = `<form method="post" action="/enter"><label>Email <input name="email"></label><label>Password <input type="password" name="password"></label><button>Sign in</button></form>`;
   const script = `<script>
     const call = new RTCPeerConnection({ iceTransportPolicy: 'relay', iceServers: [
       { urls: 'turn:127.0.0.1:${call}?transport=tcp', username: 'who', credential: 'what' }] });
@@ -2896,7 +2896,8 @@ async function product() {
     const body = Buffer.concat(parts).toString();
     if (request.url === '/said') said.push(JSON.parse(body));
     if (request.url === '/enter') {
-      const cookie = `who=${decodeURIComponent(body.split('=')[1] ?? '')}`;
+      const given = new URLSearchParams(body);
+      const cookie = `who=${given.get('email')}${given.get('password') === 'test-desk-1' ? ', at the desk' : ''}`;
       return void response.writeHead(303, { location: '/agenda', 'set-cookie': cookie }).end();
     }
     if (request.url === '/away') {
@@ -2965,8 +2966,14 @@ for (const [theme, language] of [
     const [home, agenda] = [said('Home page', 'Accueil'), said('The agenda', 'Agenda')];
     const screens = [
       { name: home, address: `${address}/`, steps: [] },
-      { name: agenda, address: `${address}/`, steps: signIn },
+      // With an account of the demonstration, or by its own steps.
+      theme === 'dark'
+        ? { name: agenda, address: `${address}/agenda`, steps: [], account: 'Desk' }
+        : { name: agenda, address: `${address}/`, steps: signIn },
     ];
+    const account = { role: 'Desk', login: 'demo@example.org', password: 'test-desk-1', demo: true };
+    const form = { address: `${address}/`, login: 'Email', password: 'Password', press: 'Sign in' };
+    await act({ call: 'demo_set', input: { addresses: [], accounts: [account], signIn: [form] } });
     await act({
       call: 'screens_set',
       input: { screens: [{ ...screens[0], address: 'https://example.com/' }] },

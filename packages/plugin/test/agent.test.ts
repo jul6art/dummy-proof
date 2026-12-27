@@ -940,6 +940,7 @@ describe('the server', () => {
       ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
       ['breakdown_set', ['batches']],
       ['screens_set', ['screens']],
+      ['demo_set', ['addresses', 'accounts', 'signIn']],
       ['preview_open', ['address']],
       ['workaround_add', ['what', 'files', 'why', 'remove', 'check', 'trace', 'lookup']],
       ['workaround_mark', ['workaround', 'isToCheck']],
@@ -1081,6 +1082,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
   expect(names.sort()).toEqual([
     'ask',
     'breakdown_set',
+    'demo_set',
     'finding_ask',
     'finding_confirm',
     'finding_open',
@@ -1419,6 +1421,7 @@ it('has a skill for a batch, that commits once, when every other box is full, an
   for (const tool of [
     'state',
     'ask',
+    'demo_set',
     'screens_set',
     'preview_open',
     'workarounds_set',
@@ -1554,6 +1557,43 @@ it('has a skill for the corrections, and says which points of the person are lef
     expect(text).toContain(`\`${tool}\``);
     expect(tools).toContain(`"name":"${tool}"`);
   }
+});
+
+it('keeps the addresses and the accounts of demonstration, and nothing real', async () => {
+  const { root } = await start(box('brief'));
+  const addresses = [{ name: 'The site', address: 'http://localhost:3000/' }];
+  const account = { role: 'Admin', login: 'admin@example.test', password: 'test-admin-1', demo: true };
+  const signIn = [
+    { address: 'http://localhost:3000/login', login: 'Email', password: 'Password', press: 'Go' },
+  ];
+  const set = (more: object) => ({
+    call: 'demo_set',
+    input: { addresses, accounts: [account], signIn: [], ...more },
+  });
+  const key = `sk-${'a'.repeat(30)}`;
+  const [before, away, real, secret, kept, after] = await play(root, [
+    { call: 'state' },
+    set({ addresses: [{ name: 'The site', address: 'https://clinic.example.com/' }] }),
+    set({ accounts: [{ ...account, login: 'somebody@company.com' }] }),
+    set({ accounts: [{ ...account, password: key }] }),
+    set({ signIn }),
+    { call: 'state' },
+  ]);
+  expect(read(before).value.demo).toBeNull();
+  expect(read(away)).toMatchObject({ isError: true, value: { refused: 'outside' } });
+  expect(read(real)).toMatchObject({ isError: true, value: { refused: 'secret' } });
+  expect(read(secret)).toMatchObject({ isError: true, value: { refused: 'secret' } });
+  expect(secret).not.toContain(key);
+  expect(read(kept)).toMatchObject({ value: { addresses: 1, accounts: 1 } });
+  expect(read(after).value.demo).toEqual({ addresses, accounts: [account], signIn: signIn[0] });
+  // It is said with the tool, and the file is not written beside it.
+  const [written] = await play(root, [
+    { use: 'Write', input: { file_path: join(root, '.dummy-proof/demo.yaml'), content: 'addresses: []' } },
+  ]);
+  expect(written).toContain('refused');
+  await writeFile(join(root, '.dummy-proof/demo.yaml'), 'addresses: 7\n');
+  const [damaged] = await play(root, [{ call: 'state' }]);
+  expect(read(damaged).value.demo).toMatchObject({ unreadable: expect.any(String) });
 });
 
 it('has a skill for what the person wants kept, and proposes the rule without writing it', async () => {

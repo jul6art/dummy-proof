@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { NotTaken, type Take, type Took, widths } from '@dummy-proof/engine/person';
 import { BrowserWindow, type Session, session, type WebContents } from 'electron';
+import { doStep, world } from './steps.ts';
 
 /** A session of its own, that nothing keeps: neither the app nor the pages of the mockups share a cookie with it. */
 const partition = 'screens';
@@ -11,8 +12,6 @@ const quiet = 400;
 const heights = { desktop: 900, phone: 844 } as const;
 /** Longer, nobody looks at the end of it, and the system does not draw it. */
 const tallest = 12_000;
-/** Away from the scripts of the page: it cannot change what is looked for there. */
-const world = 907;
 
 /**
  * Nothing answers there. The requests of a page are filtered, and a call from one browser to another is not a request: it
@@ -105,38 +104,6 @@ async function settle(page: WebContents): Promise<void> {
   }
 }
 
-/** Looks for something by the words a person reads there, and does what a person would. Runs in the page. */
-const reach = (label: string, isPressed: boolean, words: string) => `(() => {
-  const clean = (text) => (text ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();
-  const wanted = clean(${JSON.stringify(label)});
-  const isPressed = ${JSON.stringify(isPressed)};
-  const kinds = isPressed
-    ? 'button, a, summary, label, [role=button], [role=link], [role=tab], [role=menuitem], [role=option], input[type=submit], input[type=button], input[type=checkbox], input[type=radio]'
-    : 'input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select, [contenteditable=true]';
-  const all = [...document.querySelectorAll(kinds)].filter((one) => one.getClientRects().length > 0);
-  const namesOf = (one) => [
-    one.getAttribute('aria-label'),
-    ...(one.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => id && document.getElementById(id)?.textContent),
-    ...[...(one.labels ?? [])].map((label) => label.textContent),
-    ...(isPressed ? [one.innerText, one.value] : [one.placeholder, one.name]),
-    one.title,
-  ].map(clean).filter(Boolean);
-  const found = all.find((one) => namesOf(one).includes(wanted)) ?? all.find((one) => namesOf(one).some((name) => name.includes(wanted)));
-  if (!found) return 'none';
-  found.scrollIntoView({ block: 'center' });
-  if (isPressed) { found.click(); return 'done'; }
-  if (found instanceof HTMLSelectElement) {
-    const option = [...found.options].find((one) => clean(one.textContent) === clean(${JSON.stringify(words)}));
-    if (!option) return 'none';
-    found.value = option.value;
-    for (const type of ['input', 'change']) found.dispatchEvent(new Event(type, { bubbles: true }));
-    return 'done';
-  }
-  found.focus();
-  found.select?.();
-  return 'type';
-})()`;
-
 /** Goes down the page, for what loads only when it is seen, then up again. */
 const unroll = `(async () => {
   const next = () => new Promise((done) => setTimeout(done, 30));
@@ -152,7 +119,7 @@ async function open(page: WebContents, address: string): Promise<void> {
   });
 }
 
-async function takeOne({ address, steps, device, theme }: Take): Promise<Took> {
+async function takeOne({ address, steps, signIn, device, theme }: Take): Promise<Took> {
   const [width, height] = [widths[device], heights[device]];
   const window = new BrowserWindow({
     show: false,
@@ -203,16 +170,17 @@ async function takeOne({ address, steps, device, theme }: Take): Promise<Took> {
           { name: 'prefers-reduced-motion', value: 'reduce' },
         ],
       });
-      await open(page, address);
-      await ready();
-      for (const step of steps) {
-        const [label, words] = 'press' in step ? [step.press, ''] : [step.fill, step.with];
-        const code = reach(label, 'press' in step, words);
-        const done = await page.executeJavaScriptInIsolatedWorld(world, [{ code }], true);
-        if (done === 'none') throw new NotTaken('no-step', label);
-        if (done !== 'type') await ready();
-        else await page.insertText(words);
-      }
+      const play = async (at: string, all: Take['steps']) => {
+        await open(page, at);
+        await ready();
+        for (const step of all) {
+          const done = await doStep(page, step);
+          if (done === 'none') throw new NotTaken('no-step', 'press' in step ? step.press : step.fill);
+          if (done === 'pressed') await ready();
+        }
+      };
+      if (signIn) await play(signIn.address, signIn.steps);
+      await play(address, steps);
       await page.executeJavaScriptInIsolatedWorld(world, [{ code: unroll }]);
       await settle(page);
       const { cssContentSize: size } = await tell('Page.getLayoutMetrics', {});
@@ -243,6 +211,7 @@ let last: Promise<unknown> = Promise.resolve();
 export function take(one: Take): Promise<Took> {
   const next = last.then(async () => {
     await checkIsHere(one.address);
+    if (one.signIn) await checkIsHere(one.signIn.address);
     await openOnly(one.origins);
     blocked = new Set();
     return takeOne(one);

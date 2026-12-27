@@ -40,6 +40,9 @@ Do what the record says, and nothing beside it. What you see on the way and that
 
 Say it before the review, that reads all of it:
 
+- `demo_set`, once the product answers on this computer, and again when one of these changes: its addresses, the accounts that
+  its data of demonstration makes, and the page where they sign in. The person has them at hand, and the screens sign in with
+  them: name one in `account`.
 - `screens_set`: each screen that the batch adds or changes, with data of demonstration, and the product started on this
   computer. An empty list when it changes none. Then show the first of them to the person with `preview_open`: they use the
   page in the app while you go on.

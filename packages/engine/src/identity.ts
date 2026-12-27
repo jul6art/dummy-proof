@@ -118,12 +118,14 @@ const isAddress: Check = (value) => isLine(value) && !/^-|::|\s/.test(value as s
  * Where the product answers on this computer, and nowhere else: a name that never leaves it, and a port. The app opens its
  * pages there to take them.
  */
+export const isLocalHost = (hostname: string): boolean =>
+  /^(([\w-]+\.)*localhost|([\w-]+\.)+test|127(\.\d{1,3}){3}|\[::1\])$/.test(hostname);
 const isLocal: Check = (value) => {
   if (!isLine(value) || !URL.canParse(value as string)) return false;
   const { protocol, hostname, username, password, pathname, search, hash } = new URL(value as string);
   return (
     /^https?:$/.test(protocol) &&
-    /^(([\w-]+\.)*localhost|([\w-]+\.)+test|127(\.\d+){3}|\[::1\])$/.test(hostname) &&
+    isLocalHost(hostname) &&
     `${username}${password}${search}${hash}` === '' &&
     pathname === '/'
   );

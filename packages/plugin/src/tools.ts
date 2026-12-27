@@ -8,6 +8,7 @@ import {
   askPreview,
   breakdownOf,
   confirmFinding,
+  demoOf,
   EngineError,
   type Evidence,
   endReview,
@@ -51,6 +52,7 @@ import {
   rulingsOf,
   type State,
   setBreakdown,
+  setDemo,
   setScreens,
   setWorkarounds,
   specsOpen,
@@ -141,6 +143,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     remarks: await remarksIn(project),
     // What stands until something else follows. The ones "to-check" wait for you: see whether their check holds now.
     workarounds: await standingIn(project),
+    // The addresses and the accounts of demonstration, that you say with "demo_set". Null when there is none yet.
+    demo: await demoIn(project),
     rulings: (await rulingsOf(project)).slice(-20).map(({ id, text, answer, about }) => ({
       id,
       text,
@@ -163,6 +167,16 @@ async function remarksIn(project: Project): Promise<unknown[]> {
 /** What the packs can look up for a workaround. The agent names one of them, and never a program. */
 async function lookupsHere(project: Project): Promise<Lookups> {
   return packSources ? lookupsIn((await packsOf(project, packSources)).packs) : {};
+}
+
+/** What was said, or why nobody can read it: the rest of the state does not wait for that. */
+async function demoIn(project: Project): Promise<unknown> {
+  try {
+    return (await demoOf(project)) ?? null;
+  } catch (error) {
+    if (error instanceof EngineError) return { unreadable: error.message };
+    throw error;
+  }
 }
 
 /** The register, or why nobody can read it: the rest of the state does not wait for that. */
@@ -660,6 +674,7 @@ export const tools: Record<string, Tool> = {
           properties: {
             name: text('Its name for the person, short, in the language of the documents', 80),
             address: text('Its address, at one of the addresses of the field "localAddress"', 500),
+            account: text('The role of an account of "demo_set", that is signed in first', 80),
             steps: {
               type: 'array',
               maxItems: 20,
@@ -692,6 +707,68 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { screens }) => ({ screens: await setScreens(project, screens) }),
+  },
+  demo_set: {
+    title: 'Say where the product answers, and who goes in it',
+    description:
+      'Keeps the addresses of the product on this computer, and its accounts of demonstration, for the person to have them ' +
+      'at hand and for the screens to sign in. All of them each time: they take the place of the ones before. The file is ' +
+      'in the project, and public when the project is: no address of another machine, no real account, no real key.',
+    takes: {
+      addresses: {
+        type: 'array',
+        maxItems: 20,
+        items: {
+          type: 'object',
+          properties: {
+            name: text('What is there, short: the site, the administration, a tool of the local stack', 80),
+            address: text('Its address on this computer, like "http://localhost:3000/admin"', 500),
+          },
+          required: ['name', 'address'],
+          additionalProperties: false,
+        },
+      },
+      accounts: {
+        type: 'array',
+        maxItems: 20,
+        description: 'The accounts that the data of demonstration makes',
+        items: {
+          type: 'object',
+          properties: {
+            role: text('Who it is, short, like "Administrator"', 80),
+            login: text(
+              'What is typed to sign in. An address is one that nobody has, like "admin@example.test"',
+              200,
+            ),
+            password: text('Its password of demonstration, that says what it is, like "test-admin-1"', 200),
+            demo: { type: 'boolean', const: true, description: 'It is an account of demonstration' },
+          },
+          required: ['role', 'login', 'password', 'demo'],
+          additionalProperties: false,
+        },
+      },
+      signIn: {
+        type: 'array',
+        maxItems: 1,
+        description: 'The page where these accounts sign in. Empty when there is none',
+        items: {
+          type: 'object',
+          properties: {
+            address: text('Its address', 500),
+            login: text('The label of the field of the login, as a person reads it', 200),
+            password: text('The label of the field of the password', 200),
+            press: text('The words of the button', 200),
+          },
+          required: ['address', 'login', 'password', 'press'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { addresses, accounts, signIn }) => {
+      const demo = await setDemo(project, { addresses, accounts, signIn: (signIn as unknown[])[0] });
+      return { addresses: demo.addresses.length, accounts: demo.accounts.length };
+    },
   },
   preview_open: {
     title: 'Ask the person to look at a page',
