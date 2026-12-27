@@ -114,8 +114,8 @@ const sign = async (project: Project, where: { stage: number }, id: string) =>
   signBox(project, where, id, (await toSign(project, where, id)) ?? '');
 
 /** A project whose only batch is done, with one of each thing that its record tells. */
-async function madeAt(more: object = {}): Promise<Project> {
-  const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+async function madeAt(more: object = {}, documents: Project['documents'] = 'repository'): Promise<Project> {
+  const project = await repository({ ready: { type: 'file', path: 'ready.md' } }, documents);
   await write(project, 'docs/history.md', '# The brief\n\nAn agenda for my clinic, said in private.\n');
   await write(project, 'docs/specs.md', specs);
   const acceptance = [node, 'accept.mjs'];
@@ -411,6 +411,22 @@ describe('the delivery record', () => {
     await change(join(project.root, folder));
     expect((await boxAt(project))?.status).toBe('empty');
     expect(await prove(project, place, 'made')).toMatchObject({ passed: false, reason });
+  });
+
+  it('holds the same when the documents are not in the repository', async () => {
+    const [project, other] = await Promise.all([madeAt({}, 'local'), delivered()]);
+    expect(git(project, 'ls-files')).not.toMatch(/^(docs|\.dummy-proof)\//m);
+    await make(project);
+    expect((await prove(project, place, 'made')).reason).toBeUndefined();
+    // When it was done, and in which commit, is its own.
+    const plain = async (one: Project) =>
+      JSON.parse(
+        JSON.stringify(await deliveryOf(one, { ...at0, brief: true }), (key, value) =>
+          /^(at|commit)$|At$/.test(key) ? undefined : value,
+        ),
+      );
+    expect(await plain(project)).toEqual(await plain(other));
+    expect((await deliveryOf(project, at0)).commit?.subject).toBe('feat: the batch base');
   });
 
   it('is not made of what is in no commit, nor before its stage', async () => {

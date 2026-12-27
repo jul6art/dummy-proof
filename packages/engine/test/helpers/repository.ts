@@ -29,9 +29,12 @@ export async function agreeTo(project: Project, ...commands: string[][]): Promis
 }
 
 /** A project in a repository, with some code, and one box by expectation. The person agreed to what they have run. */
-export async function repository(expected: Record<string, Expected>): Promise<Project> {
+export async function repository(
+  expected: Record<string, Expected>,
+  documents: Project['documents'] = 'repository',
+): Promise<Project> {
   const project = await start(
-    'repository',
+    documents,
     Object.entries(expected).map(([id, one]): BoxTemplate => box(id, one)),
   );
   git(project, 'init', '-q');
