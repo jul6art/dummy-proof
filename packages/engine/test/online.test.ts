@@ -347,6 +347,40 @@ describe('the images of the card', () => {
     }
   });
 
+  it('are written in one way, and what could show another one is refused', async () => {
+    const project = await repository({ one: card });
+    const seen = `../${captures}/day.png`;
+    await write(project, `${captures}/day.png`, image());
+    await write(project, `${captures}/other.png`, image(1));
+    await saw(project, { [`${captures}/day.png`]: image() });
+    const other = `../${captures}/other.png`;
+    for (const more of [
+      `![The other][shot]\n\n[shot]: ${other}`,
+      `![shot]\n\n[shot]: ${other}`,
+      `<img src=${other}>`,
+      `<img src="${seen}" srcset="${other} 2x">`,
+      `<img alt=" src='${seen}'" src=${other}>`,
+      `<picture><source srcset="${other}"><img src="${seen}"></picture>`,
+      `<IMAGE href="${other}">`,
+      `<div class="day" style="background: url(${other})"></div>`,
+    ]) {
+      await write(project, 'docs/showcase.md', `![The day](${seen})\n\n${more}\n`);
+      expect(await reason(project), more).toBe('unread-image');
+    }
+    // Nested, it is one more all the same.
+    for (const more of [`![The [other] one](${other})`, `[![The other](${other})](https://example.com)`]) {
+      await write(project, 'docs/showcase.md', `![The day](${seen})\n\n${more}\n`);
+      expect(await prove(project, stage, 'one'), more).toMatchObject({
+        reason: 'not-seen-image',
+        files: [`${captures}/other.png`],
+      });
+    }
+    await write(project, 'docs/showcase.md', `![](${seen}) ![](data:image/png;base64,iVBORw0KGgo=)\n`);
+    expect(await reason(project)).toBe('no-image');
+    await write(project, 'docs/showcase.md', `![The [first] day](${seen})\n\nIn style = good.\n`);
+    expect((await prove(project, stage, 'one')).passed).toBe(true);
+  });
+
   it('are shown with the card, with what it says of the project', async () => {
     const project = await repository({ one: card });
     expect(await showcaseOf(project)).toBeUndefined();
@@ -363,6 +397,7 @@ Patients book \`online\`; the clinic sees its day.
 - See the day
 
 ![](../${captures}/day.png) ![](../${captures}/day.png) ![](none.png) ![](../../out.png)
+![build](https://img.example/badge/build-green) ![](//img.example/other.png)
 `;
     await write(project, 'docs/showcase.md', text);
     const said = {
@@ -370,6 +405,7 @@ Patients book \`online\`; the clinic sees its day.
       lead: 'Patients book online; the clinic sees its day.',
       features: 2,
       images: [{ path: `${captures}/day.png`, print: expect.stringMatching(/^\w{64}$/) }],
+      elsewhere: ['https://img.example/badge/build-green', '//img.example/other.png'],
     };
     expect(await showcaseOf(project)).toEqual(said);
     git(project, 'add', '-A');

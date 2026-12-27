@@ -11,14 +11,42 @@ export function sizeOf(image: Buffer): { width: number; height: number } | undef
   return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
 }
 
-/** Where the images of a Markdown text are, as it says it, in its order. */
-function linksIn(text: string): string[] {
-  const inMarkdown = /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g;
-  const inHtml = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-  const found = [...text.matchAll(inMarkdown), ...text.matchAll(inHtml)];
-  return found
-    .toSorted((one, other) => one.index - other.index)
-    .flatMap(([, one, other]) => ((one ?? other) ? [String(one ?? other)] : []));
+/** An image that a text shows: what it says of it, and its path from the root when it is in the project. */
+export interface Linked {
+  link: string;
+  name?: string;
+  /** On another site, like a badge: it can become another one. Or written in a way that is not read here. */
+  is?: 'elsewhere' | 'unread';
+}
+
+const plain = /!\[(?:[^[\]]|\[[^[\]]*\])*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g;
+const tag = /<img((?:\s+[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'))+)\s*\/?>/gi;
+const attribute = /([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+/** All that could show an image: a name given to its address, a tag, a style. */
+const any =
+  /!\[|<(?:img|picture|source|image|svg|video|object|embed|iframe|input|link|style)\b|<[a-z][^>]{0,2000}\bstyle\s*=/gi;
+
+/** The address of an image written as a tag, when nothing else of it shows one. */
+function sourceIn(attributes: string): string | undefined {
+  const all = [...attributes.matchAll(attribute)].map(([, name = '', one, other]) => [
+    name.toLowerCase(),
+    one ?? other,
+  ]);
+  if (all.some(([name = '']) => ['srcset', 'style'].includes(name))) return undefined;
+  return all.find(([name]) => name === 'src')?.[1];
+}
+
+/** The images of a Markdown text, in its order. What could show another one is said too: nobody can compare that. */
+function saidIn(text: string): { said: string; isRead: boolean }[] {
+  const at = new Map<number, string | undefined>([
+    ...[...text.matchAll(plain)].map(({ index, 1: one, 2: other }) => [index, one ?? other] as const),
+    ...[...text.matchAll(tag)].map(({ index, 1: inside = '' }) => [index, sourceIn(inside)] as const),
+  ]);
+  return [...text.matchAll(any)].map(({ index }) => {
+    const address = at.get(index);
+    const [line = ''] = text.slice(index, index + 80).split('\n');
+    return { said: address ?? line, isRead: address !== undefined };
+  });
 }
 
 function decoded(link: string): string {
@@ -29,19 +57,14 @@ function decoded(link: string): string {
   }
 }
 
-/**
- * The images that a document of the project shows, each by its path from the root when it is in the project. What is on
- * another site, like a badge, is not one of them.
- */
-export async function linkedImages(
-  root: string,
-  path: string,
-  text: string,
-): Promise<{ link: string; name?: string }[]> {
-  const links = linksIn(text).filter((link) => !/^([a-z][a-z\d+.-]*:|\/\/)/i.test(link));
+/** The images that a document of the project shows. */
+export async function linkedImages(root: string, path: string, text: string): Promise<Linked[]> {
   return Promise.all(
-    links.map(async (link) => {
-      const [file = ''] = link.split(/[?#]/);
+    saidIn(text).map(async ({ said, isRead }): Promise<Linked> => {
+      const link = said.slice(0, 200);
+      if (!isRead) return { link, is: 'unread' };
+      if (/^(https?:)?\/\//i.test(said)) return { link, is: 'elsewhere' };
+      const [file = ''] = said.split(/[?#]/);
       const name = await nameOf(root, resolve(root, dirname(path), decoded(file))).catch(unlessOutside);
       return { link, ...(name === undefined ? {} : { name }) };
     }),

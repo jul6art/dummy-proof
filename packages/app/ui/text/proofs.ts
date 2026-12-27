@@ -280,6 +280,7 @@ const ofFiles = {
   'wrong-size': 'reason.wrong-size',
   'no-image': 'reason.no-image',
   'not-seen-image': 'reason.not-seen-image',
+  'unread-image': 'reason.unread-image',
   'not-committed': 'reason.not-committed',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
@@ -405,6 +406,7 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'wrong-size':
     case 'no-image':
     case 'not-seen-image':
+    case 'unread-image':
       return t.text(ofFiles[reason], { files: files.join(', ') });
     default:
       return t.text(plain[reason]);

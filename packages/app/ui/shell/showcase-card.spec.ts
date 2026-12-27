@@ -13,6 +13,7 @@ const card = (more: Partial<ShowcaseSeen> = {}): ShowcaseSeen => ({
     { path: 'docs/day.png', image: 'drawn/day.png' },
     { path: 'docs/week.png', image: 'drawn/week.png' },
   ],
+  elsewhere: [],
   box,
   ...more,
 });
@@ -61,6 +62,16 @@ describe('the card of the project', () => {
       ['drawn/day.png', 'docs/day.png'],
       ['drawn/week.png', 'docs/week.png'],
     ]);
+  });
+
+  it('names the images of other sites, that nobody has seen here, and asks for none of them', async () => {
+    const badge = 'https://img.example/badge/build-green';
+    const { change, page } = await show(card({ elsewhere: [badge] }));
+    expect(page.textContent).toContain('This program does not show them');
+    expect(page.querySelector('code')?.textContent).toBe(badge);
+    expect([...page.querySelectorAll('img')].map((one) => one.getAttribute('src'))).not.toContain(badge);
+    await change(card());
+    expect(page.textContent).not.toContain('This program does not show them');
   });
 
   it('says that it comes later, then is there as soon as it is written', async () => {

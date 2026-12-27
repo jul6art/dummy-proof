@@ -23,6 +23,8 @@ export interface Showcase {
   /** How many things a person does with the product: the lines of its first list. */
   features: number;
   images: Shown[];
+  /** The addresses of the ones on other sites. The person has seen them nowhere, and they can change. */
+  elsewhere: string[];
   /** The number of the version that is tagged. */
   version?: string;
 }
@@ -61,6 +63,13 @@ export async function showcaseOf(project: Pick<Project, 'root'>): Promise<Showca
     lead: next?.kind === 'text' ? wordsOf(next.inlines) : '',
     features: list?.kind === 'list' ? list.items.length : 0,
     images: await imagesShown(project, showcase),
+    elsewhere: [
+      ...new Set(
+        (await linkedImages(project.root, showcase, text)).flatMap(({ link, is }) =>
+          is === 'elsewhere' ? [link] : [],
+        ),
+      ),
+    ],
     ...(version ? { version } : {}),
   };
 }

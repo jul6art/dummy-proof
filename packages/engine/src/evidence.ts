@@ -88,6 +88,8 @@ const reasons = [
   'other-version',
   /** The document shows no image, or one that is not there. */
   'no-image',
+  /** One is written in a way that could show anything. */
+  'unread-image',
   /** The person has not seen this image, or it is not as they saw it. */
   'not-seen-image',
   'below',
@@ -536,10 +538,13 @@ const version: Read<'version'> = async (root) => {
 
 /**
  * Why the images of a document are not the ones that the person has seen. A product without a screen has none to show,
- * and what is on another site, like a badge, is not one of them.
+ * and what is on another site, like a badge, is not one of them: the card says it to the person.
  */
 async function whyNotSeen(root: string, path: string, text: string): Promise<Evidence | undefined> {
-  const [seen, shown] = [await seenImages(root), await linkedImages(root, path, text)];
+  const [seen, all] = [await seenImages(root), await linkedImages(root, path, text)];
+  const unread = all.filter((one) => one.is === 'unread').map(({ link }) => link);
+  if (unread.length > 0) return { reason: 'unread-image', files: unread.slice(0, 5) };
+  const shown = all.filter((one) => one.is !== 'elsewhere');
   if (shown.length === 0) return seen.size > 0 ? { reason: 'no-image', files: [path] } : undefined;
   for (const { link, name } of shown) {
     const image = name === undefined ? undefined : await content(root, name).catch(unlessOutside);

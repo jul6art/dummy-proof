@@ -253,6 +253,8 @@ export interface ShowcaseSeen {
   features: number;
   version?: string;
   images: { path: string; image: ImageAddress }[];
+  /** The addresses of the ones on other sites, that they have seen nowhere here. */
+  elsewhere: string[];
   /** The box that asks them to read it, at the last stage. */
   box?: { place: Place; box: string; isToSign: boolean };
 }

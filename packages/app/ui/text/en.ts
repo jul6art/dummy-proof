@@ -490,6 +490,8 @@ export const en = {
   'reason.no-version': 'the last commit has no tag of a version',
   'reason.other-version': '{files} does not say {version}, the version that is tagged',
   'reason.no-image': 'no image to show in {files}',
+  'reason.unread-image':
+    'an image is written ![what it shows](its address), and nothing else shows one: {files}',
   'reason.not-seen-image': 'you have not seen this image, or not as it is: {files}',
   'reason.not-written-down': 'not written down yet: {ids}',
   'time.now': 'just now',
@@ -610,6 +612,8 @@ export const en = {
   'showcase.none': 'It is written at the last stage, from what was made and from the images you saw.',
   'showcase.features.one': '1 thing it does',
   'showcase.features': '{count} things it does',
+  'showcase.elsewhere':
+    'It also has images from other sites. This program does not show them, and they can change:',
   'showcase.sign': 'Read the card, and mark it as final',
   'showcase.read': 'Read the card',
   'showcase.final': 'You marked it as final.',

@@ -498,6 +498,8 @@ export const fr: Catalogue = {
   'reason.no-version': "le dernier commit n'a pas d'étiquette de version",
   'reason.other-version': '{files} ne dit pas {version}, la version taguée',
   'reason.no-image': 'aucune image à montrer dans {files}',
+  'reason.unread-image':
+    "une image s'écrit ![ce qu'elle montre](son adresse), et rien d'autre n'en montre une : {files}",
   'reason.not-seen-image': "vous n'avez pas vu cette image, ou pas telle qu'elle est : {files}",
   'reason.not-written-down': 'pas encore inscrit : {ids}',
   'time.now': "à l'instant",
@@ -621,6 +623,8 @@ export const fr: Catalogue = {
     "Elle s'écrit à la dernière étape, d'après ce qui a été fait et les images que vous avez vues.",
   'showcase.features.one': '1 chose à faire avec',
   'showcase.features': '{count} choses à faire avec',
+  'showcase.elsewhere':
+    "Elle a aussi des images d'autres sites. Ce programme ne les montre pas, et elles peuvent changer :",
   'showcase.sign': 'Lire la fiche, et la marquer définitive',
   'showcase.read': 'Lire la fiche',
   'showcase.final': "Vous l'avez marquée définitive.",

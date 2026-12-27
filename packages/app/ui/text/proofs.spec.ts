@@ -369,6 +369,7 @@ describe('the line under a box', () => {
       'other-version': true,
       'no-image': true,
       'not-seen-image': true,
+      'unread-image': true,
       'no-file': true,
       'empty-file': true,
       'not-in-file': true,

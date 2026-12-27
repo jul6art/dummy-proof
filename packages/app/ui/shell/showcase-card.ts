@@ -40,6 +40,14 @@ import { Workbench } from './workbench';
             <dp-chip>{{ 'proof.images' | t: { count: card.images.length } }}</dp-chip>
           }
         </div>
+        @if (card.elsewhere.length > 0) {
+          <p class="hint">{{ 'showcase.elsewhere' | t }}</p>
+          <ul class="commands">
+            @for (address of card.elsewhere; track address) {
+              <li><code>{{ drawn(address) }}</code></li>
+            }
+          </ul>
+        }
         @if (card.box; as box) {
           @if (box.isToSign) {
             <button dpButton="primary" (click)="read.emit(box)">{{ 'showcase.sign' | t }}</button>
