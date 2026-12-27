@@ -292,7 +292,14 @@ function isAsStrong(before: Expected, now: Expected): boolean {
   }
   if (before.type === 'score' && now.type === 'score') {
     const isSame = before.file === now.file && isDeepStrictEqual(before.value, now.value);
-    return isSame && now.atLeast >= before.atLeast;
+    return (
+      isSame &&
+      (before.command === undefined || isDeepStrictEqual(before.command, now.command)) &&
+      (now.atLeast ?? -Infinity) >= (before.atLeast ?? -Infinity) &&
+      (now.atMost ?? Infinity) <= (before.atMost ?? Infinity) &&
+      coversAll(before, now) &&
+      lastsAsLong(before, now)
+    );
   }
   if (before.type === 'file' && now.type === 'file') {
     return (

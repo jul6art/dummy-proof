@@ -13,6 +13,10 @@ export const isReport = (value: unknown): value is string =>
 export const isReportOfLines = (value: unknown): value is string =>
   typeof value === 'string' && /[^/\\]\.info$/i.test(value);
 
+/** The same, for a number that a tool measured. */
+export const isReportOfNumbers = (value: unknown): value is string =>
+  typeof value === 'string' && /[^/\\]\.report\.json$/i.test(value);
+
 /**
  * What a program is started with, from the words of a person. No shell reads them: what only a shell understands is
  * refused, and not passed along to the program. So is what nobody sees: they agree to what they read.

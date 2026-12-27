@@ -92,6 +92,7 @@ async function record(project: Project, proof: Proof, hasRun: boolean): Promise<
 /** Whether a program of the project is run to prove it. The other ones are read. */
 export const isRun = (expected: Expected): boolean =>
   ['tests', 'coverage', 'command', 'filled', 'acceptance'].includes(expected.type) ||
+  (expected.type === 'score' && expected.command !== undefined) ||
   (expected.type === 'breakdown' && expected.holds === 'tests');
 
 export type { Suites } from './evidence.ts';

@@ -84,7 +84,9 @@ function expectedText(expects: Expected, t: Translator): string {
     case 'version':
       return t.text('expects.version');
     case 'score':
-      return t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
+      return expects.atLeast === undefined
+        ? t.text('expects.score.most', { atMost: expects.atMost ?? 0, file: expects.file })
+        : t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
     case 'file':
       if (expects.during) return t.text('expects.file.during', { path: expects.path });
       if (expects.version) return t.text('expects.file.version', { path: expects.path });
@@ -180,7 +182,9 @@ function provenText(proof: Proof, t: Translator): string {
     case 'version':
       return t.text('proof.version', { version });
     case 'score':
-      return t.text('proof.score', { score: score ?? 0, atLeast: expected.atLeast });
+      return expected.atLeast === undefined
+        ? t.text('proof.score.most', { score: score ?? 0, atMost: expected.atMost ?? 0 })
+        : t.text('proof.score', { score: score ?? 0, atLeast: expected.atLeast });
     case 'file':
       if (version) return t.text('proof.file.version', { path: expected.path, version });
       return t.text(expected.images ? 'proof.file.images' : 'proof.file', {
@@ -357,7 +361,12 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'below':
       return t.text('reason.below', {
         score,
-        atLeast: expected.type === 'score' ? expected.atLeast : atLeast,
+        atLeast: expected.type === 'score' ? (expected.atLeast ?? 0) : atLeast,
+      });
+    case 'above':
+      return t.text('reason.above', {
+        score,
+        atMost: expected.type === 'score' ? (expected.atMost ?? 0) : 0,
       });
     case 'exit-code':
       return t.text('reason.exit-code', { code: exitCode ?? '?' });

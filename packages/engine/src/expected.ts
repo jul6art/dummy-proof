@@ -1,4 +1,4 @@
-import { isCommand, isReport, isReportOfLines } from './forms.ts';
+import { isCommand, isReport, isReportOfLines, isReportOfNumbers } from './forms.ts';
 import { isField } from './identity.ts';
 import { isStep, type Step } from './online.ts';
 
@@ -56,8 +56,20 @@ export type Expected =
   | { type: 'filled'; command: string[]; covers?: string[] }
   /** A step of the go-live: what the identity sheet has for it, or the signature of the person. */
   | { type: 'step'; is: Step }
-  /** A number in a JSON file, at the end of these keys. */
-  | { type: 'score'; file: string; value: string[]; atLeast: number }
+  /**
+   * A number in a JSON file, at the end of these keys: a floor, a ceiling, or both. `command`: what writes the file, a
+   * `.report.json` one, that is removed before each run. A tool that found something can end badly: the number says it, and not the way it ends.
+   */
+  | {
+      type: 'score';
+      file: string;
+      value: string[];
+      atLeast?: number;
+      atMost?: number;
+      command?: string[];
+      covers?: string[];
+      minutes?: number;
+    }
   /**
    * A file that is there, that is not empty, and that holds this regular expression. `sections`: its titles, each in the
    * languages it can have, with something written under it. `during`: written again since the batch started, and naming it.
@@ -140,6 +152,7 @@ type Check = (value: unknown) => boolean;
 const text: Check = (value) => typeof value === 'string' && value !== '';
 const texts: Check = (value) => isCommand(value) && value.every(text);
 const count: Check = (value) => Number.isInteger(value) && (value as number) > 0;
+const isNumber: Check = (value) => typeof value === 'number' && Number.isFinite(value);
 const time: Check = (value) => typeof value === 'number' && value > 0 && value <= 240;
 /** A pattern that can be read. */
 export const isPattern: Check = (value) => {
@@ -188,7 +201,10 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   // Of the identity sheet alone: a pack does not say how a project counts what it keeps to itself.
   filled: [{ command: () => false }, {}],
   step: [{ is: isStep }, {}],
-  score: [{ file: text, value: texts, atLeast: (value) => typeof value === 'number' }, {}],
+  score: [
+    { file: text, value: texts },
+    { atLeast: isNumber, atMost: isNumber, command: isCommand, covers: texts, minutes: time },
+  ],
   file: [
     { path: text },
     {
@@ -240,5 +256,8 @@ export function wrongIn(expected: unknown): string | undefined {
   }
   if (type === 'signature' && given.of && given.joined) return `${type}, and its joined`;
   if (type === 'rulings' && !given.in && !given.about) return `${type}, and its in`;
+  if (type === 'score' && given.atLeast === undefined && given.atMost === undefined)
+    return `${type}, and its atLeast`;
+  if (type === 'score' && given.command && !isReportOfNumbers(given.file)) return `${type}, and its file`;
   return undefined;
 }

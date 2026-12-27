@@ -343,6 +343,24 @@ describe('the line under a box', () => {
       'failed',
       '88, below 90 · 4 min ago',
     ],
+    [
+      'a score over what is let through',
+      {
+        last: proof({
+          reason: 'above',
+          score: 2,
+          expected: { type: 'score', file: 's.json', value: ['total'], atMost: 0 },
+        }),
+      },
+      'failed',
+      '2, more than 0 · 4 min ago',
+    ],
+    [
+      'a score that is not measured yet, with a ceiling',
+      { expects: { type: 'score', file: 's.json', value: ['total'], atMost: 0 } },
+      'todo',
+      'waiting for no more than 0 in s.json',
+    ],
   ])('says %s', async (_, more, state, text) => {
     expect(summaryOf(box(more), now, await translator())).toEqual({ state, text });
   });
@@ -480,6 +498,7 @@ describe('the line under a box', () => {
       'delivery-old': true,
       'not-looked-up': true,
       'lookup-failed': true,
+      above: true,
       'secret-found': true,
     };
     for (const language of ['en', 'fr'] as const) {

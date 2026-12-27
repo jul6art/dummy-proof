@@ -102,6 +102,7 @@ const reasons = [
   /** The person has not seen this image, or it is not as they saw it. */
   'not-seen-image',
   'below',
+  'above',
   'not-an-image',
   'wrong-size',
   'not-signed',
@@ -659,9 +660,26 @@ async function whyNotSeen(root: string, path: string, text: string): Promise<Evi
   return undefined;
 }
 
-const score: Read<'score'> = async (root, { file, value, atLeast }) => {
+/** Runs what measures, that writes its file each time. */
+async function measure(
+  root: string,
+  { file, command, covers, minutes }: Extract<Expected, { type: 'score' }>,
+  context: Context,
+): Promise<Evidence> {
+  if (!command) return {};
+  if (!(await context.isAgreed(command))) return { reason: 'not-agreed', command };
+  const why = await whyNoRoom(root, file);
+  if (why) return why;
+  const its = { command, reports: [file], ...(covers ? { covers } : {}), ...(minutes ? { minutes } : {}) };
+  return (await runFor(root, its, context)).evidence;
+}
+
+const score: Read<'score'> = async (root, expected, context) => {
+  const { file, value, atLeast = -Infinity, atMost = Infinity } = expected;
+  const evidence = await measure(root, expected, context);
+  if (evidence.reason) return evidence;
   const written = await content(root, file);
-  if (!written) return { reason: 'no-file', files: [file] };
+  if (!written) return { ...evidence, reason: 'no-file', files: [file] };
   let found: unknown;
   try {
     found = JSON.parse(written.toString('utf8'));
@@ -671,8 +689,10 @@ const score: Read<'score'> = async (root, { file, value, atLeast }) => {
   for (const key of value) {
     found = typeof found === 'object' && found !== null ? Reflect.get(found, key) : undefined;
   }
-  if (typeof found !== 'number') return { reason: 'no-number', files: [file] };
-  return { score: found, report: digest(written), ...(found >= atLeast ? {} : { reason: 'below' as const }) };
+  if (typeof found !== 'number') return { ...evidence, reason: 'no-number', files: [file] };
+  const read = { ...evidence, score: found, report: digest(written) };
+  if (found < atLeast) return { ...read, reason: 'below' };
+  return found > atMost ? { ...read, reason: 'above' } : read;
 };
 
 const file: Read<'file'> = async (root, expected, { batch }) => {
@@ -1195,7 +1215,9 @@ async function hasChanged(
   }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
-  const isRun = ['tests', 'coverage', 'command', 'filled', 'acceptance'].includes(expected.type);
+  const isRun =
+    ['tests', 'coverage', 'command', 'filled', 'acceptance'].includes(expected.type) ||
+    (expected.type === 'score' && expected.command !== undefined);
   if (!isRun) return false;
   const files = await filesCovered(root, 'covers' in expected ? expected.covers : undefined, reports);
   return !files || tree !== printOf(await treeOf(root, files));

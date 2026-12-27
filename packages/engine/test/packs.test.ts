@@ -162,6 +162,16 @@ describe('a pack', () => {
       { type: 'score', file: 'a', value: ['b'], atLeast: 80 },
     ],
     [
+      { type: 'score', file: 'a.report.json', value: ['b'], atMost: 3, command: ['a'] },
+      { type: 'score', file: 'a.report.json', value: ['b'], atMost: 0, command: ['a'] },
+      { type: 'score', file: 'a.report.json', value: ['b'], atMost: 4, command: ['a'] },
+    ],
+    [
+      { type: 'score', file: 'a.report.json', value: ['b'], atMost: 3, command: ['a'] },
+      { type: 'score', file: 'a.report.json', value: ['b'], atLeast: 1, atMost: 3, command: ['a'] },
+      { type: 'score', file: 'a.report.json', value: ['b'], atMost: 3, command: ['true'] },
+    ],
+    [
       { type: 'capture', images: [{ path: 'a', width: 3 }] },
       {
         type: 'capture',

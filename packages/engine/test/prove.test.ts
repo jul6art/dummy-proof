@@ -244,6 +244,40 @@ describe('each other kind of proof', () => {
       { type: 'score', file: 'score.json', value: ['name', 'length'], atLeast: 1 },
       'no-number',
     ],
+    [
+      'a score under its ceiling',
+      { type: 'score', file: 'score.json', value: ['categories', '0', 'score'], atMost: 0.95 },
+      undefined,
+    ],
+    [
+      'a score over its ceiling',
+      { type: 'score', file: 'score.json', value: ['categories', '0', 'score'], atLeast: 0.5, atMost: 0.6 },
+      'above',
+    ],
+    [
+      'a score that a tool writes, and that ends badly for having found something',
+      {
+        type: 'score',
+        file: 'out/a.report.json',
+        value: ['found'],
+        atMost: 0,
+        command: script(
+          `fs.mkdirSync('out'); fs.writeFileSync('out/a.report.json', '{"found":0}'); process.exitCode = 1`,
+        ),
+      },
+      undefined,
+    ],
+    [
+      'a score that no run has written',
+      {
+        type: 'score',
+        file: 'out/a.report.json',
+        value: ['found'],
+        atMost: 0,
+        command: script("console.log('Nothing to say')"),
+      },
+      'no-file',
+    ],
     ['a score in no file', { type: 'score', file: 'none.json', value: ['a'], atLeast: 1 }, 'no-file'],
     ['a score in something else', { type: 'score', file: 'ready.md', value: ['a'], atLeast: 1 }, 'no-number'],
     ['a file', { type: 'file', path: 'ready.md', contains: '^Ready$' }, undefined],
@@ -487,6 +521,29 @@ it('covers an empty submodule', async () => {
   expect((await gateOf(project, stage)).open).toBe(true);
 });
 
+it('measures again each time, and reads nothing that was there before', async () => {
+  const file = 'out/a.report.json';
+  const write = `fs.existsSync('quiet') || fs.writeFileSync('${file}', fs.readFileSync('code/found'))`;
+  const project = await repository({
+    it: { type: 'score', file, value: ['found'], atMost: 0, command: script(write), covers: ['code'] },
+  });
+  const say = (found: number) => writeFile(join(project.root, 'code/found'), JSON.stringify({ found }));
+  await mkdir(join(project.root, 'out'), { recursive: true });
+  await say(2);
+  expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'above', score: 2, exitCode: 0 });
+  await say(0);
+  expect(await prove(project, stage, 'it')).toMatchObject({ passed: true, score: 0 });
+  expect((await gateOf(project, stage)).open).toBe(true);
+  // What it was measured on has changed.
+  await say(1);
+  expect((await gateOf(project, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
+  // The report of the run before is not read for the one of this one.
+  await writeFile(join(project.root, 'quiet'), '');
+  expect((await prove(project, stage, 'it')).reason).toBe('no-file');
+  const other = { ...project, agreements: join(project.root, 'out/none.json') };
+  expect((await prove(other, stage, 'it')).reason).toBe('not-agreed');
+});
+
 it('refuses an expectation nothing could meet', async () => {
   for (const expects of [
     { type: 'tests', command: 'npm test' },
@@ -496,6 +553,9 @@ it('refuses an expectation nothing could meet', async () => {
     { type: 'command', command: ['ls'] },
     { type: 'command', command: ['ls'], prints: '(' },
     { type: 'score', file: 'a.json', value: [], atLeast: 1 },
+    { type: 'score', file: 'a.json', value: ['a'] },
+    // The engine removes it before each run: nothing of the project is called so.
+    { type: 'score', file: 'package.json', value: ['a'], atMost: 0, command: ['ls'] },
     { type: 'file' },
     { type: 'capture', images: [] },
     { type: 'capture', images: [{ path: 'a.png' }] },
