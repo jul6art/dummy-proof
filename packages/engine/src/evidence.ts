@@ -25,9 +25,10 @@ import { inside, isByLink, read } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
 import { type Found, secretsLeft, secretsOfCommits } from './guard.ts';
-import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
+import { acceptancePlace, type IdentityField, identityOf, isOfProduct } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
+import { type Measured, measuredIn } from './lcov.ts';
 import { licenseIn } from './licenses.ts';
 import { type Standing, standingOf } from './lookups.ts';
 import {
@@ -41,13 +42,13 @@ import {
   type MockupElement,
   mockupsOf,
 } from './mockups.ts';
-import type { Project } from './project.ts';
+import { type Project, readSheet } from './project.ts';
 import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { type Failure, failures, lookOf, printToReview, seenImages } from './screens.ts';
 import { sectionsMissing, sourcesIn } from './sections.ts';
 import { placeAtWork, readState } from './state.ts';
-import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
+import { filesAt, filesCovered, git, isOne, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 import { leftBy, register } from './workarounds.ts';
 
 /** Why a box stays empty. The app says each of them in the language of the person. */
@@ -71,6 +72,8 @@ const reasons = [
   'red-tests',
   'fewer-tests',
   'skipped-tests',
+  /** The tests run no line of these files. */
+  'not-exercised',
   'not-printed',
   /** It did not say how many are filled in. */
   'no-count',
@@ -311,7 +314,8 @@ interface Runnable {
   command: string[];
   covers?: string[];
   minutes?: number;
-  report?: string;
+  /** What it writes on purpose. */
+  reports?: string[];
   /** What it prints is not to be kept: neither the text, nor its mark. */
   isUnkept?: true;
 }
@@ -319,12 +323,11 @@ interface Runnable {
 /** What a run says, or why it says nothing. The files have to be the same before and after: which ones ran, otherwise? */
 async function runFor(
   root: string,
-  { command, covers, minutes = longestRun, report, isUnkept }: Runnable,
+  { command, covers, minutes = longestRun, reports, isUnkept }: Runnable,
   { env, output, signal }: Context,
 ): Promise<{ evidence: Evidence; run?: Run }> {
-  const written = report ? [report] : [];
   const covered = async (): Promise<Tree | undefined> => {
-    const files = await filesCovered(root, covers, written);
+    const files = await filesCovered(root, covers, reports);
     return files && treeOf(root, files);
   };
   const before = await covered();
@@ -341,7 +344,7 @@ async function runFor(
     command,
     seconds: done.seconds,
     ...(done.exitCode === undefined ? {} : { exitCode: done.exitCode }),
-    ...(report ? { reports: written } : {}),
+    ...(reports ? { reports } : {}),
     ...(isUnkept ? {} : { output: done.output }),
     tree: printOf(before),
   };
@@ -384,10 +387,28 @@ type Read<Type extends Expected['type']> = (
   context: Context,
 ) => Promise<Evidence>;
 
+/** Removes the last report, that would speak for the next run. Never a file of the project: says why it does not. */
+async function whyNoRoom(root: string, report: string): Promise<Evidence | undefined> {
+  const known = await git(root, 'ls-files', '-z', '--', `:(literal)${await nameOf(root, report)}`);
+  if (known === undefined) return { reason: 'no-repository' };
+  if (known) return { reason: 'report-is-code', files: [report] };
+  // Behind a link, another file would be removed: one of the person, that git ignores.
+  if (await isByLink(root, report)) return { reason: 'report-is-link', files: [report] };
+  try {
+    await rm(resolve(root, report), { force: true });
+  } catch {
+    return { reason: 'unreadable-report', files: [report] };
+  }
+  return undefined;
+}
+
+/** What a box says of a run of the tests. `lines`: what else the run writes, to be read after it. */
+type Suite = Omit<Extract<Expected, { type: 'tests' }>, 'type'> & { lines?: string };
+
 /** Runs the tests, and reads the report that this run wrote. */
 async function reportOf(
   root: string,
-  expected: Pick<Extract<Expected, { type: 'tests' }>, 'command' | 'report' | 'covers' | 'minutes'>,
+  expected: Pick<Suite, 'command' | 'report' | 'covers' | 'minutes' | 'lines'>,
   context: Context,
 ): Promise<{ evidence: Evidence; written?: Buffer; exitCode?: number | undefined }> {
   const refused = (evidence: Evidence) => ({ evidence });
@@ -395,19 +416,17 @@ async function reportOf(
   const report = expected.report ?? context.tests.report;
   if (!isCommand(command) || !isReport(report)) return refused({ reason: 'no-command' });
   if (!(await context.isAgreed(command))) return refused({ reason: 'not-agreed', command });
-  // The last report goes before the run: it would speak for this one. Never a file of the project.
-  const known = await git(root, 'ls-files', '-z', '--', `:(literal)${await nameOf(root, report)}`);
-  if (known === undefined) return refused({ reason: 'no-repository' });
-  if (known) return refused({ reason: 'report-is-code', files: [report] });
-  // Behind a link, another file would be removed: one of the person, that git ignores.
-  if (await isByLink(root, report)) return refused({ reason: 'report-is-link', files: [report] });
-  try {
-    await rm(resolve(root, report), { force: true });
-  } catch {
-    return refused({ reason: 'unreadable-report', files: [report] });
+  const reports = [report, ...(expected.lines ? [expected.lines] : [])];
+  for (const one of reports) {
+    const why = await whyNoRoom(root, one);
+    if (why) return refused(why);
   }
-
-  const { evidence, run: done } = await runFor(root, { ...expected, command, report }, context);
+  const { covers, minutes } = expected;
+  const { evidence, run: done } = await runFor(
+    root,
+    { command, reports, ...(covers ? { covers } : {}), ...(minutes ? { minutes } : {}) },
+    context,
+  );
   if (!done) return { evidence };
   const written = await content(root, report);
   if (!written) return { evidence: { ...evidence, reason: 'no-report' } };
@@ -473,7 +492,8 @@ const isOfRedTests = (exitCode: number | null | undefined, red: number): boolean
   exitCode > 0 &&
   (exitCode < 128 || exitCode === Math.min(red, 255));
 
-const tests: Read<'tests'> = async (root, expected, context) => {
+/** The tests are green, and there are enough of them. The ones of the batches to come are not counted. */
+async function suite(root: string, expected: Suite, context: Context): Promise<Evidence> {
   const { evidence, written, exitCode } = await reportOf(root, expected, context);
   if (!written) return evidence;
   const seen: TestSeen[] = [];
@@ -507,6 +527,54 @@ const tests: Read<'tests'> = async (root, expected, context) => {
   if (count.tests + again < atLeast) return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
+}
+
+const tests: Read<'tests'> = suite;
+
+/** The files of the product that have lines to run: the ones that the batch has changed, or all of them at a stage. */
+async function toExercise(
+  root: string,
+  { of, except = [] }: { of: string[]; except?: string[] },
+  batch: string | undefined,
+): Promise<string[] | undefined> {
+  const [changed, files, sheet] = await Promise.all([
+    batch ? codeChangedIn(root, batch) : undefined,
+    filesCovered(root),
+    readSheet(root),
+  ]);
+  if (!files || (batch && !changed)) return undefined;
+  const its = (changed ?? files.filter((name) => isOfProduct(name, sheet, []))).filter(
+    (name) => of.some((one) => isOne(name, one)) && !except.some((one) => isOne(name, one)),
+  );
+  // Removed, it has no line any more.
+  const isThere = await Promise.all(
+    its.map(async (name) => (await stat(resolve(root, name)).catch(() => undefined))?.isFile() === true),
+  );
+  return its.filter((_, i) => isThere[i]);
+}
+
+/** A file that the report does not name was run by no test, as one that has no line that ran. */
+const coverage: Read<'coverage'> = async (root, { type: _, of, except, ...expected }, context) => {
+  const evidence = await suite(root, expected, context);
+  if (evidence.reason) return evidence;
+  const written = await content(root, expected.lines);
+  if (!written) return { ...evidence, reason: 'no-report' };
+  const said = measuredIn(written.toString('utf8'));
+  if (!said) return { ...evidence, reason: 'unreadable-report' };
+  const files = await toExercise(root, { of, ...(except ? { except } : {}) }, context.batch);
+  if (!files) return { ...evidence, reason: 'no-repository' };
+  const seen = new Map<string, Measured>();
+  for (const [path, one] of said) {
+    // What is out of the project says nothing of it.
+    const name = await nameOf(root, path).catch(unlessOutside);
+    if (name) seen.set(name, one);
+  }
+  const idle = files.filter((name) => {
+    const { lines, ran } = seen.get(name) ?? { lines: 1, ran: 0 };
+    return lines > 0 && ran === 0;
+  });
+  const read = { ...evidence, report: digest(written) };
+  return idle.length > 0 ? { ...read, reason: 'not-exercised', files: idle.slice(0, 5) } : { ...read, files };
 };
 
 const command: Read<'command'> = async (root, expected, context) => {
@@ -985,6 +1053,7 @@ const delivery: Read<'delivery'> = async (root) => {
 
 const readers = {
   tests,
+  coverage,
   command,
   filled,
   step,
@@ -1106,7 +1175,7 @@ async function hasChanged(
   }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
-  const isRun = ['tests', 'command', 'filled', 'acceptance'].includes(expected.type);
+  const isRun = ['tests', 'coverage', 'command', 'filled', 'acceptance'].includes(expected.type);
   if (!isRun) return false;
   const files = await filesCovered(root, 'covers' in expected ? expected.covers : undefined, reports);
   return !files || tree !== printOf(await treeOf(root, files));

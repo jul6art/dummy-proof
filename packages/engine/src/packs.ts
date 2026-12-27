@@ -240,6 +240,18 @@ function isAsStrong(before: Expected, now: Expected): boolean {
       lastsAsLong(before, now)
     );
   }
+  if (before.type === 'coverage' && now.type === 'coverage') {
+    return (
+      before.lines === now.lines &&
+      (['command', 'report'] as const).every(
+        (key) => before[key] === undefined || isDeepStrictEqual(before[key], now[key]),
+      ) &&
+      holdsAll(now.of, before.of) &&
+      holdsAll(before.except, now.except) &&
+      coversAll(before, now) &&
+      lastsAsLong(before, now)
+    );
+  }
   if (before.type === 'command' && now.type === 'command') {
     return (
       isDeepStrictEqual(before.command, now.command) &&

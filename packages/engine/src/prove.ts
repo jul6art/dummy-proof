@@ -96,6 +96,7 @@ export async function prove(
   const isOnce = expected.type === 'command' && expected.once === true;
   const isRun =
     expected.type === 'tests' ||
+    expected.type === 'coverage' ||
     expected.type === 'command' ||
     expected.type === 'filled' ||
     expected.type === 'acceptance' ||

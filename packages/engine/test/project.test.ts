@@ -251,6 +251,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'showcaseOf',
       'versionOf',
       'doingOf',
+      'measuredIn',
       'noPushOf',
       'noteTold',
       'takeOut',

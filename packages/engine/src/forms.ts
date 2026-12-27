@@ -9,6 +9,10 @@ export const isCommand = (value: unknown): value is string[] =>
 export const isReport = (value: unknown): value is string =>
   typeof value === 'string' && /[^/\\]\.xml$/i.test(value);
 
+/** The same, for the lines that the tests ran. */
+export const isReportOfLines = (value: unknown): value is string =>
+  typeof value === 'string' && /[^/\\]\.info$/i.test(value);
+
 /**
  * What a program is started with, from the words of a person. No shell reads them: what only a shell understands is
  * refused, and not passed along to the program. So is what nobody sees: they agree to what they read.

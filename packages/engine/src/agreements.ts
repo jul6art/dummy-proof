@@ -87,6 +87,7 @@ export function commandFor(expected: Expected, sheet: Record<string, unknown>): 
   // The tests of the batches run at the breakdown, then when each one starts and when it is done.
   const isOfTests =
     expected.type === 'tests' ||
+    expected.type === 'coverage' ||
     expected.type === 'acceptance' ||
     (expected.type === 'breakdown' && expected.holds === 'tests');
   const command = own ?? (isOfTests ? Object(sheet.tests).command : undefined);

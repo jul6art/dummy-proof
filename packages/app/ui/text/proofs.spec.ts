@@ -36,6 +36,8 @@ const count = (tests: number, failures = 0, errors = 0, skipped = 0) => ({
 
 const breakdown = (holds: 'batches' | 'tests' | 'accepted'): Expected => ({ type: 'breakdown', holds });
 
+const lines: Expected = { type: 'coverage', of: ['**/*.ts'], lines: 'var/lcov.info' };
+
 describe('the line under a box', () => {
   it.each<[string, Partial<BoxSeen>, string, string]>([
     [
@@ -282,6 +284,36 @@ describe('the line under a box', () => {
       '2 images · 4 min ago',
     ],
     [
+      'what the tests have to run',
+      { expects: lines },
+      'todo',
+      'waiting for green tests that run each file of code that changed',
+    ],
+    [
+      'that the tests run each file',
+      { status: 'ticked', last: proof({ expected: lines, files: ['a.ts', 'b.ts'], count: count(4) }) },
+      'ok',
+      '2 files of code, and the tests run each of them · 4 min ago',
+    ],
+    [
+      'that the tests run the only file',
+      { status: 'ticked', last: proof({ expected: lines, files: ['a.ts'] }) },
+      'ok',
+      '1 file of code, and the tests run it · 4 min ago',
+    ],
+    [
+      'that there was nothing to run',
+      { status: 'ticked', last: proof({ expected: lines, files: [] }) },
+      'ok',
+      'no file of code to run here · 4 min ago',
+    ],
+    [
+      'which files no test runs',
+      { last: proof({ expected: lines, reason: 'not-exercised', files: ['src/a.ts', 'src/b.ts'] }) },
+      'failed',
+      'the tests are green, and run no line of: src/a.ts, src/b.ts · 4 min ago',
+    ],
+    [
       'that no logo was asked for',
       { status: 'ticked', last: proof({ expected: { type: 'brand' }, elements: [] }) },
       'ok',
@@ -394,6 +426,7 @@ describe('the line under a box', () => {
       'red-tests': true,
       'fewer-tests': true,
       'skipped-tests': true,
+      'not-exercised': true,
       'not-printed': true,
       'no-count': true,
       'not-filled': true,

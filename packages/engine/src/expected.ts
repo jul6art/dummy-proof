@@ -1,4 +1,4 @@
-import { isCommand, isReport } from './forms.ts';
+import { isCommand, isReport, isReportOfLines } from './forms.ts';
 import { isField } from './identity.ts';
 import { isStep, type Step } from './online.ts';
 
@@ -22,6 +22,21 @@ export type Expected =
       atLeast?: Floor;
       /** Skipped tests are shown and let through, unless the box refuses them. */
       skipped?: 'refused';
+      covers?: string[];
+      minutes?: number;
+    }
+  /**
+   * Tests that are green, and that run a line at least of each file of the product that the batch has changed: at a stage, of
+   * each one that it has. `of`: which files have lines to run, as patterns, and `except`, which of them are not asked for.
+   * `lines`: the report that says it, in the format of lcov, an `.info` file that is removed before each run like the other.
+   */
+  | {
+      type: 'coverage';
+      of: string[];
+      except?: string[];
+      lines: string;
+      command?: string[];
+      report?: string;
       covers?: string[];
       minutes?: number;
     }
@@ -161,6 +176,10 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
       covers: texts,
       minutes: time,
     },
+  ],
+  coverage: [
+    { of: texts, lines: isReportOfLines },
+    { except: texts, command: isCommand, report: isReport, covers: texts, minutes: time },
   ],
   command: [
     { command: isCommand, prints: isPattern },

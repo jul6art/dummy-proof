@@ -75,6 +75,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return expects.atLeast
         ? t.text('expects.tests.floor', { count: expects.atLeast })
         : t.text('expects.tests');
+    case 'coverage':
+      return t.text('expects.coverage');
     case 'command':
       return t.text('expects.command', { command: commandLine(expects.command) });
     case 'filled':
@@ -166,6 +168,11 @@ function provenText(proof: Proof, t: Translator): string {
   switch (expected.type) {
     case 'tests':
       return suiteOf(proof, t);
+    case 'coverage':
+      if (!files?.length) return t.text('proof.coverage.none');
+      return files.length === 1
+        ? t.text('proof.coverage.one')
+        : t.text('proof.coverage', { count: files.length });
     case 'command':
       return t.text(expected.prints === undefined ? 'proof.command' : 'proof.printed');
     case 'filled':
@@ -300,6 +307,7 @@ const ofFiles = {
   'unread-image': 'reason.unread-image',
   'not-committed': 'reason.not-committed',
   'code-changed': 'reason.code-changed',
+  'not-exercised': 'reason.not-exercised',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
 const ofBatches = {
@@ -434,6 +442,7 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'not-in-file':
     case 'not-rewritten':
     case 'code-changed':
+    case 'not-exercised':
     case 'not-committed':
     case 'no-number':
     case 'not-an-image':

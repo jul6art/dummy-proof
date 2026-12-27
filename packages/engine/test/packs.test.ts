@@ -175,6 +175,16 @@ describe('a pack', () => {
       { type: 'tests', minutes: 19 },
     ],
     [{ type: 'tests' }, { type: 'tests', minutes: 15 }, { type: 'tests', minutes: 0.001 }],
+    [
+      { type: 'coverage', of: ['**/*.ts'], except: ['a.ts'], lines: 'l.info' },
+      { type: 'coverage', of: ['**/*.js', '**/*.ts'], lines: 'l.info', command: ['a'] },
+      { type: 'coverage', of: ['**/*.ts'], except: ['a.ts', 'b.ts'], lines: 'l.info' },
+    ],
+    [
+      { type: 'coverage', of: ['a/**', 'b/**'], lines: 'l.info' },
+      { type: 'coverage', of: ['a/**', 'b/**'], lines: 'l.info', minutes: 30 },
+      { type: 'coverage', of: ['a/**'], lines: 'l.info' },
+    ],
     [{ type: 'step', is: 'site' }, { type: 'command', command: ['a'], prints: 'x' }, { type: 'signature' }],
     // What the person reads there is not what a command says.
     [

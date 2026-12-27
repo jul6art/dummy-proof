@@ -74,6 +74,7 @@ export {
 export { type Count, countTests } from './junit.ts';
 export { repositoryOf } from './kickoff.ts';
 export { type Kit, type KitFile, kitOf, proposeKit, templateOf } from './kit.ts';
+export { type Measured, measuredIn } from './lcov.ts';
 export { type License, licenses } from './licenses.ts';
 export { type Log, logsOf, logText, noteBeside, noteWords } from './logs.ts';
 export { isLookDue, lookUp } from './look-up.ts';
