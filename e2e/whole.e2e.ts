@@ -1,22 +1,13 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
 import { clinic, lead } from './clinic.ts';
-import { Person } from './whole.ts';
-
-const left: string[] = [];
-test.afterEach(async () => {
-  for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true });
-});
+import { folderOfItsOwn, Person } from './whole.ts';
 
 test('a project goes from an empty folder to its end, by the person and the agent alone', async () => {
   test.setTimeout(240_000);
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
-  // Out of this repository, which it would be a part of.
-  const work = await realpath(await mkdtemp(join(tmpdir(), 'whole-')));
-  left.push(work);
+  const work = await folderOfItsOwn();
   const { root, server, own } = await clinic(work);
   const app = await launch(test.info().outputPath('data'), {
     settings: { theme: 'dark', language: 'en' },

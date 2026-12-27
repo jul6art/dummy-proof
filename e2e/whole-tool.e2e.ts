@@ -1,26 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { doingOf, openProject, readState, turnOf } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
-import { about, ask, begins, ends, Person, prove, state } from './whole.ts';
+import { about, ask, begins, ends, folderOfItsOwn, Person, prove, state } from './whole.ts';
 
 // The other way through the eight stages, from an empty folder too: a tool of the command line, that has nothing to draw and
 // that does not go online, led in French, whose documents stay out of the repository. What does not go well has its part in
 // it: a finding, a waiver, a workaround, and a decision that changes once everything is written.
-
-const left: string[] = [];
-test.afterEach(async () => {
-  for (const folder of left.splice(0)) {
-    // What is left of it says why.
-    if (test.info().status !== 'passed')
-      await cp(folder, test.info().outputPath('left'), { recursive: true, verbatimSymlinks: true });
-    await rm(folder, { recursive: true, force: true });
-  }
-});
 
 /** All that the agent does by itself, by what it is told. */
 async function lines(root: string): Promise<Record<string, object[] | object[][]>> {
@@ -326,9 +315,7 @@ for (const [title, how] of [
   test(title, async () => {
     test.setTimeout(240_000);
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
-    // Out of this repository, which it would be a part of.
-    const work = await realpath(await mkdtemp(join(tmpdir(), 'whole-')));
-    left.push(work);
+    const work = await folderOfItsOwn();
     const root = join(work, 'creneaux');
     await mkdir(root);
     const own = join(work, 'own.json');
@@ -355,8 +342,15 @@ for (const [title, how] of [
     };
     if (how === 'over days')
       person.night = async () => {
-        const doing = async () => doingOf(await turnOf(await openProject(root)));
-        await expect.poll(doing, { timeout: 20_000 }).toBe('reading');
+        // At rest for good: a message that was just typed is not a turn yet, and the other test closes in the middle of one.
+        let before = '';
+        const isAtRest = async () => {
+          const now = await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8');
+          const isSame = now === before;
+          before = now;
+          return isSame && doingOf(await turnOf(await openProject(root))) === 'reading';
+        };
+        await expect.poll(isAtRest, { timeout: 20_000, intervals: [600] }).toBe(true);
         return opensAgain();
       };
     let [isOver, stops] = [false, 0];

@@ -162,9 +162,10 @@ function talk(): void {
         return;
       }
       let answered = await act(step as Record<string, unknown>);
-      // Sent back with nothing more to do, it says again that it is done, as the real one ends up doing.
+      // Sent back, it proves the boxes that it is told of, and says again that it is done.
       for (let more = 0; more < 3 && i === steps.length - 1 && answered.startsWith('refused'); more++) {
-        await new Promise((done) => setTimeout(done, 300));
+        for (const [, box] of answered.matchAll(/^- ([\w-]+): /gm))
+          await act({ call: 'prove', input: { box } });
         answered = await act(step as Record<string, unknown>);
       }
       print(answered);
@@ -175,6 +176,12 @@ function talk(): void {
           `${JSON.stringify(step).slice(0, 300)}\n→ ${answered.slice(0, 1_500)}\n`,
         );
     }
+  };
+
+  let turns: Promise<unknown> = Promise.resolve();
+  /** One turn after the other: a message that comes in the middle of one waits for its end, as with the real one. */
+  const take = (steps: () => object[]) => {
+    turns = turns.then(() => goOn(steps())).catch((error: Error) => print(`error: ${error.message}`));
   };
 
   const answer = (): void => {
@@ -213,16 +220,15 @@ function talk(): void {
       stdin.setRawMode(false).pause();
     } else {
       print(`received ${JSON.stringify(message.split('\r'))}`);
-      goOn(doneFor(message)).catch((error: Error) => print(`error: ${error.message}`));
+      const typed = message;
+      take(() => doneFor(typed));
     }
     message = '';
   };
 
   const session = process.argv.indexOf('--session-id');
   const prompt = session < 0 ? undefined : process.argv[session + 2];
-  goOn([...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]).catch((error: Error) =>
-    print(`error: ${error.message}`),
-  );
+  take(() => [...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]);
   stdin.setRawMode(true).setEncoding('utf8');
   stdin.on('data', (typed: string) => {
     keys += typed;

@@ -242,16 +242,17 @@ async function lines(root: string, address: string, server: string): Promise<obj
     ],
     'I looked at the screens': [begins, prove('screens'), prove('full-suite'), ...done('booking')],
     '/dummy-proof:go-live': [begins, state, deployment, ends],
-    'I have done what waited for me': [
-      [begins, prove('deployment'), ends],
-      [begins, prove('deployment'), ends],
-      [
-        begins,
-        commit('docs: the card of the project'),
-        { use: 'Bash', input: { command: 'git tag v1.0.0' } },
-        ...['changelog', 'readme', 'tag'].map(prove),
-        ends,
-      ],
+    'I have done what waited for me in the app. You can go on: deployment': [
+      begins,
+      prove('deployment'),
+      ends,
+    ],
+    'I have done what waited for me in the app. You can go on: changelog': [
+      begins,
+      commit('docs: the card of the project'),
+      run('git tag v1.0.0'),
+      ...['changelog', 'readme', 'tag'].map(prove),
+      ends,
     ],
     '/dummy-proof:showcase': [begins, state, ask(about('Which version is it?', ['1.0.0', '0.1.0'])), ends],
   };
@@ -363,7 +364,11 @@ export async function lead(person: Person, work: Work): Promise<void> {
   const looking = window.locator('dp-screens-page');
   await person.picture('screens');
   const right = looking.getByRole('button', { name: 'They are right' });
-  while (!(await right.isVisible())) await looking.getByRole('button', { name: 'See the next one' }).click();
+  await person.until(async () => {
+    if (await right.isVisible()) return true;
+    await looking.getByRole('button', { name: 'See the next one' }).click({ timeout: 500 });
+    return false;
+  });
   await right.click();
   await person.sign(5);
   await expect.poll(stage).toBe(5);

@@ -1,3 +1,5 @@
+import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
@@ -17,6 +19,23 @@ export const about = (text: string, options: string[], more: object = {}) => ({
   why: 'It is what the brief leads to',
   ...more,
 });
+
+const left: string[] = [];
+test.afterEach(async () => {
+  for (const folder of left.splice(0)) {
+    // What is left of it says why.
+    if (test.info().status !== 'passed')
+      await cp(folder, test.info().outputPath('left'), { recursive: true, verbatimSymlinks: true });
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+/** Out of this repository, which the project would be a part of. */
+export async function folderOfItsOwn(): Promise<string> {
+  const work = await realpath(await mkdtemp(join(tmpdir(), 'whole-')));
+  left.push(work);
+  return work;
+}
 
 /** Looked at now, and again later. */
 const soon = { timeout: 1_000 };
@@ -90,10 +109,15 @@ export class Person {
     await expect(page).toBeVisible();
     await this.picture(name);
     const usual = page.locator('.choice', { hasText: this.said('choices.recommended') }).getByRole('radio');
-    await expect(usual.first()).toBeVisible();
-    for (const one of await usual.all()) await one.check();
+    await this.until(async () => {
+      const all = await usual.all();
+      for (const one of all) await one.check(soon);
+      const count = { given: all.length, count: all.length };
+      return (await page.locator('.round-count').textContent(soon))?.trim() === this.said('ask.count', count);
+    });
     await page.getByRole('button', { name: this.said('ask.record') }).click();
-    await expect(page).toBeHidden();
+    // The app can be closed as soon as the agent works with them.
+    await this.until(async () => !(await this.window.locator('dp-questions-page').isVisible()));
   }
   async choose(option: string): Promise<void> {
     const name = new RegExp(`^${option}`);
