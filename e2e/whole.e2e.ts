@@ -6,8 +6,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openProject, readState } from '@dummy-proof/engine';
-import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
+import { about, ask, begins, ends, Person, prove, state } from './whole.ts';
 
 // One project, from an empty folder to the end, and nothing in between that somebody made for the test: the person has the
 // screens of the app, the agent has its tools, and each stage starts because the one before was signed.
@@ -17,19 +18,6 @@ let site: Server | undefined;
 test.afterEach(async () => {
   site?.close().closeAllConnections();
   for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true });
-});
-
-const begins = { event: 'UserPromptSubmit', with: { prompt: 'Go on' } };
-const ends = { stop: true };
-const state = { call: 'state' };
-const prove = (box: string) => ({ call: 'prove', input: { box } });
-const ask = (...questions: object[]) => ({ call: 'ask', input: { questions } });
-const about = (text: string, options: string[], more: object = {}) => ({
-  text,
-  options,
-  recommended: options[0],
-  why: 'It is what the brief leads to',
-  ...more,
 });
 
 /** The product, once it is built: a page that somebody can look at. */
@@ -270,57 +258,6 @@ async function lines(root: string, address: string, server: string): Promise<obj
   };
 }
 
-/** What the person does, by what they see. */
-class Person {
-  readonly window: Page;
-  readonly app: ElectronApplication;
-  constructor(app: ElectronApplication, window: Page) {
-    this.app = app;
-    this.window = window;
-  }
-  get banner() {
-    return this.window.locator('.banner');
-  }
-  press(name: string | RegExp, exact = false) {
-    return this.window.getByRole('button', { name, exact }).first().click();
-  }
-  /** Goes to the session when something waits there: they may be on another tab, that says so. */
-  async look(): Promise<void> {
-    const session = this.window.getByRole('tab', { name: 'Session' });
-    if ((await session.getAttribute('aria-selected')) === 'true') return;
-    await expect(session).toContainText('waiting for you', { timeout: 15_000 });
-    await session.click();
-  }
-  async picture(name: string): Promise<void> {
-    await this.window.screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' });
-  }
-  /** Reads all the questions, and takes what the agent recommends. */
-  async answer(name: string): Promise<void> {
-    await this.look();
-    await expect(this.banner.getByRole('button', { name: 'Answer' })).toBeVisible({ timeout: 10_000 });
-    await this.banner.getByRole('button', { name: 'Answer' }).click();
-    const page = this.window.locator('dp-questions-page');
-    await expect(page).toBeVisible();
-    await this.picture(name);
-    const usual = page.locator('.choice', { hasText: 'Recommended' }).getByRole('radio');
-    await expect(usual.first()).toBeVisible();
-    for (const one of await usual.all()) await one.check();
-    await page.getByRole('button', { name: 'Record the rulings' }).click();
-    await expect(page).toBeHidden();
-  }
-  async choose(option: string): Promise<void> {
-    await this.look();
-    await this.banner.getByRole('button', { name: new RegExp(`^${option}`) }).click();
-  }
-  async sign(stage: number): Promise<void> {
-    await this.window.getByRole('tab', { name: 'Stages' }).click();
-    const button = this.window.getByRole('button', { name: `Sign and move to stage ${stage}` });
-    await expect(button).toBeEnabled({ timeout: 20_000 });
-    await this.picture(`stage-${stage - 1}-signed`);
-    await button.click();
-  }
-}
-
 test('a project goes from an empty folder to its end, by the person and the agent alone', async () => {
   test.setTimeout(240_000);
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
@@ -343,7 +280,7 @@ test('a project goes from an empty folder to its end, by the person and the agen
   await window.setViewportSize({ width: 1440, height: 900 });
   // What does not come says so soon.
   window.setDefaultTimeout(10_000);
-  const person = new Person(app, window);
+  const person = await Person.at(window, 'en');
   const stage = async () => (await readState(await openProject(root))).stage;
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
 
@@ -486,7 +423,7 @@ test('a project goes from an empty folder to its end, by the person and the agen
   await expect(signing.locator('.signing-shown img')).toBeVisible();
   await person.picture('card');
   await word.click();
-  await window.getByRole('tab', { name: 'Stages' }).click();
+  await person.tab('stages').click();
   await window.getByRole('button', { name: 'Sign and end the project' }).click({ timeout: 20_000 });
   await expect.poll(async () => (await readState(await openProject(root))).status).toBe('signed');
   await expect(window.locator('.project-line')).toContainText('Delivered');
