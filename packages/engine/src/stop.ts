@@ -125,10 +125,11 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>
       String(event),
     );
-    // Signed while it worked: this turn is of the stage before, and the app leads it to the next one after it.
+    // Signed while it worked: this turn is of the stage before, and the app leads it to the boxes of the next one after it.
     const turn = events.lastIndexOf('session/UserPromptSubmit');
-    if (turn >= 0 && events.lastIndexOf('stage') > turn) return undefined;
-    const { missing, strays } = await leftIn(project, place, pending);
+    const isOfBefore = turn >= 0 && events.lastIndexOf('stage') > turn;
+    const { missing: empties, strays } = await leftIn(project, place, pending);
+    const missing = isOfBefore ? [] : empties;
     if (missing.length === 0 && strays.length === 0) return undefined;
     // Between two batches, the person starts the next one.
     const isBetween =

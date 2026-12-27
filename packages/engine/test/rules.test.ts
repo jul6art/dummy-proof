@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import {
   advance,
   gateOf,
+  note,
   noteStrays,
   type Project,
   pendingOf,
@@ -96,6 +97,21 @@ describe('what the agent writes', () => {
     await write(project, settings, '{}');
     await write(project, '.claude/commands/a.md');
     expect(await noteStrays(project)).toEqual([settings]);
+  });
+
+  it('is still asked for at the end of a turn in the middle of which the stage was signed', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await note(project, 'UserPromptSubmit');
+    await write(project, 'docs/history.md');
+    await prove(project, { stage: 0 }, 'brief');
+    await sign(project, (await gateOf(project, { stage: 0 })).print);
+    await advance(project, [box('specs')]);
+    // The boxes of the next stage are for the turn after this one. What it writes since then is its doing.
+    expect(await refusalToStop(project)).toBeUndefined();
+    await write(project, 'early.js');
+    const why = await refusalToStop(project);
+    expect(why).toContain('- early.js');
+    expect(why).not.toContain('specs');
   });
 
   it('is never those settings, where git is told not to see them, or by another name', async () => {
