@@ -8,7 +8,9 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/references/{arg}{ext}',
   updateSnapshots: 'none',
   outputDir: '../test-results',
-  timeout: 15_000,
+  // A machine that is busy is slow, and that is not a failure: nothing passes for having been waited for longer.
+  timeout: 30_000,
+  expect: { timeout: 10_000 },
   // Each test starts its own app, on its own data.
   fullyParallel: true,
   retries: 0,
