@@ -703,6 +703,11 @@ describe('the hooks', () => {
     expect(await untold(project)).toMatchObject([{ id }]);
     await rm(reference, { recursive: true });
     expect((await starts())[0]).toContain('"answer":"Beta"');
+    // Read, and nothing done with it: a session that ends there takes nothing with it.
+    expect(await untold(project)).toMatchObject([{ id }]);
+    await note(project, 'start');
+    expect((await starts())[0]).toContain('"answer":"Beta"');
+    await play(root, [{ event: 'UserPromptSubmit', with: { prompt: 'Go on' } }]);
     expect(await untold(project)).toEqual([]);
   });
 
@@ -733,10 +738,11 @@ describe('the hooks', () => {
     expect(said).toContain('"id":"R-1"');
     expect(said).not.toContain('"id":"R-2"');
     expect(said).toContain('Answers that come in their next message: 2.');
+    await play(root, [{ event: 'UserPromptSubmit', with: { prompt: 'Go on' } }]);
     expect((await untold(project)).map((one) => one.id)).toEqual([ids[1], 'q-9']);
   });
 
-  it('tell the answers of the person to a session that starts, once', async () => {
+  it('tell the answers of the person to a session that starts, until one begins a turn', async () => {
     const project = await start();
     const starts = async () =>
       (await play(project.root, [{ event: 'SessionStart', with: { source: 'resume' } }]))[0];
@@ -754,6 +760,9 @@ describe('the hooks', () => {
     expect(said).toContain('They answered since: ');
     expect(said).toContain('"id":"R-1"');
     expect(said).toContain('"answer":"Beta, in capitals"');
+    // It did nothing with it: the next one reads it too. After a turn, it is known.
+    expect(await starts()).toContain('They answered since: ');
+    await play(project.root, [{ event: 'UserPromptSubmit', with: { prompt: 'Go on' } }]);
     expect(await starts()).not.toContain('They answered');
     const [state] = await play(project.root, [{ call: 'state' }]);
     expect(read(state).value.rulings).toEqual([

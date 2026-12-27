@@ -1260,28 +1260,25 @@ export class Workspaces {
     if (project) await note(project, 'start');
   }
 
-  /** What a first conversation starts with, when the agent has something to ask: the skill of the stage. */
+  /** What a first conversation starts with, when the agent has something to do: the skill of the stage. */
   async firstWords(path: string): Promise<string | undefined> {
     const project = await this.open(path).catch(() => undefined);
     const state = project && (await readState(project));
     const lead = state && leadOf(state);
     if (!project || !state || !lead) return undefined;
-    const { stage } = state;
-    const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
+    const [left, { missing }, waiting] = await Promise.all([
+      leftForAgent(project),
+      identityOf(project),
+      pendingOf(project),
+    ]);
     // Asked already, it is for the person to answer.
-    const isAsked = waiting.some(
-      (one) =>
-        'question' in one || 'mockups' in one || 'change' in one || ('records' in one && !one.records.early),
-    );
-    if (stage > 0) {
-      const { boxes } = await gateOf(project, placeAtWork(state));
-      const isLeft = boxes.some(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
-      return isLeft && !isAsked ? `/dummy-proof:${lead}` : undefined;
-    }
-    const isToAsk = missing.some((field) => fieldsToAsk.includes(field));
+    const isAsked = waiting.some((one) => 'question' in one);
+    const isToAsk = state.stage === 0 && !isAsked && missing.some((field) => fieldsToAsk.includes(field));
+    // What waits for the person has it wait too: a turn for nothing is a turn that they pay.
+    if (left.length === 0 && !isToAsk) return undefined;
     // The person said it on the launch screen: they are choosing it, and are not asked.
-    const after = this.after.get(path);
-    return isToAsk && !isAsked ? `/dummy-proof:kickoff${after ? ` ${after}` : ''}` : undefined;
+    const after = state.stage === 0 ? this.after.get(path) : undefined;
+    return `/dummy-proof:${lead}${after ? ` ${after}` : ''}`;
   }
 
   async connections(path: string): Promise<Connections> {

@@ -3348,6 +3348,11 @@ for (const [theme, language] of [
     const back = page.getByRole('button', { name: said('Back', 'Retour') });
 
     await act({ event: 'SessionStart', with: { source: 'startup' } });
+    // What they had said before it started is told to it again: that has it begin.
+    await expect(screen(window)).toContainText(said('they are right', 'ils sont bons'));
+    await act({ event: 'UserPromptSubmit' });
+    // Its gate is still closed: it would be sent back.
+    await act({ event: 'Interrupt' });
     await act({ call: 'prove', input: { box: 'variables' } });
     await expect(screen(window)).toContainText('not-filled');
     await seen();

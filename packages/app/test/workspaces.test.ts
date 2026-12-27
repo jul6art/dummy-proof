@@ -655,6 +655,11 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
     'packs',
     'work',
   ]);
+  // But for the brief, that it has read.
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'docs/history.md'), '# A clinic\n');
+  await prove(project, { stage: 0 }, 'brief');
   expect(await workspaces.firstWords(root)).toBeUndefined();
 });
 
@@ -791,6 +796,64 @@ it('leads the agent once it has started, when the person was faster than it', as
   await note(project, 'Stop');
   await new Promise((done) => setTimeout(done, 300));
   expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
+});
+
+it('has no agent begin when all that is left waits for the person', async () => {
+  await developing(['base']);
+  expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
+  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  const place = { batch: 'base' };
+  const { boxes } = await gateOf(project, place);
+  const box = boxes.find(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
+  await requestWaiver(project, place, box?.id ?? '', 'There is no such tool here');
+  expect(await workspaces.firstWords(root)).toBeUndefined();
+});
+
+/** What the plugin writes of an agent that starts, and that reads what they answered. */
+const started = async () => {
+  const answers = (await untold(project)).map(({ id }) => id);
+  await note(project, 'SessionStart', { source: 'startup', answers });
+};
+
+it('has the agent begin with the answers that it only read as it started', async () => {
+  await openStage(1);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  const [before = '', meanwhile = ''] = await ask(project, [
+    question,
+    { ...question, text: 'Which colour?' },
+  ]);
+  // The app was closed before the agent was told of the first answer. The second question still waits.
+  expect(await workspaces.rule(root, [{ id: before, answer: 'Alpha' }])).toBe('kept');
+  await workspaces.starting(root);
+  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.rule(root, [{ id: meanwhile, answer: 'Beta' }])).toBe('kept');
+  await started();
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 300));
+  const both = [before, meanwhile].map((id) => expect.objectContaining({ id }));
+  expect(say).toHaveBeenCalledExactlyOnceWith(root, both, undefined);
+});
+
+it('tells no answer again to an agent that the person had begin with a message of their own', async () => {
+  await openStage(1);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  let isWriting = true;
+  workspaces.isWriting = () => isWriting;
+  const [id = ''] = await ask(project, [question]);
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('kept');
+  await workspaces.starting(root);
+  await started();
+  await note(project, 'UserPromptSubmit');
+  isWriting = false;
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 700));
+  expect(say).not.toHaveBeenCalled();
 });
 
 it('has the next batch wait until the person is done writing to the agent', async () => {

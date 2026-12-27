@@ -13,7 +13,6 @@ import {
   noteCommits,
   noteModel,
   noteStrays,
-  noteTold,
   type Pending,
   type Project,
   pendingOf,
@@ -272,7 +271,7 @@ const handoffIn = (boxes: BoxSeen[]): string =>
  * What a session has to know when it starts, and the answers that are told by it. Always the same for a project that has
  * not changed, and short enough for the agent to have all of it in front of it.
  */
-async function welcome(project: Project, isShortened: boolean): Promise<{ words: string; told: Answer[] }> {
+async function welcome(project: Project, isShortened: boolean): Promise<{ words: string; read: Answer[] }> {
   const state = await readState(project);
   const place = placeAtWork(state);
   const { missing, boxes, strays } = await gateOf(project, place);
@@ -281,10 +280,9 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
   const empty = boxes.filter(({ id }) => missing.includes(id)).map((one) => short(lineOf(one)));
   const waiting = (await pendingOf(project)).map((one) => `- ${short(waitsFor(one))}`);
   const now = (await writableNow(project)).join(', ') || 'nothing by you';
-  // Told by these words, and by no message typed after them.
   const answers = await untold(project);
-  const told = fitting(answers);
-  const left = answers.length - told.length;
+  const read = fitting(answers);
+  const left = answers.length - read.length;
   const toCheck = (await workaroundsOf(project).catch(() => [])).filter(
     ({ status }) => status === 'to-check',
   );
@@ -293,7 +291,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     ...(strays.length > 0 ? [`${strayed} ${short(JSON.stringify(strays))}`] : []),
     ...(waiting.length > 0 ? ['What waits for the person:', ...some(waiting, 10)] : []),
     `What is written now: ${now.length > 600 ? `${now.slice(0, 600)}…` : now}.`,
-    ...(told.length > 0 ? [`They answered since: ${sayOf(told)}`] : []),
+    ...(read.length > 0 ? [`They answered since: ${sayOf(read)}`] : []),
     ...(left > 0 ? [`Answers that come in their next message: ${left}.`] : []),
     ...(toCheck.length > 0
       ? [`Workarounds whose check is to be looked at: ${toCheck.map(({ id }) => id).join(', ')}.`]
@@ -315,7 +313,7 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     'Then start with the tool "state" of the plugin dummy-proof. ' +
     (leads[state.stage] ? `The skill "dummy-proof:${leads[state.stage]}" leads this stage. ` : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
-  return { words, told };
+  return { words, read };
 }
 
 /** What the agent reads of a file of the engine that is damaged: its name, and who repairs it. */
@@ -380,13 +378,13 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return undefined;
     }
     case 'SessionStart': {
-      const { words, told } = await welcome(project, input.source === 'compact');
+      const { words, read } = await welcome(project, input.source === 'compact');
       // What is there before the agent does anything is not its doing.
       await noteStrays(project);
       await noteCommits(project, true);
-      // The last ones: what fails before them is told again, and the app types nothing as long as they are not there.
-      await noteTold(project, told);
-      await note(project, event, { source: input.source });
+      // The last one: the app types nothing as long as it is not there. The answers are told once a turn begins with them.
+      const answers = read.map(({ id }) => id);
+      await note(project, event, { source: input.source, ...(answers.length > 0 ? { answers } : {}) });
       return { hookSpecificOutput: { hookEventName: event, additionalContext: words } };
     }
     // The conversation is about to be made shorter, and the agent does nothing before that: these words are for who sums it up.
