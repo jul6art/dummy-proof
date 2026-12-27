@@ -289,6 +289,17 @@ describe('a range of batches', () => {
     }
   });
 
+  it('waits for the end of the turn of the agent, that is writing something else', async () => {
+    const project = await planned();
+    expect(await runBatches(project, ['base', 'slots'], boxes, true)).toEqual(['base', 'slots']);
+    expect(await readState(project)).toMatchObject({ next: ['base', 'slots'] });
+    expect((await statusOf(project)).base).toBe('todo');
+    expect(await goOn(project, next)).toEqual({ started: 'base' });
+    expect((await readState(project)).next).toEqual(['slots']);
+    // With a batch at work, there is nothing to wait for.
+    await expect(runBatches(project, ['booking'], boxes, true)).rejects.toMatchObject({ code: 'too-soon' });
+  });
+
   it('ends with the batch at work when the person says so', async () => {
     const project = await planned();
     await stopAfter(project);

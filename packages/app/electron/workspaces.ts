@@ -306,6 +306,9 @@ const settling = 700;
 /** What the person can already look at, in a gate that the agent still fills. */
 const isEarly = (one: Pending): boolean => Object.values(one).some((about) => Object(about).early === true);
 
+/** The agent is in the middle of a turn, or asks for a permission in it. */
+const inTurn: Doing[] = ['working', 'asking'];
+
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
   private readonly agreements: string;
@@ -867,10 +870,14 @@ export class Workspaces {
     };
   }
 
-  /** The person starts batches. The agent that reads a message is told, and another one learns of it when it starts. */
+  /**
+   * The person starts batches. The agent that reads a message is told, and another one learns of it when it starts. In the
+   * middle of a turn, they start at its end, like the ones that follow each other.
+   */
   async runBatches(path: string, batches: string[]): Promise<Outcome> {
     const outcome = await this.act(path, async (project) => {
-      await runBatches(project, batches, (await packsOf(project, this.packs)).batch);
+      const isBusy = this.hasAgent(path) && inTurn.includes(this.doing(path, await turnOf(project)));
+      await runBatches(project, batches, (await packsOf(project, this.packs)).batch, isBusy);
     });
     if (outcome === 'kept') await this.lead(path);
     return outcome;

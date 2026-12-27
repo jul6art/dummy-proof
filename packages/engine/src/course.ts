@@ -24,12 +24,14 @@ function checkDevelopment({ stage }: State): void {
 
 /**
  * Starts the batches that the person picked, one after the other, in their order. Refused when one of them needs a batch
- * that is neither done nor picked.
+ * that is neither done nor picked. While the agent is in the middle of a turn, the first one waits for the end of it: what
+ * the agent writes until then is not of this batch.
  */
 export async function runBatches(
   project: Project,
   picked: string[],
   checklist: BoxTemplate[],
+  isBusy = false,
 ): Promise<string[]> {
   return alone(project.root, async () => {
     const state = await readState(project);
@@ -42,7 +44,8 @@ export async function runBatches(
     const [first, ...next] = range.order;
     if (!first) throw new EngineError('unknown', 'No batch to start');
     // The batches of another range do not come after these ones.
-    await start(project, { ...state, next }, first, checklist);
+    if (isBusy && !atWork(state)) await writeState(project.root, { ...state, next: range.order });
+    else await start(project, { ...state, next }, first, checklist);
     await log(project, 'run', { batches: range.order });
     return range.order;
   });

@@ -796,6 +796,27 @@ it('ends a range where the person says, and has the last batch lead to the end o
   expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
 }, 20_000);
 
+it('starts the batches of the person after the turn of the agent, and not under it', async () => {
+  await developing(['base', 'slots']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  // It writes what follows from a change of decision, and makes a commit of its own.
+  await note(project, 'UserPromptSubmit');
+  expect(await workspaces.runBatches(root, ['base', 'slots'])).toBe('kept');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(await batchesOf()).toEqual({ base: 'todo', slots: 'todo' });
+  expect((await workspaces.records(root, []))?.course).toMatchObject({ next: ['base', 'slots'] });
+  expect((await workspaces.asked(root)).isToStart).toBeUndefined();
+  expect(say).not.toHaveBeenCalled();
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
+  expect(await batchesOf()).toEqual({ base: 'in-progress', slots: 'todo' });
+});
+
 it('has a change of decision wait for the person, and tells the agent once they accept it', async () => {
   const git = await developing(['base', 'slots']);
   await workspaces.runBatches(root, ['base']);
