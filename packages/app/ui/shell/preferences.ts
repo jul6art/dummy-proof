@@ -23,6 +23,13 @@ export class Preferences {
 
   async load(): Promise<void> {
     this.settings.set(await this.bridge.readSettings());
+    // Another window can have changed them.
+    addEventListener('focus', () => {
+      const before = this.settings();
+      // The click that brought them here can have changed them since.
+      const read = (settings: Settings) => this.settings() === before && this.settings.set(settings);
+      this.bridge.readSettings().then(read, console.error);
+    });
   }
 
   changeLanguage(): Promise<void> {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
 import type { Installed } from './agent.ts';
-import type { SessionEvent, Size, Start } from './api.ts';
+import type { Printed, SessionEvent, Size, Start } from './api.ts';
 
 interface Files {
   /** The plugin the agent loads for the session, and only for it. */
@@ -114,6 +114,9 @@ function environmentOf(env: NodeJS.ProcessEnv, told: Record<string, string>): No
   };
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: it is how a sequence begins
+const modeSet = /\x1b\[\?([\d;]+)([hl])/g;
+
 /** Whether the agent is asking for its pastes to be marked, after what it has just printed. */
 function marksPastes(printed: string, before: boolean): boolean {
   return printed.split('\x1b[?').reduce((marked, sequence, i) => {
@@ -133,6 +136,9 @@ interface Session {
   marked: boolean;
   /** The end of what it printed last, where a sequence can be cut in two. */
   end: string;
+  /** What it printed, for another window. In memory, and nowhere else. */
+  printed: string;
+  size: Size;
   /** When the person last wrote in it, as long as they did not send their text. */
   writing?: number;
   /** Their last key was a backslash. */
@@ -151,7 +157,22 @@ const blank = '\x1bc';
 const isConversation = (value: unknown): value is string =>
   typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/.test(value);
 
-/** One agent for each open project, each in a terminal of its own. What they say goes through, and is not kept. */
+/** A terminal keeps ten thousand lines. */
+const mostKept = 2_000_000;
+
+/** The end of what was printed. What is dropped still counts for the modes that it turned on, or off. */
+export function endOf(printed: string, most: number = mostKept): string {
+  if (printed.length <= 2 * most) return printed;
+  const from = printed.length - most;
+  // Not in the middle of a sequence.
+  const cut = printed.indexOf('\n', from) + 1 || from;
+  const modes = new Map<string, string>();
+  for (const [, names = '', set = ''] of printed.slice(0, cut).matchAll(modeSet))
+    for (const name of names.split(';')) modes.set(name, set);
+  return [...modes].map(([name, set]) => `\x1b[?${name}${set}`).join('') + printed.slice(cut);
+}
+
+/** One agent for each open project, each in a terminal of its own. */
 export class Sessions {
   private readonly files: Files;
   private readonly say: (event: SessionEvent) => void;
@@ -166,6 +187,12 @@ export class Sessions {
   /** The projects whose agent is running. */
   get open(): string[] {
     return [...this.sessions].filter(([, { terminal }]) => terminal).map(([path]) => path);
+  }
+
+  /** What the agent of a project printed so far. Nothing when none was started. */
+  printed(path: string): Printed | undefined {
+    const session = this.sessions.get(path);
+    return session && { data: session.printed, size: session.size, isOver: !session.terminal };
   }
 
   /** What the running agent of a project was started with. Nothing when none runs. */
@@ -196,6 +223,7 @@ export class Sessions {
     try {
       const beginning = await ready();
       this.say({ path, data: blank });
+      session.printed = '';
       this.start(path, how, size, agent, beginning);
     } finally {
       // The one that has not left yet is still theirs, and its end is one.
@@ -223,6 +251,9 @@ export class Sessions {
       id: resumed ? (isConversation(beginning.current) ? beginning.current : before.id) : randomUUID(),
       marked: false,
       end: '',
+      // The person goes on in the same terminal.
+      printed: resumed ? before.printed : '',
+      size,
       stopped: Number.NEGATIVE_INFINITY,
       chosen: { ...beginning.chosen },
     };
@@ -239,6 +270,7 @@ export class Sessions {
       const printed = session.end + data;
       session.marked = marksPastes(printed, session.marked);
       session.end = printed.slice(-32);
+      session.printed = endOf(session.printed + data);
       this.say({ path, data });
     });
     terminal.onExit(() => {
@@ -287,7 +319,9 @@ export class Sessions {
   }
 
   resize(path: string, { columns, rows }: Size): void {
-    this.running(path).terminal.resize(columns, rows);
+    const session = this.running(path);
+    session.terminal.resize(columns, rows);
+    session.size = { columns, rows };
   }
 
   /** Ends every agent. The ones that do not leave when their terminal closes are stopped. */

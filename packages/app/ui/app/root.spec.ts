@@ -344,3 +344,41 @@ describe('the card of the agent', () => {
     expect(page.querySelector('.agent-check')).not.toBeNull();
   });
 });
+
+describe('the window of one project', () => {
+  afterEach(() => {
+    location.hash = '';
+  });
+
+  it('has this project alone, and its name for the system', async () => {
+    location.hash = `#project=${encodeURIComponent(clinic.path)}`;
+    const openProject = vi.fn(async () => clinic);
+    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+      listProjects: async () => [{ ...clinic, isApart: true }, gone],
+      openProject,
+    });
+    await vi.waitFor(() => expect(page.querySelector('h1')?.textContent).toBe('Clinic'));
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(clinic.path);
+    await vi.waitFor(() => expect(document.title).toBe('Clinic – Dummy-Proof'));
+    expect(page.querySelector('.projects')).toBeNull();
+    const names = [...page.querySelectorAll('button')].map((one) => one.getAttribute('aria-label') ?? '');
+    expect(names).not.toContain('Open in a window of its own');
+    expect(names).toContain('Settings');
+  });
+
+  it('is brought in front from the one of the app, that keeps what it shows', async () => {
+    const showWindow = vi.fn(async () => {});
+    const openProject = vi.fn(async () => clinic);
+    const { page } = await open({ theme: 'dark', language: 'fr' }, undefined, {
+      listProjects: async () => [{ ...clinic, isApart: true }],
+      openProject,
+      showWindow,
+    });
+    const button = page.querySelector<HTMLButtonElement>('.project');
+    expect(button?.textContent).toContain('dans sa propre fenêtre');
+    button?.click();
+    await vi.waitFor(() => expect(showWindow).toHaveBeenCalledExactlyOnceWith(clinic.path));
+    expect(openProject).not.toHaveBeenCalled();
+    expect(page.querySelector('.project-line')).toBeNull();
+  });
+});

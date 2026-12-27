@@ -16,6 +16,12 @@ export function afterOf(start: Start | undefined): ReadingFor | undefined {
   return start?.shortcut === 'launch.rules' ? 'rules' : undefined;
 }
 
+/** The project of this window, when it has one of its own. */
+function ownOf(hash: string): string | undefined {
+  const [, path] = hash.match(/^#project=(.+)$/) ?? [];
+  return path && decodeURIComponent(path);
+}
+
 /** The projects, the agent, and which project is on screen. */
 @Injectable({ providedIn: 'root' })
 export class Workbench {
@@ -24,6 +30,8 @@ export class Workbench {
   private readonly starts = signal<Readonly<Record<string, Start>>>({});
   private readonly changes = signal<Readonly<Record<string, number>>>({});
   private search: Promise<void> | undefined;
+  /** This window is the one of a project, that the person took out of the one of the app. */
+  readonly own = ownOf(location.hash);
 
   /** Not read yet when undefined. */
   readonly projects = signal<readonly Project[] | undefined>(undefined);
@@ -77,6 +85,8 @@ export class Workbench {
 
   async open(path: string, start?: Start): Promise<void> {
     await this.attempt('projects.failed', async () => {
+      const isElsewhere = !this.own && this.projects()?.some((one) => one.path === path && one.isApart);
+      if (isElsewhere) return this.bridge.showWindow(path);
       const begin = ({ idea, brief }: Start) => this.bridge.beginProject(path, idea, brief, afterOf(start));
       if (start && (await begin(start)) === 'not-text') {
         this.failure.set('launch.attach.text');
@@ -90,6 +100,15 @@ export class Workbench {
     });
   }
 
+  /** Gives the project on screen a window of its own. Says whether it has it. */
+  async detach(path: string): Promise<boolean> {
+    const isOut = await this.attempt('project.detach.failed', () =>
+      this.bridge.detachProject(path).then(() => true),
+    );
+    if (isOut) this.leave();
+    return isOut === true;
+  }
+
   async forget(path: string): Promise<void> {
     await this.attempt('projects.forget.failed', () => this.bridge.forgetProject(path));
     await this.refresh();
@@ -97,6 +116,7 @@ export class Workbench {
 
   /** Back to the launch screen. */
   leave(): void {
+    if (this.own) return;
     this.failure.set(undefined);
     this.path.set(undefined);
     this.isSettings.set(false);

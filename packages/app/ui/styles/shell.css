@@ -259,6 +259,11 @@ code {
   align-items: stretch;
 }
 
+/* No list there: what is under it keeps its place. */
+.column-own .brand {
+  margin-block-end: auto;
+}
+
 .project-line {
   display: flex;
   flex-wrap: wrap;

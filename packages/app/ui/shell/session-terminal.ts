@@ -70,8 +70,16 @@ export class SessionTerminal {
   private readonly bridge: Bridge;
   private readonly terminal: Terminal;
   private opened = false;
+  /** Whether it has what was printed before it was there. Until then, what the agent prints is in that. */
+  private isFed = false;
+  private readonly seen = new IntersectionObserver((entries) => {
+    this.isSeen = entries.at(-1)?.isIntersecting ?? true;
+    this.fit();
+  });
   /** Whether it is drawn. Away from the screen, the terminal does not measure itself. */
   private isSeen = true;
+  /** What was printed before is on its way, in the size that it was printed for. */
+  private isPrinting = false;
   /** How wide a character is. */
   private column: number | undefined;
   private found: Place | undefined;
@@ -132,11 +140,32 @@ export class SessionTerminal {
     await Promise.all([document.fonts.load(font), document.fonts.load(`bold ${font}`)]);
     withItsStyles(() => this.terminal.open(this.host));
     // After the one of the terminal, that begins to draw again then.
-    new IntersectionObserver((entries) => {
-      this.isSeen = entries.at(-1)?.isIntersecting ?? true;
-      this.fit();
-    }).observe(this.host);
-    await this.start('open');
+    this.seen.observe(this.host);
+    if (await this.feed()) await this.start('open');
+  }
+
+  /** Prints what the agent said in another window. Says whether there is an agent to start, or to go on with. */
+  private async feed(): Promise<boolean> {
+    const before = await this.bridge.printedInSession(this.path).catch(() => undefined);
+    // What comes from now on is not in it.
+    this.isFed = true;
+    if (!before) return true;
+    this.isPrinting = true;
+    this.terminal.resize(before.size.columns, before.size.rows);
+    // An old question of the agent has its answer: nothing is typed until all of it is there.
+    await new Promise<void>((done) => this.terminal.write(before.data, done));
+    this.isPrinting = false;
+    if (!before.isOver) return true;
+    this.fit();
+    this.end();
+    return false;
+  }
+
+  /** It goes to another window: nothing of it stays here. */
+  close(): void {
+    this.seen.disconnect();
+    this.terminal.dispose();
+    this.host.remove();
   }
 
   async start(how: Start): Promise<void> {
@@ -154,10 +183,15 @@ export class SessionTerminal {
   }
 
   receive(event: SessionEvent): void {
+    if (!this.isFed) return;
     if ('data' in event) {
       this.terminal.write(event.data);
       return;
     }
+    this.end();
+  }
+
+  private end(): void {
     this.terminal.write(this.terminal.buffer.active.type === 'alternate' ? secondScreen + rest : rest);
     this.terminal.options.disableStdin = true;
     this.state.set('ended');
@@ -212,7 +246,7 @@ export class SessionTerminal {
    * before, and what the agent prints then would pass for the person going up. It would not follow the agent any more.
    */
   fit(): void {
-    if (!this.isSeen) return;
+    if (!this.isSeen || this.isPrinting) return;
     const { width = 0, height = 0 } =
       this.host.querySelector('.xterm-rows > div')?.getBoundingClientRect() ?? {};
     if (!width || !height || !this.host.clientWidth) return;

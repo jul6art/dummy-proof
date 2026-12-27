@@ -87,6 +87,16 @@ import { afterOf, Workbench } from './workbench';
           >
             {{ 'where.title' | t }}
           </button>
+          @if (!workbench.own) {
+            <button
+              dpButton
+              class="button-icon"
+              icon="external"
+              [attr.aria-label]="'project.detach' | t"
+              [title]="'project.detach' | t"
+              (click)="detach()"
+            ></button>
+          }
           @if (connections(); as count) {
             <details class="project-connections">
               <summary class="chip" [class.chip-ok]="count.answered === 2">
@@ -481,6 +491,12 @@ export class ProjectPage {
   protected leaveRule(): void {
     this.isRemembering.set(false);
     void this.requests.read(this.project().path);
+  }
+
+  /** The project goes on in a window of its own, with its agent. */
+  protected async detach(): Promise<void> {
+    const { path } = this.project();
+    if (await this.workbench.detach(path)) this.terminals.close(path);
   }
 
   /** Sent or not, they are back where the agent is. */

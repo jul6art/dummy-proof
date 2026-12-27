@@ -24,6 +24,7 @@ import {
   type Sites,
 } from './preview-rules.ts';
 import { doStep } from './steps.ts';
+import type { Windows } from './windows.ts';
 
 const devices = ['desktop', 'phone'] as const satisfies readonly Device[];
 const widths = { desktop: 1280, phone: 390 } as const;
@@ -420,23 +421,24 @@ class Preview {
 
 /** The pages that the person looks at, one for each project. */
 export class Previews {
-  private readonly window: BrowserWindow;
+  private readonly windows: Windows;
   private readonly sites: Sites;
   private readonly tell: (path: string, seen: PreviewSeen) => void;
   private readonly all = new Map<string, Preview>();
 
-  constructor(window: BrowserWindow, sites: Sites, tell: (path: string, seen: PreviewSeen) => void) {
-    this.window = window;
+  constructor(windows: Windows, sites: Sites, tell: (path: string, seen: PreviewSeen) => void) {
+    this.windows = windows;
     this.sites = sites;
     this.tell = tell;
-    window.on('closed', () => {
+    windows.main.on('closed', () => {
       for (const path of [...this.all.keys()]) this.close(path);
     });
   }
 
   of(path: string): Preview {
     const preview =
-      this.all.get(path) ?? new Preview(this.window, path, this.sites, (seen) => this.tell(path, seen));
+      this.all.get(path) ??
+      new Preview(this.windows.of(path), path, this.sites, (seen) => this.tell(path, seen));
     this.all.set(path, preview);
     return preview;
   }
@@ -458,7 +460,7 @@ export class Previews {
     this.sites.forget(path);
   }
 
-  private close(path: string): void {
+  close(path: string): void {
     this.all.get(path)?.close();
     this.all.delete(path);
   }

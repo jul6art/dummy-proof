@@ -22,6 +22,12 @@ export class Terminals {
     return terminal;
   }
 
+  /** The project goes to another window. */
+  close(path: string): void {
+    this.terminals.get(path)?.close();
+    this.terminals.delete(path);
+  }
+
   /**
    * The button they pressed has gone with what it answered: the keyboard goes back to the agent, and not nowhere. A
    * person who is somewhere else by then stays there.

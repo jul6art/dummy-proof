@@ -133,6 +133,8 @@ export interface Project {
   name: string;
   /** Missing when the folder is gone or its state cannot be read. */
   progress?: Progress;
+  /** It is in a window of its own. */
+  isApart?: true;
 }
 
 /** What came with a project, and that waits for the person: the pack it carries, and what it would have run here. */
@@ -467,6 +469,13 @@ export interface Size {
 /** What the agent of a project prints, then its end. */
 export type SessionEvent = { path: string; data: string } | { path: string; ended: true };
 
+/** What it printed so far, in a terminal of this size. */
+export interface Printed {
+  data: string;
+  size: Size;
+  isOver: boolean;
+}
+
 /** Where the interface leaves room for a page, in the window. */
 export interface Room {
   x: number;
@@ -700,5 +709,11 @@ export interface Bridge {
   closeMessage(path: string, id: string): Promise<void>;
   /** Interrupts the turn of the agent. Its session goes on. */
   stopSession(path: string): Promise<void>;
+  /** What it printed so far, for a window that did not hear it. Nothing when no agent was started. */
+  printedInSession(path: string): Promise<Printed | undefined>;
+  /** Gives a project a window of its own. It comes back to the one of the app when that one is closed. */
+  detachProject(path: string): Promise<void>;
+  /** Puts the window of a project in front. */
+  showWindow(path: string): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): void;
 }

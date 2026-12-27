@@ -5,7 +5,15 @@ import { fileURLToPath } from 'node:url';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionEvent } from '../electron/api.ts';
-import { argumentsOf, asPaste, checkKeys, checkSize, checkText, Sessions } from '../electron/sessions.ts';
+import {
+  argumentsOf,
+  asPaste,
+  checkKeys,
+  checkSize,
+  checkText,
+  endOf,
+  Sessions,
+} from '../electron/sessions.ts';
 
 describe('the command of a session', () => {
   const files = { plugin: '/app/plugin', settings: '/data/session.json' };
@@ -94,6 +102,17 @@ function isAlive(pid: number): boolean {
     return false;
   }
 }
+
+it('keeps the end of what was printed, from the start of a line, with the modes that were on', () => {
+  expect(endOf('a\nb\nc', 3)).toBe('a\nb\nc');
+  expect(endOf('one\ntwo\nthree', 6)).toBe('three');
+  // A paste is marked since the first line, and the mouse is not followed any more.
+  const first = '\x1b[?2004;1000h\x1b[?1000l one\n';
+  const cut = endOf(`${first}two two\nthree`, 6);
+  expect(cut).toBe('\x1b[?2004h\x1b[?1000lthree');
+  expect(endOf(`${cut}\n\x1b[?2004l four four four\nfive`, 5)).toBe('\x1b[?2004l\x1b[?1000lfive');
+  expect(endOf('x'.repeat(21), 10)).toBe('x'.repeat(10));
+});
 
 describe('the sessions', () => {
   const agent = {
@@ -243,6 +262,33 @@ describe('the sessions', () => {
     sessions.resize(path, { columns: 62, rows: 18 });
     await until('62x18');
     expect(said().match(/ready/g)).toHaveLength(1);
+  });
+
+  it('keep what they printed, for another window, and nothing of the conversation before', async () => {
+    const [one = '', two = ''] = folders;
+    expect(sessions.printed(one)).toBeUndefined();
+    sessions.start(one, 'open', size, agent);
+    await until('ready');
+    sessions.resize(one, { columns: 90, rows: 20 });
+    await until('90x20');
+    expect(sessions.printed(one)).toEqual({ data: said(), size: { columns: 90, rows: 20 }, isOver: false });
+    expect(sessions.printed(two)).toBeUndefined();
+    sessions.type(one, 'bye\r');
+    await vi.waitFor(() => expect(ends()).toBe(1));
+    const before = said();
+    expect(sessions.printed(one)).toMatchObject({ data: before, isOver: true });
+    // It goes on in the same terminal.
+    sessions.start(one, 'resume', size, agent);
+    expect(sessions.printed(one)).toMatchObject({ isOver: false });
+    expect(sessions.printed(one)?.data.startsWith(before)).toBe(true);
+    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(2), { timeout: 4_000 });
+    expect(sessions.printed(one)?.data).toBe(said());
+    sessions.type(one, 'bye\r');
+    await vi.waitFor(() => expect(ends()).toBe(2));
+    const whole = said();
+    sessions.start(one, 'new', size, agent);
+    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(3), { timeout: 4_000 });
+    expect(whole + sessions.printed(one)?.data).toBe(said());
   });
 
   it('say when the agent leaves, then resume its conversation or start another', async () => {

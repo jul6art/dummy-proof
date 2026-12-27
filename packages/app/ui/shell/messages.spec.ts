@@ -98,7 +98,7 @@ describe('a message to the agent of another project', () => {
   });
 
   it('keeps what the person writes, and leaves the proposal beside it', async () => {
-    const { box, bridge, fixture, news, open, page, press, type } = await write('fr', (one) =>
+    const { box, bridge, fixture, news, open, page, type } = await write('fr', (one) =>
       Object.assign(one, { askForMessage: async () => false }),
     );
     expect(page.textContent).toContain('ne propose rien pour l’instant');
@@ -117,7 +117,6 @@ describe('a message to the agent of another project', () => {
     again.fixture.destroy();
     bridge.proposedMessage.mockResolvedValue(undefined);
     expect((await open()).box.value).toBe('');
-    expect(press).toBeDefined();
   });
 
   it('says why it is not sent, and stays there', async () => {

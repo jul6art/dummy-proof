@@ -51,6 +51,7 @@ import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 import { speechOf } from './speech.ts';
+import { Windows } from './windows.ts';
 import {
   checkAnswers,
   checkApproval,
@@ -135,16 +136,17 @@ function serveCosts(): () => string {
 
 /** Tells the interface what happens in a project, and the system when the person looks elsewhere. */
 function ringIn(
-  window: BrowserWindow,
+  windows: Windows,
   list: ProjectList,
   { language, hasNotices }: { language: () => Language; hasNotices: () => boolean },
 ): (path: string, signal: Signal) => void {
   // One that nobody holds could go away with its click.
   const shown = new Map<string, Notification>();
   return (path, signal) => {
-    if (window.isDestroyed()) return;
-    window.webContents.send('project:signal', path, signal);
-    if (window.isFocused() || !hasNotices() || !Notification.isSupported()) return;
+    // In one window: two of them would make its sound twice.
+    windows.tell({ where: path }, 'project:signal', path, signal);
+    if (windows.all.some((window) => window.isFocused()) || !hasNotices() || !Notification.isSupported())
+      return;
     const notice = noticeOf(language(), signal, list.nameOf(path));
     if (!notice) return;
     // One for each project: the last one says where it is.
@@ -152,28 +154,28 @@ function ringIn(
     const one = new Notification(notice);
     shown.set(path, one);
     one.on('click', () => {
-      if (window.isDestroyed()) return;
-      if (window.isMinimized()) window.restore();
-      window.show();
-      window.focus();
-      window.webContents.send('project:show', path);
+      windows.show(path);
+      windows.tell({ where: path }, 'project:show', path);
     });
     one.show();
   };
 }
 
 function serveProjects(
-  window: BrowserWindow,
+  windows: Windows,
   language: () => Language,
 ): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
     const progress = await progresses.of(path);
-    return progress ? { path, name, progress } : { path, name };
+    const isApart = windows.isApart(path) ? { isApart: true as const } : {};
+    return { path, name, ...(progress ? { progress } : {}), ...isApart };
   };
   const pick = async (property: 'openDirectory' | 'openFile') => {
-    const { filePaths } = await dialog.showOpenDialog(window, { properties: [property, 'createDirectory'] });
+    const { filePaths } = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? windows.main, {
+      properties: [property, 'createDirectory'],
+    });
     return filePaths[0];
   };
   answer('projects:list', () => Promise.all(list.all().map(describe)));
@@ -191,9 +193,7 @@ function serveProjects(
     if (picked) briefs.add(picked);
     return picked;
   });
-  const tell = (path: string) => {
-    if (!window.isDestroyed()) window.webContents.send('project:changed', path);
-  };
+  const tell = (path: string) => windows.tell('all', 'project:changed', path);
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   const data = app.getPath('userData');
   const models = new Models(modelsPath());
@@ -201,9 +201,7 @@ function serveProjects(
   const gauges = new Gauges(
     { folder: join(data, 'gauges'), file: join(data, 'spent.json') },
     async (path) => (await progresses.of(path))?.stage,
-    (path) => {
-      if (!window.isDestroyed()) window.webContents.send('project:gauged', path);
-    },
+    (path) => windows.tell('all', 'project:gauged', path),
   );
   workspaces.ownRules = new OwnRules(join(data, 'rules.json'));
   workspaces.draw = draw;
@@ -216,10 +214,19 @@ function serveProjects(
     environment ??= environmentHere();
     return environment;
   };
-  window.on('closed', closeRecord);
-  const previews = new Previews(window, new Sites(join(data, 'sites.json')), (path, seen) => {
-    if (!window.isDestroyed()) window.webContents.send('project:previewed', path, seen);
+  windows.main.on('closed', closeRecord);
+  const previews = new Previews(windows, new Sites(join(data, 'sites.json')), (path, seen) =>
+    windows.tell({ where: path }, 'project:previewed', path, seen),
+  );
+  answer('project:detach', (message) => {
+    const path = list.check(message);
+    // Its page belongs to the window that it was in.
+    windows.detach(path, () => {
+      previews.close(path);
+      tell(path);
+    });
   });
+  answer('project:show-window', (path) => windows.show(list.check(path)));
   workspaces.preview = (path, address) => previews.of(path).ask(address);
   answer('project:preview', (path) => previews.of(list.check(path)).seen);
   answer('project:open-preview', (path, address) => previews.open(list.check(path), checkWords(address)));
@@ -408,7 +415,7 @@ const pluginFolder = (): string =>
 const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
 function serveSessions(
-  window: BrowserWindow,
+  windows: Windows,
   { list, workspaces, gauges, models }: ReturnType<typeof serveProjects>,
   { language, lineOf }: { language: () => Language; lineOf: () => string },
 ): Sessions {
@@ -443,11 +450,10 @@ function serveSessions(
   getReady();
   let known = '';
   const sessions = new Sessions({ plugin: pluginFolder(), settings, env }, (event) => {
-    if (window.isDestroyed()) return;
-    window.webContents.send('session:event', event);
+    windows.tell({ where: event.path }, 'session:event', event);
     // Each one has a button for the others.
     const now = sessions.open.join('\n');
-    if (now !== known) for (const path of sessions.open) window.webContents.send('project:changed', path);
+    if (now !== known) for (const path of sessions.open) windows.tell('all', 'project:changed', path);
     known = now;
   });
   workspaces.nameOf = (path) => list.nameOf(path);
@@ -515,6 +521,7 @@ function serveSessions(
     });
   });
   answer('project:gauges', (project) => gauges.of(list.check(project)));
+  answer('session:printed', (project) => sessions.printed(list.check(project)));
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));
   answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
   answer('session:send', (project, text) => sessions.send(list.check(project), checkText(text)));
@@ -527,9 +534,16 @@ function serveSessions(
 }
 
 /** Agents may be in the middle of something: the app does not close on them without a word. */
-function askBeforeLeaving(window: BrowserWindow, sessions: Sessions, language: () => Language): void {
+function askBeforeLeaving(windows: Windows, sessions: Sessions, language: () => Language): void {
+  const window = windows.main;
   let asking = false;
   let leaving = false;
+  // The windows of the projects would close first, before the person has answered.
+  app.on('before-quit', (event) => {
+    if (leaving || sessions.open.length === 0 || windows.all.length < 2 || window.isDestroyed()) return;
+    event.preventDefault();
+    window.close();
+  });
   // An agent can be on its way, with nobody left to end it.
   window.on('closed', () => void sessions.end());
   window.on('close', (event) => {
@@ -547,7 +561,7 @@ function askBeforeLeaving(window: BrowserWindow, sessions: Sessions, language: (
       )
       .then(async ({ response }) => {
         if (response !== 0) return;
-        window.hide();
+        for (const one of windows.all) one.hide();
         await sessions.end();
         leaving = true;
         app.quit();
@@ -559,18 +573,8 @@ function askBeforeLeaving(window: BrowserWindow, sessions: Sessions, language: (
   });
 }
 
-async function open(): Promise<void> {
-  const { defaultSession } = session;
-  let images: Images | undefined;
-  const drawn = async (name: string) => images?.read(name);
-  defaultSession.protocol.handle(scheme, serve(beside('../ui'), drawn));
-  // Electron grants a page every permission, unless it is told otherwise.
-  defaultSession.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
-  defaultSession.setPermissionCheckHandler(() => false);
-  // Except on macOS, it would download its dictionaries.
-  defaultSession.setSpellCheckerEnabled(false);
-  const language = serveSettings();
-
+/** A window on the interface, that goes nowhere else. */
+function windowOf(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -589,11 +593,6 @@ async function open(): Promise<void> {
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
-  const projects = serveProjects(window, language);
-  images = projects.workspaces.images;
-  projects.workspaces.ring = ringIn(window, projects.list, { language, hasNotices: serveAlerts() });
-  const lineOf = serveCosts();
-  askBeforeLeaving(window, serveSessions(window, projects, { language, lineOf }), language);
   // Fired for the page and for its frames.
   window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -601,9 +600,34 @@ async function open(): Promise<void> {
     return { action: 'deny' };
   });
   window.once('ready-to-show', () => window.show());
+  return window;
+}
+
+async function open(): Promise<void> {
+  const { defaultSession } = session;
+  let images: Images | undefined;
+  const drawn = async (name: string) => images?.read(name);
+  defaultSession.protocol.handle(scheme, serve(beside('../ui'), drawn));
+  // Electron grants a page every permission, unless it is told otherwise.
+  defaultSession.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
+  defaultSession.setPermissionCheckHandler(() => false);
+  // Except on macOS, it would download its dictionaries.
+  defaultSession.setSpellCheckerEnabled(false);
+  const language = serveSettings();
+
+  const windows = new Windows(windowOf(), (path) => {
+    const window = windowOf();
+    window.loadURL(`${origin}/index.html#project=${encodeURIComponent(path)}`).catch(console.error);
+    return window;
+  });
+  const projects = serveProjects(windows, language);
+  images = projects.workspaces.images;
+  projects.workspaces.ring = ringIn(windows, projects.list, { language, hasNotices: serveAlerts() });
+  const lineOf = serveCosts();
+  askBeforeLeaving(windows, serveSessions(windows, projects, { language, lineOf }), language);
   // The base components have a page of their own. An installed app never goes to it.
   const screen = app.isPackaged ? '' : (process.env.DUMMY_PROOF_SCREEN ?? '');
-  await window.loadURL(`${origin}/index.html${screen && `#${screen}`}`);
+  await windows.main.loadURL(`${origin}/index.html${screen && `#${screen}`}`);
 }
 
 // Before the app is ready, or never.

@@ -15,8 +15,9 @@ import { Workbench } from './workbench';
   selector: 'dp-column',
   imports: [Button, GaugesPanel, Icon, Mark, StageRail, T],
   template: `
-    <nav class="column" [attr.aria-label]="'projects.title' | t">
+    <nav class="column" [class.column-own]="workbench.own" [attr.aria-label]="'projects.title' | t">
       <div class="brand"><dp-mark [size]="26" />Dummy-Proof</div>
+      @if (!workbench.own) {
       <button dpButton="primary" icon="plus" (click)="workbench.leave()">{{ 'projects.new' | t }}</button>
       <label class="search ring">
         <dp-icon name="search" />
@@ -42,6 +43,9 @@ import { Workbench } from './workbench';
                     <span class="project-mark" [class.project-mark-bad]="mark === 'blocked'">{{ marks[mark] | t }}</span>
                   }
                   <span class="project-where">{{ where(project) }}</span>
+                  @if (project.isApart) {
+                    <span class="project-where">{{ 'project.apart' | t }}</span>
+                  }
                   <dp-stage-rail short [current]="railOf(progress)" />
                 </button>
               } @else {
@@ -64,6 +68,7 @@ import { Workbench } from './workbench';
           <p class="projects-none">{{ (search() ? 'projects.unmatched' : 'projects.none') | t }}</p>
         }
       </div>
+      }
       @if (workbench.current()?.progress) {
         <dp-gauges />
       }

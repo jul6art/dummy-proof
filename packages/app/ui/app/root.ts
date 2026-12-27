@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
 import { Column } from '../shell/column';
 import { ComponentsPage } from '../shell/components-page';
 import { LaunchPage } from '../shell/launch-page';
@@ -6,6 +6,7 @@ import { ProjectPage } from '../shell/project-page';
 import { SettingsPage } from '../shell/settings-page';
 import { Workbench } from '../shell/workbench';
 import { T } from '../text/translator';
+import { drawn } from '../text/written';
 
 @Component({
   selector: 'dp-root',
@@ -24,7 +25,7 @@ import { T } from '../text/translator';
       <dp-settings-page />
     } @else if (workbench.current(); as project) {
       <dp-project-page [project]="project" />
-    } @else {
+    } @else if (!workbench.own) {
       <dp-launch-page />
     }
   `,
@@ -34,6 +35,13 @@ export class Root {
   protected readonly components = location.hash === '#components';
 
   constructor() {
+    const { own } = this.workbench;
     this.workbench.refresh();
+    if (own) this.workbench.open(own);
+    // Among the windows of the system, each has the name of its project.
+    effect(() => {
+      const name = own && this.workbench.current()?.name;
+      if (name) document.title = `${drawn(name)} – Dummy-Proof`;
+    });
   }
 }

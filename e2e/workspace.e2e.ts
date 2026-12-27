@@ -460,6 +460,123 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
+test('a project taken out in a window of its own keeps its agent, its buttons and its sounds', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const plan = [box('plan', 'The plan is written', 'Le plan est écrit', { type: 'file', path: 'plan.md' })];
+  const [stock, clinic] = [await inBatch(plan, 'Stock tool'), await inBatch(plan)];
+  const known = [clinic, stock].map(({ root }, i) => ({
+    path: root,
+    name: i === 0 ? name : 'Stock tool',
+    lastOpened: `2026-01-0${9 - i}T00:00:00.000Z`,
+  }));
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  await writeFile(
+    join(data(), 'alerts.json'),
+    JSON.stringify({
+      sounds: true,
+      volume: 60,
+      events: { done: true, turn: true, waits: true, blocked: true },
+      notices: false,
+    }),
+  );
+  const { app, window } = await open();
+  const inColumn = (label: string) =>
+    window.getByRole('navigation').getByRole('button', { name: new RegExp(label) });
+  const type = async (page: Page, keys: string) => {
+    await page.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.insertText(keys);
+    await page.keyboard.press('Enter');
+  };
+  const rows = (page: Page) => page.locator('.xterm-rows');
+  await type(window, 'said before');
+  await expect(rows(window)).toContainText('received ["said before"]');
+
+  const opening = app.waitForEvent('window');
+  await window.getByRole('button', { name: 'Open in a window of its own' }).click();
+  const own = await opening;
+  await own.setViewportSize({ width: 1200, height: 800 });
+  // The one of the app has room for something else.
+  await expect(window.getByRole('heading', { level: 1 })).not.toHaveText(name);
+  await expect(inColumn(name)).toContainText('in a window of its own');
+  await expect(own.getByRole('heading', { name, level: 1 })).toBeVisible();
+  await expect(own).toHaveTitle(`${name} – Dummy-Proof`);
+  // The same agent, with all that it said.
+  await expect(rows(own)).toContainText('received ["said before"]');
+  await expect(rows(own)).toContainText('begins with "/dummy-proof:batch"');
+  await expect(own.getByRole('button', { name: 'Open in a window of its own' })).toHaveCount(0);
+  await expect(own.getByRole('button', { name: 'New project' })).toHaveCount(0);
+  await expect(own.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  await type(own, 'said there');
+  await expect(rows(own)).toContainText('received ["said there"]');
+  await picture(own, 'window-of-its-own');
+  await picture(window, 'window-of-the-app');
+
+  // Its buttons type for the person there, and its sounds are made there, once.
+  const listen = (page: Page) =>
+    page.evaluate(() => {
+      const notes: number[] = [];
+      const { OscillatorNode: Real } = globalThis;
+      Object.assign(globalThis, {
+        notes,
+        OscillatorNode: class extends Real {
+          constructor(context: BaseAudioContext, options: OscillatorOptions) {
+            super(context, options);
+            notes.push(options.frequency ?? 0);
+          }
+        },
+      });
+    });
+  const heard = (page: Page) =>
+    page.evaluate(() => (globalThis as unknown as { notes: number[] }).notes.length);
+  await Promise.all([listen(window), listen(own)]);
+  await type(own, JSON.stringify({ event: 'UserPromptSubmit' }));
+  await type(own, JSON.stringify({ event: 'StopFailure' }));
+  await expect.poll(() => heard(own)).toBe(2);
+  expect(await heard(window)).toBe(0);
+  await type(own, JSON.stringify({ event: 'UserPromptSubmit' }));
+  await type(own, JSON.stringify({ event: 'Interrupt' }));
+  await own.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(rows(own)).toContainText('received ["Continue');
+
+  // From the one of the app, its name brings its window in front. The other project is there, and can write to it.
+  await inColumn('Stock tool').click();
+  await expect(rows(window)).toContainText('ready');
+  await expect(window.getByRole('button', { name: `Message “${name}”` })).toBeVisible();
+  await expect(own.getByRole('button', { name: 'Message “Stock tool”' })).toBeVisible();
+  await inColumn(name).click();
+  await expect(window.getByRole('heading', { name: 'Stock tool', level: 1 })).toBeVisible();
+
+  // Closed, it comes back, and its agent has not moved.
+  await own.close();
+  await expect(inColumn(name)).not.toContainText('in a window of its own');
+  await inColumn(name).click();
+  await expect(rows(window)).toContainText('received ["Continue');
+  await expect(window.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+  await type(window, 'said here again');
+  await expect(rows(window)).toContainText('received ["said here again"]');
+
+  // Out again: leaving the app asks once, for the two agents, and closes both windows.
+  const again = app.waitForEvent('window');
+  await window.getByRole('button', { name: 'Open in a window of its own' }).click();
+  await expect(rows(await again)).toContainText('received ["said here again"]');
+  await app.evaluate(({ app: here, dialog }) => {
+    const asked: string[] = [];
+    Object.assign(globalThis, { asked });
+    Object.assign(dialog, {
+      showMessageBox: async (_window: unknown, { detail }: { detail: string }) => {
+        asked.push(detail);
+        return { response: 1, checkboxChecked: false };
+      },
+    });
+    here.quit();
+  });
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked.length))
+    .toBe(1);
+  expect(app.windows()).toHaveLength(2);
+  await quit(app);
+});
+
 test('two hundred boxes scroll without a jolt', async () => {
   const many = Array.from({ length: 200 }, (_, i) =>
     box(`box-${i}`, `The box number ${i}`, `La case ${i}`, { type: 'file', path: `docs/${i}.md` }),

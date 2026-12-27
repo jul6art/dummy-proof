@@ -18,7 +18,15 @@ export class Alerts {
   readonly hasSounds = computed(() => this.said()?.sounds === true);
 
   constructor() {
-    this.bridge.readAlerts().then((said) => this.said.set(said), console.error);
+    const read = () => {
+      const before = this.said();
+      // The click that brought them here can have changed it since.
+      const hear = (said: Said) => this.said() === before && this.said.set(said);
+      this.bridge.readAlerts().then(hear, console.error);
+    };
+    read();
+    // Another window can have changed them.
+    addEventListener('focus', read);
     this.bridge.onSignal((path, what) => this.hear(path, what));
     this.bridge.onShow((path) => void this.workbench.open(path));
     // Once a project is on screen, the person sees what happened there.
