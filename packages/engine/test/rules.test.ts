@@ -152,7 +152,10 @@ describe('what the agent writes', () => {
     const session = join(dirname(file), 'session.json');
     // And what decides of what they spend.
     const chosen = join(dirname(file), 'models.json');
-    for (const one of [session, chosen]) expect(await refusalToWrite(project, one), one).toContain(theirs);
+    // The sites that they said yes to, and where their own rules are written.
+    const [sites, rules] = [join(dirname(file), 'sites.json'), join(dirname(file), 'rules.json')];
+    for (const one of [session, chosen, sites, rules])
+      expect(await refusalToWrite(project, one), one).toContain(theirs);
     expect(await refusalToWrite(project, file)).toContain(theirs);
     expect(await refusalToTouch(project, file)).toContain(theirs);
     for (const command of [
@@ -165,13 +168,16 @@ describe('what the agent writes', () => {
       `cp other.json "${session}"`,
       `echo '{}' > "${chosen}"`,
       'cat $DUMMY_PROOF_MODELS',
+      `echo '{}' > "${sites}"`,
+      `cp other.json ${rules}`,
     ]) {
       expect(await refusalToRun(project, command), command).toContain(theirs);
     }
     // Another file out of the project is the business of the person.
     expect(await refusalToWrite(project, `${file}.txt`)).toBeUndefined();
     expect(await refusalToTouch(project, `${file}.txt`)).toBeUndefined();
-    expect(await refusalToRun(project, 'npm test')).toBeUndefined();
+    for (const command of ['npm test', `cat "${file}.d/a.txt"`, `ls "${dirname(file)}"`, 'cat sites.json'])
+      expect(await refusalToRun(project, command), command).toBeUndefined();
     // On Windows, the name has the marks that the reading of a command leaves out.
     const windows = { ...project, agreements: 'C:\\Users\\someone\\data\\agreements.json' };
     const typed = 'type "C:\\Users\\someone\\data\\agreements.json"';
