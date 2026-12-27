@@ -1023,12 +1023,13 @@ export class Workspaces {
     return project ? outcomeOf(act(project)) : 'changed';
   }
 
-  async answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<boolean> {
+  async answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<Outcome> {
     const project = await this.open(path);
+    if (!project) return 'changed';
     const given = { seen, ...(reason === undefined ? {} : { reason }) };
-    if (!project || !(await unlessChanged(answerWaiver(project, id, given)))) return false;
-    await this.tell(path);
-    return true;
+    const outcome = await outcomeOf(answerWaiver(project, id, given));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
   }
 
   /**

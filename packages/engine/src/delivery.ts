@@ -194,18 +194,28 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
       act === 'accept' ? Object.keys(Object(its)).map((path): [string, string] => [path, String(at)]) : [],
     ),
   );
-  const labels = async (place: Place, box: string): Promise<Label | undefined> => {
+  const boxOfGate = async (place: Place, box: string): Promise<BoxSeen | undefined> => {
     const boxes = 'stage' in place ? gates.get(place.stage) : await boxesOf(project, place);
-    return boxes?.find(({ id }) => id === box)?.label;
+    return boxes?.find(({ id }) => id === box);
   };
   const waivers: Delivery['waivers'] = [];
-  for (const { act, at, place, box, file, reason, secret } of lines) {
-    if (act !== 'waive') continue;
+  const lastOf = new Map(
+    lines.flatMap((one) =>
+      one.act === 'waive' ? [[JSON.stringify([one.place, one.box, one.file]), one] as const] : [],
+    ),
+  );
+  for (const one of lines) {
+    const { at, place, box, file, reason, secret } = one;
+    // Let go twice, it is for the last reason.
+    if (lastOf.get(JSON.stringify([place, box, file])) !== one) continue;
     const { stage: its, batch } = Object(place) as { stage?: number; batch?: string };
     // To let the record itself go says nothing of the product.
     if (its !== undefined && its > 4) continue;
     const where: Place = batch === undefined ? { stage: Number(its) } : { batch };
-    const label = typeof box === 'string' ? await labels(where, box).catch(() => undefined) : undefined;
+    const seen = typeof box === 'string' ? await boxOfGate(where, box).catch(() => undefined) : undefined;
+    // Proven since, it is not let go any more.
+    if (seen && seen.status !== 'waived') continue;
+    const label = seen?.label;
     const about = {
       ...{ at: String(at), place: where, what: String(box ?? file), reason: String(reason) },
       ...(secret === true ? { secret: true as const } : {}),
@@ -274,6 +284,9 @@ export interface Leak {
   about: string;
 }
 
+const saidBy = (label?: Label): string[] =>
+  typeof label === 'string' ? [label] : Object.values(label ?? {});
+
 /** Where something looks like a key, in what goes out of this computer. It is named, and never shown. */
 export function secretIn(delivery: Delivery): Leak | undefined {
   const {
@@ -291,6 +304,14 @@ export function secretIn(delivery: Delivery): Leak | undefined {
     text.split('\n').map((line, i) => [part, `${path}:${i + 1}`, line]);
   const texts: [Part, string, string][] = [
     ['specs', 'project.yaml', delivery.name],
+    ...its.signed.flatMap(({ label }) =>
+      saidBy(label).map((text): [Part, string, string] => ['specs', specs, text]),
+    ),
+    ...delivery.packs.map(({ name, version }): [Part, string, string] => [
+      'batches',
+      looksSecret(name) ? '' : name,
+      `${name} ${version}`,
+    ]),
     ['batches', commit?.id.slice(0, 7) ?? '', commit?.subject ?? ''],
     ...lines('specs', specs, its.text),
     ...records.map(({ number, title }): [Part, string, string] => ['decisions', `ADR ${number}`, title]),
@@ -309,8 +330,8 @@ export function secretIn(delivery: Delivery): Leak | undefined {
       ...screens.map(({ name }): [Part, string, string] => ['screens', id, name]),
     ]),
     ...visuals.map(({ element, title }): [Part, string, string] => ['visuals', element, title]),
-    ...waivers.flatMap(({ what, reason }): [Part, string, string][] => [
-      ['open', what.slice(0, 80), reason],
+    ...waivers.flatMap(({ what, reason, label }): [Part, string, string][] => [
+      ...[reason, ...saidBy(label)].map((text): [Part, string, string] => ['open', what.slice(0, 80), text]),
       ['open', '', what],
     ]),
     ...workarounds.flatMap(({ id, files, ...one }) =>
@@ -361,6 +382,10 @@ export async function deliveredIn(project: Project): Promise<Delivered> {
     const now = await digestOf(await inside(root, `${deliveryFolder}/${name}`)).catch(() => undefined);
     if (now !== print) return { reason: 'delivery-changed' };
   }
+  // Its folder goes out of this computer as it is: what somebody else put there would go with it.
+  const all = [...Object.keys(made.files).map((name) => `${deliveryFolder}/${name}`), madeFile];
+  const there = await filesAt(root, [deliveryFolder]);
+  if (there.some((path) => !all.includes(path))) return { reason: 'delivery-changed' };
   const left = (await notCommitted(root)) ?? [];
   if (left.length > 0) return { reason: 'not-committed', files: left.slice(0, 5) };
   const { commit: _, files, ...by } = made;

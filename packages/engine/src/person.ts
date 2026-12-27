@@ -16,6 +16,7 @@ import { filesToSign, prove, toSign } from './prove.ts';
 import { type FilesToWaive, isText, pendingOf, type Question, stillThere } from './questions.ts';
 import { readingsOf } from './readings.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
+import { looksSecret } from './secrets.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { straysOf, takeFiles } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
@@ -90,6 +91,9 @@ export async function sign(project: Project, seen: string): Promise<void> {
 
 function checkReason(reason: string): void {
   if (typeof reason !== 'string' || !reason.trim()) throw new EngineError('damaged', 'A waiver has a reason');
+  // It stays written, it is committed, and the delivery record says it.
+  if (looksSecret(reason))
+    throw new EngineError('secret', 'The reason of the waiver holds what looks like a key or a password');
 }
 
 /** Signs what a box asks the person to look at. `seen` is the mark of the files they had in front of them. */
@@ -260,6 +264,7 @@ export async function answerWaiver(
   const asked = (await pendingOf(project)).find((one) => 'waiver' in one && one.id === id);
   if (!asked || !('waiver' in asked)) throw new EngineError('changed', `No waiver is asked under ${id}`);
   const { place, why, ...what } = asked.waiver;
+  if (reason !== undefined) checkReason(reason);
   await alone(project.root, () => begin(project));
   if (reason === undefined) {
     const about = { place, ...('box' in what ? { box: what.box } : { file: what.file }) };

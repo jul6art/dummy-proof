@@ -486,7 +486,7 @@ export interface Bridge {
    * Lets a box or a file go for a reason, or refuses to without one. `seen` is when the last proof on screen was
    * taken. Says no when it is not the same any more.
    */
-  answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<boolean>;
+  answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<Outcome>;
   connections(path: string): Promise<Connections>;
   /** The state of a project has changed, whoever wrote it. */
   onProject(listener: (path: string) => void): void;

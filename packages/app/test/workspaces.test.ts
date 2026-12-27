@@ -788,7 +788,7 @@ it('shows a file that looks like it holds a key, and lets it go as it is', async
   const { waiting } = await workspaces.asked(root);
   expect(waiting).toMatchObject([{ id, waiver: { file: 'a.md', files: ['a.md'], secret: ['a.md:1'] } }]);
   expect(JSON.stringify(waiting)).not.toContain(key);
-  expect(await workspaces.answerWaiver(root, id, '', 'It is a sample')).toBe(true);
+  expect(await workspaces.answerWaiver(root, id, '', 'It is a sample')).toBe('kept');
   expect((await workspaces.asked(root)).waiting).toEqual([]);
 });
 
@@ -830,9 +830,11 @@ it('shows a waiver with what failed, and takes the decision for that proof only'
     id,
     waiver: { why: 'There is no brief', box: { id: 'brief', last: { reason: 'no-file' } } },
   });
-  expect(await workspaces.answerWaiver(root, id, old, 'Fine')).toBe(false);
+  expect(await workspaces.answerWaiver(root, id, old, 'Fine')).toBe('changed');
   const last = (await workspaces.checklist(root))?.boxes[0]?.last?.at ?? '';
-  expect(await workspaces.answerWaiver(root, id, last, 'Fine')).toBe(true);
+  const key = `ghp_${'aB3dE5fG7h'.repeat(4)}`;
+  expect(await workspaces.answerWaiver(root, id, last, `It is ${key}`)).toBe('secret');
+  expect(await workspaces.answerWaiver(root, id, last, 'Fine')).toBe('kept');
   expect((await workspaces.checklist(root))?.boxes[0]).toMatchObject({
     status: 'waived',
     waiver: { reason: 'Fine' },

@@ -361,6 +361,21 @@ describe('the delivery record', () => {
     expect(words).toContain('Something in it looks like a key, and is none');
   });
 
+  it('lists what is let go now, each thing once, for the last reason that the person gave', async () => {
+    const project = await delivered();
+    const all = await text(project, 'person.jsonl');
+    const before = all.split('\n').find((one) => one.includes('"act":"waive"')) ?? '';
+    const again = JSON.stringify({ ...JSON.parse(before), reason: 'The last words' });
+    await put(project, 'person.jsonl', `${all}${again}\n`);
+    const reasons = async () => (await deliveryOf(project, at0)).waivers.map(({ reason }) => reason);
+    expect(await reasons()).toEqual(['The last words']);
+    // Proven since: it was let go one day, and is not any more.
+    const gate = await text(project, 'batches/base/batch.yaml');
+    expect(gate.match(/status: waived/g)).toHaveLength(1);
+    await put(project, 'batches/base/batch.yaml', gate.replace('status: waived', 'status: ticked'));
+    expect(await reasons()).toEqual([]);
+  });
+
   it('speaks the language of the documents, and holds the brief once the person wants it', async () => {
     const project = await madeAt({ documentsLanguage: 'fr' });
     await make(project, { brief: true });
@@ -473,6 +488,15 @@ describe('the delivery record', () => {
     expect(await prove(project, place, 'made')).toMatchObject({ passed: true });
   });
 
+  it('holds nothing that it did not make: its folder is the one that leaves this computer', async () => {
+    const project = await delivered();
+    await make(project);
+    await put(project, 'delivery/images/more.html', 'One more');
+    expect((await prove(project, place, 'made')).reason).toBe('delivery-changed');
+    await make(project);
+    expect((await prove(project, place, 'made')).passed).toBe(true);
+  });
+
   it('waits for the person, and sends nothing back to the agent', async () => {
     const project = await delivered();
     await noteTold(project, await untold(project));
@@ -516,6 +540,21 @@ describe('a key in the delivery record', () => {
       'the reason of a waiver',
       ({ waivers: [one] }) => ({ waivers: one ? [{ ...one, reason: `It is ${key}` }] : [] }),
       { part: 'open', about: 'license' },
+    ],
+    [
+      'the name of a box that was let go',
+      ({ waivers: [one] }) => ({ waivers: one ? [{ ...one, label: { en: key, fr: 'Un' } }] : [] }),
+      { part: 'open', about: 'license' },
+    ],
+    [
+      'the name of a box that was signed',
+      ({ specs: its }) => ({ specs: { ...its, signed: [{ at: at0.at, label: { en: 'One', fr: key } }] } }),
+      { part: 'specs', about: 'docs/specs.md' },
+    ],
+    [
+      'the name of a pack',
+      () => ({ packs: [{ name: 'core', version: key }] }),
+      { part: 'batches', about: 'core' },
     ],
     [
       'a correction',

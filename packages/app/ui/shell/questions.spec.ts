@@ -72,7 +72,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
       now = { waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
       return 'kept';
     }),
-    answerWaiver: vi.fn(async () => true),
+    answerWaiver: vi.fn(async () => 'kept' as const),
     output: async () => undefined,
     readSettings: async () => ({ theme: 'dark', language: 'en' }),
     onSession: () => {},

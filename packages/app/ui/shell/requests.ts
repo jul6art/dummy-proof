@@ -118,9 +118,7 @@ export class Requests {
   }
 
   answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<void> {
-    return this.act(path, async () =>
-      (await this.bridge.answerWaiver(path, id, seen, reason)) ? 'kept' : 'changed',
-    );
+    return this.act(path, () => this.bridge.answerWaiver(path, id, seen, reason));
   }
 
   /** Reads again, until nothing newer is on its way. */
