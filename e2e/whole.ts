@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appFolder } from './app.ts';
 
 // What the projects that go from an empty folder to their end have in common: the steps of the agent, and the person.
@@ -18,9 +18,14 @@ export const about = (text: string, options: string[], more: object = {}) => ({
   ...more,
 });
 
+/** Looked at now, and again later. */
+const soon = { timeout: 1_000 };
+
 /** What the person does, by what they see. */
 export class Person {
-  readonly window: Page;
+  window: Page;
+  /** Closes the app and opens it again, when they work on the project over several days. */
+  night: (() => Promise<Page>) | undefined;
   private readonly texts: Record<string, string>;
   private constructor(window: Page, texts: Record<string, string>) {
     this.window = window;
@@ -42,22 +47,43 @@ export class Person {
   tab(name: 'session' | 'stages') {
     return this.window.getByRole('tab', { name: this.said(`tabs.${name}`) });
   }
+  /** Until it is so, on the window that is there then: the app may be closed and opened again meanwhile. */
+  async until(isSo: () => Promise<boolean>): Promise<void> {
+    await expect.poll(() => isSo().catch(() => false), { timeout: 45_000 }).toBe(true);
+  }
+  async sees(text: string): Promise<void> {
+    await this.until(async () => ((await this.banner.textContent(soon)) ?? '').includes(text));
+  }
+  /** What waits for them is there. They may come back to it another day. */
+  private async wait(on: 'session' | 'stages', button: () => Locator): Promise<Locator> {
+    const isThere = async () => (await this.isOn(on)) && button().isEnabled(soon);
+    await this.until(isThere);
+    if (!this.night) return button();
+    this.window = await this.night();
+    await this.until(isThere);
+    return button();
+  }
   /** Opens what waits for them, from the banner. */
   async open(key: string): Promise<void> {
-    await this.look();
-    await this.banner.getByRole('button', { name: this.said(key) }).click({ timeout: 20_000 });
+    const name = this.said(key);
+    const button = await this.wait('session', () => this.banner.getByRole('button', { name }));
+    await button.click({ timeout: 20_000 });
   }
-  /** Goes to the session when something waits there: they may be on another tab, that says so. */
-  async look(): Promise<void> {
-    const session = this.tab('session');
-    if ((await session.getAttribute('aria-selected')) === 'true') return;
-    await expect(session).toContainText(this.said('mark.waits'), { timeout: 15_000 });
-    await session.click();
+  /** Goes to a tab. To the session when something waits there: they may be on another one, that says so. */
+  private async isOn(name: 'session' | 'stages'): Promise<boolean> {
+    const tab = this.tab(name);
+    if ((await tab.getAttribute('aria-selected', soon)) === 'true') return true;
+    if (name === 'session' && !(await tab.textContent(soon))?.includes(this.said('mark.waits'))) return false;
+    await tab.click(soon);
+    return true;
+  }
+  look(): Promise<void> {
+    return this.until(() => this.isOn('session'));
   }
   async picture(name: string): Promise<void> {
     await this.window.screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' });
   }
-  /** Reads all the questions, and takes what the agent recommends. */
+  /** Reads all the questions, and always takes what the agent recommends: another answer is for the tests of the questions. */
   async answer(name: string): Promise<void> {
     await this.open('ask.answer');
     const page = this.window.locator('dp-questions-page');
@@ -70,13 +96,14 @@ export class Person {
     await expect(page).toBeHidden();
   }
   async choose(option: string): Promise<void> {
-    await this.look();
-    await this.banner.getByRole('button', { name: new RegExp(`^${option}`) }).click();
+    const name = new RegExp(`^${option}`);
+    await (await this.wait('session', () => this.banner.getByRole('button', { name }))).click({
+      timeout: 20_000,
+    });
   }
   async sign(stage: number): Promise<void> {
-    await this.tab('stages').click();
-    const button = this.window.getByRole('button', { name: this.said('stage.sign', { n: stage }) });
-    await expect(button).toBeEnabled({ timeout: 20_000 });
+    const name = stage > 7 ? this.said('stage.sign.last') : this.said('stage.sign', { n: stage });
+    const button = await this.wait('stages', () => this.window.getByRole('button', { name }));
     await this.picture(`stage-${stage - 1}-signed`);
     await button.click();
   }

@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openProject, readState } from '@dummy-proof/engine';
-import { expect, test } from '@playwright/test';
+import { doingOf, openProject, readState, turnOf } from '@dummy-proof/engine';
+import { type ElectronApplication, expect, test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
 import { about, ask, begins, ends, Person, prove, state } from './whole.ts';
 
@@ -23,7 +23,7 @@ test.afterEach(async () => {
 });
 
 /** All that the agent does by itself, by what it is told. */
-async function lines(root: string): Promise<object> {
+async function lines(root: string): Promise<Record<string, object[] | object[][]>> {
   const form = async (name: string) =>
     readFile(join(appFolder, `../pack-core/documents/${name}.fr.md`), 'utf8');
   const write = (path: string, content: string) => ({
@@ -106,7 +106,8 @@ async function lines(root: string): Promise<object> {
     .replace(/^-$/m, '- Lister les créneaux');
 
   return {
-    start: [{ event: 'SessionStart', with: { source: 'startup' } }, begins, state, kickoff, ends],
+    start: [{ event: 'SessionStart', with: { source: 'startup' } }],
+    '/dummy-proof:kickoff': [begins, state, kickoff, ends],
     'Mes réponses :': [
       [begins, { call: 'kit' }, prove('brief'), prove('identity-sheet'), ends],
       [begins, stack, ends],
@@ -268,166 +269,279 @@ async function lines(root: string): Promise<object> {
   };
 }
 
-test('a tool with nothing to draw goes to its end too, with a waiver, a finding and a change of decision', async () => {
-  test.setTimeout(240_000);
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
-  // Out of this repository, which it would be a part of.
-  const work = await realpath(await mkdtemp(join(tmpdir(), 'whole-')));
-  left.push(work);
-  const root = join(work, 'creneaux');
-  await mkdir(root);
-  const own = join(work, 'own.json');
-  await writeFile(own, JSON.stringify(await lines(root)));
-  const app = await launch(test.info().outputPath('data'), {
-    settings: { theme: 'light', language: 'fr' },
-    env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
-  });
-  const window = await app.firstWindow();
-  await window.setViewportSize({ width: 1440, height: 900 });
-  window.setDefaultTimeout(10_000);
-  const person = await Person.at(window, 'fr');
-  const { banner } = person;
-  const said = person.said.bind(person);
-  const read = async () => readState(await openProject(root));
-  const stage = async () => (await read()).stage;
-  const statuses = async () => (await read()).batches.map(({ status }) => status).join(' ');
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+/** What is on their screen, that is another window after the app was closed. */
+const screenOf = (person: Person) => {
+  const at = (selector: string) => () => person.window.locator(selector);
+  return {
+    sheet: at('dp-identity-panel'),
+    kit: at('dp-kit-page'),
+    signing: at('dp-sign-page'),
+    page: at('dp-questions-page'),
+    board: at('dp-records-page'),
+    delivery: at('dp-delivery-page'),
+    word: () => person.window.locator('dp-sign-page').getByRole('button', { name: person.said('sign.act') }),
+  };
+};
 
-  // 0. The kit is taken as it is.
-  await app.evaluate(({ dialog }, folder) => {
-    Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }) });
-  }, root);
-  const idea = window.getByRole('textbox', { name: said('launch.idea') });
-  await idea.fill('Un outil en ligne de commande qui liste les créneaux libres.');
-  await idea.press('Enter');
-  await person.answer('kickoff-questions');
-  const sheet = window.locator('dp-identity-panel');
-  await sheet.getByRole('button', { name: said('identity.repository.make') }).click();
-  await expect.poll(() => existsSync(join(root, '.git'))).toBe(true);
-  for (const [key = '', value = ''] of [
-    ['user.name', 'Somebody'],
-    ['user.email', 'somebody@example.com'],
-    ['commit.gpgsign', 'false'],
-    ['maintenance.auto', 'false'],
-  ])
-    git('config', key, value);
-  await sheet.getByRole('button', { name: said('identity.usual') }).click();
-  await expect(sheet).toContainText(said('identity.complete'));
-  await sheet.getByRole('button', { name: said('identity.kit.open') }).click();
-  const kit = window.locator('dp-kit-page');
-  await kit.getByRole('textbox', { name: said('kit.holder') }).fill('Quelqu’un');
-  await kit.getByRole('button', { name: said('kit.approve.commit') }).click();
-  await expect(sheet).toContainText(said('identity.kit.committed'));
-  await person.sign(1);
-  await expect.poll(stage).toBe(1);
+/** The turns that are not cut: the person does something else in the app meanwhile, or the agent has nothing to do in it. */
+const whole = [
+  'Mes réponses :0',
+  '/dummy-proof:batch2',
+  'Finalement',
+  '/dummy-proof:go-live',
+  "J'accepte le changement de décision",
+];
+const cutInTwo = (steps: object[]) => {
+  const half = Math.floor(steps.length / 2);
+  return [...steps.slice(0, half), { wait: true }, ...steps.slice(half)];
+};
+/** The same work, with an agent that is stopped in the middle of its turns. */
+function cut(all: Record<string, object[] | object[][]>): object {
+  const { start, ...told } = all;
+  const cutOne = ([words, turns]: [string, object[] | object[][]]) => {
+    const isMany = (some: object[] | object[][]): some is object[][] => Array.isArray(some[0]);
+    if (isMany(turns))
+      return [words, turns.map((one, i) => (whole.includes(`${words}${i}`) ? one : cutInTwo(one)))];
+    return [words, whole.includes(words) ? turns : cutInTwo(turns)];
+  };
+  return { start, ...Object.fromEntries(Object.entries(told).map(cutOne)) };
+}
 
-  // 1. The specs are not in the repository: they are signed all the same.
-  await person.choose('Oui');
-  await person.answer('stack-questions');
-  await expect(banner).toContainText(said('ask.signatures', { count: 2 }), { timeout: 20_000 });
-  await person.open('sign.open');
-  const signing = window.locator('dp-sign-page');
-  const word = signing.getByRole('button', { name: said('sign.act') });
-  await word.click();
-  await expect(signing.locator('.signing-file')).toHaveCount(1);
-  await word.click();
-  await expect(signing).toBeHidden();
-  await person.sign(2);
-  await expect.poll(stage).toBe(2);
-  expect(git('status', '--porcelain', '--', ':!.dummy-proof')).toBe('');
-
-  // 2. Nothing to draw.
-  await person.open('ask.answer');
-  const page = window.locator('dp-questions-page');
-  await page.getByRole('radio', { name: said('value.nothing') }).check();
-  await page.getByRole('button', { name: said('ask.record') }).click();
-  await person.sign(3);
-  await expect.poll(stage).toBe(3);
-
-  // 3. Two batches.
-  await person.answer('breakdown-questions');
-  await person.open('records.open');
-  const board = window.locator('dp-records-page');
-  const batches = ['Le socle', 'Lister les créneaux'];
-  for (const title of batches)
-    await board.getByRole('checkbox', { name: said('records.tick', { title }) }).check();
-  await board.getByRole('button', { name: said('records.accept.ticked', { count: 2 }) }).click();
-  await person.sign(4);
-  await expect.poll(stage).toBe(4);
-
-  // 4. A waiver in the middle of the first batch: the second one starts by itself after it.
-  await person.open('records.choose');
-  for (const title of batches) await board.getByRole('checkbox', { name: new RegExp(title) }).click();
-  await board.getByRole('button', { name: said('records.run', { batches: '' }).trim() }).click();
-  await expect(banner).toContainText(said('ask.waivers.one'), { timeout: 45_000 });
-  await person.open('ask.answer');
-  await person.picture('waiver');
-  await window
-    .locator('dp-waiver-card')
-    .getByRole('button', { name: said('waiver.give'), exact: true })
-    .click();
-  await expect.poll(statuses, { timeout: 45_000 }).toBe('done done');
-
-  // Everything is written, and they want something else.
-  await person.tab('session').click();
-  await window.locator('.xterm-helper-textarea').focus();
-  await window.keyboard.type('Finalement, un créneau dure quinze minutes.');
-  await window.keyboard.press('Enter');
-  await expect(banner).toContainText(said('ask.changes.one'), { timeout: 20_000 });
-  await person.open('records.open');
-  await board.getByRole('button', { name: /quinze minutes/ }).click();
-  await person.picture('change');
-  await board.getByRole('button', { name: said('records.accept.one') }).click();
-  await expect.poll(statuses).toBe('done reopened');
-  await person.open('records.choose');
-  await person.picture('batches-again');
-  await board
-    .locator('.records-list')
-    .getByRole('checkbox', { name: /quinze minutes/ })
-    .click();
-  await board.getByRole('button', { name: said('records.run', { batches: '' }).trim() }).click();
-  await expect.poll(statuses, { timeout: 45_000 }).toBe('done done');
-  // They sign again the part of the specs that is not the one they had signed.
-  await person.open('sign.open');
-  await expect(word).toBeVisible();
-  await person.picture('specs-again');
-  await word.click();
-  await person.sign(5);
-  await expect.poll(stage).toBe(5);
-
-  // 5. The record says what was let go, and what is left.
-  await person.open('delivery.open');
-  const delivery = window.locator('dp-delivery-page');
-  await delivery.getByRole('button', { name: said('delivery.make') }).click();
-  await expect(delivery).toContainText(said('delivery.waivers.one'));
-  await expect(delivery).toContainText(said('delivery.workarounds.one'));
-  await delivery.getByRole('button', { name: said('sign.act') }).click({ timeout: 30_000 });
-  await person.sign(6);
-  await expect.poll(stage).toBe(6);
-
-  // 6. There is nothing to put online, and they say so.
-  await person.open('sign.open');
-  await expect(word).toBeVisible();
-  await person.picture('nothing-online');
-  await word.click();
-  await person.sign(7);
-  await expect.poll(stage).toBe(7);
-
-  // 7. A card without an image, and the version.
-  await person.choose('1.0.0');
-  await person.open('sign.open');
-  await expect(word).toBeVisible();
-  await person.picture('card');
-  await word.click();
-  await person.tab('stages').click();
-  await window.getByRole('button', { name: said('stage.sign.last') }).click({ timeout: 20_000 });
-  await expect.poll(async () => (await read()).status).toBe('signed');
-  await expect(window.locator('.project-line')).toContainText(said('project.delivered'));
-  await expect(window.locator('.rail .stage-done')).toHaveCount(8);
-  await person.picture('end');
-  expect(git('tag').split('\n')).toContain('v1.0.0');
-  expect(git('status', '--porcelain', '--', ':!.dummy-proof')).toBe('');
-  // The documents are not in the repository, but for the rules of the agent and the card.
-  expect(git('ls-files', 'docs').trim().split('\n')).toEqual(['docs/claude/core.md', 'docs/showcase.md']);
-  await quit(app);
+const over: (() => void)[] = [];
+test.afterEach(() => {
+  for (const end of over.splice(0)) end();
 });
+
+for (const [title, how] of [
+  [
+    'a tool with nothing to draw goes to its end too, with a waiver, a finding and a change of decision',
+    'at once',
+  ],
+  [
+    'the same tool goes to its end when the app is closed each time that something waits for the person',
+    'over days',
+  ],
+  ['the same tool goes to its end when the app is closed in the middle of what the agent does', 'cut'],
+] as const)
+  test(title, async () => {
+    test.setTimeout(240_000);
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    // Out of this repository, which it would be a part of.
+    const work = await realpath(await mkdtemp(join(tmpdir(), 'whole-')));
+    left.push(work);
+    const root = join(work, 'creneaux');
+    await mkdir(root);
+    const own = join(work, 'own.json');
+    const all = await lines(root);
+    await writeFile(own, JSON.stringify(how === 'cut' ? cut(all) : all));
+    let app: ElectronApplication | undefined;
+    const opens = async () => {
+      app = await launch(test.info().outputPath('data'), {
+        ...(app ? {} : { settings: { theme: 'light', language: 'fr' } }),
+        env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
+      });
+      const window = await app.firstWindow();
+      await window.setViewportSize({ width: 1440, height: 900 });
+      window.setDefaultTimeout(10_000);
+      return window;
+    };
+    const person = await Person.at(await opens(), 'fr');
+    const { sheet, kit, signing, page, board, delivery, word } = screenOf(person);
+    const opensAgain = async () => {
+      if (app) await quit(app);
+      const window = await opens();
+      await window.locator('.project', { hasText: 'creneaux' }).click();
+      return window;
+    };
+    if (how === 'over days')
+      person.night = async () => {
+        const doing = async () => doingOf(await turnOf(await openProject(root)));
+        await expect.poll(doing, { timeout: 20_000 }).toBe('reading');
+        return opensAgain();
+      };
+    let [isOver, stops] = [false, 0];
+    over.push(() => {
+      isOver = true;
+    });
+    const cuts = (async () => {
+      while (how === 'cut' && !isOver) {
+        const log = await readFile(`${own}.log`, 'utf8').catch(() => '');
+        if (log.split('\n').filter((line) => line === 'waits').length > stops) {
+          stops++;
+          person.window = await opensAgain();
+        }
+        await new Promise((done) => setTimeout(done, 100));
+      }
+    })();
+    const said = person.said.bind(person);
+    const read = async () => readState(await openProject(root));
+    const stage = async () => (await read()).stage;
+    const statuses = async () => (await read()).batches.map(({ status }) => status).join(' ');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+
+    // 0. The kit is taken as it is.
+    await app?.evaluate(({ dialog }, folder) => {
+      Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }) });
+    }, root);
+    const idea = person.window.getByRole('textbox', { name: said('launch.idea') });
+    await idea.fill('Un outil en ligne de commande qui liste les créneaux libres.');
+    await idea.press('Enter');
+    await person.answer('kickoff-questions');
+    await sheet()
+      .getByRole('button', { name: said('identity.repository.make') })
+      .click();
+    await expect.poll(() => existsSync(join(root, '.git'))).toBe(true);
+    for (const [key = '', value = ''] of [
+      ['user.name', 'Somebody'],
+      ['user.email', 'somebody@example.com'],
+      ['commit.gpgsign', 'false'],
+      ['maintenance.auto', 'false'],
+    ])
+      git('config', key, value);
+    await sheet()
+      .getByRole('button', { name: said('identity.usual') })
+      .click();
+    await expect(sheet()).toContainText(said('identity.complete'));
+    await sheet()
+      .getByRole('button', { name: said('identity.kit.open') })
+      .click();
+    await kit()
+      .getByRole('textbox', { name: said('kit.holder') })
+      .fill('Quelqu’un');
+    await kit()
+      .getByRole('button', { name: said('kit.approve.commit') })
+      .click();
+    await expect(sheet()).toContainText(said('identity.kit.committed'));
+    await person.sign(1);
+    await expect.poll(stage).toBe(1);
+
+    // 1. The specs are not in the repository: they are signed all the same.
+    await person.choose('Oui');
+    await person.answer('stack-questions');
+    await person.sees(said('ask.signatures', { count: 2 }));
+    await person.open('sign.open');
+    await word().click();
+    await expect(signing().locator('.signing-file')).toHaveCount(1);
+    await word().click();
+    await expect(signing()).toBeHidden();
+    await person.sign(2);
+    await expect.poll(stage).toBe(2);
+    expect(git('status', '--porcelain', '--', ':!.dummy-proof')).toBe('');
+
+    // 2. Nothing to draw.
+    await person.open('ask.answer');
+    await page()
+      .getByRole('radio', { name: said('value.nothing') })
+      .check();
+    await page()
+      .getByRole('button', { name: said('ask.record') })
+      .click();
+    await person.sign(3);
+    await expect.poll(stage).toBe(3);
+
+    // 3. Two batches.
+    await person.answer('breakdown-questions');
+    await person.open('records.open');
+    const batches = ['Le socle', 'Lister les créneaux'];
+    for (const title of batches)
+      await board()
+        .getByRole('checkbox', { name: said('records.tick', { title }) })
+        .check();
+    await board()
+      .getByRole('button', { name: said('records.accept.ticked', { count: 2 }) })
+      .click();
+    await person.sign(4);
+    await expect.poll(stage).toBe(4);
+
+    // 4. A waiver in the middle of the first batch: the second one starts by itself after it.
+    await person.open('records.choose');
+    for (const title of batches)
+      await board()
+        .getByRole('checkbox', { name: new RegExp(title) })
+        .click();
+    await board()
+      .getByRole('button', { name: said('records.run', { batches: '' }).trim() })
+      .click();
+    await person.sees(said('ask.waivers.one'));
+    await person.open('ask.answer');
+    await person.picture('waiver');
+    await person.window
+      .locator('dp-waiver-card')
+      .getByRole('button', { name: said('waiver.give'), exact: true })
+      .click();
+    await expect.poll(statuses, { timeout: 45_000 }).toBe('done done');
+
+    // Everything is written, and they want something else.
+    await person.tab('session').click();
+    await person.window.locator('.xterm-helper-textarea').focus();
+    await person.window.keyboard.type('Finalement, un créneau dure quinze minutes.');
+    await person.window.keyboard.press('Enter');
+    await person.sees(said('ask.changes.one'));
+    await person.open('records.open');
+    await board()
+      .getByRole('button', { name: /quinze minutes/ })
+      .click();
+    await person.picture('change');
+    await board()
+      .getByRole('button', { name: said('records.accept.one') })
+      .click();
+    await expect.poll(statuses).toBe('done reopened');
+    await person.open('records.choose');
+    await person.picture('batches-again');
+    await board()
+      .locator('.records-list')
+      .getByRole('checkbox', { name: /quinze minutes/ })
+      .click();
+    await board()
+      .getByRole('button', { name: said('records.run', { batches: '' }).trim() })
+      .click();
+    await expect.poll(statuses, { timeout: 45_000 }).toBe('done done');
+    // They sign again the part of the specs that is not the one they had signed.
+    await person.open('sign.open');
+    await expect(word()).toBeVisible();
+    await person.picture('specs-again');
+    await word().click();
+    await person.sign(5);
+    await expect.poll(stage).toBe(5);
+
+    // 5. The record says what was let go, and what is left.
+    await person.open('delivery.open');
+    await delivery()
+      .getByRole('button', { name: said('delivery.make') })
+      .click();
+    await expect(delivery()).toContainText(said('delivery.waivers.one'));
+    await expect(delivery()).toContainText(said('delivery.workarounds.one'));
+    await delivery()
+      .getByRole('button', { name: said('sign.act') })
+      .click({ timeout: 30_000 });
+    await person.sign(6);
+    await expect.poll(stage).toBe(6);
+
+    // 6. There is nothing to put online, and they say so.
+    await person.open('sign.open');
+    await expect(word()).toBeVisible();
+    await person.picture('nothing-online');
+    await word().click();
+    await person.sign(7);
+    await expect.poll(stage).toBe(7);
+
+    // 7. A card without an image, and the version.
+    await person.choose('1.0.0');
+    await person.open('sign.open');
+    await expect(word()).toBeVisible();
+    await person.picture('card');
+    await word().click();
+    await person.sign(8);
+    await expect.poll(async () => (await read()).status).toBe('signed');
+    await expect(person.window.locator('.project-line')).toContainText(said('project.delivered'));
+    await expect(person.window.locator('.rail .stage-done')).toHaveCount(8);
+    await person.picture('end');
+    expect(git('tag').split('\n')).toContain('v1.0.0');
+    expect(git('status', '--porcelain', '--', ':!.dummy-proof')).toBe('');
+    // The documents are not in the repository, but for the rules of the agent and the card.
+    expect(git('ls-files', 'docs').trim().split('\n')).toEqual(['docs/claude/core.md', 'docs/showcase.md']);
+    isOver = true;
+    await cuts;
+    if (how === 'cut') expect(stops).toBeGreaterThan(12);
+    if (app) await quit(app);
+  });

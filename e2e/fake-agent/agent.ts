@@ -5,7 +5,7 @@
 //   { "expect": "text" }  waits for a line, and fails if it is another one
 //   and what an agent does with the plugin of its command line, see act()
 import { execSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -124,7 +124,7 @@ async function play(file: string): Promise<void> {
  *   deaf          stays when its terminal closes, until it is stopped
  *   bye           leaves
  * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by how the message that has it do so begins, and at its
- * "start". A list of lists: the first time, the second time…
+ * "start". A step {"wait":true} has it stay there until it is started again, and do the rest then. A list of lists: the first time, the second time…
  */
 function talk(): void {
   const { stdin, stdout } = process;
@@ -134,13 +134,39 @@ function talk(): void {
   let working = false;
   const file = process.env.DUMMY_PROOF_FAKE_AGENT_OWN;
   const own = Object(file ? JSON.parse(readFileSync(file, 'utf8')) : {}) as Record<string, object[]>;
+  const keep = () => {
+    if (file) writeFileSync(file, JSON.stringify(own));
+  };
   const doneFor = (typed: string): object[] => {
+    // It was cut in the middle of something: that comes first, whatever it is told.
+    const { left } = own;
+    if (left) {
+      delete own.left;
+      keep();
+      const isTold = typed.startsWith('/');
+      return [{ event: 'UserPromptSubmit' }, ...left, ...(isTold ? [] : doneFor(typed))];
+    }
     const all = own[Object.keys(own).find((words) => typed.startsWith(words)) ?? ''] ?? [];
-    return Array.isArray(all[0]) ? (all.shift() as object[]) : all;
+    if (!Array.isArray(all[0])) return all;
+    const first = all.shift() as object[];
+    // The app may start it again: what is done is not done again.
+    keep();
+    return first;
   };
   const goOn = async (steps: object[]) => {
-    for (const step of steps) {
-      const answered = await act(step as Record<string, unknown>);
+    for (const [i, step] of steps.entries()) {
+      if ('wait' in step) {
+        own.left = steps.slice(i + 1);
+        keep();
+        appendFileSync(`${file}.log`, 'waits\n');
+        return;
+      }
+      let answered = await act(step as Record<string, unknown>);
+      // Sent back with nothing more to do, it says again that it is done, as the real one ends up doing.
+      for (let more = 0; more < 3 && i === steps.length - 1 && answered.startsWith('refused'); more++) {
+        await new Promise((done) => setTimeout(done, 300));
+        answered = await act(step as Record<string, unknown>);
+      }
       print(answered);
       // The terminal scrolls: what a tool said is found again beside the file.
       if (file)
@@ -192,7 +218,11 @@ function talk(): void {
     message = '';
   };
 
-  goOn(own.start ?? []).catch((error: Error) => print(`error: ${error.message}`));
+  const session = process.argv.indexOf('--session-id');
+  const prompt = session < 0 ? undefined : process.argv[session + 2];
+  goOn([...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]).catch((error: Error) =>
+    print(`error: ${error.message}`),
+  );
   stdin.setRawMode(true).setEncoding('utf8');
   stdin.on('data', (typed: string) => {
     keys += typed;
@@ -223,8 +253,6 @@ function talk(): void {
   stdout.on('resize', () => print(`${stdout.columns}x${stdout.rows}`));
   // Asks the terminal to mark its pastes.
   print('\x1b[?2004hready');
-  const session = process.argv.indexOf('--session-id');
-  const prompt = session < 0 ? undefined : process.argv[session + 2];
   if (prompt) print(`begins with ${JSON.stringify(prompt)}`);
 }
 

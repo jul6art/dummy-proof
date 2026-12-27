@@ -148,7 +148,8 @@ async function lines(root: string, address: string, server: string): Promise<obj
     );
 
   return {
-    start: [{ event: 'SessionStart', with: { source: 'startup' } }, begins, state, kickoff, ends],
+    start: [{ event: 'SessionStart', with: { source: 'startup' } }],
+    '/dummy-proof:kickoff': [begins, state, kickoff, ends],
     'My answers:': [
       [
         begins,
@@ -383,7 +384,8 @@ test('a project goes from an empty folder to its end, by the person and the agen
   await person.banner.getByRole('button', { name: 'Open the delivery record' }).click();
   const delivery = window.locator('dp-delivery-page');
   await delivery.getByRole('button', { name: 'Make the record' }).click();
-  await delivery.getByRole('button', { name: 'I have read it, and I sign' }).click({ timeout: 30_000 });
+  await expect(delivery).toContainText('waivers: 0', { timeout: 30_000 });
+  await delivery.getByRole('button', { name: 'I have read it, and I sign' }).click();
   await person.sign(6);
   await expect.poll(stage).toBe(6);
 
