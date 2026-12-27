@@ -205,12 +205,13 @@ class Preview {
   }
 
   private load(device: Device, address: string): void {
+    const page = this.views.get(device)?.webContents;
+    if (!page) return;
+    // One that was not let through can still be ending, and it would take this one with it.
+    if (page.isLoading()) page.stop();
     this.ours.add(device);
     // What went wrong is told by its events.
-    this.views
-      .get(device)
-      ?.webContents.loadURL(address)
-      .catch(() => {});
+    page.loadURL(address).catch(() => {});
   }
 
   private async make(): Promise<void> {
@@ -279,9 +280,10 @@ class Preview {
       if (isMainFrame && isLeader()) this.moved(url, true);
     });
     page.on('did-fail-load', (_event, code, _words, url, isMainFrame) => {
-      if (!isMainFrame || code === aborted) return;
+      // One that was not let through can end once the app has loaded another one, that is still its own.
+      if (!isMainFrame || code === aborted || code === notLetThrough) return;
       this.ours.delete(device);
-      if (isLeader()) this.change(code === notLetThrough ? {} : { address: url, status: 'failed' });
+      if (isLeader()) this.change({ address: url, status: 'failed' });
     });
     page.on('did-stop-loading', () => {
       if (isLeader() && this.seen.status === 'loading') this.change({ status: 'shown' });

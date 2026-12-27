@@ -203,6 +203,41 @@ test('another machine is reached once the person says yes, and only in this proj
   await quit(app);
 });
 
+test('a page is there however fast the person answers, and is loaded once in each width', async () => {
+  const shop = await serve(() => ({ '/': pageOf('Shop') }));
+  const { app, window, path } = await open();
+  await window.getByRole('tab', { name: 'Preview' }).click();
+  // The page that was not let through is still ending there.
+  const answer = (name: string, isYes: boolean) =>
+    window.evaluate(
+      ({ path, address, isYes }) =>
+        new Promise<void>((done, fail) => {
+          const { dummyProof: bridge } = globalThis as unknown as { dummyProof: Bridge };
+          let isAnswered = false;
+          bridge.onPreview((_, { status, sites: [site = ''] }) => {
+            if (status !== 'asks' || isAnswered) return;
+            isAnswered = true;
+            (isYes ? bridge.allowSite(path, site) : bridge.actOnPreview(path, 'leave')).then(done, fail);
+          });
+          bridge.openPreview(path, address).catch(fail);
+        }),
+      { path, address: `http://${name}:${shop.port}/`, isYes },
+    );
+  // The second width is not sent there again, once the first one has moved.
+  const isQuiet = () => new Promise((done) => setTimeout(done, 600));
+  await answer('shop.example', true);
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Shop', 'Shop']);
+  await isQuiet();
+  expect(shop.asked).toEqual(['shop.example/', 'shop.example/']);
+  // Back on the page that was there.
+  await answer('other.example', false);
+  await expect.poll(() => shop.asked.length).toBe(4);
+  await isQuiet();
+  expect(shop.asked).toHaveLength(4);
+  expect(await inPages(app, 'document.title')).toEqual(['Shop', 'Shop']);
+  await quit(app);
+});
+
 test('a site that refuses to be shown is for the browser, and the product that says so is shown', async () => {
   const site = await serve(() => ({ '/': pageOf('Closed') }), { 'x-frame-options': 'DENY' });
   const { app, window } = await open();
