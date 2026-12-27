@@ -363,6 +363,12 @@ describe('the sessions', () => {
     for (const nothing of ['\x1b[I', '\x1b[?1;2c', '\x1b[A', '\x1bOP', '\x1b]11;rgb:0/0/0\x07']) {
       expect(after(nothing)).toBe(false);
     }
+    // A backslash has Enter make a new line, typed key after key or not.
+    expect(after('first \\')).toBe(true);
+    expect(after('\r')).toBe(true);
+    expect(after('\r')).toBe(false);
+    expect(after('first\\\rsecond\\\r')).toBe(true);
+    expect(after('\r')).toBe(false);
     // The lines of a paste are one text, that waits for its end.
     expect(after('\x1b[200~two\rlines\r\x1b[201~')).toBe(true);
     expect(after('\x03')).toBe(false);

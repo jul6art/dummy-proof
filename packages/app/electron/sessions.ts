@@ -61,7 +61,8 @@ function isLeftOpen(before: boolean, keys: string): boolean {
   for (const [i, part] of [typed, ...sequences].entries()) {
     if (part.startsWith('[200~')) isPasted = true;
     if (part.startsWith('[201~')) isPasted = false;
-    const text = i === 0 ? part : part.replace(notText, '');
+    // After a backslash, Enter is a new line.
+    const text = (i === 0 ? part : part.replace(notText, '')).replaceAll('\\\r', '\n');
     // The ends of the lines of a paste do not send it.
     const end = isPasted ? -1 : Math.max(text.lastIndexOf('\r'), text.lastIndexOf('\x03'));
     if (end >= 0) isOpen = false;
@@ -134,6 +135,8 @@ interface Session {
   end: string;
   /** When the person last wrote in it, as long as they did not send their text. */
   writing?: number;
+  /** Their last key was a backslash. */
+  isEscaped?: boolean;
   /** When it was last interrupted. */
   stopped: number;
   /** What it was started with, of what the person chose. */
@@ -248,8 +251,10 @@ export class Sessions {
   type(path: string, keys: string): void {
     const session = this.running(path);
     session.terminal.write(keys);
-    if (isLeftOpen(false, keys)) session.writing = performance.now();
-    else if (!isLeftOpen(true, keys)) delete session.writing;
+    const all = session.isEscaped ? `\\${keys}` : keys;
+    session.isEscaped = keys.endsWith('\\');
+    if (isLeftOpen(false, all)) session.writing = performance.now();
+    else if (!isLeftOpen(true, all)) delete session.writing;
   }
 
   /** Whether the person is in the middle of a text: a message typed now would be mixed with it, and send it. */
