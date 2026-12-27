@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import {
   type BoxTemplate,
+  conversationOf,
   createProject,
   type Expected,
   gateOf,
@@ -21,6 +22,7 @@ import { spawn as spawnInTerminal } from 'node-pty';
 import { messageOf } from '../packages/app/electron/answers.ts';
 import { asPaste } from '../packages/app/electron/sessions.ts';
 import { speechOf } from '../packages/app/electron/speech.ts';
+import { chooseYes } from './trust.ts';
 
 const plugin = fileURLToPath(new URL('../packages/plugin', import.meta.url));
 /** The smallest model: what is played is the agent around it. */
@@ -461,11 +463,7 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
     terminal.write('\r');
   };
   // It has "No" chosen. The folder is ours, made a second ago, and thrown away.
-  if (await until(() => /trust this folder/i.test(plain()), 15)) {
-    terminal.write('\x1b[B');
-    await until(() => /❯ Yes/.test(plain()), 5);
-    terminal.write('\r');
-  }
+  if (await until(() => /trust this folder/i.test(plain()), 15)) await chooseYes(terminal, plain);
   checks['it starts, and takes a paste'] = await until(() => printed.includes('\x1b[?2004h'));
   checks['SessionStart is in the journal'] = await until(async () => (await count('SessionStart')) > 0);
   await wait(3_000);
@@ -518,8 +516,8 @@ const people = {
 const inEnglish = /\b(the|is|and|of|to|you|your|with|that|this|will)\b/gi;
 
 /**
- * One conversation in the language of the person, as the app leads it: all that is around the agent is in English, and
- * so is the message the app types with their answer. Each answer of the agent is in their language all the same.
+ * One conversation in the language of the person, as the app leads it: all that is around the agent is in English, and so
+ * is the message the app types with their answer when it does not speak theirs. Each answer is in their language all the same.
  */
 async function speak(
   name: string,
@@ -557,14 +555,18 @@ async function speak(
   checks['so is the question it puts on their page'] = isTheirs(written);
   if (asked) {
     const rulings = await rule(project, [{ id: asked.id, answer: asked.question.options[0] ?? '' }]);
-    // The project says nothing of its language, and the screen is in English.
+    // The identity sheet says nothing of it, and the screen is in English: the app has what the agent said as it asked.
+    const conversation = await conversationOf(project);
+    checks['it says which language that is'] = conversation?.name === name;
     const typed = messageOf(
-      speechOf(undefined, 'en'),
+      speechOf(conversation, 'en'),
       rulings.map((ruling) => ({ id: ruling.question, ruling })),
     );
-    checks['so is what it answers to a message the app typed in English'] = isTheirs(await say(typed));
+    checks['so is what it answers to the message the app types with their answer'] = isTheirs(
+      await say(typed),
+    );
   }
-  const trace = JSON.stringify({ said, written }, null, 2);
+  const trace = JSON.stringify({ said, written, conversation: await conversationOf(project) }, null, 2);
   return { name: `who writes in ${name}`, checks, trace };
 }
 
