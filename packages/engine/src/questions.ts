@@ -319,7 +319,7 @@ function toldIn(events: Record<string, unknown>[]): Set<unknown> {
   let read: unknown[] = [];
   let typed: unknown[] = [];
   let isInTurn = false;
-  for (const { event, answers, source } of events) {
+  for (const { event, answers, source, type } of events) {
     const ids = Array.isArray(answers) ? answers : [];
     if (event === 'told') {
       // Its turn may have been written first: nothing is typed in the middle of one.
@@ -338,7 +338,9 @@ function toldIn(events: Record<string, unknown>[]): Set<unknown> {
       read = [];
       typed = [];
     }
-    if (over.includes(String(event))) isInTurn = false;
+    const isAnother = event === 'session/SessionStart' && source !== 'compact';
+    const isIdle = event === 'session/Notification' && type === 'idle_prompt';
+    if (isAnother || isIdle || over.includes(String(event))) isInTurn = false;
     if (event === 'session/start') {
       for (const id of typed) told.delete(id);
       read = [];

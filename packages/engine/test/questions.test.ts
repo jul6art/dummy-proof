@@ -168,6 +168,22 @@ describe('what the person answers', () => {
     expect(await left()).toEqual([]);
   });
 
+  it.each([
+    ['the agent waits for a message', ['Notification', { type: 'idle_prompt' }]],
+    ['another conversation starts', ['SessionStart', { source: 'clear' }]],
+  ] as const)('is told again after a turn that nothing ended, but that %s', async (_, [name, about]) => {
+    const project = await start();
+    await note(project, 'start');
+    await note(project, 'UserPromptSubmit');
+    await note(project, name, about);
+    const [id = ''] = await ask(project, [question('Without an account?')]);
+    await rule(project, [{ id, answer: 'Yes' }]);
+    await noteTold(project, await untold(project));
+    expect(await untold(project)).toEqual([]);
+    await note(project, 'start');
+    expect((await untold(project)).map((one) => one.id)).toEqual([id]);
+  });
+
   it('is told again when the session ended before it took the message', async () => {
     const project = await start();
     const answered = async (words: string) => {
