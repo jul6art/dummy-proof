@@ -61,6 +61,11 @@ describe('a report of the lines that ran', () => {
     // A tool can write the sums alone.
     const sums = measuredIn('SF:a\nFNF:2\nFNH:0\nLF:9\nLH:4\nend_of_record')?.get('a');
     expect(sums).toEqual({ lines: 9, ran: 4, functions: 2, called: 0 });
+    // Or name the functions, and how many ran in one sum.
+    const named = measuredIn('SF:a\nFN:1,f\nFN:5,g\nFNF:2\nFNH:1\nDA:1,1\nend_of_record\n')?.get('a');
+    expect(named).toMatchObject({ functions: 2, called: 1 });
+    const none = measuredIn('SF:a\nFN:1,f\nFNF:1\nFNH:0\nDA:1,1\nend_of_record\n')?.get('a');
+    expect(none).toMatchObject({ functions: 1, called: 0 });
     // Tests that run nothing.
     expect(measuredIn('')?.size).toBe(0);
   });

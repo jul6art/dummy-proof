@@ -33,11 +33,14 @@ export function measuredIn(text: string): Map<string, Measured> | undefined {
       if (!at) return undefined;
       const { path, seen, said } = at;
       const known = files.get(path) ?? nothing();
-      const [byLine, byFunction] = [seen.lines > 0 ? seen : said, seen.functions > 0 ? seen : said];
+      const byLine = seen.lines > 0 ? seen : said;
+      // Some name the functions, and say how many ran in one number only.
+      const isCounted = seen.functions > 0 && (seen.called > 0 || said.called === 0);
+      const byFunction = isCounted ? seen : said;
       files.set(path, {
         lines: known.lines + byLine.lines,
         ran: known.ran + byLine.ran,
-        functions: known.functions + byFunction.functions,
+        functions: known.functions + Math.max(byFunction.functions, seen.functions),
         called: known.called + byFunction.called,
       });
       at = undefined;
