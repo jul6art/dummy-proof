@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { isOfBefore } from './adoption.ts';
 import { agreementsFile } from './agreements.ts';
 import { specsOpen } from './amendments.ts';
 import { acceptedIn, breakdownOf, numberOf, refusedIn } from './breakdown.ts';
@@ -254,7 +255,15 @@ async function refusalOfCode(
   );
   if (box?.expects.type !== 'acceptance' || box.status === 'waived') return undefined;
   const { installs = [], holds } = box.expects;
-  if (!isOfProduct(name, sheet, installs)) return undefined;
+  const isAround = !isOfProduct(name, sheet, installs);
+  if (isAround && (holds !== 'there' || !(await isOfBefore(project.root))(name))) return undefined;
+  if (isAround) {
+    const why = `"${name}" was there before, and the batch "${place.batch}" describes what was there: it changes none of it.`;
+    const way =
+      `Put what the tests need in a new file, beside it. If they cannot run without this one, ask the person to waive the box ` +
+      `"${box.id}" with the tool "waiver_request", and say which files change and why.`;
+    return refusal(why, 4, allowed, way);
+  }
   if (holds === 'there') {
     const why = `"${name}" is code that was there before, and the batch "${place.batch}" describes it: it changes none of it.`;
     const way =

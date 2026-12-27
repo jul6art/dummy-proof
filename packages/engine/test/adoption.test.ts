@@ -37,6 +37,7 @@ import {
   rule,
   type Take,
   takeThere,
+  waive,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it, vi } from 'vitest';
 import { at, boxes, developed, next, write } from './helpers/developed.ts';
@@ -153,8 +154,9 @@ const checklist: BoxTemplate[] = [
 const place = { batch: 'base' };
 
 /** A project at its development, that was taken on with the code of its foundation. */
-async function adopted(): Promise<Project> {
+async function adopted(files: Record<string, string> = {}): Promise<Project> {
   const project = await developed();
+  for (const [path, words] of Object.entries(files)) await write(project, path, words);
   await write(project, 'src/base.js', 'base\n');
   await write(project, 'src/old.js', 'old\n');
   git(project, 'add', '-A');
@@ -202,6 +204,47 @@ describe('the foundation of a project that had code', () => {
     expect(await refusalToWrite(project, 'src/slots.js')).toContain('were not seen red yet');
   });
 
+  it('changes none of its settings nor of what it installs either: only what is new around it can be written', async () => {
+    const project = await adopted({
+      'package.json': '{ "dependencies": { "a": "1.0.0" } }',
+      'config/services.yaml': 'payments: stripe\n',
+      'src/.flags.js': 'export const isNew = false;\n',
+      '.gitignore': 'node_modules/\n',
+    });
+    const around = ['{,**/}*.{json,yaml}', '{,**/}.*'];
+    const [first, ...rest] = checklist;
+    const its: BoxTemplate = {
+      ...(first as BoxTemplate),
+      adopted: { label: 'There', expects: { type: 'acceptance', holds: 'there', installs: around } },
+    };
+    await startBatch(project, 'base', [its, ...rest]);
+    const there = ['config/services.yaml', 'package.json', 'src/.flags.js'];
+    for (const path of there)
+      expect(await refusalToWrite(project, path), path).toContain('ask the person to waive the box "red"');
+    // What the tests need, and that was not there. And git is told what it leaves out.
+    for (const path of ['junit.json', 'config/test.yaml', '.gitignore']) {
+      expect(await refusalToWrite(project, path), path).toBeUndefined();
+      await write(project, path, 'more\n');
+    }
+    expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
+    for (const path of there) await write(project, path, 'changed\n');
+    expect(await prove(project, place, 'red')).toMatchObject({
+      passed: false,
+      reason: 'code-changed',
+      files: there,
+    });
+    await waive(project, place, 'red', 'The tests need a runner');
+    expect(await refusalToWrite(project, 'package.json')).toBeUndefined();
+  });
+
+  it('has everything of before when the commit of the adoption is gone', async () => {
+    const project = await adopted({ 'package.json': '{}' });
+    const words = await text(project, 'person.jsonl');
+    await put(project, 'person.jsonl', words.replace(/"commit":"\w{8}/, '"commit":"00000000'));
+    await startBatch(project, 'base', checklist);
+    expect(await refusalToWrite(project, 'package.json')).toContain('to waive the box');
+  });
+
   it('is not over without a test', async () => {
     const project = await adopted();
     await startBatch(project, 'base', checklist);
@@ -239,7 +282,17 @@ describe('the delivery record of a project that had code', () => {
     );
     await put(project, 'person.jsonl', lost);
     expect((await deliveryOf(project, made)).before).not.toHaveProperty('untouched');
-    expect((await deliveryOf(await developed(), made)).before).toBeUndefined();
+    const fromAnIdea = await deliveryOf(await developed(), made);
+    expect(fromAnIdea.before).toBeUndefined();
+    expect(fromAnIdea.batches.every((batch) => !('isBefore' in batch))).toBe(true);
+  });
+
+  it('counts a file that has another name for one that has changed', async () => {
+    const project = await adopted();
+    git(project, 'mv', 'src/old.js', 'src/older.js');
+    expect((await deliveryOf(project, made)).before).toMatchObject({ files: 9, untouched: 8 });
+    git(project, 'commit', '-qm', 'Another name');
+    expect((await deliveryOf(project, made)).before).toMatchObject({ files: 9, untouched: 8 });
   });
 
   it.each([

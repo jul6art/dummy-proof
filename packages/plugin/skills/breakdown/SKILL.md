@@ -24,7 +24,7 @@ stage without any, and what comes after goes fast because of it.
   demonstration, and a first page. Nothing of the product, or nearly.
 - In a project that is `adopted`, the foundation catches up: a command that runs the tests and writes its JUnit report, the data of a
   demonstration, and tests that say what the code does today, on what matters most first. It changes none of that code, even
-  when it is wrong: what is wrong is a batch after it. Its tests are green at once, and its gate knows it. Say in its record what
+  when it is wrong, nor of its settings: what is wrong is a batch after it. Its tests are green at once, and its gate knows it. Say in its record what
   they leave out. A test that was red before the project came here is not deleted: ask the person which batch repairs it.
 - Then come the batches of what is left to do, each with its red tests. What works already is not a batch.
 - Each batch can be shown when it is done: something the person can do, from the screen to the data. Not a layer of the code.

@@ -34,7 +34,9 @@ there. Its acceptance tests can change until they are seen red, and at least one
 When `state` says `adopted` and the batch is the foundation, it describes the code that was there, and changes none of it: that
 is refused. Write what is missing around it: what runs the tests, the data of demonstration, and the acceptance tests of what the
 product does today, green as soon as they are written. Prove `acceptance-red` with them: there, it says that no code changed. What
-you find wrong is not repaired here: say it to the person, for a batch of its own.
+you find wrong is not repaired here: say it to the person, for a batch of its own. Its settings and what it installs were there
+too: put what runs the tests in new files. When a file that was there has to change for them to run, ask for a waiver of that box
+with `waiver_request`, once, and name each file with what changes in it.
 
 ## The code
 

@@ -1,3 +1,4 @@
+import { isOfBefore } from './adoption.ts';
 import type { BoxTemplate } from './checklist.ts';
 import { changedSince, isAsIn, isNamedIn, startedFrom } from './commits.ts';
 import { inside, read, write } from './files.ts';
@@ -71,8 +72,8 @@ async function namesOf(root: string, batch: string, from: string | undefined): P
 }
 
 /**
- * The files of the product that the batch has changed: neither a test, nor what runs them. The foundation of a project that
- * had code before describes that code, and changes none of it.
+ * The files of the product that the batch has changed: neither a test, nor what was put around it to run them. The foundation
+ * of a project that had code before describes that code, and changes nothing of what was there.
  */
 export async function codeChangedIn(
   root: string,
@@ -80,7 +81,8 @@ export async function codeChangedIn(
   installs: string[] = [],
 ): Promise<string[] | undefined> {
   const [changed, sheet] = [await changedNames(root, batch), await readSheet(root)];
-  return changed?.filter((name) => isOfProduct(name, sheet, installs));
+  const isThere = await isOfBefore(root);
+  return changed?.filter((name) => isOfProduct(name, sheet, isThere(name) ? [] : installs));
 }
 
 /** The names alone of the files that the batch has changed, or nothing when nobody knows. */

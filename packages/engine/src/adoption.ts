@@ -52,6 +52,18 @@ export async function adoptionOf({ root }: Pick<Project, 'root'>): Promise<Adopt
   return { at: String(said.at), commit: String(said.commit), files: Number(said.files) };
 }
 
+/**
+ * Whether a file was there when the project was taken on, whatever it is: its settings and what it installs say what the code
+ * does too. What git leaves out says nothing of it. When the commit is gone, nobody knows, and everything was there.
+ */
+export async function isOfBefore(root: string): Promise<(name: string) => boolean> {
+  const adoption = await adoptionOf({ root });
+  if (!adoption) return () => false;
+  const names = await namesAt(root, adoption.commit);
+  const all = names && new Set(names);
+  return (name) => !/(^|\/)\.git(ignore|attributes)$/.test(name) && (all?.has(name) ?? true);
+}
+
 /** The license that a project has already, by its text. `own`: a text that is not one of the known ones. */
 export async function licenseThere(root: string): Promise<License | undefined> {
   const names = (await git(root, 'ls-tree', '-z', '--name-only', 'HEAD'))?.split('\0') ?? [];
