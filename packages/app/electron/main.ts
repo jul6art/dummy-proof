@@ -40,6 +40,8 @@ import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { checkModels, Models } from './models.ts';
 import { origin, scheme, serve } from './page.ts';
+import { checkPlaces, checkPreviewAct, Previews } from './preview.ts';
+import { Sites } from './preview-rules.ts';
 import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
 import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
@@ -207,6 +209,17 @@ function serveProjects(
     return environment;
   };
   window.on('closed', closeRecord);
+  const previews = new Previews(window, new Sites(join(data, 'sites.json')), (path, seen) => {
+    if (!window.isDestroyed()) window.webContents.send('project:previewed', path, seen);
+  });
+  workspaces.preview = (path, address) => previews.open(path, address, true);
+  answer('project:preview', (path) => previews.of(list.check(path)).seen);
+  answer('project:open-preview', (path, address) => previews.open(list.check(path), checkWords(address)));
+  answer('project:place-preview', (path, places) =>
+    previews.of(list.check(path)).place(places === undefined ? undefined : checkPlaces(places)),
+  );
+  answer('project:act-on-preview', (path, act) => previews.of(list.check(path)).act(checkPreviewAct(act)));
+  answer('project:allow-site', (path, site) => previews.of(list.check(path)).allow(checkText(site)));
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
@@ -222,6 +235,7 @@ function serveProjects(
     list.forget(path);
     gauges.forget(path);
     models.forget(path);
+    previews.forget(path);
   });
   answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
   answer('project:agree', (path, print) => workspaces.agree(list.check(path), checkText(print)));

@@ -57,6 +57,7 @@ async function open(
           gates: async () => [],
           waiting: async () => undefined,
           onProject: () => {},
+          onPreview: () => {},
           where: async () => undefined,
           asked: async () => ({
             waiting: [],
@@ -186,7 +187,7 @@ describe('the projects', () => {
     const tabs = () => [...page.querySelectorAll('[role=tab]')].map((tab) => tab.textContent.trim());
     await press('Clinic');
     // There, the banner says it, and what it is.
-    expect(tabs()).toEqual(['Session', 'Stages', 'Workarounds']);
+    expect(tabs()).toEqual(['Session', 'Stages', 'Preview', 'Workarounds']);
     await press('Stages');
     expect(tabs()[0]).toMatch(/^Session\s+waiting for you$/);
     await press('Session');

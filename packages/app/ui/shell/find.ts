@@ -24,9 +24,16 @@ export function find(buffer: IBuffer, words: string): Place[] {
   return places;
 }
 
-function placesIn(buffer: IBuffer, first: number, last: number, wanted: string): Place[] {
+/** A line, over the rows that it takes. Each character knows its cell, counted from the start of the line. */
+export interface Line {
+  first: number;
+  text: string;
+  starts: readonly number[];
+  width: number;
+}
+
+export function lineOf(buffer: IBuffer, first: number, last: number, as = (text: string) => text): Line {
   let text = '';
-  /** Where each character of the text starts, counted in cells from the start of the line. */
   const starts: number[] = [];
   let width = 0;
   for (let row = first; row <= last; row++) {
@@ -36,17 +43,25 @@ function placesIn(buffer: IBuffer, first: number, last: number, wanted: string):
       width = line.length;
       // The second half of a wide character.
       if (!cell?.getWidth()) continue;
-      const characters = (cell.getChars() || ' ').toLowerCase();
+      const characters = as(cell.getChars() || ' ');
       for (let i = 0; i < characters.length; i++) starts.push((row - first) * line.length + column);
       text += characters;
     }
   }
   starts.push((last - first + 1) * width);
+  return { first, text, starts, width };
+}
+
+export function placeIn({ first, starts, width }: Line, at: number, length: number): Place {
+  const start = starts[at] ?? 0;
+  const end = starts[at + length] ?? start;
+  return { row: first + Math.floor(start / width), column: start % width, length: end - start };
+}
+
+function placesIn(buffer: IBuffer, first: number, last: number, wanted: string): Place[] {
+  const line = lineOf(buffer, first, last, (text) => text.toLowerCase());
   const places: Place[] = [];
-  for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + wanted.length)) {
-    const start = starts[at] ?? 0;
-    const end = starts[at + wanted.length] ?? start;
-    places.push({ row: first + Math.floor(start / width), column: start % width, length: end - start });
-  }
+  for (let at = line.text.indexOf(wanted); at >= 0; at = line.text.indexOf(wanted, at + wanted.length))
+    places.push(placeIn(line, at, wanted.length));
   return places;
 }

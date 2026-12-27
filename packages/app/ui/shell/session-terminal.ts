@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { type ITheme, Terminal } from '@xterm/xterm';
 import type { Bridge, SessionEvent, Size, Start } from '../../electron/api';
+import { addressesOn } from './addresses';
 import { find, type Place } from './find';
 import { withItsStyles } from './inline-styles';
 import { rankOf } from './quick-keys';
@@ -60,6 +61,8 @@ export class SessionTerminal {
   readonly state = signal<SessionState>('starting');
   /** Called when the person asks to leave the terminal, where Tab belongs to the agent: for what is after, or before. */
   leave = (_back: boolean) => {};
+  /** Called with the address of a link that the person clicked. */
+  follow = (_address: string) => {};
   /** Called when the person asks to search in it. */
   search = () => {};
 
@@ -89,10 +92,8 @@ export class SessionTerminal {
       // The widths below, which the terminal still calls a proposal.
       allowProposedApi: true,
       linkHandler: {
-        // The main process opens the ones that are safe, and only these.
-        activate: (_event, address) => {
-          window.open(address, '_blank', 'noopener');
-        },
+        // The main process shows the pages, and nothing else.
+        activate: (_event, address) => this.follow(address),
         // A link can be written over any text: its address is shown first.
         hover: (_event, address) => {
           this.host.title = address;
@@ -101,6 +102,15 @@ export class SessionTerminal {
           this.host.title = '';
         },
       },
+    });
+    this.terminal.registerLinkProvider({
+      provideLinks: (line, give) =>
+        give(
+          addressesOn(this.terminal.buffer.active, line - 1).map((one) => ({
+            ...one,
+            activate: () => this.follow(one.text),
+          })),
+        ),
     });
     this.terminal.unicode.register(widths);
     this.terminal.unicode.activeVersion = widths.version;

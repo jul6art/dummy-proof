@@ -4,6 +4,7 @@ import {
   amendmentsOf,
   ask,
   askAboutFindings,
+  askPreview,
   breakdownOf,
   confirmFinding,
   EngineError,
@@ -665,6 +666,15 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { screens }) => ({ screens: await setScreens(project, screens) }),
+  },
+  preview_open: {
+    title: 'Show a page',
+    description:
+      'Shows a page to the person in the app, in the width of a computer and of a phone: the product that runs on this ' +
+      'computer, once it is started. A site elsewhere is loaded once the person says yes. You see nothing of it.',
+    takes: { address: text('The address of the page, like "http://localhost:3000/slots"', 2000) },
+    isReadOnly: true,
+    run: (project, { address }) => askPreview(project, address),
   },
   workaround_add: {
     title: 'Write a workaround down',

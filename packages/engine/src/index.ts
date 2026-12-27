@@ -113,6 +113,7 @@ export {
   type Waiting,
   waitingIn,
 } from './packs.ts';
+export { addressOf, askPreview, previewSince } from './previews.ts';
 export { connectionsOf, type Progress, readProgress } from './progress.ts';
 export { createProject, type Documents, isCopy, openProject, type Project, pathInside } from './project.ts';
 export { filesToSign, outputOf, printedFor, prove, runningOf, type ToRead, toSign } from './prove.ts';

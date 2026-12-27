@@ -1,0 +1,351 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { createProject } from '@dummy-proof/engine';
+import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
+import type { Bridge } from '../packages/app/electron/api.ts';
+import { launch, type Options, quit, stateOf } from './app.ts';
+
+// The page of the product, in the app. No test goes on the network: the sites of other machines are this one, under a name
+// that nobody has.
+
+const servers: Server[] = [];
+test.afterEach(() => {
+  for (const server of servers.splice(0)) server.close().closeAllConnections();
+});
+
+interface Site {
+  port: number;
+  /** What was asked of it, with the name it was asked under. */
+  asked: string[];
+}
+
+/** A server that answers with a page for each path, and says what it was asked. */
+async function serve(pages: (site: Site) => Record<string, string>, headers = {}): Promise<Site> {
+  const site: Site = { port: 0, asked: [] };
+  const server = createServer((request: IncomingMessage, response) => {
+    const path = request.url ?? '/';
+    if (path !== '/favicon.ico') site.asked.push(`${request.headers.host?.split(':')[0]}${path}`);
+    const page = pages(site)[path.split('?')[0] ?? ''];
+    response.writeHead(page === undefined ? 404 : 200, {
+      'content-type': path.endsWith('.js') ? 'text/javascript' : 'text/html',
+      ...headers,
+    });
+    response.end(page ?? 'Not found');
+  });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  site.port = (server.address() as AddressInfo).port;
+  return site;
+}
+
+const pageOf = (title: string, body = '') =>
+  `<!doctype html><meta name="viewport" content="width=device-width"><title>${title}</title><h1>${title}</h1>${body}`;
+
+const data = () => test.info().outputPath('data');
+
+/** `isStarted`: the project is where the engine puts a new one, so that the tools of the agent answer. */
+async function open({ isStarted = false, ...options }: Options & { isStarted?: boolean } = {}) {
+  const known = ['clinic', 'stock'].map((name, i) => ({
+    path: test.info().outputPath('work', name),
+    name,
+    lastOpened: `2026-01-0${9 - i}T00:00:00.000Z`,
+  }));
+  const label = { en: 'The brief', fr: 'Le brief' };
+  const checklist = [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } } as const];
+  for (const { path } of known) {
+    await mkdir(join(path, '.dummy-proof'), { recursive: true });
+    if (!isStarted) await writeFile(join(path, '.dummy-proof/state.json'), JSON.stringify(stateOf(4, 3)));
+    else await createProject(path, { documents: 'local', checklist });
+  }
+  const path = known[0]?.path ?? '';
+  await mkdir(data(), { recursive: true });
+  await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  const app = await launch(data(), {
+    ...options,
+    // Every name of another machine is this one.
+    network: [
+      '--host-resolver-rules=MAP *.example 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+    ],
+  });
+  const window = await app.firstWindow();
+  await show(window, 'clinic');
+  return { app, window, path };
+}
+
+async function show(window: Page, name: string): Promise<void> {
+  await window.getByRole('navigation').getByRole('button', { name }).first().click();
+  await expect(window.locator('.xterm-rows')).toContainText('ready');
+}
+
+/** Runs something in both pages: the one of a computer, then the one of a phone. */
+function inPages<T>(app: ElectronApplication, code: string): Promise<T[]> {
+  return app.evaluate(async ({ BrowserWindow, WebContentsView }, code) => {
+    const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? [];
+    const pages = views.filter((view) => view instanceof WebContentsView).slice(-2);
+    return Promise.all(
+      pages.map((view) => (view as Electron.WebContentsView).webContents.executeJavaScript(code)),
+    );
+  }, code);
+}
+
+const room = (window: Page, name: RegExp) => window.getByRole('group', { name });
+const address = (window: Page) => window.getByRole('textbox', { name: 'Address' });
+
+test('a link of the terminal opens the page in both widths, and a click in one goes there in both', async () => {
+  const site = await serve(() => ({
+    '/slots': pageOf('Slots', '<a href="/rooms" style="position:fixed;inset:0;font-size:90px">Rooms</a>'),
+    '/rooms': pageOf('Rooms'),
+  }));
+  const { app, window } = await open();
+  const link = `http://127.0.0.1:${site.port}/slots`;
+  await window.locator('.xterm-helper-textarea').focus();
+  await window.keyboard.type(`See ${link}.`);
+  await window.keyboard.press('Enter');
+  await expect(window.locator('.xterm-rows')).toContainText('received');
+  const row = window.locator('.xterm-rows > div', { hasText: 'received' }).last();
+  const text = (await row.textContent()) ?? '';
+  const box = await row.boundingBox();
+  if (!box) throw new Error('Not on screen');
+  const column = await window.evaluate(() => {
+    const one = document.querySelector('.xterm-rows span');
+    const { width } = one?.getBoundingClientRect() ?? { width: 0 };
+    return width / (one?.textContent?.length || 1);
+  });
+  const at = box.x + (text.indexOf(link) + 10) * column;
+  await window.mouse.move(at - 3, box.y + box.height / 2);
+  await window.mouse.click(at, box.y + box.height / 2);
+
+  await expect(window.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
+  await expect(address(window)).toHaveValue(link);
+  await expect.poll(() => inPages(app, 'document.title + innerWidth')).toEqual(['Slots1280', 'Slots390']);
+  expect(await inPages(app, 'matchMedia("(pointer: coarse)").matches')).toEqual([false, true]);
+
+  // Where the interface left it room.
+  const desktop = await room(window, /width of a computer/).boundingBox();
+  const bounds = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]
+      ?.contentView.children.slice(-2)
+      .map((view) => view.getBounds()),
+  );
+  expect(Math.abs((bounds?.[0]?.x ?? 0) - (desktop?.x ?? 0))).toBeLessThanOrEqual(2);
+  expect(Math.abs((bounds?.[0]?.width ?? 0) - (desktop?.width ?? 0))).toBeLessThanOrEqual(3);
+
+  await app.evaluate(({ BrowserWindow }) => {
+    const view = BrowserWindow.getAllWindows()[0]?.contentView.children.at(-2) as Electron.WebContentsView;
+    for (const type of ['mouseDown', 'mouseUp'] as const)
+      view.webContents.sendInputEvent({ type, x: 60, y: 60, button: 'left', clickCount: 1 });
+  });
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Rooms', 'Rooms']);
+  await expect(address(window)).toHaveValue(link.replace('slots', 'rooms'));
+  await window.getByRole('button', { name: 'Back' }).click();
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Slots', 'Slots']);
+
+  // Away from its tab, nothing of it is left over the rest.
+  await window.getByRole('tab', { name: 'Session' }).click();
+  const seen = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]
+        ?.contentView.children.slice(-2)
+        .map((view) => view.getVisible()),
+    );
+  await expect.poll(seen).toEqual([false, false]);
+  await quit(app);
+});
+
+test('another machine is reached once the person says yes, and only in this project', async () => {
+  const shop = await serve(() => ({ '/': pageOf('Shop'), '/a.js': 'document.title += "+a"' }));
+  const site = await serve(() => ({
+    '/': pageOf('Product', `<script src="http://cdn.example:${shop.port}/a.js"></script>`),
+  }));
+  const { app, window, path } = await open();
+  await window.getByRole('tab', { name: 'Preview' }).click();
+  await address(window).fill(`http://shop.example:${shop.port}/`);
+  await address(window).press('Enter');
+  await expect(window.getByText('This page is on another machine: shop.example. Load it?')).toBeVisible();
+  expect(shop.asked).toEqual([]);
+  await window.getByRole('button', { name: 'Not now' }).click();
+  await expect(window.getByText('Write the address of your product')).toBeVisible();
+  expect(shop.asked).toEqual([]);
+
+  await address(window).fill(`http://shop.example:${shop.port}/`);
+  await address(window).press('Enter');
+  await window.getByRole('button', { name: 'Load it' }).click();
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Shop', 'Shop']);
+  expect(new Set(shop.asked)).toEqual(new Set(['shop.example/']));
+
+  // From a page to a site that they say no to: the page is there again.
+  await address(window).fill(`http://other.example:${shop.port}/`);
+  await address(window).press('Enter');
+  await window.getByRole('button', { name: 'Not now' }).click();
+  await expect(address(window)).toHaveValue(`http://shop.example:${shop.port}/`);
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Shop', 'Shop']);
+
+  // A page of the product asks for each site that it takes something from.
+  shop.asked.length = 0;
+  await address(window).fill(`127.0.0.1:${site.port}`);
+  await address(window).press('Enter');
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Product', 'Product']);
+  expect(shop.asked).toEqual([]);
+  await window.getByRole('button', { name: 'Allow cdn.example' }).click();
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Product+a', 'Product+a']);
+  await expect(window.getByRole('button', { name: /^Allow / })).toHaveCount(0);
+  expect(JSON.parse(await readFile(join(data(), 'sites.json'), 'utf8'))).toEqual({
+    [path]: ['shop.example', 'cdn.example'],
+  });
+  await quit(app);
+});
+
+test('a site that refuses to be shown is for the browser, and the product that says so is shown', async () => {
+  const site = await serve(() => ({ '/': pageOf('Closed') }), { 'x-frame-options': 'DENY' });
+  const { app, window } = await open();
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    Object.assign(globalThis, { opened });
+    Object.assign(shell, { openExternal: async (address: string) => opened.push(address) });
+  });
+  await window.getByRole('tab', { name: 'Preview' }).click();
+  await address(window).fill(`http://closed.example:${site.port}/`);
+  await address(window).press('Enter');
+  await window.getByRole('button', { name: 'Load it' }).click();
+  await expect(window.getByText('This site does not let another product show its pages.')).toBeVisible();
+  await window.locator('.preview-say').getByRole('button', { name: 'Open in the browser' }).click();
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened))
+    .toEqual([`http://closed.example:${site.port}/`]);
+
+  await address(window).fill(`http://localhost:${site.port}/`);
+  await address(window).press('Enter');
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Closed', 'Closed']);
+  // Nothing answers there any more.
+  for (const server of servers.splice(0)) server.close().closeAllConnections();
+  await window.getByRole('button', { name: 'Reload' }).first().click();
+  await expect(window.getByText('Nothing answers at this address.')).toBeVisible();
+  await quit(app);
+});
+
+test('the agent has a page wait for the person, who goes in it and comes back with the keyboard', async () => {
+  const site = await serve(() => ({ '/': pageOf('Slots', '<input autofocus>') }));
+  const { app, window } = await open({ isStarted: true });
+  await expect(window.getByRole('tab', { name: 'Preview' })).toHaveCount(0);
+  const act = async (step: object) => {
+    await window.locator('.xterm-helper-textarea').focus();
+    await window.keyboard.insertText(JSON.stringify(step));
+    await window.keyboard.press('Enter');
+  };
+  const refusals = async () =>
+    (await window.locator('.xterm-rows').textContent())?.match(/Not the address of a page/g)?.length;
+  for (const [i, given] of ['file:///etc/hosts', 'javascript:alert(1)'].entries()) {
+    await act({ call: 'preview_open', input: { address: given } });
+    await expect.poll(refusals).toBe(i + 1);
+  }
+  await expect(window.getByRole('tab', { name: 'Preview' })).toHaveCount(0);
+  await act({ call: 'preview_open', input: { address: `http://localhost:${site.port}/` } });
+  // The terminal is not taken from somebody who writes in it.
+  const tab = window.getByRole('tab', { name: 'Preview a page to see' });
+  await expect(tab).toBeVisible();
+  await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
+  await tab.click();
+  await expect(window.getByRole('tab', { name: 'Preview', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Slots', 'Slots']);
+
+  // The window of a test is never the one that the system gives the keyboard to: what is asked of it is noted.
+  await app.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    const pages = window?.contentView.children.slice(-2) as Electron.WebContentsView[];
+    const focused: string[] = [];
+    Object.assign(globalThis, { focused });
+    for (const [i, name] of ['desktop', 'phone'].entries())
+      Object.assign(pages[i]?.webContents ?? {}, { focus: () => focused.push(name) });
+    Object.assign(window?.webContents ?? {}, { focus: () => focused.push('app') });
+  });
+  const focused = () => app.evaluate(() => (globalThis as unknown as { focused: string[] }).focused);
+  for (const [name, where] of [
+    [/width of a computer/, 'desktop'],
+    [/width of a phone/, 'phone'],
+  ] as const) {
+    await room(window, name).focus();
+    await window.keyboard.press('Enter');
+    await expect.poll(async () => (await focused()).at(-1)).toBe(where);
+  }
+  await app.evaluate(({ BrowserWindow }) => {
+    const [desktop] = BrowserWindow.getAllWindows()[0]?.contentView.children.slice(-2) ?? [];
+    const { webContents: page } = desktop as Electron.WebContentsView;
+    for (const type of ['keyDown', 'keyUp'] as const) page.sendInputEvent({ type, keyCode: 'F6' });
+  });
+  await expect.poll(focused).toEqual(['desktop', 'phone', 'app']);
+  await quit(app);
+});
+
+test('two projects at the same address share nothing', async () => {
+  const site = await serve(() => ({ '/': pageOf('Product') }));
+  const { app, window } = await open();
+  const visit = async () => {
+    await window.getByRole('tab', { name: 'Preview' }).click();
+    await address(window).fill(`localhost:${site.port}`);
+    await address(window).press('Enter');
+    await expect.poll(() => inPages(app, 'document.title')).toEqual(['Product', 'Product']);
+  };
+  const kept = '[localStorage.getItem("kept"), document.cookie].join()';
+  await visit();
+  await inPages(app, 'localStorage.setItem("kept", "here"); document.cookie = "one=1"; 1');
+  // The two widths are the same person.
+  expect(await inPages(app, kept)).toEqual(['here,one=1', 'here,one=1']);
+  await show(window, 'stock');
+  await visit();
+  expect(await inPages(app, kept)).toEqual([',', ',']);
+  await quit(app);
+});
+
+test('a page reaches nothing of the app, of the files, nor of this computer from elsewhere', async () => {
+  const site = await serve(() => ({ '/': pageOf('Page') }), { 'access-control-allow-origin': '*' });
+  const { app, window } = await open();
+  await window.getByRole('tab', { name: 'Preview' }).click();
+  const reach = (url: string) =>
+    `fetch(${JSON.stringify(url)}).then((answer) => 'reached ' + answer.status, () => 'refused')`;
+  await address(window).fill(`http://localhost:${site.port}/`);
+  await address(window).press('Enter');
+  await expect.poll(() => inPages(app, 'document.title')).toEqual(['Page', 'Page']);
+  expect(await inPages(app, '[typeof dummyProof, typeof require, typeof process].join()')).toEqual([
+    'undefined,undefined,undefined',
+    'undefined,undefined,undefined',
+  ]);
+  for (const url of ['file:///etc/hosts', 'dummy-proof://app/index.html'])
+    expect(await inPages(app, reach(url)), url).toEqual(['refused', 'refused']);
+  expect(await inPages(app, reach(`http://127.0.0.1:${site.port}/`))).toEqual(['reached 200', 'reached 200']);
+  // It is not led out of the web either.
+  await inPages(app, `location.href = 'dummy-proof://app/index.html'; 1`);
+  await expect.poll(() => inPages(app, 'location.hostname')).toEqual(['localhost', 'localhost']);
+
+  await address(window).fill(`http://outside.example:${site.port}/`);
+  await address(window).press('Enter');
+  await window.getByRole('button', { name: 'Load it' }).click();
+  await expect.poll(() => inPages(app, 'location.hostname')).toEqual(['outside.example', 'outside.example']);
+  site.asked.length = 0;
+  for (const name of ['127.0.0.1', 'localhost'])
+    expect(await inPages(app, reach(`http://${name}:${site.port}/secret`)), name).toEqual([
+      'refused',
+      'refused',
+    ]);
+  expect(site.asked).toEqual([]);
+
+  // The interface cannot open anything else either, nor say yes to what no page asked for.
+  const root = test.info().outputPath('work', 'clinic');
+  const said = await window.evaluate(async (path) => {
+    const { dummyProof } = globalThis as unknown as { dummyProof: Bridge };
+    const all = await Promise.all(
+      ['file:///etc/hosts', 'javascript:alert(1)', 'dummy-proof://app/'].map((one) =>
+        dummyProof.openPreview(path, one),
+      ),
+    );
+    await dummyProof.allowSite(path, 'evil.example');
+    return all;
+  }, root);
+  expect(said).toEqual([false, false, false]);
+  expect(await readFile(join(data(), 'sites.json'), 'utf8')).not.toContain('evil');
+  await quit(app);
+});

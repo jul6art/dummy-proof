@@ -392,6 +392,35 @@ export interface Size {
 /** What the agent of a project prints, then its end. */
 export type SessionEvent = { path: string; data: string } | { path: string; ended: true };
 
+/** Where the interface leaves room for a page, in the window. */
+export interface Room {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The same page, in the width of a computer and of a phone. */
+export interface Places {
+  desktop: Room;
+  phone: Room;
+}
+
+/** `leave`: they say no to a site. `desktop`, `phone`: the keyboard goes in that page. */
+export type PreviewAct = 'back' | 'reload' | 'leave' | 'copy' | 'outside' | 'desktop' | 'phone';
+
+export interface PreviewSeen {
+  /** Nothing before the first page. */
+  address: string;
+  /** `asks`: the person has not said yes to this site. `refused`: it does not let itself be shown. */
+  status: 'empty' | 'loading' | 'shown' | 'asks' | 'refused' | 'failed';
+  /** The sites that the person is asked about: the one of the page, or the ones that it loads something from. */
+  sites: string[];
+  canGoBack: boolean;
+  /** The agent asked for it, and the person has not looked yet. */
+  isNew: boolean;
+}
+
 /** What the preload script gives the interface, under `window.dummyProof`. */
 export interface Bridge {
   readSettings(): Promise<Settings>;
@@ -474,6 +503,16 @@ export interface Bridge {
   showDelivery(path: string, part?: Part): Promise<void>;
   /** Shows the file to give in the folders of the system. */
   revealDelivery(path: string): Promise<void>;
+  /** The page that the person looks at in the app. */
+  preview(path: string): Promise<PreviewSeen>;
+  /** Opens a page, from its address as it was written. Says no when it is not one. */
+  openPreview(path: string, address: string): Promise<boolean>;
+  /** Says where the page goes on screen, or that it is not on it. */
+  placePreview(path: string, places?: Places): Promise<void>;
+  actOnPreview(path: string, act: PreviewAct): Promise<void>;
+  /** The person says yes to a site that the page asked for, in this project. */
+  allowSite(path: string, site: string): Promise<void>;
+  onPreview(listener: (path: string, seen: PreviewSeen) => void): void;
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;

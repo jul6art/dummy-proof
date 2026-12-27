@@ -84,6 +84,8 @@ export class SessionPanel {
   readonly path = input.required<string>();
   /** The person leaves the terminal for what is before it. */
   readonly back = output<void>();
+  /** They clicked the address of a page. */
+  readonly follow = output<string>();
   protected readonly session = computed(() => this.terminals.of(this.path()));
   protected readonly searching = signal(false);
   protected readonly result = signal<{ position: number; count: number } | undefined>(undefined);
@@ -106,6 +108,7 @@ export class SessionPanel {
         else (this.bar() ?? this.first()?.nativeElement)?.focus();
       };
       session.search = () => this.searching.set(true);
+      session.follow = (address) => this.follow.emit(address);
       // What was searched in another project says nothing here.
       this.searching.set(false);
       this.result.set(undefined);

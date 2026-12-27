@@ -11,6 +11,11 @@ const drawings = {
   cross: ['M6 6l12 12M18 6 6 18'],
   'arrow-up': ['M12 19V5M6 11l6-6 6 6'],
   'arrow-right': ['M5 12h14M13 6l6 6-6 6'],
+  'arrow-left': ['M19 12H5M11 6l-6 6 6 6'],
+  copy: [
+    { x: 9, y: 9, width: 11, height: 11, rx: 2 },
+    'M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3',
+  ],
   folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z'],
   terminal: [{ x: 3, y: 4, width: 18, height: 16, rx: 3 }, 'm7 10 3 2-3 2M13 15h4'],
   search: [{ cx: 11, cy: 11, r: 7 }, 'm20 20-3.5-3.5'],

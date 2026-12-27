@@ -88,6 +88,7 @@ export const en = {
   'mark.turn': 'its turn is over',
   'mark.waits': 'waiting for you',
   'mark.blocked': 'blocked',
+  'mark.page': 'a page to see',
   'settings.title': 'Settings',
   'settings.close': 'Close the settings',
   'settings.appearance': 'Appearance',
@@ -212,6 +213,7 @@ export const en = {
   'tabs.label': 'The project',
   'tabs.session': 'Session',
   'tabs.stages': 'Stages',
+  'tabs.preview': 'Preview',
   'tabs.workarounds': 'Workarounds',
   'project.connections': 'Connections {count} of 2',
   'project.connections.hint':
@@ -981,6 +983,27 @@ export const en = {
   'reason.delivery-changed': 'it is not the one that was made any more: make it again',
   'reason.delivery-old': 'the project has changed since it was made: make it again',
   'kit.file.after': 'taken from {files}',
+  'preview.address': 'Address',
+  'preview.address.hint': 'http://localhost:3000',
+  'preview.back': 'Back',
+  'preview.reload': 'Reload',
+  'preview.copy': 'Copy the address',
+  'preview.outside': 'Open in the browser',
+  'preview.wrong': 'This is not the address of a page: it begins with http:// or https://.',
+  'preview.empty':
+    'Write the address of your product, click one in the session, or ask the agent to show it. A page is shown in the width of a computer and of a phone.',
+  'preview.asks': 'This page is on another machine: {site}. Load it?',
+  'preview.asks.hint': 'Nothing has left this computer yet. Your answer is kept for this project.',
+  'preview.allow': 'Load it',
+  'preview.leave': 'Not now',
+  'preview.refused': 'This site does not let another product show its pages.',
+  'preview.failed': 'Nothing answers at this address. Is the product started?',
+  'preview.sites': 'Not loaded: what this page takes on other machines.',
+  'preview.allow.site': 'Allow {site}',
+  'preview.desktop': 'Desktop · 1280',
+  'preview.phone': 'Mobile · 390',
+  'preview.desktop.keys': 'The page in the width of a computer. Enter goes in it, F6 comes back.',
+  'preview.phone.keys': 'The page in the width of a phone. Enter goes in it, F6 comes back.',
 } as const;
 
 export type TextKey = keyof typeof en;

@@ -2115,3 +2115,79 @@ button.project {
     height: auto;
   }
 }
+
+.preview {
+  flex: 1;
+  min-height: 0;
+}
+
+.preview-bar {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.preview-bar .button {
+  flex-shrink: 0;
+}
+
+.preview-say {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.preview-say p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview-acts,
+.preview-sites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.preview-acts {
+  justify-content: center;
+}
+
+.preview-sites p {
+  margin: 0;
+}
+
+/* Both at the same scale. */
+.preview-widths {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1280fr) minmax(0, 390fr);
+  gap: 14px;
+  min-height: 240px;
+}
+
+.preview-widths section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.preview-widths .overline {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-room {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+}

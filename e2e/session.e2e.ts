@@ -685,9 +685,14 @@ test('what the agent prints cannot reach the clipboard, the title or an unsafe a
     const [x, y] = await inside(window, new RegExp(`^${text}$`));
     await window.mouse.move(x - 2, y);
     await window.mouse.click(x, y);
+    if (text !== 'safe-one')
+      await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
   }
+  // Another machine is not reached before the person says so, here or in their browser.
+  await expect(window.getByText('This page is on another machine: example.test. Load it?')).toBeVisible();
+  expect(await opened()).toEqual([]);
+  await window.locator('.preview-say').getByRole('button', { name: 'Open in the browser' }).click();
   await expect.poll(opened).toEqual(['https://example.test/page']);
-  await expect(window.locator('.terminal-host')).toHaveAttribute('title', 'https://example.test/page');
   await quit(app);
 });
 

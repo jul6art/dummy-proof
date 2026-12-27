@@ -283,6 +283,10 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'placeAtWork',
       'readProgress',
       'readState',
+      // The address of a page, that the app opens as one: see previews.test.ts.
+      'addressOf',
+      'askPreview',
+      'previewSince',
       // A record is one of the list, and a batch has a name that is checked: see breakdown.test.ts.
       'acceptRecords',
       'amendmentsOf',

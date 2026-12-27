@@ -10,6 +10,8 @@ import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
 import { MockupsPage } from './mockups-page';
 import { BRIDGE } from './preferences';
+import { PreviewPage } from './preview-page';
+import { Previews } from './previews';
 import { QuestionsPage } from './questions-page';
 import { Readings } from './readings';
 import { RecordsPage } from './records-page';
@@ -37,6 +39,7 @@ import { afterOf, Workbench } from './workbench';
     IdentityPanel,
     KitPage,
     MockupsPage,
+    PreviewPage,
     QuestionsPage,
     Readings,
     RecordsPage,
@@ -95,7 +98,13 @@ import { afterOf, Workbench } from './workbench';
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
       @if (project().progress; as progress) {
-        @if (active() === 'workarounds') {
+        @if (active() === 'preview') {
+          <dp-preview-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.preview' | t"
+            [path]="project().path"
+          />
+        } @else if (active() === 'workarounds') {
           <dp-workarounds-page
             role="tabpanel"
             [attr.aria-label]="'tabs.workarounds' | t"
@@ -178,7 +187,7 @@ import { afterOf, Workbench } from './workbench';
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
             }
             <div class="work">
-              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
+              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" />
               <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
                 @if (isWhere()) {
                   <dp-where-panel
@@ -307,11 +316,23 @@ export class ProjectPage {
         : {}),
     },
     { id: 'stages', label: this.translator.text('tabs.stages') },
+    // Nothing runs before, and a page can be looked at all the same.
+    ...((this.project().progress?.stage ?? 0) >= 4 || this.preview().status !== 'empty'
+      ? [
+          {
+            id: 'preview',
+            label: this.translator.text('tabs.preview'),
+            ...(this.preview().isNew ? { mark: this.translator.text('mark.page') } : {}),
+          },
+        ]
+      : []),
     // There is no code to work around before.
     ...((this.project().progress?.stage ?? 0) >= 4
       ? [{ id: 'workarounds', label: this.translator.text('tabs.workarounds') }]
       : []),
   ]);
+  private readonly previews = inject(Previews);
+  private readonly preview = computed(() => this.previews.of(this.project().path));
   /** Of an agent that runs: the plugin of another one says nothing. */
   protected readonly connections = computed(() => {
     const parts = this.answered();
@@ -319,6 +340,13 @@ export class ProjectPage {
     return { answered: Object.values(parts).filter(Boolean).length };
   });
   private readonly terminals = inject(Terminals);
+
+  /** They clicked an address in the terminal: the page opens here, when it is one. */
+  protected async show(address: string): Promise<void> {
+    const { path } = this.project();
+    const isOne = await this.previews.open(path, address);
+    if (isOne && this.project().path === path) this.active.set('preview');
+  }
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {

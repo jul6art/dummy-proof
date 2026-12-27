@@ -49,6 +49,7 @@ import {
   pathInside,
   pendingOf,
   placeAtWork,
+  previewSince,
   type Reading,
   type ReadingFor,
   rangeOf,
@@ -368,6 +369,8 @@ export class Workspaces {
   private readonly toTell = new Map<string, Signal[]>();
   /** Tells that something happened in a project. */
   ring: (path: string, signal: Signal) => void = () => {};
+  /** Shows the page that the agent asks for. */
+  preview: (path: string, address: string) => void = () => {};
   /** The looks at the workarounds that run, and the projects where none could be done: nobody tries again and again. */
   private readonly looks = new Map<string, Promise<Outcome>>();
   private readonly blind = new Set<string>();
@@ -436,8 +439,12 @@ export class Workspaces {
     return this.inOrder(`${path}\0heard`, async () => {
       const project = await openProject(path, { agreements: this.agreements }).catch(() => undefined);
       if (!project) return;
-      const { told, until } = await signalsSince(project, this.heard.get(path));
+      const from = this.heard.get(path);
+      const { told, until } = await signalsSince(project, from);
       this.heard.set(path, until);
+      // The agent asks for a page: the last one is enough.
+      const address = from === undefined ? undefined : await previewSince(project, from);
+      if (address !== undefined) this.preview(path, address);
       if (told.length === 0) return;
       const waiting = this.toTell.get(path);
       if (waiting) {

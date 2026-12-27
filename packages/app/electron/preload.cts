@@ -57,6 +57,14 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   makeDelivery: (path, brief) => ipcRenderer.invoke('project:make-delivery', path, brief),
   showDelivery: (path, part) => ipcRenderer.invoke('project:show-delivery', path, part),
   revealDelivery: (path) => ipcRenderer.invoke('project:reveal-delivery', path),
+  preview: (path) => ipcRenderer.invoke('project:preview', path),
+  openPreview: (path, address) => ipcRenderer.invoke('project:open-preview', path, address),
+  placePreview: (path, places) => ipcRenderer.invoke('project:place-preview', path, places),
+  actOnPreview: (path, act) => ipcRenderer.invoke('project:act-on-preview', path, act),
+  allowSite: (path, site) => ipcRenderer.invoke('project:allow-site', path, site),
+  onPreview: (listener) => {
+    ipcRenderer.on('project:previewed', (_event, path, seen) => listener(path, seen));
+  },
   mockups: (path) => ipcRenderer.invoke('project:mockups', path),
   records: (path, picked) => ipcRenderer.invoke('project:records', path, picked),
   acceptRecords: (path, records) => ipcRenderer.invoke('project:accept-records', path, records),

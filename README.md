@@ -92,6 +92,9 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - mockups and logos side by side, to tick;
 - the screenshots of every batch that touches a screen, in desktop and mobile widths, for you to
   approve;
+- your product inside the app, in the width of a computer and of a phone side by side: click an address in
+  the terminal, write one, or have the agent show it. A page of another machine is loaded once you say
+  yes to its site;
 - the register of workarounds, that says which ones are ready to remove, and the delivery record;
 - gauges: the use of your plan, the model and effort, the cost of the stage;
 - the model and the effort, chosen per project and per role handed to a sub-agent, without touching
@@ -104,7 +107,6 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 The first release is the smallest product that proves the whole chain on a real project: one agent,
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
-- a preview of any URL inside the app, desktop and mobile side by side;
 - one tab per sub-agent and per background process, with its log;
 - screenshots you annotate, each pin becoming a line of a batch of corrections;
 - a **Remember this** button that turns a remark into a written rule, and into a box of the checklist
