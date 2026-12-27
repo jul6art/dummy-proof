@@ -39,7 +39,7 @@ Another pack has the same files, and three more:
 
 - `gates/<name>.yaml`: the gates that a project can take or leave. `boxes` are for each batch, and `stages` for the stages, by
   their numbers. `label` is its name in the settings, and `about` what the person reads before they take it. A box can say
-  `before`: the box of the same list that it comes before.
+  `before`: the box of that stage, or of the batch, that it comes before. It is there already, or in the same file.
 - `lookups.yaml`: the commands that ask whether a workaround is still needed.
 - `channels.yaml`: the commands that tell the person something when they are away, with the name of the project and one
   sentence.

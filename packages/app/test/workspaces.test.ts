@@ -30,6 +30,7 @@ import {
   noteTold,
   noteWords,
   type Project,
+  packsOf,
   planBatches,
   proposeMessage,
   proposeMockup,
@@ -1609,6 +1610,24 @@ it('has the gates in option of a project, and which ones are on', async () => {
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
   expect(await workspaces.rule(root, [{ id, answer: 'none' }])).toBe('kept');
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: false }]);
+});
+
+it('keeps no gate in option that would leave the project without its lists', async () => {
+  const its = join(work, 'packs/lamp');
+  mkdirSync(join(its, 'gates'), { recursive: true });
+  writeFileSync(
+    join(its, 'pack.yaml'),
+    'format: 1\nname: lamp\nversion: "1"\nlanguages: [en]\ndescription: { en: Lamps }\n',
+  );
+  const lost = { id: 'late', label: { en: 'Late' }, expects: { type: 'signature' }, before: 'nowhere' };
+  writeFileSync(join(its, 'gates/late.yaml'), JSON.stringify({ stages: { 6: [lost] } }));
+  expect(await workspaces.fill(root, 'packs', 'lamp')).toBe('kept');
+  expect(await workspaces.fill(root, 'gates', 'late')).toBe('damaged');
+  const asked = { ...question, options: ['late', 'none'], recommended: 'none', field: 'gates' as const };
+  const [id = ''] = await ask(project, [asked]);
+  expect(await workspaces.rule(root, [{ id, answer: 'late' }])).toBe('damaged');
+  const { stages } = await packsOf(project, { core, packs: join(work, 'packs') });
+  expect(stages).toHaveLength(8);
 });
 
 it('shows a waiver with what failed, and takes the decision for that proof only', async () => {

@@ -29,6 +29,7 @@ import {
   findingsOf,
   type Gate,
   gateOf,
+  gatesCheck,
   gatesOf,
   hasTalked,
   identityOf,
@@ -111,7 +112,6 @@ import {
   answerWaiver,
   approveKit,
   type Choice,
-  checkGates,
   checkRulesFile,
   chooseMockups,
   closeReading,
@@ -1768,8 +1768,7 @@ export class Workspaces {
   async rule(path: string, answers: Given[]): Promise<Outcome> {
     const project = await this.open(path);
     if (!project) return 'changed';
-    const known = (await this.gates(path)).map(({ name }) => name);
-    const outcome = await outcomeOf(rule(project, answers, known));
+    const outcome = await outcomeOf(rule(project, answers, await gatesCheck(project, this.packs)));
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
@@ -1796,11 +1795,7 @@ export class Workspaces {
   fill(path: string, field: string, words: string): Promise<Outcome> {
     return this.act(path, async (project) => {
       const value = valueFrom(field, words);
-      if (field === 'gates')
-        checkGates(
-          value,
-          (await this.gates(path)).map(({ name }) => name),
-        );
+      if (field === 'gates') (await gatesCheck(project, this.packs))(value);
       await fillIdentity(project, { [field]: value });
     });
   }

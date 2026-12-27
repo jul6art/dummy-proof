@@ -238,7 +238,7 @@ export async function rule(
   project: Project,
   answers: { id: string; answer: string }[],
   /** The gates in option that its packs have. */
-  known?: string[],
+  checkGates?: (names: unknown) => void,
 ): Promise<Ruling[]> {
   return alone(project.root, async () => {
     const waiting = await pendingOf(project);
@@ -253,7 +253,7 @@ export async function rule(
       const { text, field, about, findings } = asked.question;
       if (findings) decisions.push([findings, answer]);
       const value = field && valueFrom(field, answer);
-      if (field === 'gates' && known) checkGates(value, known);
+      if (field === 'gates') checkGates?.(value);
       if (field === 'reads') isToRead = value !== 'none';
       else if (field) fields[field] = value;
       if (about === 'mockups') elementsFrom(answer);
@@ -287,12 +287,6 @@ export async function rule(
     await log(project, 'ruled', { rulings: rulings.map(({ id }) => id) });
     return rulings;
   });
-}
-
-/** A gate that no pack has holds nothing: with a slip in its name, the person would believe that it does. */
-export function checkGates(names: unknown, known: string[]): void {
-  const lost = [names].flat().filter((name) => name !== 'none' && !known.includes(String(name)));
-  if (lost.length > 0) throw new EngineError('damaged', `No pack has this gate: ${lost.join(', ')}`);
 }
 
 /** Answers a waiver the agent asked for: it is given for a reason, or it is not given and the gate stays as it is. */

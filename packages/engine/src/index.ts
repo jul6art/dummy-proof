@@ -130,6 +130,7 @@ export {
   commandsOf,
   compose,
   fill,
+  gatesCheck,
   gatesOf,
   offeredOf,
   type Pack,

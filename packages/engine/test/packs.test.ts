@@ -278,6 +278,34 @@ describe('a gate in option', () => {
     expect(() => compose([its], ['late'])).toThrow(expect.objectContaining({ code: 'damaged' }));
   });
 
+  it('puts its boxes before others of its own list, in the order that it gives, and never before each other', async () => {
+    const listed = async (...pairs: [string, string?][]) => {
+      const boxes = pairs.map(([id, before]) => ({
+        ...{ id, label, expects: { type: 'signature' } },
+        ...(before ? { before } : {}),
+      }));
+      const its = await readPack(await pack({ 'gates/late.yaml': { stages: { 6: boxes } } }));
+      return () => compose([its], ['late']).stages[6]?.map(({ id }) => id);
+    };
+    expect((await listed(['one', 'two'], ['two', 'three'], ['more', 'three'], ['three']))()).toEqual([
+      'one',
+      'two',
+      'more',
+      'three',
+    ]);
+    const damaged = expect.objectContaining({ code: 'damaged' });
+    expect(await listed(['one', 'one'])).toThrow(damaged);
+    expect(await listed(['one', 'two'], ['two', 'one'], ['three'])).toThrow(damaged);
+  });
+
+  it('has the screens looked at by one tool', async () => {
+    const looks = (id: string, tool: string) => ({ id, label, expects: { type: 'faults', tool } });
+    const its = async (...boxes: object[]) => readPack(await pack({ 'batch.yaml': { boxes } }));
+    expect(compose([await its(looks('one', 'a.js'), looks('two', 'a.js'))]).batch).toHaveLength(2);
+    const two = await its(looks('one', 'a.js'), looks('two', 'b.js'));
+    expect(() => compose([two])).toThrow(expect.objectContaining({ code: 'damaged' }));
+  });
+
   it.each<[string, object]>([
     ['its name', { label: { en: 'Late' } }],
     ['what it says of itself', { about: 'It is late' }],

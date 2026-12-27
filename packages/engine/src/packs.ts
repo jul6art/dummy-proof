@@ -382,20 +382,23 @@ const lastsAsLong = (before: { minutes?: number }, now: { minutes?: number }): b
  */
 function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemplate[] {
   const all = [...before];
+  const at = (id: string | undefined) => all.findIndex((one) => one.id === id);
+  // Its place can be before a box that comes after it in the same list.
+  let toPlace: BoxTemplate[] = [];
   for (const { before: next, ...box } of boxes) {
-    const at = all.findIndex(({ id }) => id === box.id);
-    const known = all[at];
-    const place = all.findIndex(({ id }) => id === next);
-    if (next !== undefined && place < 0)
+    const known = all[at(box.id)];
+    if (next !== undefined && at(next) < 0 && !boxes.some(({ id }) => id === next && id !== box.id))
       throw new EngineError(
         'damaged',
         `The pack ${pack} has the box ${box.id} before ${next}, that is not there`,
       );
-    if (!known) all.splice(next === undefined ? all.length : place, 0, box);
-    else if (isAsStrong(known.expects, box.expects)) {
+    if (!known) {
+      if (next === undefined) all.push(box);
+      else toPlace.push({ ...box, before: next });
+    } else if (isAsStrong(known.expects, box.expects)) {
       // Which projects it is for stays what it was: for fewer of them, it would ask for less.
       const { when: _, adopted: __, ...rest } = box;
-      all[at] = {
+      all[at(box.id)] = {
         ...rest,
         label: known.label,
         ...(known.when ? { when: known.when } : {}),
@@ -406,6 +409,14 @@ function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemp
         'weaker',
         `The pack ${pack} asks for less than what is there in the box ${box.id}`,
       );
+  }
+  while (toPlace.length > 0) {
+    const ready = toPlace.filter((one) => at(one.before) >= 0);
+    const [first] = toPlace;
+    if (ready.length === 0)
+      throw new EngineError('damaged', `The pack ${pack} has boxes before each other, like ${first?.id}`);
+    for (const { before: next, ...box } of ready) all.splice(at(next), 0, box);
+    toPlace = toPlace.filter((one) => !ready.includes(one));
   }
   return all;
 }
@@ -427,6 +438,10 @@ export function compose(packs: Pack[], gates: string[] = []): Checklists {
       batch = add(batch, its?.batch ?? [], pack.name);
     }
   }
+  // The images are taken once, with one tool.
+  const tools = new Set(batch.flatMap(({ expects }) => (expects.type === 'faults' ? [expects.tool] : [])));
+  if (tools.size > 1)
+    throw new EngineError('damaged', `Only one tool looks at the screens: ${[...tools].join(', ')}`);
   // Whatever adds a box, the commit holds all that the others have proven: it is the last one.
   const isCommit = ({ expects }: BoxTemplate) => expects.type === 'commit';
   return { stages, batch: [...batch.filter((box) => !isCommit(box)), ...batch.filter(isCommit)] };
@@ -535,6 +550,20 @@ export async function gatesOf(
     const { label, about } = packs.findLast(({ gates }) => Object.hasOwn(gates, name))?.gates[name] ?? {};
     return { name, isOn: on.includes(name), ...(label ? { label } : {}), ...(about ? { about } : {}) };
   });
+}
+
+/**
+ * What says whether a project can take these gates, before they are kept. A gate that no pack has holds nothing: with a slip
+ * in its name, the person would believe that it does. And one that has no place there would leave the project without a list.
+ */
+export async function gatesCheck(project: Project, sources: PackSources): Promise<(names: unknown) => void> {
+  const { packs } = await takenIn(project, sources, await readSheet(project.root));
+  return (names) => {
+    const wanted = [names].flat().flatMap((name) => (name === 'none' ? [] : [String(name)]));
+    const lost = wanted.filter((name) => !packs.some(({ gates }) => Object.hasOwn(gates, name)));
+    if (lost.length > 0) throw new EngineError('damaged', `No pack has this gate: ${lost.join(', ')}`);
+    compose(packs, wanted);
+  };
 }
 
 /** The checklists of a project. */
