@@ -142,6 +142,32 @@ describe('what the person answers', () => {
     expect(await untold(project)).toEqual([]);
   });
 
+  it('is told by what a session reads as it starts only once a turn goes on with it', async () => {
+    const project = await start();
+    const answered = async (words: string) => {
+      const [id = ''] = await ask(project, [question(words)]);
+      await rule(project, [{ id, answer: 'Yes' }]);
+      return id;
+    };
+    const left = async () => (await untold(project)).map(({ id }) => id);
+    const reads = (source: string, answers: string[]) => note(project, 'SessionStart', { source, answers });
+    await note(project, 'start');
+    await note(project, 'SessionStart', { source: 'startup' });
+    await note(project, 'UserPromptSubmit');
+    await note(project, 'Stop');
+    // Made shorter between two turns, the conversation has them, and nothing has it begin.
+    const id = await answered('Without an account?');
+    await reads('compact', [id]);
+    expect(await left()).toEqual([id]);
+    // Another session has read nothing of what this one did, even when nothing could be said as it started.
+    await note(project, 'start');
+    await note(project, 'UserPromptSubmit');
+    expect(await left()).toEqual([id]);
+    // In the middle of a turn, it goes on with them.
+    await reads('compact', [id]);
+    expect(await left()).toEqual([]);
+  });
+
   it('is told again when the session ended before it took the message', async () => {
     const project = await start();
     const answered = async (words: string) => {
