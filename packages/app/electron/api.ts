@@ -471,6 +471,18 @@ export interface PreviewSeen {
   wanted: string;
 }
 
+/** Where the product answers on this computer, and who goes in it. The passwords stay out of the interface. */
+export interface DemoSeen {
+  /** One of the addresses answers. */
+  isUp: boolean;
+  addresses: { name: string; address: string }[];
+  accounts: { role: string; login: string }[];
+  canSignIn: boolean;
+}
+
+/** `outside`: in the browser. */
+export type DemoAct = 'copy-address' | 'outside' | 'copy-login' | 'copy-password' | 'sign-in';
+
 /** What the preload script gives the interface, under `window.dummyProof`. */
 export interface Bridge {
   readSettings(): Promise<Settings>;
@@ -563,6 +575,10 @@ export interface Bridge {
   /** The person says yes to a site that the page asked for, in this project. */
   allowSite(path: string, site: string): Promise<void>;
   onPreview(listener: (path: string, seen: PreviewSeen) => void): void;
+  /** Nothing as long as the agent has said nothing of it. */
+  demo(path: string): Promise<DemoSeen | undefined>;
+  /** On an address by its name, or on an account by its role. Says whether it was done. */
+  actOnDemo(path: string, act: DemoAct, name: string): Promise<boolean>;
   /** Where a rule goes, and the one that waits for them. */
   keeping(path: string): Promise<Keeping | undefined>;
   /** They want something kept as a rule: the agent proposes it. */

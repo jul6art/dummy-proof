@@ -1,6 +1,6 @@
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { Agent, Asked, Bridge, Project, Settings } from '../../electron/api';
+import type { Agent, Asked, Bridge, DemoSeen, Project, Settings } from '../../electron/api';
 import { BRIDGE, Preferences } from '../shell/preferences';
 import { Terminals } from '../shell/terminals';
 import { Root } from './root';
@@ -58,6 +58,7 @@ async function open(
           waiting: async () => undefined,
           onProject: () => {},
           onPreview: () => {},
+          demo: async () => undefined,
           where: async () => undefined,
           asked: async () => ({
             waiting: [],
@@ -199,6 +200,57 @@ describe('the projects', () => {
     expect(page.querySelector<HTMLElement>('dp-waiting-banner')?.hidden).toBe(true);
     await press('Stages');
     expect(tabs()[0]).toMatch(/waiting for you$/);
+  });
+
+  it('has a tab for its addresses once one of them answers, and leaves the person there when it stops', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const all: DemoSeen = {
+      isUp: false,
+      addresses: [{ name: 'The site', address: 'http://localhost:3000/' }],
+      accounts: [],
+      canSignIn: false,
+    };
+    let seen: DemoSeen | undefined;
+    const demo = vi.fn(async (_path: string) => seen);
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      openProject: async (path) => ({ ...clinic, path }),
+      asked: async () => ({ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 }),
+      demo,
+    });
+    const tabs = () => [...page.querySelectorAll('[role=tab]')].map((tab) => tab.textContent.trim());
+    const later = async () => {
+      vi.advanceTimersByTime(5_000);
+      await new Promise((done) => setTimeout(done));
+      await TestBed.inject(ApplicationRef).whenStable();
+    };
+    try {
+      await press('Clinic');
+      seen = all;
+      await later();
+      expect(tabs()).not.toContain('Addresses');
+      seen = { ...all, isUp: true };
+      await later();
+      expect(tabs()).toContain('Addresses');
+      await press('Addresses');
+      expect(page.querySelector('dp-demo-page')?.textContent).toContain('http://localhost:3000/');
+      seen = all;
+      await later();
+      expect(tabs()).toContain('Addresses');
+      expect(page.querySelector('dp-demo-page')?.textContent).toContain('Nothing answers');
+      // The file is gone: back to the agent.
+      seen = undefined;
+      await later();
+      expect(page.querySelector('dp-demo-page')).toBeNull();
+      expect(page.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Session');
+      // Nobody looks at it any more.
+      await press('New project');
+      const { length } = demo.mock.calls;
+      await later();
+      expect(demo.mock.calls).toHaveLength(length);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('say when one cannot be forgotten or opened, on the page the person is on', async () => {

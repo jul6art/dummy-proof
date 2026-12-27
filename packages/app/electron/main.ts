@@ -3,6 +3,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   costsFile,
+  demoOf,
   markOfLine,
   modelsFile,
   type PackSources,
@@ -13,6 +14,7 @@ import {
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -31,6 +33,7 @@ import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
 import { checkCosts, readCosts } from './costs.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
+import { actOnDemo, checkDemoAct, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
 import { writeJson } from './files.ts';
 import { Gauges } from './gauges.ts';
@@ -224,6 +227,15 @@ function serveProjects(
     previews.of(list.check(path)).place(places === undefined ? undefined : checkPlaces(places)),
   );
   answer('project:act-on-preview', (path, act) => previews.of(list.check(path)).act(checkPreviewAct(act)));
+  answer('project:demo', (path) => demoSeen({ root: list.check(path) }));
+  answer('project:act-on-demo', async (message, act, name) => {
+    const path = list.check(message);
+    return actOnDemo(await demoOf({ root: path }), checkDemoAct(act), checkWords(name), {
+      copy: (text) => clipboard.writeText(text),
+      open: (address) => void shell.openExternal(address).catch(console.error),
+      signIn: (at) => previews.of(path).signIn(at),
+    });
+  });
   answer('project:keeping', (path) => workspaces.keeping(list.check(path)));
   answer('project:remember', (path, remark) => workspaces.remember(list.check(path), checkRemark(remark)));
   answer('rules:choose', async () => {

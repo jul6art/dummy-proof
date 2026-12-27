@@ -1,11 +1,12 @@
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import type { Connections, Place, Project, ReadingFor } from '../../electron/api';
+import type { Connections, DemoSeen, Place, Project, ReadingFor } from '../../electron/api';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
 import { DeliveryPage } from './delivery-page';
+import { DemoPage } from './demo-page';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
 import { MockupsPage } from './mockups-page';
@@ -37,6 +38,7 @@ import { afterOf, Workbench } from './workbench';
     Card,
     Chip,
     DeliveryPage,
+    DemoPage,
     IdentityPanel,
     KitPage,
     MockupsPage,
@@ -106,6 +108,15 @@ import { afterOf, Workbench } from './workbench';
             [attr.aria-label]="'tabs.preview' | t"
             [path]="project().path"
             [canAnnotate]="progress.stage >= 4"
+          />
+        } @else if (demoNow(); as seen) {
+          <dp-demo-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.demo' | t"
+            [path]="project().path"
+            [seen]="seen"
+            (preview)="show($event)"
+            (signedIn)="active.set('preview')"
           />
         } @else if (active() === 'workarounds') {
           <dp-workarounds-page
@@ -349,7 +360,14 @@ export class ProjectPage {
     ...((this.project().progress?.stage ?? 0) >= 4
       ? [{ id: 'workarounds', label: this.translator.text('tabs.workarounds') }]
       : []),
+    // Once the product answers. They stay on it when it stops.
+    ...(this.demo()?.isUp || this.demoNow()
+      ? [{ id: 'demo', label: this.translator.text('tabs.demo') }]
+      : []),
   ]);
+  /** Where the product answers, and who goes in it, once the agent has said it. */
+  private readonly demo = signal<DemoSeen | undefined>(undefined);
+  protected readonly demoNow = computed(() => (this.active() === 'demo' ? this.demo() : undefined));
   private readonly previews = inject(Previews);
   private readonly preview = computed(() => this.previews.of(this.project().path));
   /** Of an agent that runs: the plugin of another one says nothing. */
@@ -470,6 +488,28 @@ export class ProjectPage {
       const asked = path();
       this.workbench.changesOf(asked);
       void this.requests.read(asked);
+    });
+    effect((clean) => {
+      const asked = path();
+      this.demo.set(undefined);
+      let isOver = false;
+      const look = () =>
+        bridge
+          .demo(asked)
+          .catch(() => undefined)
+          .then((seen) => {
+            if (isOver) return;
+            this.demo.set(seen);
+            // The file is gone, or nobody can read it.
+            if (!seen && this.active() === 'demo') this.active.set('session');
+          });
+      void look();
+      // Nobody says when a product starts or stops.
+      const clock = setInterval(() => document.hidden || void look(), 5_000);
+      clean(() => {
+        isOver = true;
+        clearInterval(clock);
+      });
     });
     // All is answered: back to the agent, who goes on.
     effect(() => {

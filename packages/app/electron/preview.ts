@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { addressOf, type Device } from '@dummy-proof/engine';
+import { addressOf, type Device, type Step } from '@dummy-proof/engine';
 import type { Pictured } from '@dummy-proof/engine/person';
 import {
   type BrowserWindow,
@@ -23,6 +23,7 @@ import {
   refusesToBeShown,
   type Sites,
 } from './preview-rules.ts';
+import { doStep } from './steps.ts';
 
 const devices = ['desktop', 'phone'] as const satisfies readonly Device[];
 const widths = { desktop: 1280, phone: 390 } as const;
@@ -31,6 +32,9 @@ const heights = { desktop: 800, phone: 844 } as const;
 const mostSites = 12;
 /** A page can change its address at each letter that is typed. */
 const settling = 300;
+/** How long a page has to become quiet, once somebody signs in. */
+const longestWait = 10_000;
+const quiet = 400;
 /**
  * Nothing answers there. The requests of a page are filtered, and a call from one browser to another is not a request: it
  * goes through this, like all that the person has not said yes to.
@@ -111,6 +115,39 @@ class Preview {
       if (this.canGoBack()) this.views.get(this.leader)?.webContents.navigationHistory.goBack();
     } else if (this.last) void this.open(this.last);
     else this.change({ address: '', status: 'empty', sites: [] });
+  }
+
+  /** Goes in the product as somebody of the demonstration. Says whether the page had all that it takes. */
+  async signIn({ address, steps }: { address: string; steps: Step[] }): Promise<boolean> {
+    this.made ??= this.make();
+    await this.made;
+    // Somebody else can be signed in, and the page would lead away from the one to sign in.
+    await this.own?.clearStorageData({ origin: new URL(address).origin });
+    await this.open(address);
+    this.leader = 'desktop';
+    const page = this.views.get('desktop')?.webContents;
+    if (!page) return false;
+    for (const step of steps) {
+      await this.settled(page);
+      // Only a page of this computer hears it, wherever the product led.
+      if (this.seen.status !== 'shown' || !(await this.isHere(hostOf(page.getURL())))) return false;
+      if ((await doStep(page, step)) === 'none') return false;
+    }
+    await this.settled(page);
+    // They share what the product keeps: the other width is signed in too.
+    clearTimeout(this.following);
+    this.load('phone', page.getURL());
+    return true;
+  }
+
+  /** Waits for the page to be there, and quiet for a while. */
+  private async settled(page: WebContents): Promise<void> {
+    const until = Date.now() + longestWait;
+    let since = Date.now();
+    while (Date.now() < until && Date.now() - since < quiet) {
+      await new Promise((done) => setTimeout(done, 50));
+      if (page.isLoading() || this.seen.status === 'loading') since = Date.now();
+    }
   }
 
   allow(site: string): void {

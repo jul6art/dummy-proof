@@ -70,6 +70,7 @@ test('the interface has no access to the system', async () => {
     globals: [],
     bridge: [
       'acceptRecords',
+      'actOnDemo',
       'actOnPreview',
       'agree',
       'allowSite',
@@ -93,6 +94,7 @@ test('the interface has no access to the system', async () => {
       'commitKit',
       'connections',
       'delivery',
+      'demo',
       'detectAgent',
       'dropPages',
       'fillField',
