@@ -127,6 +127,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.review');
     case 'screens':
       return t.text('expects.screens');
+    case 'faults':
+      return t.text('expects.faults', { file: expects.tool });
     case 'workarounds':
       return t.text('expects.workarounds');
     case 'lookups':
@@ -246,6 +248,11 @@ function provenText(proof: Proof, t: Translator): string {
       return screens.length === 1
         ? t.text('proof.screens.one')
         : t.text('proof.screens', { count: screens.length });
+    case 'faults':
+      if (screens.length === 0) return t.text('proof.screens.none');
+      return screens.length === 1
+        ? t.text('proof.faults.one')
+        : t.text('proof.faults', { count: screens.length });
     case 'secrets':
       return t.text('proof.secrets');
     case 'commit':
@@ -440,6 +447,16 @@ function refusedText(proof: Proof, t: Translator): string {
     }
     case 'to-redo':
       return t.text('reason.to-redo', { screens: proof.screens?.join(', ') ?? '' });
+    case 'no-tool':
+    case 'not-measured':
+      return t.text(reason === 'no-tool' ? 'reason.no-tool' : 'reason.not-measured', {
+        file: files[0] ?? '',
+      });
+    case 'faults-found':
+      return t.text('reason.faults-found', {
+        rules: [...new Set((proof.faults ?? []).map(({ rule }) => rule))].join(', '),
+        screens: proof.screens?.join(', ') ?? '',
+      });
     case 'not-written-down':
       return t.text('reason.not-written-down', { ids: proof.rulings?.join(', ') ?? '' });
     case 'field-missing': {

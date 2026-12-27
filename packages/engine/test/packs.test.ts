@@ -248,6 +248,47 @@ describe('a pack', () => {
   });
 });
 
+describe('a gate in option', () => {
+  const late = (more: object) => ({
+    stages: { 6: [{ id: 'late', label, expects: { type: 'signature' }, ...more }] },
+  });
+  const name = { en: 'Late', fr: 'Tard' };
+  const said = { en: 'It is late', fr: 'Il est tard' };
+
+  it('says what it is, and puts its box before the one that it names', async () => {
+    const { deployed } = { deployed: { id: 'deployed', label, expects: { type: 'signature' } } };
+    const neutral = {
+      'stages/6.yaml': { boxes: [{ ...deployed, id: 'server' }, deployed, { ...deployed, id: 'seen' }] },
+    };
+    const its = await readPack(
+      await pack({
+        ...neutral,
+        'gates/late.yaml': { label: name, about: said, ...late({ before: 'deployed' }) },
+      }),
+    );
+    expect(its.gates.late).toMatchObject({ label: name, about: said });
+    const boxes = compose([its], ['late']).stages[6] ?? [];
+    expect(boxes.map(({ id }) => id)).toEqual(['server', 'late', 'deployed', 'seen']);
+    // It is for the one who puts the list together, and is written in no project.
+    expect(boxes[1]).not.toHaveProperty('before');
+  });
+
+  it('is not taken before a box that is not there', async () => {
+    const its = await readPack(await pack({ 'gates/late.yaml': late({ before: 'deployed' }) }));
+    expect(() => compose([its], ['late'])).toThrow(expect.objectContaining({ code: 'damaged' }));
+  });
+
+  it.each<[string, object]>([
+    ['its name', { label: { en: 'Late' } }],
+    ['what it says of itself', { about: 'It is late' }],
+    ['a place that is no box', late({ before: '../deployed' })],
+  ])('is refused for %s', async (_, more) => {
+    const files = { 'pack.yaml': { ...about, languages: ['en', 'fr'] } };
+    const its = pack({ ...files, 'gates/late.yaml': { ...late({}), ...more } });
+    await expect(its.then(readPack)).rejects.toThrow();
+  });
+});
+
 describe('the packs of a project', () => {
   it('are the neutral one, then the ones its identity sheet names', async () => {
     const project = await start('repository');

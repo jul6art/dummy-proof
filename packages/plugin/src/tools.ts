@@ -523,7 +523,7 @@ export const tools: Record<string, Tool> = {
       const ran = (proof as Evidence).command && !passed;
       const { reason } = proof as Evidence;
       // It has corrected something, or started the product.
-      const isAgain = reason === 'take-failed' || reason === 'to-redo';
+      const isAgain = ['take-failed', 'to-redo', 'not-measured'].includes(String(reason));
       if (isAgain) await wantScreens(project);
       return {
         box,

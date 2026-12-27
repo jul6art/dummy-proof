@@ -13,7 +13,7 @@ import { identityOf } from './identity.ts';
 import { slugOf, type Theme } from './mockups.ts';
 import type { Project } from './project.ts';
 import { looksSecret } from './secrets.ts';
-import { saidIn, say } from './signed.ts';
+import { isOfApp, saidIn } from './signed.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
 import { printOfLeft } from './workarounds.ts';
@@ -52,6 +52,26 @@ export interface Dropped {
   name: string;
 }
 
+/** What keeps somebody out of a screen, as the tool of the project names it. */
+export interface Fault {
+  rule: string;
+  impact: 'serious' | 'critical';
+  /** What the tool says of the rule. */
+  about: string;
+  /** How many things on the page have it, and where the first one is. */
+  count: number;
+  where: string;
+}
+export type FaultSeen = Fault & Pick<Shot, 'screen' | 'device' | 'theme'>;
+
+/** What the tool found on the images of a batch, that the app signs: nobody else can say that there is nothing. */
+export interface Measured {
+  tool: string;
+  batch: string;
+  images: Record<string, string>;
+  faults: FaultSeen[];
+}
+
 /** Why a screen could not be taken. */
 export const failures = [
   /** Nothing answers there: the product is not started. */
@@ -80,6 +100,8 @@ export interface Screens {
     images: Shot[];
     /** The other machines that a page asked for, and that it did not reach. */
     blocked: string[];
+    /** Missing when the batch asks for no tool, or when the tool is not there or said nothing. */
+    measured?: Measured;
   };
   failed?: { at: string; tree: string; screen: string; why: Failure; about?: string };
   /** The agent wants them taken again, after what it corrected. */
@@ -128,6 +150,36 @@ function isShot(batch: string, value: unknown): value is Shot {
     typeof height === 'number' &&
     typeof print === 'string'
   );
+}
+
+export function isFault(value: unknown): value is Fault {
+  const { rule, impact, about, count, where } = Object(value) as Record<string, unknown>;
+  return (
+    isLine(rule, 80) &&
+    (impact === 'serious' || impact === 'critical') &&
+    isLine(about, 300) &&
+    typeof where === 'string' &&
+    where.length <= 300 &&
+    Number.isInteger(count) &&
+    Number(count) > 0
+  );
+}
+
+/** What a tool found on these images, when the app said it: a file that a program wrote says nothing. */
+export async function measuredOn(
+  root: string,
+  batch: string,
+  { images, measured }: NonNullable<Screens['taken']>,
+  tool: string,
+): Promise<FaultSeen[] | undefined> {
+  if (!measured || !(await isOfApp(root, measured))) return undefined;
+  const isOfThese =
+    measured.tool === tool &&
+    measured.batch === batch &&
+    isDeepStrictEqual(measured.images, marksOf(images)) &&
+    Array.isArray(measured.faults) &&
+    measured.faults.every(isFault);
+  return isOfThese ? measured.faults : undefined;
 }
 
 /** What a batch says of its screens since it was started the last time, or nothing yet. */

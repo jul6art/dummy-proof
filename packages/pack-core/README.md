@@ -25,9 +25,17 @@ A box can ask for `coverage`: tests that are green, and that run a line at least
 `of` says which files, as patterns, `except` which ones are left out, and `lines` where the tests write what they ran, in
 the format of lcov, that the tools of most languages know. Without `command`, it is the one of the identity sheet.
 
+A box can ask for a `score`: a number in a JSON file, that is `atLeast` this one, `atMost` that one, or both. With a `command`, that writes the
+file each time: it is then a `.report.json` one, that is removed before each run.
+
+A box can ask for `faults`: what a `tool` of the project, a script that runs in a page, finds on the screens of the batch as
+the app takes them. The tool is axe-core, or answers as it does.
+
 Another pack has the same files, and three more:
 
-- `gates/<name>.yaml`: the gates that a project can take or leave.
+- `gates/<name>.yaml`: the gates that a project can take or leave. `boxes` are for each batch, and `stages` for the stages, by
+  their numbers. `label` is its name in the settings, and `about` what the person reads before they take it. A box can say
+  `before`: the box of the same list that it comes before.
 - `lookups.yaml`: the commands that ask whether a workaround is still needed.
 - `channels.yaml`: the commands that tell the person something when they are away, with the name of the project and one
   sentence.

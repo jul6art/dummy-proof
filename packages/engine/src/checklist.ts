@@ -20,6 +20,8 @@ export interface BoxTemplate {
    * usual.
    */
   when?: Partial<Record<IdentityField, string | string[]>>;
+  /** The box that it comes before, by its id. It comes after all of them otherwise: a deployment waits for what is before it. */
+  before?: string;
   /** What it is in a project that the person took on with its code. In a batch, for the foundation alone. */
   adopted?: Pick<BoxTemplate, 'label' | 'expects'>;
 }

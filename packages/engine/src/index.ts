@@ -192,6 +192,8 @@ export {
 export { isToWrite, type Ruling, rulingsOf } from './rulings.ts';
 export {
   type Device,
+  type Fault,
+  type FaultSeen,
   imagesSeen,
   type Look as LookSeen,
   lookOf,

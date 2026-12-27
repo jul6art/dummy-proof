@@ -148,6 +148,9 @@ export interface Measured {
 export interface GateSeen {
   name: string;
   isOn: boolean;
+  /** What the pack says it is, and what to know before it is taken. */
+  label?: Record<string, string>;
+  about?: Record<string, string>;
 }
 /** What the person answers when the product has no screen and no logo. */
 export type NothingToDraw = typeof nothingToDraw;

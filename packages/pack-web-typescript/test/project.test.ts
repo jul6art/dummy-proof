@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +10,7 @@ import {
   endReview,
   fieldsOfStack,
   gateOf,
+  gatesOf,
   identityOf,
   kitOf,
   noteStrays,
@@ -247,4 +250,77 @@ it('puts no file on the code of a project that was there before', async () => {
   // It has the boxes, and what is usual.
   expect((await packsOf(project, sources)).batch.map(({ id }) => id)).toContain('coverage');
   expect((await identityOf(project)).values.testCommand).toEqual(['npm', 'test']);
+});
+
+/** A registry on this machine, that knows a flaw of this severity in what the project uses. */
+async function registryWith(
+  flaws: { name: string; severity: string }[],
+): Promise<{ url: string; asked: string[] }> {
+  const asked: string[] = [];
+  const server = createServer((request, response) => {
+    asked.push(request.url ?? '');
+    request.resume();
+    response.setHeader('content-type', 'application/json');
+    if (!request.url?.endsWith('/advisories/bulk')) return void response.writeHead(404).end('{}');
+    const known = flaws.map(({ name, severity }, id) => [
+      name,
+      [{ id, url: 'https://example.org/flaw', title: 'A flaw', severity, vulnerable_versions: '<2.0.0' }],
+    ]);
+    response.end(JSON.stringify(Object.fromEntries(known)));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  onTestFinished(() => void server.close());
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, asked };
+}
+
+it('refuses to go online with a serious flaw in what the project uses, once the person took that gate', async () => {
+  const its = await kickedOff(await repository());
+  await fillIdentity(its, { goesOnline: 'yes' });
+  const late = async () => (await packsOf(its, sources)).stages[6]?.map(({ id }) => id) ?? [];
+  expect(await late()).not.toContain('dependencies');
+  expect((await gatesOf(its, sources)).find(({ name }) => name === 'dependencies')?.isOn).toBe(false);
+  await fillIdentity(its, { gates: ['secrets', 'dependencies'] });
+  expect(await late()).toContain('dependencies');
+
+  // The box alone, at the gate of a project that has nothing else to do.
+  const box = (await packsOf(its, sources)).stages[6]?.find(({ id }) => id === 'dependencies');
+  const root = await repository();
+  const made = await createProject(root, { documents: 'repository', checklist: box ? [box] : [] });
+  const project = { ...made, agreements: join(await folder(), 'agreements.json') };
+  const uses = { dependencies: { clock: '1.0.0' }, devDependencies: { hammer: '1.0.0' } };
+  const at = { version: '1.0.0' };
+  await write(project, 'package.json', JSON.stringify({ name: 'clinic', version: '1.0.0', ...uses }));
+  const lock = {
+    ...{ name: 'clinic', version: '1.0.0', lockfileVersion: 3, requires: true },
+    packages: {
+      '': { name: 'clinic', version: '1.0.0', ...uses },
+      'node_modules/clock': at,
+      'node_modules/hammer': { ...at, dev: true },
+    },
+  };
+  await write(project, 'package-lock.json', JSON.stringify(lock));
+  const audit = async (registry: string) => {
+    // npm keeps what it learned of a flaw: each time starts from nothing, and nothing is left on this machine. Its settings
+    // are said here: the ones of the npm that runs this test would come before those of a file.
+    const its = { npm_config_registry: registry, npm_config_cache: await folder() };
+    const more = { npm_config_update_notifier: 'false', npm_config_fetch_retries: '0' };
+    return prove(project, { stage: 0 }, 'dependencies', { env: { ...env, ...its, ...more } });
+  };
+  const said = async (...flaws: { name: string; severity: string }[]) => {
+    const { url, asked } = await registryWith(flaws);
+    const { reason } = await audit(url);
+    return [reason ?? 'passed', asked.length > 0];
+  };
+  // Nothing is asked of another machine before the person agrees to it.
+  expect(await said()).toEqual(['not-agreed', false]);
+  expect(await agreeToAll(project)).toEqual(['npm audit --omit=dev --audit-level=high']);
+  expect(await said()).toEqual(['passed', true]);
+  expect(await said({ name: 'clock', severity: 'high' })).toEqual(['exit-code', true]);
+  expect(await said({ name: 'clock', severity: 'critical' })).toEqual(['exit-code', true]);
+  // Known, and less serious: the person reads it in what npm said, and it holds nothing.
+  expect(await said({ name: 'clock', severity: 'moderate' })).toEqual(['passed', true]);
+  // Only for the work: it does not go online.
+  expect(await said({ name: 'hammer', severity: 'critical' })).toEqual(['passed', true]);
+  // A registry that does not answer says nothing of the flaws.
+  expect((await audit('http://127.0.0.1:9/')).passed).toBe(false);
 });

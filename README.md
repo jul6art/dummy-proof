@@ -125,6 +125,9 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - a pack for the web in TypeScript, with Node, Vitest and Biome: take it in the identity sheet, and it brings the
   settings of its tools, says where the code and its tests go, and adds three boxes to the gate of each batch. The
   last one says that the tests run every file of code that the batch changed;
+- gates in option, that you turn on in the settings of a project. With this pack: no serious flaw known in the
+  dependencies before the project goes online, by `npm audit`, that asks the npm registry; and no serious fault of
+  accessibility on the screens of a batch, by the axe-core of your project;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
 
 ## Roadmap

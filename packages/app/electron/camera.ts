@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { NotTaken, type Take, type Took, widths } from '@dummy-proof/engine/person';
 import { BrowserWindow, type Session, session, type WebContents } from 'electron';
+import { faultsOn } from './faults.ts';
 import { doStep, world } from './steps.ts';
 
 /** A session of its own, that nothing keeps: neither the app nor the pages of the mockups share a cookie with it. */
@@ -119,7 +120,7 @@ async function open(page: WebContents, address: string): Promise<void> {
   });
 }
 
-async function takeOne({ address, steps, signIn, device, theme }: Take): Promise<Took> {
+async function takeOne({ address, steps, signIn, device, theme, tool }: Take): Promise<Took> {
   const [width, height] = [widths[device], heights[device]];
   const window = new BrowserWindow({
     show: false,
@@ -190,7 +191,10 @@ async function takeOne({ address, steps, signIn, device, theme }: Take): Promise
         captureBeyondViewport: true,
         clip: { x: 0, y: 0, width, height: high, scale: 1 },
       });
-      return { image: Buffer.from(data, 'base64'), height: high, blocked: [...blocked] };
+      // After the image: it moves the page to look at all of it.
+      const faults = tool === undefined ? undefined : await faultsOn(page, tool);
+      const its = { image: Buffer.from(data, 'base64'), height: high, blocked: [...blocked] };
+      return { ...its, ...(faults ? { faults } : {}) };
     })();
     const late = new Promise<never>((_, fail) => {
       clock = setTimeout(() => fail(new NotTaken('too-slow')), longest);

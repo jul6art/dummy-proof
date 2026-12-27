@@ -1,4 +1,4 @@
-import { isCommand, isReport, isReportOfLines, isReportOfNumbers } from './forms.ts';
+import { isCommand, isPageTool, isReport, isReportOfLines, isReportOfNumbers } from './forms.ts';
 import { isField } from './identity.ts';
 import { isStep, type Step } from './online.ts';
 
@@ -124,6 +124,11 @@ export type Expected =
   | { type: 'review' }
   /** Each screen that the batch changes was taken by the app as it is now, and the person saw that it is right. */
   | { type: 'screens' }
+  /**
+   * What a tool of the project finds on these screens, as the app takes them: each one, at each width and in each theme.
+   * `tool`: its file, that runs in the page. A serious fault, or a critical one, holds the batch.
+   */
+  | { type: 'faults'; tool: string }
   /** The batch says which workarounds it leaves, or none, and the register says the same. The review reads that. */
   | { type: 'workarounds' }
   /** Each workaround that a program can look up was looked up since the stage was opened, and the program answered. */
@@ -232,6 +237,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   ],
   review: [{}, {}],
   screens: [{}, {}],
+  faults: [{ tool: isPageTool }, {}],
   workarounds: [{}, {}],
   lookups: [{}, {}],
   secrets: [{}, {}],

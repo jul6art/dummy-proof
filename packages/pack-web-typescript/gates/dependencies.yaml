@@ -1,0 +1,22 @@
+# Before the project goes online. A flaw that is published this morning closes the gate of a project that has nothing to do
+# with it: the person can let the box go, with their reason. What is only for the work, like the tools, is left out.
+label:
+  en: No serious flaw known in the dependencies
+  fr: Aucune faille grave connue dans les dépendances
+about:
+  en: "Before the project goes online. npm sends the names and the versions of your dependencies to its registry, that answers with what it knows."
+  fr: "Avant la mise en ligne. npm envoie les noms et les versions de vos dépendances à son registre, qui répond ce qu'il sait."
+stages:
+  "6":
+    - id: dependencies
+      label:
+        en: No high or critical flaw is known in the dependencies. npm asks its registry, and sends it their names and versions
+        fr: Aucune faille grave ou critique n'est connue dans les dépendances. npm interroge son registre, et lui envoie leurs noms et leurs versions
+      expects:
+        type: command
+        command: [npm, audit, --omit=dev, --audit-level=high]
+        # It says it too when the ones it found are less serious.
+        prints: "vulnerabilit(y|ies)"
+        covers: [package.json, package-lock.json]
+      when: { goesOnline: "yes" }
+      before: deployment

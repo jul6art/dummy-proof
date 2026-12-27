@@ -107,7 +107,7 @@ import { Workbench } from './workbench';
               @for (gate of gates(); track gate.name) {
                 <dp-toggle
                   [label]="nameOf(gate)"
-                  [hint]="gate.name === 'secrets' ? ('about.gates.secrets' | t) : ''"
+                  [hint]="aboutOf(gate)"
                   [on]="gate.isOn"
                   (onChange)="turn(gate, $event)"
                 />
@@ -204,8 +204,13 @@ export class SettingsPage {
     });
   }
 
-  protected nameOf({ name }: GateSeen): string {
-    return valueText('gates', name, this.translator);
+  protected nameOf({ name, label }: GateSeen): string {
+    return label ? this.translator.own(label) : valueText('gates', name, this.translator);
+  }
+
+  protected aboutOf({ name, about }: GateSeen): string {
+    if (about) return this.translator.own(about);
+    return name === 'secrets' ? this.translator.text('about.gates.secrets') : '';
   }
 
   protected setTheme(theme: string): void {

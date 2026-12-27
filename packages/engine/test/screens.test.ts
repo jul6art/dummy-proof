@@ -1,8 +1,9 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   type BoxTemplate,
   endReview,
+  type Fault,
   gateOf,
   lookOf,
   noteTold,
@@ -17,6 +18,7 @@ import {
   startBatch,
   startReview,
   untold,
+  useKeys,
   wantScreens,
 } from '@dummy-proof/engine';
 import {
@@ -30,7 +32,9 @@ import {
   takeScreens,
   valueFrom,
 } from '@dummy-proof/engine/person';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { parse, stringify } from 'yaml';
+import { installation } from './helpers/keys.ts';
 import { box, put, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
@@ -435,5 +439,114 @@ describe('the screens of a batch', () => {
     );
     await expect(lookOf(project, 'slots')).rejects.toMatchObject({ code: 'damaged' });
     await expect(gateOf(project, place)).rejects.toThrow();
+  });
+});
+
+describe('what a tool of the project finds on the screens of a batch', () => {
+  const tool = 'node_modules/axe-core/axe.min.js';
+  const audited = [{ ...box('access'), expects: { type: 'faults', tool } }] as BoxTemplate[];
+  const contrast: Fault = {
+    rule: 'color-contrast',
+    impact: 'serious',
+    about: 'Elements must meet minimum color contrast ratio thresholds',
+    count: 2,
+    where: '.hint',
+  };
+  const ready = async (screens: object[] = [home, agenda]) => {
+    const project = await developed(audited);
+    await write(project, '.gitignore', 'node_modules/\nreport.xml\nout/\n');
+    await write(project, tool, 'the tool');
+    await setScreens(project, screens);
+    await review(project);
+    return project;
+  };
+  const access = (project: Project) => boxOf(project, 'access');
+  const inFile = '.dummy-proof/batches/slots/screens.yaml';
+
+  it('is looked for on each image, and holds the batch as long as something is found', async () => {
+    const project = await ready();
+    expect((await prove(project, place, 'access')).reason).toBe('not-taken');
+    // The app is about to look: the agent is not sent back for that.
+    expect(await refusalToStop(project)).toBeUndefined();
+    const take = camera();
+    take.mockImplementation(async ({ address, device }) => ({
+      ...{ image: Buffer.from(`${address} ${device}`), height: 900, blocked: [] },
+      faults: address === agenda.address && device === 'phone' ? [contrast] : [],
+    }));
+    await takeScreens(project, take);
+    expect(take.mock.calls.every(([one]) => one.tool === 'the tool')).toBe(true);
+    const found = ['light', 'dark'].map((theme) => ({
+      ...{ screen: agenda.name, device: 'phone', theme },
+      ...contrast,
+    }));
+    expect(await access(project)).toMatchObject({
+      status: 'empty',
+      last: { reason: 'faults-found', screens: ['The agenda'], faults: found },
+    });
+    // They are for the agent to correct, even if the person finds the images right.
+    expect(await refusalToStop(project)).toContain('- access: ');
+    await lookAt(project, await seenOf(project), []);
+    expect((await access(project))?.status).toBe('empty');
+
+    await write(project, 'src/slots.js', 'export const open = 2;\n');
+    await review(project);
+    await takeScreens(project, camera({ faults: [] }));
+    expect(await access(project)).toMatchObject({
+      status: 'ticked',
+      last: { screens: [home.name, agenda.name] },
+    });
+    await write(project, 'src/slots.js', 'export const open = 3;\n');
+    expect(await access(project)).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('is nothing for a batch without a screen, that needs no tool', async () => {
+    const project = await developed(audited);
+    expect((await prove(project, place, 'access')).reason).toBe('no-screens');
+    await setScreens(project, []);
+    expect(await prove(project, place, 'access')).toMatchObject({ passed: true, screens: [] });
+    await setScreens(project, [home]);
+    expect(await access(project)).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('says that the tool is missing, then that it has not looked, and has the app look again', async () => {
+    const project = await ready([home]);
+    await rm(join(project.root, tool));
+    const take = camera({ faults: [] });
+    await takeScreens(project, take);
+    expect(take.mock.calls[0]?.[0]).not.toHaveProperty('tool');
+    expect((await access(project))?.last).toMatchObject({ reason: 'no-tool', files: [tool] });
+    // The images are there all the same.
+    expect((await lookOf(project, 'slots')).state).toBe('to-see');
+    await write(project, tool, 'the tool');
+    expect((await prove(project, place, 'access')).reason).toBe('not-measured');
+    await wantScreens(project);
+    // One page on which it says nothing is one that nobody has looked at.
+    const deaf = camera();
+    await takeScreens(project, deaf);
+    expect((await access(project))?.last?.reason).toBe('not-measured');
+    await wantScreens(project);
+    await takeScreens(project, camera({ faults: [] }));
+    expect((await access(project))?.status).toBe('ticked');
+  });
+
+  it('is what the app has seen, and not what a program writes in its place', async () => {
+    const ours = installation();
+    useKeys(ours);
+    onTestFinished(() => useKeys(undefined));
+    const project = await ready([home]);
+    await takeScreens(project, camera({ faults: [contrast] }));
+    expect((await access(project))?.last?.reason).toBe('faults-found');
+    const said = parse(await readFile(join(project.root, inFile), 'utf8'));
+    said.taken.measured.faults = [];
+    await write(project, inFile, stringify(said));
+    expect((await prove(project, place, 'access')).reason).toBe('not-measured');
+    // Another program can read it, and knows that the app wrote it.
+    await wantScreens(project);
+    await takeScreens(project, camera({ faults: [] }));
+    useKeys({ key: ours.key });
+    expect((await prove(project, place, 'access')).passed).toBe(true);
+    // It says nothing of other images.
+    await write(project, '.dummy-proof/batches/slots/captures/home-page-phone-light.png', 'another');
+    expect((await prove(project, place, 'access')).reason).toBe('not-taken');
   });
 });

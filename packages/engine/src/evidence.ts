@@ -45,7 +45,16 @@ import {
 import { type Project, readSheet } from './project.ts';
 import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
-import { type Failure, failures, lookOf, printToReview, seenImages } from './screens.ts';
+import {
+  type Failure,
+  type FaultSeen,
+  failures,
+  isFault,
+  lookOf,
+  measuredOn,
+  printToReview,
+  seenImages,
+} from './screens.ts';
 import { sectionsMissing, sourcesIn } from './sections.ts';
 import { placeAtWork, readState } from './state.ts';
 import { filesAt, filesCovered, git, isOne, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
@@ -142,6 +151,12 @@ const reasons = [
   'not-seen-yet',
   /** The person said what is wrong in these ones. */
   'to-redo',
+  /** The tool that looks for faults on the screens is not in the project: `files` says where it would be. */
+  'no-tool',
+  /** It is there, and has not said what it found on all of these images. */
+  'not-measured',
+  /** It found some: `faults` says which, and where. */
+  'faults-found',
   /** The batch has not said which workarounds it leaves, or the register says otherwise. */
   'no-workarounds',
   /** The app has not looked these workarounds up since the stage was opened. */
@@ -206,6 +221,8 @@ export interface Evidence {
   points?: string[];
   /** The screens that the person saw, or the ones that wait. None: the batch changes no screen. */
   screens?: string[];
+  /** What a tool found on the screens, by their names: only what holds the batch. */
+  faults?: FaultSeen[];
   /** The workarounds that the batch leaves, or the ones that the register says otherwise. */
   workarounds?: string[];
   /** The commit of the batch. */
@@ -257,6 +274,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   findings: isTexts,
   points: isTexts,
   screens: isTexts,
+  faults: (value) => Array.isArray(value) && value.every(isFault),
   workarounds: isTexts,
   commit: isText,
   failure: (value) => failures.includes(value as Failure),
@@ -1017,6 +1035,31 @@ const screens: Read<'screens'> = async (root, _, { batch }) => {
   return { reason: 'to-redo', screens: wrong, files, ...its };
 };
 
+const faults: Read<'faults'> = async (root, { tool }, { batch }) => {
+  if (!batch) return { reason: 'not-planned' };
+  const look = await lookOf({ root }, batch);
+  const its = { batches: [batch] };
+  if (look.state === 'unsaid') return { reason: 'no-screens', ...its };
+  if (!('screens' in look) || look.screens.length === 0) return { screens: [], ...its };
+  const nameOf = (id: string) => look.screens.find((one) => one.id === id)?.name ?? id;
+  const names = look.screens.map(({ name }) => name);
+  if (look.state === 'to-take') {
+    const { failed } = look;
+    if (!failed) return { reason: 'not-taken', screens: names, ...its };
+    const about = failed.about ? { about: failed.about } : {};
+    return { reason: 'take-failed', screens: [nameOf(failed.screen)], failure: failed.why, ...about, ...its };
+  }
+  const found = await measuredOn(root, batch, look.taken, tool);
+  if (!found) {
+    const isThere = (await content(root, tool).catch(() => undefined)) !== undefined;
+    return { reason: isThere ? 'not-measured' : 'no-tool', files: [tool], ...its };
+  }
+  if (found.length === 0) return { screens: names, tree: look.taken.tree, ...its };
+  const on = [...new Set(found.map(({ screen }) => nameOf(screen)))];
+  const named = found.map((one) => ({ ...one, screen: nameOf(one.screen) }));
+  return { reason: 'faults-found', screens: on, faults: named, ...its };
+};
+
 const workarounds: Read<'workarounds'> = async (root, _, { batch }) => {
   if (!batch) return { reason: 'not-planned' };
   const [said, its] = [await leftBy({ root }, batch), { batches: [batch] }];
@@ -1110,6 +1153,7 @@ const readers = {
   acceptance,
   review,
   screens,
+  faults,
   workarounds,
   lookups,
   secrets,
@@ -1181,6 +1225,10 @@ async function hasChanged(
   if (expected.type === 'screens') {
     const [batch = ''] = batches;
     return 'reason' in (await screens(root, expected, { batch } as Context));
+  }
+  if (expected.type === 'faults') {
+    const [batch = ''] = batches;
+    return 'reason' in (await faults(root, expected, { batch } as Context));
   }
   if (expected.type === 'workarounds') {
     const [batch = ''] = batches;

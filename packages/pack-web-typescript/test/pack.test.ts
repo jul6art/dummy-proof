@@ -28,11 +28,42 @@ it('adds its boxes to the gate of a batch, and takes nothing away from the neutr
   expect(added).toHaveLength(3);
   expect(both.batch.at(-1)?.id).toBe('commit');
   // It downloads nothing, and starts no script that the project could have changed.
-  for (const { command } of commandsOf(web)) expect(command.slice(0, 3)).toEqual(['npx', '--no', '--']);
+  const its = commandsOf({ ...web, gates: {} });
+  expect(its).toHaveLength(3);
+  for (const { command } of its) expect(command.slice(0, 3)).toEqual(['npx', '--no', '--']);
+});
+
+it('has the audit of the dependencies in option, just before the project is deployed', () => {
+  const [alone, taken] = [compose([core, web]), compose([core, web], ['dependencies'])];
+  expect(taken.batch).toEqual(alone.batch);
+  const [before, now] = [alone, taken].map(({ stages }) => stages.map((boxes) => boxes.map(({ id }) => id)));
+  const at = before?.[6]?.indexOf('deployment') ?? -1;
+  expect(at).toBeGreaterThan(0);
+  expect(now).toEqual(
+    before?.map((ids, stage) => (stage === 6 ? ids.toSpliced(at, 0, 'dependencies') : ids)),
+  );
+  // It is the one thing here that talks to another machine: the box says so, and so does the gate before it is taken.
+  const { label, about } = web.gates.dependencies ?? {};
+  const box = taken.stages[6]?.find(({ id }) => id === 'dependencies');
+  expect(box?.when).toEqual({ goesOnline: 'yes' });
+  for (const [language, word] of [
+    ['en', 'registry'],
+    ['fr', 'registre'],
+  ] as const) {
+    expect(label?.[language]).toBeTruthy();
+    expect(about?.[language]).toContain(word);
+    expect(Object(box?.label)[language]).toContain(word);
+  }
 });
 
 it('says everything in English and in French', () => {
-  const texts = [web.description, ...web.batch.map(({ label }) => label as Record<string, string>)];
+  const gates = Object.values(web.gates);
+  const boxes = [web, ...gates].flatMap(({ batch, stages }) => [...batch, ...stages.flat()]);
+  const texts = [
+    web.description,
+    ...boxes.map(({ label }) => label as Record<string, string>),
+    ...gates.flatMap(({ label = {}, about = {} }) => [label, about]),
+  ];
   expect(web.languages).toEqual(['en', 'fr']);
   expect(texts.filter(({ en, fr }) => !fr || en === fr)).toEqual([]);
 });

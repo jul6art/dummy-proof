@@ -40,6 +40,17 @@ import { BRIDGE } from './preferences';
           <dd>{{ drawn(proof.files?.join(', ') ?? '') }}</dd>
         }
       </dl>
+      @if (faults().length > 0) {
+        <h3 class="overline">{{ 'sheet.faults' | t }}</h3>
+        <ul class="sheet-faults">
+          @for (one of faults(); track $index) {
+            <li>
+              <strong>{{ one.about }}</strong>
+              <span class="hint">{{ one.rule }} · {{ one.at }}</span>
+            </li>
+          }
+        </ul>
+      }
       @if (proof.output) {
         <h3 class="overline">{{ 'sheet.output' | t }}</h3>
         @if (output(); as text) {
@@ -67,6 +78,24 @@ export class ProofSheet {
   protected readonly when = computed(() => {
     const last = this.box().last;
     return last ? this.translator.date(last.at) : '';
+  });
+  /** Each one once for each screen, whatever the widths and the themes that have it. */
+  protected readonly faults = computed(() => {
+    const all = this.box().last?.faults ?? [];
+    const firsts = all.filter(
+      ({ rule, screen }, i) => all.findIndex((one) => one.rule === rule && one.screen === screen) === i,
+    );
+    return firsts.map(({ rule, about, screen, where }) => {
+      const count = Math.max(
+        ...all.filter((one) => one.rule === rule && one.screen === screen).map((one) => one.count),
+      );
+      const at = this.translator.text(count === 1 ? 'sheet.fault.one' : 'sheet.fault', {
+        screen,
+        count,
+        where,
+      });
+      return { rule: drawn(rule), about: drawn(about), at: drawn(at) };
+    });
   });
   protected readonly commandLine = commandLine;
   protected readonly drawn = drawn;

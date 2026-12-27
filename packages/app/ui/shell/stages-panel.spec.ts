@@ -231,6 +231,40 @@ describe('the gate of a stage', () => {
 });
 
 describe('the proof of a box', () => {
+  it('says once what a tool found on a screen, whatever the widths and the themes that have it', async () => {
+    const contrast = { rule: 'color-contrast', impact: 'serious', about: 'Text must have enough contrast' };
+    const label = { rule: 'label', impact: 'critical', about: 'Form elements must have labels' };
+    const on = (screen: string, device: string, more: object) => ({ screen, device, count: 1, ...more });
+    const faults = [
+      on('Agenda', 'desktop', { ...contrast, where: '.hint' }),
+      on('Agenda', 'phone', { ...contrast, where: '.hint', count: 3 }),
+      on('Agenda', 'phone', { ...label, where: '#day\u202e' }),
+      on('Home', 'phone', { ...contrast, where: 'nav > a' }),
+    ];
+    const last = {
+      at: '2026-12-27T10:00:00Z',
+      passed: false,
+      reason: 'faults-found',
+      screens: ['Agenda', 'Home'],
+    };
+    const expects = { type: 'faults', tool: 'axe.js' };
+    const access = { id: 'access', label: 'Nobody is kept out', status: 'empty', expects };
+    const boxes = [
+      { ...access, last: { ...last, expected: expects, faults } },
+    ] as unknown as Checklist['boxes'];
+    const { page, press } = await panel(gate({ boxes, missing: ['access'] }));
+    expect(page.textContent).toContain('on Agenda, Home: color-contrast, label');
+    await press('Nobody is kept out');
+    const said = [...page.querySelectorAll('.sheet-faults li')].map((one) =>
+      one.textContent.replace(/\s+/g, ' ').trim(),
+    );
+    expect(said).toEqual([
+      'Text must have enough contrastcolor-contrast · Agenda, 3 times, first at .hint',
+      'Form elements must have labelslabel · Agenda, at #day\ufffd',
+      'Text must have enough contrastcolor-contrast · Home, at nav > a',
+    ]);
+  });
+
   it('draws what a terminal would obey, and never reads it as a page', async () => {
     const output = vi.fn(async () => '\x1b[31mred\x1b[0m\r\n<script>alert(1)</script>\u202e\u061c\tend\r');
     const { page, press } = await panel(gate(), { output });

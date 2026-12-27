@@ -267,6 +267,20 @@ describe('the settings on screen', () => {
     expect(fillField).toHaveBeenLastCalledWith(clinic.path, 'gates', 'secrets');
   });
 
+  it('says of a gate what its pack says of it, before the person takes it', async () => {
+    const { page, press, toggle, fillField, gates } = await open();
+    const label = { en: 'No known flaw', fr: 'Aucune faille connue' };
+    const about = { en: 'npm asks its registry', fr: 'npm interroge son registre' };
+    gates.set([
+      { name: 'dependencies', isOn: false, label, about },
+      { name: 'secrets', isOn: true },
+    ]);
+    await press(page, 'Optional gates');
+    expect(page.textContent).toContain('npm asks its registry');
+    await toggle('No known flaw');
+    expect(fillField).toHaveBeenLastCalledWith(clinic.path, 'gates', 'dependencies, secrets');
+  });
+
   it('says why a gate stays as it was', async () => {
     const { page, press, toggle } = await open(usual, { fillField: async () => 'damaged' });
     await press(page, 'Optional gates');

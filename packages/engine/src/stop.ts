@@ -90,7 +90,7 @@ async function leftIn(
     // The app looks them up.
     expects.type !== 'lookups' &&
     (isNothing || !isMade(expects)) &&
-    !(isTaking && expects.type === 'screens') &&
+    !(isTaking && (expects.type === 'screens' || expects.type === 'faults')) &&
     !(isTakingThere && expects.type === 'mockups');
   const missing = boxes.filter(
     (one) => one.status === 'empty' && isForIt(one) && waitsFor(boxes, one).every(isForIt),

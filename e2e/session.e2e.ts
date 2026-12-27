@@ -3301,6 +3301,8 @@ for (const [theme, language] of [
  */
 async function product() {
   let title = 'Welcome';
+  // What axe-core finds for sure: a page that says neither its language nor its name, and white words on yellow in the dark.
+  let root = '';
   const reached: string[] = [];
   const said: Record<string, unknown>[] = [];
   const listen = async (answer: RequestListener) => {
@@ -3321,7 +3323,7 @@ async function product() {
   listeners.push(listener);
   await new Promise<void>((done) => listener.listen(0, '127.0.0.1', done));
   const call = (listener.address() as AddressInfo).port;
-  const page = (body: string) => `<!doctype html><meta name="viewport" content="width=device-width">
+  const page = (body: string) => `<!doctype html>${root}<meta name="viewport" content="width=device-width">
     <style>body{margin:0;font:20px sans-serif;background:#fff;color:#111}main{height:1500px;padding:20px}
     @media(prefers-color-scheme:dark){body{background:#111;color:#fff}}nav{background:#ffc400;padding:20px}
     @media(max-width:500px){nav{background:#2f7de1}}</style><nav>Clinic</nav><main>${body}</main>`;
@@ -3357,6 +3359,7 @@ async function product() {
   });
   const correct = () => {
     title = 'Welcome to the clinic';
+    root = '<html lang="en"><title>Clinic</title><style>nav{color:#111}</style>';
   };
   return { address: `http://127.0.0.1:${port}`, other: `127.0.0.1:${other}`, correct, reached, said };
 }
@@ -3388,7 +3391,16 @@ for (const [theme, language] of [
     const state = join(root, '.dummy-proof/state.json');
     await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
     const { batch } = await readPack(join(appFolder, '../pack-core'));
-    const boxes = batch.filter(({ id }) => ['quality', 'screens'].includes(id));
+    const { gates } = await readPack(join(appFolder, '../pack-web-typescript'));
+    const boxes = [
+      ...batch.filter(({ id }) => ['quality', 'screens'].includes(id)),
+      ...(gates.accessibility?.batch ?? []),
+    ];
+    // The one of this repository stands for what the project has installed.
+    const tool = 'node_modules/axe-core/axe.min.js';
+    await writeFile(join(root, '.gitignore'), 'node_modules/\n');
+    await mkdir(join(root, 'node_modules/axe-core'), { recursive: true });
+    await copyFile(join(appFolder, '../..', tool), join(root, tool));
     await startBatch(made, 'booking', boxes);
     const app = await launch(data(), {
       settings: { theme, language },
@@ -3457,6 +3469,16 @@ for (const [theme, language] of [
     }
     expect(reached).toEqual([]);
 
+    // What axe-core has found there, on both screens, waits in the list of the batch.
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    const audited = window.locator('.gate-boxes > li').nth(2);
+    await expect(audited).toContainText(`${home}, ${agenda}`);
+    await expect(audited).toContainText('html-has-lang');
+    await audited.getByRole('button').first().click();
+    await expect(audited.locator('.sheet-faults li')).toHaveCount(6);
+    await window.screenshot({ path: test.info().outputPath(`screens-faults-${theme}.png`), scale: 'css' });
+    await window.getByRole('tab', { name: 'Session' }).click();
+
     await banner.getByRole('button', { name: said('See the screens', 'Voir les écrans') }).click();
     const page = window.locator('dp-screens-page');
     await expect(page).toContainText(other);
@@ -3499,9 +3521,12 @@ for (const [theme, language] of [
     await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
     const line = window.locator('.gate-boxes > li').nth(1);
     await expect(line).toContainText(said('2 screens, right for you', '2 écrans, bons pour vous'));
+    await expect(audited).toContainText(
+      said('no serious fault on the 2 screens', 'aucune faute grave sur les 2 écrans'),
+    );
     await writeFile(join(root, 'booking.js'), 'export const more = 1;\n');
     const gate = async () => (await gateOf(made, { batch: 'booking' })).boxes.map(({ status }) => status);
-    expect(await gate()).toEqual(['empty', 'empty']);
+    expect(await gate()).toEqual(['empty', 'empty', 'empty']);
     await quit(app);
   });
 }
@@ -4275,7 +4300,26 @@ for (const [theme, language] of [
     await back.screenshot({ path: test.info().outputPath(`stack-${theme}.png`), scale: 'css' });
     await stack.getByRole('button', { name: said('Take what is usual', "Prendre l'habituel") }).click();
     await expect(stack.locator('dp-card')).toHaveCount(0);
-    expect(await readFile(join(later, '.dummy-proof/project.yaml'), 'utf8')).toContain('npm');
+    const its = () => readFile(join(later, '.dummy-proof/project.yaml'), 'utf8');
+    expect(await its()).toContain('npm');
+
+    // The gates in option that it brings are off, and say what they do before anybody takes them.
+    await back.getByRole('button', { name: said('Settings', 'Réglages') }).click();
+    await back.getByRole('tab', { name: said('Optional gates', 'Portes en option') }).click();
+    const gates = back.getByRole('switch');
+    await expect(gates).toHaveCount(3);
+    const access = back.getByRole('switch', { name: said('Accessible screens', 'Des écrans accessibles') });
+    await expect(access).not.toBeChecked();
+    await expect(back.getByRole('main')).toContainText(
+      said(
+        'sends the names and the versions of your dependencies',
+        'envoie les noms et les versions de vos dépendances',
+      ),
+    );
+    await access.press('Space');
+    await expect(access).toBeChecked();
+    await expect.poll(its).toMatch(/gates: ?\[?.*accessibility|gates:\n(\s+- .*\n)*\s+- accessibility/);
+    await back.screenshot({ path: test.info().outputPath(`gates-${theme}.png`), scale: 'css' });
     await quit(again);
   });
 }

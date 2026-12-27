@@ -2093,13 +2093,18 @@ button.project {
   white-space: pre-wrap;
 }
 
-.sheet-findings {
+.sheet-findings,
+.sheet-faults {
   display: flex;
   flex-direction: column;
   gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.sheet-faults .hint {
+  display: block;
 }
 
 .sheet-findings p {

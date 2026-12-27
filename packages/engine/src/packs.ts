@@ -47,7 +47,7 @@ export interface Pack {
   /** The ones it adds to the gate of each batch. */
   batch: BoxTemplate[];
   /** The gates a project takes or leaves, by name. */
-  gates: Record<string, Checklists>;
+  gates: Record<string, PackGate>;
   /** The files a project starts with, and the message of the commit that holds them. */
   kit: { files: KitTemplate[]; message?: Record<string, string> };
   /** The documents the agent writes after the kickoff, as they are before it does. */
@@ -73,6 +73,12 @@ export interface KitTemplate {
 }
 
 export type Checklists = Pick<Pack, 'stages' | 'batch'>;
+
+/** A gate in option. `label`: what it is, and `about`: what the person should know before they take it. */
+export interface PackGate extends Checklists {
+  label?: Record<string, string>;
+  about?: Record<string, string>;
+}
 
 async function readData(folder: string, path: string): Promise<Record<string, unknown> | undefined> {
   const text = await read(folder, path);
@@ -135,7 +141,8 @@ export async function readPack(asked: string): Promise<Pack> {
     const boxes = instantiate(given as BoxTemplate[], `${path} of the pack ${name}`);
     for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
     return boxes.map(({ status: _, ...box }, i) => {
-      const { when, adopted } = (given as BoxTemplate[])[i] ?? {};
+      const { when, adopted, before } = (given as BoxTemplate[])[i] ?? {};
+      if (before !== undefined) Object.assign(box, { before: checkName(before) });
       if (adopted !== undefined) {
         const [its] = instantiate([{ ...adopted, id: box.id }], path);
         const { label, expects } = its as BoxTemplate;
@@ -152,15 +159,19 @@ export async function readPack(asked: string): Promise<Pack> {
     });
   };
   /** A gate in option adds its boxes to each batch, to some of the stages, or to both. */
-  const gateOf = async (gate: string): Promise<Checklists> => {
+  const gateOf = async (gate: string): Promise<PackGate> => {
     const path = `gates/${gate}.yaml`;
-    const { boxes, stages = {} } = (await readData(folder, path)) ?? {};
+    const { boxes, stages = {}, label, about } = (await readData(folder, path)) ?? {};
+    if (label !== undefined) checkTexts(label, `the name of the gate ${gate}`);
+    if (about !== undefined) checkTexts(about, `what the gate ${gate} says of itself`);
     const said = Object.entries(Object(stages) as object);
     const isWrong = said.some(([stage]) => !/^[0-7]$/.test(stage));
     if (isWrong || (boxes === undefined && said.length === 0))
       throw damaged(`In the pack ${name}, the gate ${gate} has boxes, for each batch or for a stage`);
     const its = new Map(said);
     return {
+      ...(label ? { label: label as Record<string, string> } : {}),
+      ...(about ? { about: about as Record<string, string> } : {}),
       batch: boxes === undefined ? [] : checked(boxes, path),
       stages: Array.from({ length: 8 }, (_, stage) =>
         its.has(String(stage)) ? checked(its.get(String(stage)), path) : [],
@@ -357,10 +368,16 @@ const lastsAsLong = (before: { minutes?: number }, now: { minutes?: number }): b
  */
 function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemplate[] {
   const all = [...before];
-  for (const box of boxes) {
+  for (const { before: next, ...box } of boxes) {
     const at = all.findIndex(({ id }) => id === box.id);
     const known = all[at];
-    if (!known) all.push(box);
+    const place = all.findIndex(({ id }) => id === next);
+    if (next !== undefined && place < 0)
+      throw new EngineError(
+        'damaged',
+        `The pack ${pack} has the box ${box.id} before ${next}, that is not there`,
+      );
+    if (!known) all.splice(next === undefined ? all.length : place, 0, box);
     else if (isAsStrong(known.expects, box.expects)) {
       // Which projects it is for stays what it was: for fewer of them, it would ask for less.
       const { when: _, adopted: __, ...rest } = box;
@@ -496,11 +513,14 @@ async function takenIn(
 export async function gatesOf(
   project: Project,
   sources: PackSources,
-): Promise<{ name: string; isOn: boolean }[]> {
+): Promise<({ name: string; isOn: boolean } & Pick<PackGate, 'label' | 'about'>)[]> {
   const sheet = await readSheet(project.root);
   const { packs } = await takenIn(project, sources, sheet);
   const [names, on] = [new Set(packs.flatMap(({ gates }) => Object.keys(gates))), gatesIn(sheet)];
-  return [...names].sort().map((name) => ({ name, isOn: on.includes(name) }));
+  return [...names].sort().map((name) => {
+    const { label, about } = packs.findLast(({ gates }) => Object.hasOwn(gates, name))?.gates[name] ?? {};
+    return { name, isOn: on.includes(name), ...(label ? { label } : {}), ...(about ? { about } : {}) };
+  });
 }
 
 /** The checklists of a project. */

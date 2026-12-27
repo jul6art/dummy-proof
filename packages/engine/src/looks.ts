@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Box, Place } from './checklist.ts';
 import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, writeImage } from './files.ts';
+import { alone, inside, read, writeImage } from './files.ts';
 import { printOfCode } from './findings.ts';
 import { gateOf, log } from './gate.ts';
 import type { Theme } from './mockups.ts';
@@ -13,6 +13,9 @@ import {
   batchAtWork,
   type Device,
   type Failure,
+  type Fault,
+  type FaultSeen,
+  isFault,
   keepOnly,
   lookOf,
   marksOf,
@@ -28,7 +31,7 @@ import {
   widths,
   writeScreens,
 } from './screens.ts';
-import { personFile, say } from './signed.ts';
+import { personFile, say, signedHere } from './signed.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { digestOf } from './tree.ts';
 
@@ -44,12 +47,16 @@ export interface Take {
   signIn?: { address: string; steps: Step[] };
   /** The only places it can reach. */
   origins: string[];
+  /** The tool of the project that looks for faults there, once the image is taken. */
+  tool?: string;
 }
 /** Its image, and the other machines that the page asked for. */
 export interface Took {
   image: Uint8Array;
   height: number;
   blocked: string[];
+  /** What the tool found. Missing when there is none, or when it said nothing. */
+  faults?: Fault[];
 }
 
 /** Why a screen was not taken. The agent and the person read it. */
@@ -73,6 +80,20 @@ interface Left {
 }
 
 const boxIn = (boxes: Box[]) => boxes.find(({ expects }) => expects.type === 'screens');
+
+/** The tool that a box of the batch has look for faults on its screens, and what the project has in that file. */
+async function toolIn(
+  { root }: Project,
+  boxes: Box[],
+): Promise<{ box: string; tool: string; text?: string } | undefined> {
+  for (const { id, expects, status } of boxes) {
+    if (expects.type !== 'faults' || status === 'waived') continue;
+    const { tool } = expects;
+    const text = await read(root, tool).catch(() => undefined);
+    return { box: id, tool, ...(text ? { text } : {}) };
+  }
+  return undefined;
+}
 
 /** The screens the app has to take now: once the batch is reviewed, and as long as they are not there. */
 export async function screensLeft(project: Project): Promise<Left | undefined> {
@@ -108,6 +129,9 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
   const origins = await originsOf(project);
   const images: [Omit<Shot, 'print'>, Uint8Array][] = [];
   const blocked = new Set<string>();
+  const measures = await toolIn(project, (await gateOf(project, { batch })).boxes);
+  const faults: FaultSeen[] = [];
+  let isMeasured = measures?.text !== undefined;
   let failed: Screens['failed'];
   const demo = screens.some(({ account }) => account !== undefined) ? await demoOf(project) : undefined;
   for (const { id, address, steps, account } of screens) {
@@ -120,10 +144,21 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
           if (account !== undefined && !demo?.accounts.some(({ role }) => role === account))
             throw new NotTaken('no-step', account);
           const as = demo && account !== undefined ? { signIn: stepsTo(demo, account) } : {};
-          const { image, height, ...took } = await take({ address, steps, origins, ...as, ...about });
+          const using = measures?.text ? { tool: measures.text } : {};
+          const { image, height, ...took } = await take({
+            address,
+            steps,
+            origins,
+            ...as,
+            ...about,
+            ...using,
+          });
           const path = `${shotsFolder(batch)}/${[id, device, ...(theme ? [theme] : [])].join('-')}.png`;
           images.push([{ path, screen: id, ...about, height }, image]);
           for (const one of took.blocked) blocked.add(one);
+          if (took.faults?.every(isFault))
+            faults.push(...took.faults.map((one) => ({ screen: id, ...about, ...one })));
+          else isMeasured = false;
         } catch (error) {
           const { why, about: what } = error instanceof NotTaken ? error : new NotTaken('not-drawn');
           if (!(error instanceof NotTaken)) console.error(error);
@@ -151,13 +186,18 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
       batch,
       shots.map(({ path }) => path),
     );
-    const taken = { at: new Date().toISOString(), tree, images: shots, blocked: [...blocked].sort() };
+    const of = { tool: measures?.tool ?? '', batch, images: marksOf(shots), faults };
+    const taken = {
+      ...{ at: new Date().toISOString(), tree, images: shots, blocked: [...blocked].sort() },
+      ...(isMeasured ? { measured: await signedHere(root, of) } : {}),
+    };
     const names = screens.map(({ id, name }) => ({ id, name }));
     const others = (said.shown ?? []).filter(({ id }) => !names.some((one) => one.id === id));
     await writeScreens(project, batch, { ...said, shown: [...others, ...names], taken });
     await log(project, 'taken', { batch, images: shots.length });
   });
   await prove(project, { batch }, box);
+  if (measures) await prove(project, { batch }, measures.box);
 }
 
 /**

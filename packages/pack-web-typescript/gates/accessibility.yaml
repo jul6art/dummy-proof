@@ -1,0 +1,14 @@
+# On what a batch shows. A machine finds a part of what keeps somebody out, and never all of it. It can also be wrong, like on
+# a text above an image: the person can let the box go, with their reason.
+label:
+  en: Accessible screens
+  fr: Des écrans accessibles
+about:
+  en: "On each screen of a batch, the app runs the axe-core that your project is developed with. The agent installs it, from the npm registry."
+  fr: "Sur chaque écran d'un lot, l'application lance l'axe-core qui sert à développer votre projet. L'agent l'installe, depuis le registre npm."
+boxes:
+  - id: accessibility
+    label:
+      en: axe-core finds no serious fault of accessibility on the screens of the batch
+      fr: axe-core ne trouve aucune faute d'accessibilité grave sur les écrans du lot
+    expects: { type: faults, tool: node_modules/axe-core/axe.min.js }
