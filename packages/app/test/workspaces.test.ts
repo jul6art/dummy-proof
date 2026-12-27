@@ -376,6 +376,24 @@ it('records the answers of the person, and tells the agent once, when it reads a
   expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('changed');
 });
 
+it('reads a message again when the agent never took the last one', async () => {
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    expect(await workspaces.press(root, 'ok')).toBe(true);
+    vi.advanceTimersByTime(59_000);
+    expect(await workspaces.press(root, 'ok')).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    expect(await workspaces.buttons(root)).toMatchObject({ doing: 'reading' });
+    expect(await workspaces.press(root, 'ok')).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('says which language the conversation of the project is in', async () => {
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;

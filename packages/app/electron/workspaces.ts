@@ -300,6 +300,8 @@ interface Made {
   done: Promise<void>;
 }
 
+/** How long a message that was typed is held to be at work, when the plugin says nothing of it. */
+const hearing = 60_000;
 /** How long what happens in a project is gathered before it is told. */
 const settling = 700;
 
@@ -318,6 +320,7 @@ export class Workspaces {
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
+  private readonly unheard = new Map<string, NodeJS.Timeout>();
   /** The projects whose agent was to be led, while it was still starting or while the person wrote to it. */
   private readonly toLead = new Set<string>();
   /** The batches with a screen that could not be taken, that the agent does not know of yet, for the same reason. */
@@ -445,6 +448,7 @@ export class Workspaces {
     this.freed.delete(path);
     this.toLead.delete(path);
     this.notTaken.delete(path);
+    clearTimeout(this.unheard.get(path));
     clearTimeout(this.retries.get(path));
     this.retries.delete(path);
     this.watchers.get(path)?.close();
@@ -1172,6 +1176,13 @@ export class Workspaces {
     // Looked at last: nothing comes between that and the message.
     if (isHeld() || !this.say(path, message, conversation)) return false;
     this.typed.set(path, turn);
+    clearTimeout(this.unheard.get(path));
+    // The agent may never take it: nothing would be typed any more.
+    const unheard = setTimeout(() => {
+      if (this.typed.get(path) === turn) this.typed.delete(path);
+      this.changed(path);
+    }, hearing);
+    this.unheard.set(path, unheard);
     return true;
   }
 
