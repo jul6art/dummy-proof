@@ -10,6 +10,7 @@ It holds data only.
   the identity sheet.
 - `documents.yaml`: the documents the agent writes after the kickoff, each with its form by language, in `documents/`.
   The gate of a stage can ask for the sections of a form: something is written under each title, in one of its languages.
+- `badges.yaml`: the badges of a README, that the app proposes at the last stage.
 - `licenses/`: the texts of the licenses, as their authors publish them. Only the year and the name of who holds the
   rights are filled in, where the text leaves them blank.
 
@@ -26,7 +27,8 @@ A box can ask for `coverage`: tests that are green, and that run a line at least
 the format of lcov, that the tools of most languages know. Without `command`, it is the one of the identity sheet.
 
 A box can ask for a `score`: a number in a JSON file, that is `atLeast` this one, `atMost` that one, or both. With a `command`, that writes the
-file each time: it is then a `.report.json` one, that is removed before each run.
+file each time: it is then a `.report.json` one, that is removed before each run. This is how a pack measures a project once it
+is online: a box of `stages/6.yaml` that comes after the deployment, the command that writes the measures, and a threshold.
 
 A box can ask for `faults`: what a `tool` of the project, a script that runs in a page, finds on the screens of the batch as
 the app takes them. The tool is axe-core, or answers as it does.

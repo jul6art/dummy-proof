@@ -762,6 +762,10 @@ export const en = {
   'sign.join.refused': 'This file is not an image that can be read here, or there are ten already.',
   'sign.shown': 'The images it shows',
   'showcase.title': 'The project card',
+  'showcase.badges': 'The badges of the README',
+  'showcase.badges.hint':
+    'Here is what the README would become. Nothing is written before you say so, and the badges are drawn by other sites when somebody reads it.',
+  'showcase.badges.write': 'Write them in the README',
   'showcase.none': 'It is written at the last stage, from what was made and from the images you saw.',
   'showcase.features.one': '1 thing it does',
   'showcase.features': '{count} things it does',

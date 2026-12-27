@@ -16,15 +16,13 @@ import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
 import { Choices, Toggle, Writing } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
-import { linesOfChange } from '../text/diff';
+import { linesOfChange, signs } from '../text/diff';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
 import { commandLine, drawn } from '../text/written';
 import { BRIDGE } from './preferences';
 import { Requests, refusalOf } from './requests';
 import { Workbench } from './workbench';
-
-const signs = { added: '+', removed: '−', same: ' ', skipped: ' ' } as const;
 
 /** What the person wants kept becomes a rule. They say it, then they read where the agent would have it written. */
 @Component({

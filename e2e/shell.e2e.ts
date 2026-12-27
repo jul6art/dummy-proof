@@ -181,6 +181,7 @@ test('the interface has no access to the system', async () => {
       'waiting',
       'where',
       'workarounds',
+      'writeBadges',
     ],
   });
   const preferences = await app.evaluate(({ BrowserWindow }) => {

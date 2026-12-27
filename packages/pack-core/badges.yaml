@@ -1,0 +1,23 @@
+# The badges of a README, in the order they are shown. The app proposes the ones whose blanks it can all fill, and the person
+# reads the change before it is written.
+#
+# `{version}`, `{license}` and `{licenseFile}` come from the project. The other blanks are the groups of two patterns: `remote`,
+# on the address of the repository, and `file`, on the files that git follows. `is` tells one that is there already.
+badges:
+  version:
+    text:
+      en: "![Version {version}](https://img.shields.io/static/v1?label=version&message={version}&color=2f6f4f)"
+      fr: "![Version {version}](https://img.shields.io/static/v1?label=version&message={version}&color=2f6f4f)"
+    is: 'shields\.io/(badge/version-|static/v1\?(\S*&)?label=version|[\w-]+/v/)'
+  tests:
+    text:
+      en: "[![Tests](https://github.com/{owner}/{repository}/actions/workflows/{workflow}/badge.svg)](https://github.com/{owner}/{repository}/actions/workflows/{workflow})"
+      fr: "[![Tests](https://github.com/{owner}/{repository}/actions/workflows/{workflow}/badge.svg)](https://github.com/{owner}/{repository}/actions/workflows/{workflow})"
+    is: '/actions/workflows/[^\s)]+/badge\.svg'
+    remote: '(^|@|//)github\.com[:/](?<owner>[\w.-]+)/(?<repository>[\w.-]+?)(\.git)?/?$'
+    file: '^\.github/workflows/(?<workflow>(ci|tests?|build|check)\.ya?ml)$'
+  license:
+    text:
+      en: "[![License: {license}](https://img.shields.io/static/v1?label=license&message={license}&color=2b5fa8)]({licenseFile})"
+      fr: "[![Licence : {license}](https://img.shields.io/static/v1?label=licence&message={license}&color=2b5fa8)]({licenseFile})"
+    is: 'shields\.io/(badge/licen[cs]e-|static/v1\?(\S*&)?label=licen[cs]e|[\w-]+/l(icense)?/)'

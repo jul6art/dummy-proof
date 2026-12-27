@@ -57,6 +57,8 @@ it('says everything in English and in French', () => {
     core.description,
     ...boxes.map(({ label }) => label as Record<string, string>),
     ...Object.values(core.lookups).map(({ label }) => label),
+    // The others have the same words in both.
+    core.badges.license?.text ?? {},
   ];
   expect(core.languages).toEqual(['en', 'fr']);
   expect(texts.filter(({ en, fr }) => !fr || en === fr)).toEqual([]);

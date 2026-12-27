@@ -2277,6 +2277,17 @@ it('shows the card of the project, and joins what the person saw once it is onli
     box: 'showcase-read',
     isToSign: true,
   });
+  // The badges of the README, before the version is tagged.
+  expect(await workspaces.showcase(root)).not.toHaveProperty('badges');
+  writeFileSync(join(root, 'README.md'), '# Clinic\n');
+  writeFileSync(join(root, 'CHANGELOG.md'), '# Changes\n\n## 1.0.0\n');
+  const badges = (await workspaces.showcase(root))?.badges;
+  expect(badges).toMatchObject({ path: 'README.md', before: '# Clinic\n' });
+  expect(await workspaces.writeBadges(root, 'another')).toBe('changed');
+  expect(readFileSync(join(root, 'README.md'), 'utf8')).toBe('# Clinic\n');
+  expect(await workspaces.writeBadges(root, badges?.print ?? '')).toBe('kept');
+  expect(readFileSync(join(root, 'README.md'), 'utf8')).toBe(badges?.after);
+  expect(await workspaces.showcase(root)).not.toHaveProperty('badges');
   const card = await workspaces.toSign(root, { stage: 7 }, 'showcase-read');
   expect(card?.shown).toMatchObject([{ path: 'docs/day.png' }]);
   // Another image under the same name has another address.

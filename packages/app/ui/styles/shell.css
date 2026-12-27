@@ -2310,6 +2310,12 @@ button.project {
   height: 130px;
 }
 
+.showcase-card .showcase-badges {
+  flex: none;
+  min-height: 0;
+  max-height: 260px;
+}
+
 .signing-shown {
   margin: 0 0 16px;
 }

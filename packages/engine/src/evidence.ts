@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { copyFile, readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { runInNewContext } from 'node:vm';
 import { parse } from 'yaml';
 import { changedIn } from './amendments.ts';
 import {
@@ -42,6 +41,7 @@ import {
   type MockupElement,
   mockupsOf,
 } from './mockups.ts';
+import { groupsIn } from './patterns.ts';
 import { type Project, readSheet } from './project.ts';
 import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
@@ -317,15 +317,7 @@ async function content(root: string, path: string): Promise<Buffer | undefined> 
 }
 
 /** Looks for a regular expression a pack wrote. Some take years on the wrong text: this one has a second. */
-function holds(pattern: string, text: string): boolean {
-  try {
-    return (
-      runInNewContext("new RegExp(pattern, 'mu').test(text)", { pattern, text }, { timeout: 1_000 }) === true
-    );
-  } catch {
-    return false;
-  }
-}
+const holds = (pattern: string, text: string): boolean => groupsIn(pattern, text) !== undefined;
 
 const digest = (content: Buffer) => createHash('sha256').update(content).digest('hex');
 

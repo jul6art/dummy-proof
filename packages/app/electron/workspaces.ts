@@ -9,6 +9,7 @@ import {
   asideOf,
   awaySince,
   type BoxSeen,
+  badgesOf,
   besideOf,
   breakdownOf,
   type Conversation,
@@ -169,6 +170,7 @@ import {
   takeThere,
   valueFrom,
   widths,
+  writeBadges,
   writeCorrections,
 } from '@dummy-proof/engine/person';
 import type { Lead } from './adapters.ts';
@@ -1043,11 +1045,17 @@ export class Workspaces {
     const { stage } = await readState(project);
     const boxes = stage === 7 ? (await gateOf(project, place)).boxes : [];
     const box = boxes.find(({ expects }) => expects.type === 'signature' && expects.of?.includes(cardFile));
+    const badges = await badgesOf(project, this.packs);
     return {
       ...said,
       images: this.addressesOf(path, project, images),
       ...(box ? { box: { place, box: box.id, isToSign: box.status === 'empty' } } : {}),
+      ...(badges ? { badges } : {}),
     };
+  }
+
+  writeBadges(path: string, print: string): Promise<Outcome> {
+    return this.act(path, (project) => writeBadges(project, this.packs, print));
   }
 
   /** What goes in the delivery record, and whether the one that was made is still the one of the project. */

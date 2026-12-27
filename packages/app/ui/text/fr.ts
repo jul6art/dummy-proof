@@ -773,6 +773,10 @@ export const fr: Catalogue = {
   'sign.join.refused': "Ce fichier n'est pas une image lisible ici, ou il y en a déjà dix.",
   'sign.shown': "Les images qu'il montre",
   'showcase.title': 'La fiche du projet',
+  'showcase.badges': 'Les badges du README',
+  'showcase.badges.hint':
+    "Voici ce que deviendrait le README. Rien n'est écrit avant votre accord, et les badges sont dessinés par d'autres sites quand quelqu'un le lit.",
+  'showcase.badges.write': 'Les écrire dans le README',
   'showcase.none':
     "Elle s'écrit à la dernière étape, d'après ce qui a été fait et les images que vous avez vues.",
   'showcase.features.one': '1 chose à faire avec',

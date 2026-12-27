@@ -69,6 +69,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   removeJoined: (path, place, box, image) =>
     ipcRenderer.invoke('project:remove-joined', path, place, box, image),
   showcase: (path) => ipcRenderer.invoke('project:showcase', path),
+  writeBadges: (path, print) => ipcRenderer.invoke('project:write-badges', path, print),
   delivery: (path) => ipcRenderer.invoke('project:delivery', path),
   makeDelivery: (path, brief) => ipcRenderer.invoke('project:make-delivery', path, brief),
   showDelivery: (path, part) => ipcRenderer.invoke('project:show-delivery', path, part),

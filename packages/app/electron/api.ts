@@ -2,6 +2,7 @@
 import type {
   AgentName,
   Amendment,
+  BadgesSeen,
   BoxSeen,
   ClaudeModel,
   CodexModel,
@@ -399,6 +400,8 @@ export interface ShowcaseSeen {
   elsewhere: string[];
   /** The box that asks them to read it, at the last stage. */
   box?: { place: Place; box: string; isToSign: boolean };
+  /** What the README would become with its badges, before the version is tagged. */
+  badges?: BadgesSeen;
 }
 
 /** The delivery record: what goes in it, whether it is made, and what the person can do now. */
@@ -813,6 +816,8 @@ export interface Bridge {
   takeSite(path: string, place: Place, box: string, address: string): Promise<SiteTaken>;
   /** The card of the project. Nothing before it is written. */
   showcase(path: string): Promise<ShowcaseSeen | undefined>;
+  /** Writes the badges in the README, as they read them. */
+  writeBadges(path: string, print: string): Promise<Outcome>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */
   readings(path: string): Promise<Reading[]>;
   /** Opens the picker of the system, for what the agent can read. Nothing comes back when they close it. */

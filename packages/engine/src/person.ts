@@ -29,6 +29,7 @@ export { isProvenHere, proveAgain } from './again.ts';
 export { type Pictured, type Pin, takeOut, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { comeBack, stepAway } from './away.ts';
+export { writeBadges } from './badges.ts';
 export { keepBrief, type Piece } from './brief.ts';
 export {
   type Choice,

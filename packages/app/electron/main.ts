@@ -393,6 +393,7 @@ function serveProjects(
     workspaces.removeJoined(list.check(path), checkPlace(place), checkText(box), checkText(image)),
   );
   answer('project:showcase', (path) => workspaces.showcase(list.check(path)));
+  answer('project:write-badges', (path, print) => workspaces.writeBadges(list.check(path), checkText(print)));
   answer('project:delivery', (path) => workspaces.delivery(list.check(path)));
   answer('project:make-delivery', (path, brief) => workspaces.makeDelivery(list.check(path), brief === true));
   answer('project:show-delivery', (path, part) =>

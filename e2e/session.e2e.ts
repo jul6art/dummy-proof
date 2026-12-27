@@ -4114,8 +4114,20 @@ for (const [theme, language] of [
     await expect(card).toContainText(said('You marked it as final.', "Vous l'avez marquée définitive."));
 
     await write('CHANGELOG.md', '# Changelog\n\n## 1.0.0\n\nThe first one.\n');
-    await write('README.md', '# Clinic\n\n![version](https://img.shields.io/badge/version-1.0.0-blue)\n');
+    await write('README.md', '# Clinic\n\nBookings, version 1.0.0.\n');
     await expect.poll(() => existsSync(join(root, 'README.md'))).toBe(true);
+    // The badges are the ones that the person read, line by line.
+    await seen();
+    const badge = '![Version 1.0.0](https://img.shields.io/static/v1?label=version&message=1.0.0';
+    await expect(card.locator('.line-added')).toContainText([badge]);
+    expect(await readFile(join(root, 'README.md'), 'utf8')).not.toContain('![');
+    await card.locator('.showcase-badges').scrollIntoViewIfNeeded();
+    await picture('badges');
+    await card
+      .getByRole('button', { name: said('Write them in the README', 'Les écrire dans le README') })
+      .click();
+    await expect(card.locator('.showcase-badges')).toHaveCount(0);
+    expect(await readFile(join(root, 'README.md'), 'utf8')).toContain(`# Clinic\n\n${badge}`);
     git('add', '-A');
     git('commit', '-qm', 'docs: the card of the project');
     git('tag', 'v1.0.0');

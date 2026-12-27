@@ -14,6 +14,7 @@ export {
   specsOpen,
 } from './amendments.ts';
 export { asideOf, awaySince, type Meanwhile, meanwhileOf } from './away.ts';
+export { type BadgesSeen, badgesOf } from './badges.ts';
 export {
   type BatchSeen,
   type BatchToPlan,

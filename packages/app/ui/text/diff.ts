@@ -5,6 +5,9 @@ interface Said {
 /** One line of what a file would become. `skipped` stands for the lines around, that do not change. */
 export type Line = Said | { kind: 'skipped'; count: number };
 
+/** What a line begins with, for who does not see its color. */
+export const signs = { added: '+', removed: '−', same: ' ', skipped: ' ' } as const;
+
 /** The lines kept around a change, to know where it is. */
 const around = 3;
 /** Past it, two texts are not compared line by line: all of one goes, and all of the other comes. */

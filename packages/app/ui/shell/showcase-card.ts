@@ -1,10 +1,13 @@
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import type { Place, ShowcaseSeen } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Card, Chip } from '../kit/surfaces';
+import { linesOfChange, signs } from '../text/diff';
+import type { PlainKey } from '../text/en';
 import { T } from '../text/translator';
 import { drawn } from '../text/written';
 import { BRIDGE } from './preferences';
+import { refusalOf } from './requests';
 import { Workbench } from './workbench';
 
 /** The card of the project, as somebody who has never heard of it would see it, beside the gates that lead to it. */
@@ -59,6 +62,24 @@ import { Workbench } from './workbench';
       } @else {
         <p class="hint">{{ 'showcase.none' | t }}</p>
       }
+      @if (card()?.badges; as badges) {
+        <h2 class="overline">{{ 'showcase.badges' | t }}</h2>
+        <p class="hint">{{ 'showcase.badges.hint' | t }}</p>
+        <div class="starter-text showcase-badges" role="region" tabindex="0" [attr.aria-label]="drawn(badges.path)">
+          <p class="starter-name">{{ drawn(badges.path) }}</p>
+          @for (line of lines(); track $index) {
+            @if (line.kind === 'skipped') {
+              <p class="starter-name">{{ 'kit.skipped' | t: { count: line.count } }}</p>
+            } @else {
+              <p [class]="'line-' + line.kind">{{ signs[line.kind] }} {{ drawn(line.text) }}</p>
+            }
+          }
+        </div>
+        <button dpButton [disabled]="isWriting()" (click)="write(badges.print)">{{ 'showcase.badges.write' | t }}</button>
+      }
+      @if (refusal(); as refusal) {
+        <p class="failed" role="alert">{{ refusal | t }}</p>
+      }
     </dp-card>
   `,
 })
@@ -68,6 +89,14 @@ export class ShowcaseCard {
   readonly read = output<{ place: Place; box: string }>();
   protected readonly card = signal<ShowcaseSeen | undefined>(undefined);
   protected readonly drawn = drawn;
+  protected readonly signs = signs;
+  protected readonly isWriting = signal(false);
+  protected readonly refusal = signal<PlainKey | undefined>(undefined);
+  /** What the README would become, line by line. */
+  protected readonly lines = computed(() => {
+    const badges = this.card()?.badges;
+    return badges ? linesOfChange(badges.before, badges.after) : [];
+  });
   private readonly bridge = inject(BRIDGE);
   private readonly workbench = inject(Workbench);
   private reads = 0;
@@ -76,12 +105,27 @@ export class ShowcaseCard {
     effect(() => {
       this.path();
       this.card.set(undefined);
+      this.refusal.set(undefined);
     });
     effect(() => {
       const path = this.path();
       this.workbench.changesOf(path);
       untracked(() => this.load(path));
     });
+  }
+
+  /** What is written is what is on screen, or nothing. */
+  protected async write(print: string): Promise<void> {
+    const path = this.path();
+    this.isWriting.set(true);
+    this.refusal.set(undefined);
+    const outcome = await this.bridge.writeBadges(path, print).catch(() => 'broken' as const);
+    this.isWriting.set(false);
+    if (path !== this.path()) return;
+    this.refusal.set(
+      outcome === 'broken' ? 'ask.broken' : outcome === 'changed' ? 'sign.changed' : refusalOf(outcome),
+    );
+    await this.load(path);
   }
 
   private async load(path: string): Promise<void> {

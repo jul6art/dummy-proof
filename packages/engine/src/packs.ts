@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { adoptionOf } from './adoption.ts';
 import { agreementOf, commandsToAgree } from './agreements.ts';
+import type { Badges } from './badges.ts';
 import { type Channels, isChannel } from './channels.ts';
 import { adoptedBoxes, type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
@@ -56,6 +57,8 @@ export interface Pack {
   lookups: Lookups;
   /** The programs that can tell the person, away from this computer, that something waits for them. */
   channels: Channels;
+  /** The badges of a README that it knows. */
+  badges: Badges;
   /** Where its files are. */
   folder: string;
   /** The mark of all its files: changed, it is another pack, and the person takes it again. */
@@ -234,6 +237,16 @@ export async function readPack(asked: string): Promise<Pack> {
     }
     return given as unknown as Channels;
   };
+  const badgesHere = async (): Promise<Badges> => {
+    const given = Object((await readData(folder, 'badges.yaml'))?.badges) as Record<string, unknown>;
+    for (const [id, one] of Object.entries(given)) {
+      const { text, is, remote, file } = Object(one) as Record<string, unknown>;
+      checkTexts(text, `the badge ${checkName(id)}`);
+      if (!isPattern(is) || ![remote, file].every((part) => part === undefined || isPattern(part)))
+        throw damaged(`In the pack ${name}, the badge ${id} says how it is known, with patterns`);
+    }
+    return given as unknown as Badges;
+  };
   const files = await filesAt(folder, ['.']);
   const gates = files.flatMap((file) => /^gates\/([^/]+)\.yaml$/.exec(file)?.[1] ?? []);
   return {
@@ -251,6 +264,7 @@ export async function readPack(asked: string): Promise<Pack> {
     documents: await templatesOf((await readData(folder, 'documents.yaml'))?.files, 'the documents'),
     lookups: await lookupsHere(),
     channels: await channelsHere(),
+    badges: await badgesHere(),
     folder,
     print: printOf(await treeOf(folder, files)),
   };

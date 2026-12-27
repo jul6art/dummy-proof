@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { ShowcaseSeen } from '../../electron/api';
+import type { Outcome, ShowcaseSeen } from '../../electron/api';
 import { BRIDGE } from './preferences';
 import { ShowcaseCard } from './showcase-card';
 
@@ -23,6 +23,7 @@ async function show(first: ShowcaseSeen | undefined) {
   let tell = (_path: string) => {};
   const bridge = {
     showcase: vi.fn(async (_path: string) => now),
+    writeBadges: vi.fn(async (..._: unknown[]): Promise<Outcome> => 'kept'),
     listProjects: async () => [],
     onProject: (listener: (path: string) => void) => {
       tell = listener;
@@ -49,7 +50,7 @@ async function show(first: ShowcaseSeen | undefined) {
     await settle();
   };
   const chips = () => [...page.querySelectorAll('dp-chip')].map((one) => one.textContent?.trim());
-  return { change, chips, page, read, settle };
+  return { bridge, change, chips, page, read, settle };
 }
 
 describe('the card of the project', () => {
@@ -83,6 +84,32 @@ describe('the card of the project', () => {
     expect(chips()).toEqual(['1 thing it does']);
     // Before its stage, there is nothing to sign.
     expect(page.querySelector('button, img')).toBeNull();
+  });
+
+  it('has the badges of the README beside it, that are written as they were read', async () => {
+    const badges = {
+      path: 'README.md',
+      before: '# Clinic\n',
+      after: '# Clinic\n\n<b>One</b>\n',
+      print: 'print-1',
+    };
+    const { bridge, change, page, settle } = await show(card({ badges }));
+    expect(page.querySelector('.showcase-badges')?.textContent).toContain('+ <b>One</b>');
+    const button = () =>
+      [...page.querySelectorAll('button')].find(
+        (one) => one.textContent?.trim() === 'Write them in the README',
+      );
+    bridge.writeBadges.mockResolvedValueOnce('changed');
+    button()?.click();
+    await settle();
+    expect(bridge.writeBadges).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'print-1');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('It has changed since you opened it');
+    button()?.click();
+    await settle();
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    // The README has them.
+    await change(card());
+    expect(button()).toBeUndefined();
   });
 
   it('is read whole before it is marked as final, and can be read again', async () => {

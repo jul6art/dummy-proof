@@ -21,10 +21,10 @@ The project is made. What is left is to say what it is, for somebody who has nev
 3. Choose the number of the version with the person. `showcase.version` is the one that is tagged on the last commit, or null. When
    there has been none, propose `1.0.0`, or `0.1.0` when they say that it is a first try, with the tool `ask`.
 4. Write in `CHANGELOG.md` what is in this version, under its number and its date, for the people who use it. Keep what is there.
-5. Put the README up to date: what the project is, how it is installed and started, its badges, and the number of the version. A
-   badge that says a number says this one.
-6. Prove `showcase` and `showcase-images`, and tell the person that the card waits for them in the app: `showcase-read` is their
-   signature. What they want otherwise, write it, and prove again.
+5. Put the README up to date: what the project is, how it is installed and started, and the number of the version. Leave its
+   badges as they are: the app proposes them to the person beside the card, and writes the ones they agree to.
+6. Prove `showcase` and `showcase-images`, and tell the person that the card waits for them in the app, with the badges:
+   `showcase-read` is their signature. What they want otherwise, write it, and prove again.
 
 ## The version
 
