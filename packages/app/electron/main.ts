@@ -216,7 +216,8 @@ function serveProjects(
     async (path) => {
       // The project may be gone, or half written: what it costs then is of no stage.
       const state = await readState({ root: path, documents: 'repository' }).catch(() => undefined);
-      return state && { stage: state.stage, ...placeAtWork(state) };
+      const done = state?.batches.flatMap(({ id, status }) => (status === 'done' ? [id] : []));
+      return state && { stage: state.stage, ...placeAtWork(state), done: done ?? [] };
     },
     () => readCosts(costsPath()),
     (path) => windows.tell('all', 'project:gauged', path),

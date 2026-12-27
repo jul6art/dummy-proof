@@ -8,6 +8,8 @@ import { readJson, writeJson } from './files.ts';
 export interface Spot {
   stage: number;
   batch?: string;
+  /** The batches that are done then. One that was put aside, or opened again, is not. */
+  done?: string[];
 }
 
 /** What the stages and the batches of a project have cost, and what each conversation said last: the next one is counted from there. */
@@ -18,7 +20,9 @@ interface Spent {
   /** The setting that each of them was made with, or an empty text when it changed in the middle. */
   asked: Record<string, string>;
   /** Where the project was the last time: what is behind is over. */
-  last?: Spot;
+  last?: Omit<Spot, 'done'>;
+  /** The batches that were done then. */
+  done: string[];
 }
 
 const stageMark = (stage: number) => `stage ${stage}`;
@@ -101,6 +105,7 @@ export class Gauges {
             batches: amountsIn(one?.batches),
             asked: textsIn(one?.asked),
             ...(last ? { last } : {}),
+            done: Array.isArray(one?.done) ? one.done.filter((id) => typeof id === 'string') : [],
           },
         ];
       }),
@@ -127,7 +132,7 @@ export class Gauges {
    * from its start to its end.
    */
   measured(): Measured {
-    const all = Object.values(this.spent).map(({ stages, batches, asked, last }) => {
+    const all = Object.values(this.spent).map(({ stages, batches, asked, last, done }) => {
       const isBehind = (stage: number) => last !== undefined && last.stage > stage;
       const of = (numbers: number[], choice: string) =>
         numbers.flatMap((one) => {
@@ -139,7 +144,7 @@ export class Gauges {
         proposals: isBehind(2) ? [3, 4, 5].flatMap((n) => of([2], String(n)).map((cost) => cost / n)) : [],
         batches: (depth: string) =>
           Object.entries(batches).flatMap(([id, cost]) =>
-            asked[batchMark(id)] === depth && (isBehind(4) || last?.batch !== id) ? [cost] : [],
+            asked[batchMark(id)] === depth && done.includes(id) ? [cost] : [],
           ),
         withDrafters: of([1, 3], 'true'),
         alone: of([1, 3], 'false'),
@@ -196,7 +201,7 @@ export class Gauges {
    */
   private async count(path: string, { session, cost }: Gauge): Promise<void> {
     if (cost === undefined) return;
-    const { sessions = {}, stages = {}, batches = {}, asked = {}, last } = this.spent[path] ?? {};
+    const { sessions = {}, stages = {}, batches = {}, asked = {}, last, done = [] } = this.spent[path] ?? {};
     const { [session]: before, ...others } = sessions;
     if (cost === before && this.spent[path]) return;
     const spot = before !== undefined && cost >= before ? await this.spotOf(path) : undefined;
@@ -210,6 +215,7 @@ export class Gauges {
         batches,
         asked,
         ...(last ? { last } : {}),
+        done,
         ...more,
         sessions: { ...Object.fromEntries(kept), [session]: cost },
       },
@@ -222,7 +228,7 @@ export class Gauges {
     spot: Spot,
     cost: number,
   ): Omit<Spent, 'sessions'> {
-    const { stage, batch } = spot;
+    const { stage, batch, done = [] } = spot;
     const [mark, choice] = askedAt(spot, this.costs()) ?? [];
     const before = mark === undefined ? undefined : asked[mark];
     return {
@@ -233,7 +239,8 @@ export class Gauges {
         mark === undefined || choice === undefined
           ? asked
           : { ...asked, [mark]: this.isNew(stages, batches, spot) || before === choice ? choice : '' },
-      last: spot,
+      last: { stage, ...(batch === undefined ? {} : { batch }) },
+      done,
     };
   }
 

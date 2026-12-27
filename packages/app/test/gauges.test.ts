@@ -21,9 +21,15 @@ function place() {
   onTestFinished(() => rmSync(data, { recursive: true, force: true }));
   const project = join(data, 'clinic');
   mkdirSync(project);
-  const at: { stage: number | undefined; batch?: string; costs: Costs } = { stage: 2, costs: usualCosts };
+  const at: { stage: number | undefined; batch?: string; done: string[]; costs: Costs } = {
+    stage: 2,
+    done: [],
+    costs: usualCosts,
+  };
   const spot = async (): Promise<Spot | undefined> =>
-    at.stage === undefined ? undefined : { stage: at.stage, ...(at.batch ? { batch: at.batch } : {}) };
+    at.stage === undefined
+      ? undefined
+      : { stage: at.stage, ...(at.batch ? { batch: at.batch } : {}), done: at.done };
   const told = vi.fn();
   const files = { folder: join(data, 'gauges'), file: join(data, 'spent.json') };
   const open = () => new Gauges(files, spot, () => at.costs, told);
@@ -115,6 +121,7 @@ it('keeps what each stage and each batch has cost, in the data of the app only',
   at.batch = 'slots';
   await cost(5);
   at.batch = 'booking';
+  at.done = ['slots'];
   await cost(7);
   await cost(7.5);
   await vi.waitFor(() => expect(gauges.of(project).stages).toEqual({ 2: 3, 4: 3.5 }), soon);
@@ -128,6 +135,25 @@ it('keeps what each stage and each batch has cost, in the data of the app only',
     proposal: { amount: 1, projects: 1 },
     depths: { standard: { amount: 1, projects: 1 } },
   });
+});
+
+it('counts a batch once it is done, and not one that was put aside or opened again', async () => {
+  const { gauges, project, cost, at } = place();
+  Object.assign(at, { stage: 4, batch: 'slots' });
+  gauges.start(project);
+  await cost(1);
+  await cost(2);
+  // Its question waits for the person, and another one takes its place.
+  at.batch = 'notes';
+  await cost(12);
+  expect(gauges.measured()).toEqual({ depths: {} });
+  Object.assign(at, { batch: 'booking', done: ['notes'] });
+  await cost(15);
+  expect(gauges.measured()).toEqual({ depths: { standard: { amount: 10, projects: 1 } } });
+  // A decision opens it again: what it costs is not known any more.
+  Object.assign(at, { batch: 'notes', done: ['booking'] });
+  await cost(16);
+  expect(gauges.measured()).toEqual({ depths: { standard: { amount: 3, projects: 1 } } });
 });
 
 it('says nothing of what is not over, or was made with two choices', async () => {
@@ -163,7 +189,7 @@ it('says nothing of what an app of before had counted, that kept no choice', asy
 
 it('is the average of the projects, each one counted once', () => {
   const { open, files } = place();
-  const over = { sessions: {}, last: { stage: 5 } };
+  const over = { sessions: {}, last: { stage: 5 }, done: ['one', 'two'] };
   writeFileSync(
     files.file,
     JSON.stringify({
