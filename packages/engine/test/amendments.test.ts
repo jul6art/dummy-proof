@@ -683,6 +683,8 @@ describe('the specs', () => {
     await accept(project);
     const day = specs.replace('A day is a date.', 'A day has a zone.').replace('From 8', 'From 9');
     expect(await writes(project, day)).toBeUndefined();
+    // Whoever applies the change could know which lines it is about: from here, nobody can say which section they are of.
+    expect(await refusalToWrite(project, path, async () => undefined)).toContain('Nobody can say from here');
     const zones = '## Zones\n\nOne for each clinic.\n\n### Their names\n\nThe ones of the calendar.\n';
     expect(await writes(project, `${day}\n${zones}`)).toBeUndefined();
     // A new one goes beside the others. Under one of them, it would be a part of what the change does not name.

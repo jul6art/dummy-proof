@@ -190,7 +190,11 @@ export async function refusalToWrite(
   const open = stage > 2 && isOne(name, specs) ? await specsOpen(root) : undefined;
   if (open) {
     const text = await after?.();
-    const [first] = text === undefined ? [] : open.outside(text);
+    if (text === undefined) {
+      const way = 'Change lines that are in it once, and give them as they are, spaces included.';
+      return refusal(`Nobody can say from here what "${name}" would hold after this.`, stage, allowed, way);
+    }
+    const [first] = open.outside(text);
     if (first === undefined) return undefined;
     const why = `The change of decision names these sections of "${name}": ${open.sections.join(', ')}. This is another one: `;
     const way = 'What else has to change there is for another decision record.';
