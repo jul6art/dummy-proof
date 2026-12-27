@@ -3,6 +3,7 @@ import manifest from '../package.json' with { type: 'json' };
 /** The version of the engine. */
 export const engineVersion: string = manifest.version;
 
+export { type Adoption, adoptionOf, codeIn, licenseThere } from './adoption.ts';
 export {
   type Amendment,
   amendmentsOf,
@@ -203,6 +204,7 @@ export {
 } from './stages.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
 export { leftForAgent, refusalToStop, strayed } from './stop.ts';
+export { askForThere, type There, thereLeft } from './there.ts';
 export { besideOf, type Doing, doingOf, hasTalked, type Turn, turnOf } from './turn.ts';
 export { type Repository, type Where, whereOf } from './where.ts';
 export { type Work, workOf } from './work.ts';

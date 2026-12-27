@@ -327,6 +327,30 @@ describe('the line under a box', () => {
     expect(await said('green', { at: hour(14, 19) })).toBe('tests: 3, green at 2:19 PM');
   });
 
+  it('says that a batch describes the code that was there, and when it has changed it', async () => {
+    const expected = { type: 'acceptance', holds: 'there' } as const;
+    const said = async (more: Partial<Last> | undefined, status: 'ticked' | 'empty') => {
+      const last = more && proof({ expected, count: count(3), ...more });
+      const { text } = summaryOf(
+        box({ status, expects: expected, ...(last ? { last } : {}) }),
+        now,
+        await translator('en'),
+      );
+      TestBed.resetTestingModule();
+      return text.replace(/\s/g, ' ');
+    };
+    expect(await said(undefined, 'empty')).toBe(
+      'waiting for the code that was there to be described, and not changed',
+    );
+    const at = new Date(2026, 11, 26, 14, 2).toISOString();
+    expect(await said({ at }, 'ticked')).toContain(
+      'nothing of the code that was there has changed, checked at 2:02 PM',
+    );
+    expect(await said({ passed: false, reason: 'code-changed', files: ['src/a.js'] }, 'empty')).toContain(
+      'this batch describes the code that was there, and has changed: src/a.js',
+    );
+  });
+
   it('says what the review found, and what is still open', async () => {
     const said = async (more: Partial<Last>, status: 'ticked' | 'empty' = 'ticked') => {
       const last = proof({ expected: { type: 'review' }, ...more });
@@ -396,6 +420,7 @@ describe('the line under a box', () => {
       'points-not-tested': true,
       'not-seen': true,
       'green-tests': true,
+      'code-changed': true,
       'not-accepted': true,
       'not-reviewed': true,
       'open-findings': true,

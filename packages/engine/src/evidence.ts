@@ -14,7 +14,7 @@ import {
   recordsOf,
   statusLine,
 } from './breakdown.ts';
-import { changedNames, whyNotWritten } from './changes.ts';
+import { changedNames, codeChangedIn, whyNotWritten } from './changes.ts';
 import { fileOf, readChecklist } from './checklist.ts';
 import { commitOf, notCommitted, saysVersion, startedFrom, versionOf } from './commits.ts';
 import { pointsOf, toPlan, untested } from './corrections.ts';
@@ -35,9 +35,9 @@ import {
   brandFolder,
   brandFrom,
   imagesOf,
+  isEnough,
   isOfBrand,
   keptFolder,
-  least,
   type MockupElement,
   mockupsOf,
 } from './mockups.ts';
@@ -120,6 +120,8 @@ const reasons = [
   'not-seen',
   /** These batches have tests that pass before their code is there. */
   'green-tests',
+  /** The batch describes the code that was there, and has changed these files of it. */
+  'code-changed',
   /** The review has not read the code as it is. */
   'not-reviewed',
   /** What the review found is not closed. */
@@ -704,7 +706,7 @@ const mockups: Read<'mockups'> = async (root, { holds: what }) => {
   const named = (some: MockupElement[]) => some.map(({ name }) => name);
   if (all.isNothing) return { elements: [] };
   if (all.elements.length === 0) return { reason: 'no-ruling' };
-  const few = all.elements.filter(({ proposals }) => proposals.length < least);
+  const few = all.elements.filter((one) => !isEnough(one));
   if (what === 'proposals')
     return few.length > 0
       ? { reason: 'not-enough', elements: named(few) }
@@ -794,12 +796,22 @@ const countOf = (its: TestSeen[]): Count => ({
   skipped: its.filter(({ outcome }) => outcome === 'skipped').length,
 });
 
+/** Whether the batch left the code as it was. Its tests run for another box: this one says what they describe. */
+async function untouchedBy(root: string, batch: string, installs?: string[]): Promise<Evidence> {
+  const changed = await codeChangedIn(root, batch, installs);
+  if (!changed) return { reason: 'no-repository', batches: [batch] };
+  return changed.length > 0
+    ? { reason: 'code-changed', files: changed.slice(0, 5), batches: [batch] }
+    : { batches: [batch] };
+}
+
 /** The whole suite runs, as it always does, and the tests of the batch are read in its report. */
-const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes }, context) => {
+const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes, installs }, context) => {
   const batch = (await breakdownOf({ root })).find(({ id }) => id === context.batch);
   if (!batch) return { reason: 'not-planned' };
   const batches = [batch.id];
   if (batch.tests.length === 0) return { reason: 'no-acceptance-test', batches };
+  if (what === 'there') return untouchedBy(root, batch.id, installs);
   // Seen red, they stay so as long as they are the same. Green, they are for the code as it is.
   const own = what === 'red' ? { tree: await printOfTests(root, [batch]) } : {};
   const { evidence, written } = await reportOf(root, minutes === undefined ? {} : { minutes }, context);
@@ -1048,6 +1060,10 @@ async function hasChanged(
   if (expected.type === 'acceptance' && expected.holds === 'red') {
     const some = (await breakdownOf({ root })).filter(({ id }) => batches.includes(id));
     return some.length === 0 || tree !== (await printOfTests(root, some));
+  }
+  if (expected.type === 'acceptance' && expected.holds === 'there') {
+    const [batch = ''] = batches;
+    return 'reason' in (await acceptance(root, expected, { batch } as Context));
   }
   if (expected.type === 'screens') {
     const [batch = ''] = batches;

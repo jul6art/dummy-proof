@@ -80,6 +80,11 @@ const pictureIn = (svg: string, padding = 0, ground = 'transparent'): string =>
   `${ground}}img{display:block;box-sizing:border-box;width:100vw;height:100vh;padding:${padding}%;object-fit:contain}` +
   `</style><img alt="" src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}">`;
 
+/** A screen that the app took, from its top. */
+const screenIn = (image: Buffer): string =>
+  '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden}img{display:block;width:100vw}</style>' +
+  `<img alt="" src="data:image/png;base64,${image.toString('base64')}">`;
+
 /** A proposal in a theme, as the app draws it. Nothing when its file is gone. */
 export async function pageOf(
   { root }: Pick<Project, 'root'>,
@@ -87,6 +92,10 @@ export async function pageOf(
   theme: 'light' | 'dark',
 ): Promise<Page | undefined> {
   const path = files[theme];
+  if (path?.endsWith('.png')) {
+    const image = await readFile(await inside(root, path)).catch(() => undefined);
+    return image && { html: screenIn(image), width, height, density: 2, isClear: false };
+  }
   const text = path && (await read(root, path));
   if (!path || !text) return undefined;
   const isPicture = path.endsWith('.svg');

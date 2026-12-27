@@ -116,6 +116,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - an away mode: say that you leave, and the agent goes on with the batches that do not need your answer. Your phone
   can tell you that something waits, through a channel that a pack of yours brings. The name of the project and one
   sentence leave your computer, and nothing of what is asked;
+- a project that already has code can be taken on: its code stays as it is, the stages are filled from what is
+  there, the app takes its screens, and the delivery record says apart what was there before and was never proven;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
 
 ## Roadmap
@@ -127,7 +129,6 @@ the eight stages, gates and proof, the delivery record. What follows it is alrea
 - logos from an image provider of yours, next to the ones the agent draws;
 - packs for a stack, starting with web TypeScript, and more optional gates;
 - a measured go-live, and a showcase card you can publish;
-- taking on a project that already has code;
 - signed updates.
 
 Nothing on this list is in the first release. It is here so that you know what the first release

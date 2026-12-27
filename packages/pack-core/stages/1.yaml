@@ -23,6 +23,11 @@ boxes:
       en: You decided the stack, and each of your answers is in the specs
       fr: Vous avez tranché la stack, et chacune de vos réponses est dans les specs
     expects: { type: rulings, in: [docs/specs.md], about: stack }
+    adopted:
+      label:
+        en: You confirmed the stack that is there, and each of your answers is in the specs
+        fr: Vous avez confirmé la stack en place, et chacune de vos réponses est dans les specs
+      expects: { type: rulings, in: [docs/specs.md], about: stack }
   - id: stack-fields
     label:
       en: The identity sheet says where the code goes, how it runs and how it is tested

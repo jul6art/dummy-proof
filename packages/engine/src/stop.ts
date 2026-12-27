@@ -12,6 +12,7 @@ import type { Project } from './project.ts';
 import { isOfRecord, type Pending, pendingOf, untold } from './questions.ts';
 import { settle } from './settle.ts';
 import { placeAtWork, readState, type State, writeState } from './state.ts';
+import { thereLeft } from './there.ts';
 import { isUnder } from './tree.ts';
 
 /** After so many refusals in a row, one more would change nothing: the person is needed. */
@@ -78,6 +79,7 @@ async function leftIn(
   const isInSheet = await isInTheirSheet(project, boxes);
   // The app is about to take them.
   const isTaking = (await screensLeft(project)) !== undefined;
+  const isTakingThere = (await thereLeft(project)).some(({ failed }) => !failed);
   const isForIt = ({ id, expects }: BoxSeen) =>
     !theirs.includes(id) &&
     !isOfRecord(expects) &&
@@ -85,7 +87,8 @@ async function leftIn(
     // The app looks them up.
     expects.type !== 'lookups' &&
     (isNothing || !isMade(expects)) &&
-    !(isTaking && expects.type === 'screens');
+    !(isTaking && expects.type === 'screens') &&
+    !(isTakingThere && expects.type === 'mockups');
   const missing = boxes.filter(
     (one) => one.status === 'empty' && isForIt(one) && waitsFor(boxes, one).every(isForIt),
   );

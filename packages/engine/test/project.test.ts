@@ -440,6 +440,12 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'gaugeFile',
       'gaugeIn',
       'keepGauge',
+      'adoptionOf',
+      'askForThere',
+      'codeIn',
+      'licenseThere',
+      'takeThere',
+      'thereLeft',
     ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),

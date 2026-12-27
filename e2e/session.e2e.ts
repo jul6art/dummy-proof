@@ -105,7 +105,7 @@ async function kickoff(name: string): Promise<EngineProject> {
 }
 
 /** One the app knows, at the stage of its specs, with the checklist of the pack and the brief of the person. */
-async function planning(root: string): Promise<void> {
+async function planning(root: string, adopts = false): Promise<void> {
   const { stages } = await readPack(join(appFolder, '../pack-core'));
   await mkdir(join(root, 'docs'), { recursive: true });
   await mkdir(data(), { recursive: true });
@@ -115,7 +115,7 @@ async function planning(root: string): Promise<void> {
     join(root, 'docs/history.md'),
     '# The brief\n\nA booking tool for clinics, without a phone.\n',
   );
-  await createProject(root, { documents: 'repository', checklist: stages[1] ?? [] });
+  await createProject(root, { documents: 'repository', checklist: stages[1] ?? [], adopts });
   const file = (name: string) => join(root, '.dummy-proof', name);
   const move = async (from: string, to: string, before: string, after: string) =>
     writeFile(file(to), (await readFile(file(from), 'utf8')).replace(before, after));
@@ -124,8 +124,8 @@ async function planning(root: string): Promise<void> {
 }
 
 /** The same project one stage further, with the checklist of the mockups. */
-async function mocking(root: string): Promise<void> {
-  await planning(root);
+async function mocking(root: string, adopts = false): Promise<void> {
+  await planning(root, adopts);
   const { stages } = await readPack(join(appFolder, '../pack-core'));
   const other = `${root}-gate`;
   await mkdir(other);
@@ -1990,6 +1990,85 @@ for (const [theme, language] of [
       panel.getByText(said('nothing to draw, you decided it', "rien à dessiner, vous l'avez décidé")),
     ).toHaveCount(5);
     await window.screenshot({ path: test.info().outputPath(`nothing-drawn-${theme}.png`), scale: 'css' });
+    await quit(app);
+  });
+
+  test(`the screens that a project had are taken by the app, and kept as they are: ${theme}`, async () => {
+    test.slow();
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    await mkdir(root, { recursive: true });
+    await writeFile(join(root, 'agenda.js'), 'export {};\n');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+    git('init', '-q');
+    git('add', '-A');
+    git('-c', 'user.name=a', '-c', 'user.email=a@example.org', 'commit', '-qm', 'Before');
+    await mocking(root, true);
+    const { address } = await product();
+    await fillIdentity(await openProject(root), { localAddress: [address], themes: ['light', 'dark'] });
+    const app = await launch(data(), {
+      settings: { theme, language },
+      network: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = async (step: object) => {
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    const list = {
+      text: said('Which screens?', 'Quels écrans ?'),
+      options: ['home page', 'none'],
+      recommended: 'home page',
+      why: said('It is there today', "Il existe aujourd'hui"),
+      about: 'mockups',
+    };
+    await act({ call: 'ask', input: { questions: [list] } });
+    const banner = window.locator('.banner');
+    await banner.getByRole('button', { name: said('Answer', 'Répondre') }).click();
+    const questions = window.locator('dp-questions-page');
+    await questions.getByRole('radio', { name: /^home page/ }).check();
+    await questions
+      .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
+      .click();
+    await expect(questions).toBeHidden();
+    const titleOf = (device: string) =>
+      device === 'phone' ? said('On a phone', 'Au téléphone') : said('On a computer', "À l'ordinateur");
+    const asIs = (device: string) => ({ element: 'home-page', title: titleOf(device), device });
+    await act({
+      call: 'mockup_there',
+      input: { ...asIs('desktop'), address: 'https://example.com/' },
+    });
+    await expect(screen(window)).toContainText('and nothing else');
+    for (const device of ['desktop', 'phone'])
+      await act({ call: 'mockup_there', input: { ...asIs(device), address: `${address}/` } });
+    for (const box of ['elements', 'themes']) await act({ call: 'prove', input: { box } });
+    await act({ event: 'UserPromptSubmit', with: { prompt: 'Go on' } });
+    await act({ event: 'Stop' });
+
+    // Nothing more from the agent: the app takes them, and the box of the proposals is proven by that.
+    await expect(banner).toContainText(
+      said('Waiting for you: 1 choice of mockup', 'Vous attend : 1 maquette à choisir'),
+      { timeout: 30_000 },
+    );
+    await banner.getByRole('button', { name: said('See the proposals', 'Voir les propositions') }).click();
+    const choosing = window.locator('dp-mockups-page');
+    await expect(
+      choosing.getByText(said('as it is today', "tel qu'aujourd'hui"), { exact: true }),
+    ).toHaveCount(2);
+    const large = choosing.locator('.choosing-view img');
+    const width = () => large.evaluate((image: HTMLImageElement) => image.naturalWidth);
+    await expect.poll(width, { timeout: 15_000 }).toBe(2880);
+    await window.screenshot({ path: test.info().outputPath(`there-${theme}.png`), scale: 'css' });
+    for (const box of await choosing.getByRole('checkbox').all()) await box.check();
+    await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
+    await expect(choosing).toBeHidden({ timeout: 15_000 });
+    const kept = await readdir(join(root, '.dummy-proof/mockups/kept'));
+    expect(kept.filter((name) => name.endsWith('.png'))).toHaveLength(4);
     await quit(app);
   });
 

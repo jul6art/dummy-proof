@@ -7,13 +7,19 @@ boxes:
       type: acceptance
       holds: red
       # What is around the code, and that the tests need to run: it can be written before.
-      installs:
+      installs: &around
         - "{,**/}*.{json,jsonc,json5,yaml,yml,toml,ini,cfg,conf,lock,xml,dist,properties,gradle,kts,sln,csproj,mod,sum}"
         - "{,**/}.*"
         - "{,packages/*/,apps/*/}*.{config,conf,setup}.*"
         - "{,packages/*/,apps/*/}{setup,conftest,manage}.py"
         - "{,packages/*/,apps/*/}{mix.exs,build.sbt,Package.swift,gradlew,gradlew.bat,mvnw,mvnw.cmd,Pipfile}"
         - "{,**/}{Makefile,Dockerfile,Gemfile,Rakefile,Procfile,Justfile,Taskfile,CMakeLists.txt,requirements*.txt}"
+    # The foundation of a project that had code: its tests say what that code does, and are green at once.
+    adopted:
+      label:
+        en: The batch describes what was there, and changed none of its code
+        fr: Le lot décrit ce qui existait, et n'a rien changé à son code
+      expects: { type: acceptance, holds: there, installs: *around }
   - id: acceptance-tests
     label:
       en: The acceptance tests of the batch are green

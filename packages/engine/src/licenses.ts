@@ -33,6 +33,19 @@ export function isSigned(text: string, blank: string): boolean {
   return text.startsWith(before) && text.endsWith(after) && /^\d{4} [^<>\n]+$/.test(name);
 }
 
+/** Which license a text is, by its own words. */
+export function licenseNamed(text: string): License {
+  const start = text.slice(0, 2_000).replace(/\s+/g, ' ');
+  if (/GNU AFFERO GENERAL PUBLIC LICENSE Version 3/i.test(start)) return 'AGPL-3.0';
+  if (/GNU GENERAL PUBLIC LICENSE Version 3/i.test(start)) return 'GPL-3.0';
+  if (/Apache License,? Version 2\.0/i.test(start)) return 'Apache-2.0';
+  if (/Mozilla Public License,? Version 2\.0/i.test(start)) return 'MPL-2.0';
+  return /Permission is hereby granted, free of charge, to any person obtaining a copy/i.test(start) &&
+    /to use, copy, modify, merge, publish, distribute, sublicense/i.test(start)
+    ? 'MIT'
+    : 'own';
+}
+
 const names = (list: string | undefined): string[] | undefined => list?.split('\0').filter(Boolean);
 
 /**

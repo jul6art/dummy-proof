@@ -24,6 +24,12 @@ export const fr: Catalogue = {
   'launch.folder': 'Choisir le dépôt',
   'launch.copy':
     "« {name} » a été conduit par Dummy-Proof sur un autre ordinateur, et son état comme ses documents sont restés hors de git : cette copie ne les a pas. Rapportez-en les dossiers .dummy-proof et docs pour continuer, ou recommencez ici, depuis l'accueil.",
+  'launch.there': '« {name} » a déjà du code : {count} fichiers',
+  'launch.there.what':
+    "Adoptez-le : son code reste tel quel, et les huit étapes se remplissent à partir de ce qui existe, puis de ce que vous en voulez. Ce qui existait avant n'est jamais dit prouvé. Pour une autre idée, choisissez un dossier neuf.",
+  'launch.adopt': 'Adopter ce projet',
+  'launch.adopt.say': 'Dites plus haut ce que vous en voulez, ou joignez un brief.',
+  'launch.elsewhere': 'Choisir un autre dossier',
   'launch.line':
     "Dans ses sessions ici, la ligne d'état de l'agent est celle de Dummy-Proof. La vôtre se remet dans les réglages, onglet Coûts.",
   'launch.enter': 'Entrée pour démarrer',
@@ -702,7 +708,9 @@ export const fr: Catalogue = {
   'expects.breakdown.batches': 'attend les lots',
   'expects.breakdown.records': "attend l'ADR de chaque lot",
   'expects.acceptance.red': 'attend de voir ses tests rouges, avant le code',
+  'expects.acceptance.there': 'attend que le code existant soit décrit, sans être changé',
   'expects.acceptance.green': 'attend ses tests, tous verts',
+  'proof.acceptance.there': "rien du code existant n'a changé, vérifié à {at}",
   'proof.acceptance.red': 'tests : {tests}, rouges à {red}',
   'proof.acceptance.green': 'tests : {tests}, rouges à {red}, verts à {green}',
   'proof.acceptance.green.only': 'tests : {tests}, verts à {green}',
@@ -738,6 +746,7 @@ export const fr: Catalogue = {
   'reason.no-acceptance-test': 'aucun fichier de tests pour : {batches}',
   'reason.not-seen': 'le lanceur saute des tests, ou ne les voit pas, pour : {batches}',
   'reason.green-tests': 'des tests qui passent avant tout code, pour : {batches}',
+  'reason.code-changed': 'ce lot décrit le code existant, et a changé : {files}',
   'reason.not-accepted.one': '1 ADR à accepter',
   'reason.not-accepted': '{count} ADR à accepter',
   'ask.records.one': '1 ADR à accepter',
@@ -853,6 +862,7 @@ export const fr: Catalogue = {
   'choose.proposals': '{count} propositions',
   'choose.kept': '{count} retenues',
   'choose.waits': 'à choisir',
+  'choose.there': "tel qu'aujourd'hui",
   'choose.keep': 'Retenir {title}',
   'choose.show': 'Voir {title}',
   'choose.theme': 'Thème des propositions',

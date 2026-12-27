@@ -14,6 +14,11 @@ boxes:
       en: Each one has three proposals or more
       fr: Chacun a au moins trois propositions
     expects: { type: mockups, holds: proposals }
+    adopted:
+      label:
+        en: Each one has the screen that is there, or three proposals or more
+        fr: Chacun a l'écran qui existe, ou au moins trois propositions
+      expects: { type: mockups, holds: proposals }
   - id: choices
     label:
       en: You kept at least one proposal for each

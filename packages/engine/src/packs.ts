@@ -2,9 +2,10 @@ import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { adoptionOf } from './adoption.ts';
 import { agreementOf, commandsToAgree } from './agreements.ts';
 import { type Channels, isChannel } from './channels.ts';
-import { type BoxTemplate, instantiate } from './checklist.ts';
+import { adoptedBoxes, type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Expected, isPattern, longestRun } from './expected.ts';
 import { read } from './files.ts';
@@ -106,7 +107,13 @@ export async function readPack(asked: string): Promise<Pack> {
     const boxes = instantiate(given as BoxTemplate[], `${path} of the pack ${name}`);
     for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
     return boxes.map(({ status: _, ...box }, i) => {
-      const { when } = (given as BoxTemplate[])[i] ?? {};
+      const { when, adopted } = (given as BoxTemplate[])[i] ?? {};
+      if (adopted !== undefined) {
+        const [its] = instantiate([{ ...adopted, id: box.id }], path);
+        const { label, expects } = its as BoxTemplate;
+        checkTexts(label, `the box ${box.id} of a project with code`);
+        Object.assign(box, { adopted: { label, expects } });
+      }
       if (when === undefined) return box;
       const said = Object.entries(Object(when) as object);
       if (said.length === 0 || !said.every(([name, value]) => isField(name) && fieldTakes(name, value)))
@@ -304,8 +311,13 @@ function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemp
     if (!known) all.push(box);
     else if (isAsStrong(known.expects, box.expects)) {
       // Which projects it is for stays what it was: for fewer of them, it would ask for less.
-      const { when: _, ...rest } = box;
-      all[at] = { ...rest, label: known.label, ...(known.when ? { when: known.when } : {}) };
+      const { when: _, adopted: __, ...rest } = box;
+      all[at] = {
+        ...rest,
+        label: known.label,
+        ...(known.when ? { when: known.when } : {}),
+        ...(known.adopted ? { adopted: known.adopted } : {}),
+      };
     } else
       throw new EngineError(
         'weaker',
@@ -411,9 +423,12 @@ export async function packsOf(project: Project, sources: PackSources): Promise<P
   const { stages, batch } = compose(packs, wanted);
   const isFor = ({ when = {} }: BoxTemplate) =>
     Object.entries(when).every(([name, value]) => usualIn(sheet, name as IdentityField) === value);
+  const isAdopted = (await adoptionOf(project)) !== undefined;
+  const its = (boxes: BoxTemplate[]) => boxes.filter(isFor);
   return {
-    stages: stages.map((boxes) => boxes.filter(isFor)),
-    batch: batch.filter(isFor),
+    stages: stages.map((boxes) => (isAdopted ? adoptedBoxes(its(boxes)) : its(boxes))),
+    // Only its foundation is another one: which batch starts is not known here.
+    batch: its(batch),
     packs,
     ...(waiting ? { waiting } : {}),
   };

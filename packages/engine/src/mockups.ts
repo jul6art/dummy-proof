@@ -12,7 +12,7 @@ import { personFile } from './words.ts';
 export const mockupsFolder = '.dummy-proof/mockups';
 /** The images of what the person kept. */
 export const keptFolder: string = `${mockupsFolder}/kept`;
-const proposed = `${mockupsFolder}/proposals.jsonl`;
+export const proposed: string = `${mockupsFolder}/proposals.jsonl`;
 
 /** Fewer than that is not a choice. */
 export const least = 3;
@@ -29,9 +29,15 @@ export interface Proposal {
   height: number;
   /** The file of each theme of the project. A picture can be the same one in both. */
   files: Partial<Record<Theme, string>>;
+  /** The address of the screen that was there already, that the app took. Its files are images. */
+  there?: string;
   /** The mark of these files as they are now. */
   print: string;
 }
+
+/** Whether there is enough to choose from. A screen that is there already can stay as it is: it is enough by itself. */
+export const isEnough = ({ proposals }: Pick<MockupElement, 'proposals'>): boolean =>
+  proposals.length >= least || proposals.some(({ there }) => there !== undefined);
 
 /** What the person listed to be drawn: a logo, a screen, an email. */
 export interface MockupElement {
@@ -143,7 +149,7 @@ export async function mockupsOf(project: Pick<Project, 'root'>): Promise<Mockups
       proposals: its,
       kept,
       ...(remark ? { remark } : {}),
-      isToChoose: its.length >= least && (!isSeen || (kept.length === 0 && !remark)),
+      isToChoose: isEnough({ proposals: its }) && (!isSeen || (kept.length === 0 && !remark)),
     };
   });
   return {

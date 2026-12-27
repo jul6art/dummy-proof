@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -207,6 +208,53 @@ test('the folder of a project opens it, and a copy without its state says what i
   await expect(window.getByRole('heading', { name: 'Atlas' })).toBeVisible();
   await quit(app);
 });
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`a project that has code is taken on when the person says so, and its code stays: ${theme}`, async () => {
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const folder = test.info().outputPath('work', 'Corner shop');
+    await mkdir(join(folder, 'src'), { recursive: true });
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.org', ...args], {
+        cwd: folder,
+        encoding: 'utf8',
+      });
+    git('init', '-q');
+    await writeFile(join(folder, 'README.md'), '# Corner shop\n');
+    for (const name of ['cart', 'orders', 'stock'])
+      await writeFile(join(folder, `src/${name}.js`), `export const ${name} = [];\n`);
+    git('add', '-A');
+    git('commit', '-qm', 'Sell');
+    const commit = git('rev-parse', 'HEAD').trim();
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await answerPickers(app, [folder]);
+    const field = window.getByRole('textbox', { name: said('Your idea', 'Votre idée') });
+    await field.fill(said('A page for the returns', 'Une page pour les retours'));
+    // The folder is chosen by the key that starts: what it holds asks for an answer first.
+    await field.press('Enter');
+    const there = window.getByRole('region', {
+      name: said('“Corner shop” already has code: 3 files', '« Corner shop » a déjà du code : 3 fichiers'),
+    });
+    await expect(there).toBeVisible();
+    const adopt = there.getByRole('button', { name: said('Take on this project', 'Adopter ce projet') });
+    await expect(adopt).toBeFocused();
+    await window.screenshot({ path: test.info().outputPath(`adopt-${theme}.png`), scale: 'css' });
+    expect(existsSync(join(folder, '.dummy-proof'))).toBe(false);
+    await window.keyboard.press('Enter');
+    await expect(window.getByRole('heading', { name: 'Corner shop', exact: true })).toBeVisible();
+    const person = await readFile(join(folder, '.dummy-proof/person.jsonl'), 'utf8');
+    expect(JSON.parse(person.split('\n')[0] ?? '')).toMatchObject({ act: 'adopt', commit, files: 3 });
+    expect((await gateOf(await openProject(folder), { stage: 0 })).open).toBe(false);
+    // Nothing of theirs has changed.
+    expect(git('diff', '--stat', 'HEAD')).toBe('');
+    await quit(app);
+  });
+}
 
 test('with a folder chosen, starting does not ask again', async () => {
   const folder = test.info().outputPath('work', 'New thing');

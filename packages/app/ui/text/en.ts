@@ -22,6 +22,12 @@ export const en = {
   'launch.folder': 'Choose the repository',
   'launch.copy':
     '“{name}” was led by Dummy-Proof on another computer, and its state and documents were kept out of git: this copy does not have them. Bring the folders .dummy-proof and docs from there to go on, or start again here, from the kickoff.',
+  'launch.there': '“{name}” already has code: {count} files',
+  'launch.there.what':
+    'Take it on: its code stays as it is, and the eight stages are filled from what is there, then from what you want of it. What was there before is never said to be proven. For another idea, choose a new folder.',
+  'launch.adopt': 'Take on this project',
+  'launch.adopt.say': 'Say above what you want of it, or attach a brief.',
+  'launch.elsewhere': 'Choose another folder',
   'launch.line':
     'In its sessions here, the status line of the agent is the one of Dummy-Proof. Yours can be set back in the settings, under Costs.',
   'launch.enter': 'Enter to start',
@@ -690,7 +696,9 @@ export const en = {
   'expects.breakdown.batches': 'waiting for the batches',
   'expects.breakdown.records': 'waiting for the decision record of each batch',
   'expects.acceptance.red': 'waiting for its tests to be seen red, before the code',
+  'expects.acceptance.there': 'waiting for the code that was there to be described, and not changed',
   'expects.acceptance.green': 'waiting for its tests, all green',
+  'proof.acceptance.there': 'nothing of the code that was there has changed, checked at {at}',
   'proof.acceptance.red': 'tests: {tests}, red at {red}',
   'proof.acceptance.green': 'tests: {tests}, red at {red}, green at {green}',
   'proof.acceptance.green.only': 'tests: {tests}, green at {green}',
@@ -725,6 +733,7 @@ export const en = {
   'reason.no-acceptance-test': 'no file of tests for: {batches}',
   'reason.not-seen': 'the runner skips tests, or does not see them, for: {batches}',
   'reason.green-tests': 'tests that pass before there is any code, for: {batches}',
+  'reason.code-changed': 'this batch describes the code that was there, and has changed: {files}',
   'reason.not-accepted.one': '1 decision record for you to accept',
   'reason.not-accepted': '{count} decision records for you to accept',
   'ask.records.one': '1 decision record to accept',
@@ -839,6 +848,7 @@ export const en = {
   'choose.proposals': '{count} proposals',
   'choose.kept': '{count} kept',
   'choose.waits': 'to choose',
+  'choose.there': 'as it is today',
   'choose.keep': 'Keep {title}',
   'choose.show': 'Show {title}',
   'choose.theme': 'Theme of the proposals',

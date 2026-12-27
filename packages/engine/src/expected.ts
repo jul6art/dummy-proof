@@ -86,9 +86,10 @@ export type Expected =
     }
   /**
    * The acceptance tests of the batch, and no other: all red before its code, or all green after it. `installs`: what
-   * is around the code, and can be written before: without it, nothing runs the tests.
+   * is around the code, and can be written before: without it, nothing runs the tests. `there`: they describe the code that
+   * was there before the project was taken on, and the batch changes none of it.
    */
-  | { type: 'acceptance'; holds: 'red' | 'green'; installs?: string[]; minutes?: number }
+  | { type: 'acceptance'; holds: 'red' | 'green' | 'there'; installs?: string[]; minutes?: number }
   /** The code as it is was reviewed, and nothing that the review found is open. */
   | { type: 'review' }
   /** Each screen that the batch changes was taken by the app as it is now, and the person saw that it is right. */
@@ -187,7 +188,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { sections: titles, minutes: time },
   ],
   acceptance: [
-    { holds: (value) => value === 'red' || value === 'green' },
+    { holds: (value) => value === 'red' || value === 'green' || value === 'there' },
     { installs: texts, minutes: time },
   ],
   review: [{}, {}],

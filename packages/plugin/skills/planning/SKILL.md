@@ -53,6 +53,19 @@ Then ask the fields of the identity sheet that the stack decides, in one call, `
 They run nothing now: the first batch of the development makes them work, and proves it. Choosing a command is agreeing that
 the project runs it: say in the question what it does.
 
+## A project that had code
+
+When `state` says `adopted`, the specs say what is there, then what is wanted, and never mix them:
+
+- Read the code before you speak: its routes, its data, its tests, what it calls outside. In "What it does", write what it does
+  today, seen in the code or by running it, then what the person wants of it now. A thing that does not work is a risk, or an
+  idea of the brief, and not a feature.
+- The stack is there: you do not propose another one. Say what it is, with its versions, in one question with `about` set to
+  `stack`: to keep it, or what they want changed and why. Recommend to keep it.
+- The fields of the sheet come from what is there too: its own command of tests, its own folders. When it has none that writes a
+  JUnit report, ask for the one that the foundation will bring.
+- What nobody can say of the code, not even the person, goes in "What is still open". Do not guess what somebody wanted.
+
 ## The end
 
 1. Read the specs again as somebody who was not there. Remove what praises, what repeats, and each comment of the form.

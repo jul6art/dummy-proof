@@ -198,7 +198,7 @@ function serveProjects(
     // One folder, one path: a link to it is not another project.
     const path = await realpath(picked);
     list.chosen(path);
-    return { path, holds: await workspaces.holds(path) };
+    return { path, ...(await workspaces.holds(path)) };
   });
   const briefs = new Set<string>();
   answer('brief:choose', async () => {
@@ -290,13 +290,13 @@ function serveProjects(
   );
   answer('project:allow-site', (path, site) => previews.of(list.check(path)).allow(checkText(site)));
   answer('project:take-back-site', (path, site) => previews.of(list.check(path)).takeBack(checkText(site)));
-  answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
+  answer('projects:begin', async (message, idea, brief, after, adopts): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
     if (brief !== undefined && !briefs.has(brief as string)) throw new Error('Not a chosen file');
     const pieces = await piecesOf(idea, brief as string | undefined, language());
     if (!pieces) return 'not-text';
-    return workspaces.begin(path, pieces, after === undefined ? undefined : checkAs(after));
+    return workspaces.begin(path, pieces, after === undefined ? undefined : checkAs(after), adopts === true);
   });
   answer('projects:open', (message) => describe(list.opened(list.check(message), new Date())));
   answer('projects:forget', (message) => {

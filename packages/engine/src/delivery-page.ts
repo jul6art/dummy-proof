@@ -67,6 +67,14 @@ const en = {
   visuals: 'The kept visuals',
   'visuals.none': 'Nothing was drawn for this project.',
   open: 'What is still open',
+  before: 'What was there before',
+  'before.what':
+    'This project had {files} files of code when it was taken on, on {day}, at the commit {commit}. No acceptance test was written before that code.',
+  'before.untouched':
+    '{untouched} of them have not changed since: nothing here says more of them than the tests that describe them.',
+  'before.unknown': 'That commit is not there any more: nobody can say which ones have changed since.',
+  'before.batch':
+    'This batch describes what was there before the project was taken on: its tests came after their code.',
   waivers: 'Waived boxes',
   'waivers.none': 'No box was waived.',
   'waivers.secret': 'Something in it looks like a key, and is none',
@@ -150,6 +158,14 @@ const fr: Record<Key, string> = {
   visuals: 'Les visuels retenus',
   'visuals.none': "Rien n'a été dessiné pour ce projet.",
   open: 'Ce qui reste ouvert',
+  before: 'Ce qui existait avant',
+  'before.what':
+    "Ce projet avait {files} fichiers de code quand il a été adopté, le {day}, au commit {commit}. Aucun test d'acceptation n'a été écrit avant ce code.",
+  'before.untouched':
+    "{untouched} d'entre eux n'ont pas changé depuis : ce dossier n'en dit rien de plus que les tests qui les décrivent.",
+  'before.unknown': "Ce commit n'est plus là : personne ne peut dire lesquels ont changé depuis.",
+  'before.batch':
+    "Ce lot décrit ce qui existait avant l'adoption du projet : ses tests sont venus après leur code.",
   waivers: 'Cases levées',
   'waivers.none': "Aucune case n'a été levée.",
   'waivers.secret': "Quelque chose y ressemble à une clé, et n'en est pas une",
@@ -279,7 +295,8 @@ export function pageOf(delivery: Delivery): string {
         ? label
         : (label[delivery.language] ?? label.en ?? Object.values(label)[0] ?? ''),
     );
-  const { batches, commit, waivers, workarounds, visuals, records, changes, specs, history } = delivery;
+  const { before, batches, commit, waivers, workarounds, visuals, records, changes, specs, history } =
+    delivery;
   const live = batches.filter(({ status }) => status !== 'dropped');
   const done = batches.filter(({ status }) => status === 'done');
   const last = done.toSorted((a, b) => ((a.finishedAt ?? '') < (b.finishedAt ?? '') ? -1 : 1)).at(-1);
@@ -323,6 +340,7 @@ export function pageOf(delivery: Delivery): string {
     return [
       `<div class="card${one.status === 'dropped' ? ' dropped' : ''}">`,
       `<h3>${esc(nameOf(one.id))} <span class="quiet">${t(`batch.${one.status}`)}</span></h3>`,
+      one.isBefore ? `<p>${t('before.batch')}</p>` : '',
       isOver
         ? facts([
             ...(one.finishedAt ? [[t('finished'), minute(one.finishedAt)] as [string, string]] : []),
@@ -409,6 +427,15 @@ export function pageOf(delivery: Delivery): string {
       'open',
       t('open'),
       [
+        ...(before
+          ? [
+              `<div class="card"><h3>${t('before')}</h3><p>${t('before.what', {
+                files: before.files,
+                day: day(before.at),
+                commit: before.commit.slice(0, 7),
+              })}</p><p>${before.untouched === undefined ? t('before.unknown') : t('before.untouched', { untouched: before.untouched })}</p></div>`,
+            ]
+          : []),
         `<h3>${t('waivers')}</h3>`,
         waivers.length === 0 ? `<p>${t('waivers.none')}</p>` : '',
         ...waivers.map(

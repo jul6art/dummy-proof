@@ -316,6 +316,8 @@ export type ImageAddress = string;
 /** One way to draw an element, as the app draws it: the interface gets an image, and never the page of the agent. */
 export interface Drawn extends Pick<Proposal, 'id' | 'title' | 'print' | 'width' | 'height'> {
   images: Partial<Record<Look, ImageAddress>>;
+  /** It is the screen that the product has today, and nobody drew it. */
+  isThere?: true;
 }
 
 /** What the agent proposed for each element, and what the person kept. */
@@ -485,11 +487,13 @@ export interface Identity extends Sheet {
 
 /**
  * A folder the person chose. `copy`: it is the one of a project whose state is not there, since it was kept out of git on
- * another computer.
+ * another computer. `code`: a repository that has code, and that nobody led here before.
  */
 export interface Chosen {
   path: string;
-  holds: 'nothing' | 'project' | 'copy';
+  holds: 'nothing' | 'project' | 'copy' | 'code';
+  /** How many files of code its last commit has, when there is no project there yet. */
+  files?: number;
 }
 
 /** `there`: the folder has a project already, and it stays as it is. */
@@ -618,9 +622,15 @@ export interface Bridge {
   /**
    * Starts a project in a folder that has none, and keeps there what the person came with: the words they typed, as they
    * are, and the file they chose. Nothing is written when that file is neither a text nor a PDF. `after`: what they said
-   * they would have the agent take after, and are about to choose.
+   * they would have the agent take after, and are about to choose. `adopts`: they take on the code that is there.
    */
-  beginProject(path: string, idea: string, brief?: string, after?: ReadingFor): Promise<Begun>;
+  beginProject(
+    path: string,
+    idea: string,
+    brief?: string,
+    after?: ReadingFor,
+    adopts?: boolean,
+  ): Promise<Begun>;
   /** Opens a folder the person chose, now or before. */
   openProject(path: string): Promise<Project>;
   forgetProject(path: string): Promise<void>;

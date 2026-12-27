@@ -16,7 +16,13 @@ export interface BoxTemplate {
   expects: Expected;
   /** The box is for the projects whose identity sheet says this, or that say nothing when it is what is usual. */
   when?: Partial<Record<IdentityField, string>>;
+  /** What it is in a project that the person took on with its code. In a batch, for the foundation alone. */
+  adopted?: Pick<BoxTemplate, 'label' | 'expects'>;
 }
+
+/** The boxes of a project that had code before, or of its foundation. */
+export const adoptedBoxes = (boxes: BoxTemplate[]): BoxTemplate[] =>
+  boxes.map(({ adopted, ...box }) => ({ ...box, ...adopted }));
 
 export interface Box extends BoxTemplate {
   status: 'empty' | 'ticked' | 'waived';

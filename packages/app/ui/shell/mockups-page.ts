@@ -103,12 +103,18 @@ const themes: Record<Look, PlainKey> = { light: 'choose.theme.light', dark: 'cho
                     <input
                       type="checkbox"
                       [attr.aria-label]="'choose.keep' | t: { title: drawn(one.title) }"
+                      [attr.aria-description]="one.isThere ? ('choose.there' | t) : null"
                       [checked]="isTicked(element, one.id)"
                       [disabled]="!seen.isAtWork"
                       (change)="tick(element, one.id, box.checked)"
                       #box
                     />
-                    <span>{{ drawn(one.title) }}</span>
+                    <span class="choosing-title">
+                      {{ drawn(one.title) }}
+                      @if (one.isThere) {
+                        <dp-chip>{{ 'choose.there' | t }}</dp-chip>
+                      }
+                    </span>
                   </label>
                 </li>
               }

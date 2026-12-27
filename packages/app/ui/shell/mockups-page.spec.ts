@@ -117,6 +117,16 @@ describe('the proposals of the agent', () => {
     expect(large()).toBe('drawn/home-3-dark.png');
   });
 
+  it('stand beside the screen that the product has today, that says so', async () => {
+    const [first, ...others] = element('home').proposals;
+    if (!first) throw new Error('No proposal');
+    const { page } = await show([element('home', { proposals: [{ ...first, isThere: true }, ...others] })]);
+    const chips = [...page.querySelectorAll('dp-chip')].filter((one) =>
+      one.textContent?.includes('as it is today'),
+    );
+    expect(chips).toHaveLength(1);
+  });
+
   it('are kept as they are ticked, one element after the other, with their marks', async () => {
     const { bridge, chosen, large, page, press, tick, write } = await show([
       element('home'),

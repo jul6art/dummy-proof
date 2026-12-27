@@ -1,7 +1,8 @@
 import type { BoxTemplate } from './checklist.ts';
 import { changedSince, isAsIn, isNamedIn, startedFrom } from './commits.ts';
 import { inside, read, write } from './files.ts';
-import type { Project } from './project.ts';
+import { isOfProduct } from './identity.ts';
+import { type Project, readSheet } from './project.ts';
 import { isNeverThere, isSecretFile, looksSecret } from './secrets.ts';
 import { checkName } from './state.ts';
 import { digestOf, filesCovered, git, isCovered, treeOf } from './tree.ts';
@@ -67,6 +68,19 @@ async function namesOf(root: string, batch: string, from: string | undefined): P
   return [...new Set([...before.keys(), ...now.keys()])]
     .filter((path) => before.get(path) !== now.get(path))
     .sort();
+}
+
+/**
+ * The files of the product that the batch has changed: neither a test, nor what runs them. The foundation of a project that
+ * had code before describes that code, and changes none of it.
+ */
+export async function codeChangedIn(
+  root: string,
+  batch: string,
+  installs: string[] = [],
+): Promise<string[] | undefined> {
+  const [changed, sheet] = [await changedNames(root, batch), await readSheet(root)];
+  return changed?.filter((name) => isOfProduct(name, sheet, installs));
 }
 
 /** The names alone of the files that the batch has changed, or nothing when nobody knows. */

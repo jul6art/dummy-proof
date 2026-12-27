@@ -293,7 +293,7 @@ describe('the projects', () => {
     await vi.waitFor(() =>
       expect(page.querySelector('[role=alert]')?.textContent).toContain('This brief is neither a text'),
     );
-    expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf', 'rules');
+    expect(beginProject).toHaveBeenCalledWith('/work/new', '', '/work/brief.pdf', 'rules', undefined);
     expect(openProject).not.toHaveBeenCalled();
   });
 
@@ -321,6 +321,63 @@ describe('the projects', () => {
     await press('clone');
     await vi.waitFor(() => expect(openProject).toHaveBeenCalledExactlyOnceWith('/work/clone'));
     expect(beginProject).toHaveBeenCalledOnce();
+  });
+
+  it('ask whether a project that has code is taken on, and start nothing beside it before that', async () => {
+    const openProject = vi.fn(async () => clinic);
+    const beginProject = vi.fn(async () => 'kept' as const);
+    const chooseFolder = vi.fn(async () => ({ path: '/work/shop', holds: 'code' as const, files: 214 }));
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      beginProject,
+      openProject,
+      chooseFolder,
+    });
+    await press('Choose the repository');
+    await vi.waitFor(() => expect(page.textContent).toContain('“shop” already has code: 214 files'));
+    const field = page.querySelector('textarea');
+    if (!field) throw new Error('No field');
+    // To take it on without a word would leave the agent with nothing to do.
+    await press('Take on this project');
+    expect(page.textContent).toContain('Say above what you want of it');
+    expect(document.activeElement).toBe(field);
+    field.value = 'A page for the returns';
+    field.dispatchEvent(new Event('input'));
+    // The key that starts a project does not answer for them, and shows where to.
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('Take on this project'));
+    expect(beginProject).not.toHaveBeenCalled();
+    await press('Take on this project');
+    await vi.waitFor(() => expect(openProject).toHaveBeenCalledExactlyOnceWith('/work/shop'));
+    expect(beginProject).toHaveBeenCalledExactlyOnceWith(
+      '/work/shop',
+      'A page for the returns',
+      undefined,
+      undefined,
+      true,
+    );
+  });
+
+  it('leave a project that has code as it is when another folder is chosen', async () => {
+    const beginProject = vi.fn(async () => 'kept' as const);
+    const chooseFolder = vi
+      .fn<Bridge['chooseFolder']>()
+      .mockResolvedValueOnce({ path: '/work/shop', holds: 'code', files: 214 })
+      .mockResolvedValueOnce({ path: '/work/new', holds: 'nothing' });
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      beginProject,
+      openProject: async () => clinic,
+      chooseFolder,
+    });
+    await press('Choose the repository');
+    await vi.waitFor(() => expect(page.textContent).toContain('already has code'));
+    await press('Choose another folder');
+    await vi.waitFor(() => expect(page.textContent).not.toContain('already has code'));
+    await press('Use my house rules');
+    await vi.waitFor(() =>
+      expect(beginProject).toHaveBeenCalledExactlyOnceWith('/work/new', '', undefined, 'rules', undefined),
+    );
   });
 
   it('do not say there is none before they are read', async () => {

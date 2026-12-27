@@ -8,6 +8,8 @@ export interface Start {
   idea: string;
   brief?: string;
   shortcut?: PlainKey;
+  /** They take on the code that the folder has. */
+  adopts?: boolean;
 }
 
 /** What the shortcut they used says the agent takes after. */
@@ -91,7 +93,8 @@ export class Workbench {
     await this.attempt('projects.failed', async () => {
       const isElsewhere = !this.own && this.projects()?.some((one) => one.path === path && one.isApart);
       if (isElsewhere) return this.bridge.showWindow(path);
-      const begin = ({ idea, brief }: Start) => this.bridge.beginProject(path, idea, brief, afterOf(start));
+      const begin = ({ idea, brief, adopts }: Start) =>
+        this.bridge.beginProject(path, idea, brief, afterOf(start), adopts);
       if (start && (await begin(start)) === 'not-text') {
         this.failure.set('launch.attach.text');
         return;

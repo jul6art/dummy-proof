@@ -14,6 +14,7 @@ import {
   type Conversation,
   channelsIn,
   checkMessage,
+  codeIn,
   compose,
   connectionsOf,
   conversationOf,
@@ -81,8 +82,10 @@ import {
   signalsSince,
   slugOf,
   standingOf,
+  type There,
   type Turn,
   tellAway,
+  thereLeft,
   turnOf,
   untold,
   type Where,
@@ -152,6 +155,7 @@ import {
   type Took,
   takeOut,
   takeScreens,
+  takeThere,
   valueFrom,
   widths,
   writeCorrections,
@@ -406,6 +410,9 @@ export class Workspaces {
   private readonly toLead = new Set<string>();
   /** The batches with a screen that could not be taken, that the agent does not know of yet, for the same reason. */
   private readonly notTaken = new Map<string, string>();
+  /** The screens that a project had before, while the app takes them, and the ones that the agent knows it could not. */
+  private readonly theirs = new Map<string, Promise<void>>();
+  private readonly told = new Set<string>();
   /** The workarounds that the agent is to look at, or to remove, and that it was not told of. */
   private readonly toCheck = new Map<string, string[]>();
   /** Tries again what waits for the end of a text of the person. */
@@ -503,6 +510,7 @@ export class Workspaces {
     if (this.toLead.has(path)) this.lead(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
+    this.tellOfTheirs(path).catch(console.error);
     if (this.toCheck.get(path)?.length) this.askToCheck(path).catch(console.error);
   }
 
@@ -511,6 +519,7 @@ export class Workspaces {
     this.goOn(path).catch(console.error);
     this.makeImages(path).catch(console.error);
     this.takeLeft(path).catch(console.error);
+    this.takeTheirs(path).catch(console.error);
     this.lookIfDue(path).catch(console.error);
   }
 
@@ -986,7 +995,8 @@ export class Workspaces {
             };
             return [theme, this.images.add([path, id, theme, print], make)];
           });
-          return { id, title, print, width, height, images: Object.fromEntries(images) };
+          const isThere = proposal.there === undefined ? {} : { isThere: true as const };
+          return { id, title, print, width, height, images: Object.fromEntries(images), ...isThere };
         }),
       })),
     };
@@ -1189,6 +1199,36 @@ export class Workspaces {
       .catch(console.error);
     this.taken.set(path, { print: left.print, done });
     return done;
+  }
+
+  /** The screens that a project had before it was taken on: the app takes the ones that the agent named. */
+  private takeTheirs(path: string): Promise<void> {
+    const running = this.theirs.get(path);
+    if (running) return running;
+    const done = (async () => {
+      const project = await this.open(path);
+      if (!project || (await thereLeft(project)).every(({ failed }) => failed)) return;
+      await takeThere(project, (one) => this.take(one));
+    })().finally(() => this.theirs.delete(path));
+    this.theirs.set(path, done);
+    return done;
+  }
+
+  /** One of these could not be taken: the agent is told, once, and names it again when it is put right. */
+  private async tellOfTheirs(path: string): Promise<void> {
+    const project = await this.open(path);
+    if (!project) return;
+    const isNew = ({ at, failed }: There) => failed !== undefined && !this.told.has(`${path} ${at}`);
+    if (!(await thereLeft(project)).some(isNew)) return;
+    await this.inOrder(path, async () => {
+      const one = (await thereLeft(project)).find(isNew);
+      if (!one?.failed) return;
+      const { elements } = await mockupsOf(project);
+      const name = elements.find(({ id }) => id === one.element)?.name ?? one.element;
+      const { why, about = '' } = one.failed;
+      if (await this.typeAlone(path, project, { notTaken: { name, why, about, isTheirs: true } }))
+        this.told.add(`${path} ${one.at}`);
+    });
   }
 
   /**
@@ -1651,21 +1691,27 @@ export class Workspaces {
   }
 
   /** What the folder that the person chose has of a project. One that cannot be read is there too. */
-  async holds(path: string): Promise<Chosen['holds']> {
-    if (await this.open(path).then(Boolean, () => true)) return 'project';
+  async holds(path: string): Promise<Omit<Chosen, 'path'>> {
+    if (await this.open(path).then(Boolean, () => true)) return { holds: 'project' };
     const { kit } = await readPack(this.packs.core);
     const names = kit.files.map(({ path: name }) => name);
-    return (await isCopy(path, names)) ? 'copy' : 'nothing';
+    if (await isCopy(path, names)) return { holds: 'copy' };
+    const code = await codeIn(path);
+    return code ? { holds: 'code', files: code.files.length } : { holds: 'nothing' };
   }
 
   /** Starts a project at its kickoff, with the brief of the person. One that is there is left as it is. */
-  async begin(path: string, pieces: Piece[], after?: ReadingFor): Promise<'kept' | 'there'> {
+  async begin(path: string, pieces: Piece[], after?: ReadingFor, adopts = false): Promise<'kept' | 'there'> {
     // One that cannot be read is there too: nothing is written over it.
     const isThere = await this.open(path).then(Boolean, () => true);
     if (isThere) return 'there';
     const { stages } = compose([await readPack(this.packs.core)], []);
     // The documents go with the code, as is usual, until the person says otherwise.
-    const project = await createProject(path, { documents: 'repository', checklist: stages[0] ?? [] });
+    const project = await createProject(path, {
+      documents: 'repository',
+      checklist: stages[0] ?? [],
+      adopts,
+    });
     if (pieces.length > 0) await keepBrief(project, pieces);
     if (after) this.after.set(path, after);
     this.follow(path);

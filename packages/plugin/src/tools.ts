@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import {
   addWorkaround,
+  adoptionOf,
   amendmentsOf,
   ask,
   askAboutFindings,
   askAboutPoints,
+  askForThere,
   askPreview,
   awaySince,
   breakdownOf,
@@ -24,6 +26,7 @@ import {
   kitOf,
   type Lookups,
   leftBy,
+  licenseThere,
   lookOf,
   lookupCommand,
   lookupsIn,
@@ -62,6 +65,7 @@ import {
   standingOf,
   startReview,
   templateOf,
+  thereLeft,
   versionOf,
   wantScreens,
   whereOf,
@@ -109,6 +113,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     },
     waitingForThePerson: await pendingOf(project),
     ...(await awayIn(project)),
+    ...(await adoptedIn(project, stage)),
     work: { way: work, how: wayOf(work, costs.hasDrafters, models.roles) },
     // What the person opened to it, out of the project.
     readings: (await readingsOf(project)).flatMap(({ path, as, state }) =>
@@ -282,10 +287,18 @@ async function plannedIn(project: Project): Promise<Record<string, unknown>> {
   };
 }
 
-/**
- * What the batch at work is made from, and what the identity sheet says of its commit. The batches that come after it are
- * there too: they start by themselves, or the person starts them.
- */
+/** The person took the project on with the code it had. What the engine read of it is for them to confirm. */
+async function adoptedIn(project: Project, stage: number): Promise<Record<string, unknown>> {
+  const adoption = await adoptionOf(project);
+  if (!adoption) return {};
+  const { commit, files } = adoption;
+  const license = stage === 0 ? await licenseThere(project.root) : undefined;
+  const how =
+    'This project had code before it came here. No stage is skipped: each one is filled from what is there. Read the code, say ' +
+    'what it does and not what it should, and have the person confirm it. Nothing of it is said to be proven.';
+  return { adopted: { commit, files, ...(license ? { license } : {}), how } };
+}
+
 /** The person said that they step away: what they are asked waits, and what does not need it goes on. */
 async function awayIn(project: Project): Promise<Record<string, unknown>> {
   const since = await awaySince(project);
@@ -297,6 +310,10 @@ async function awayIn(project: Project): Promise<Record<string, unknown>> {
   return { away: { since, how } };
 }
 
+/**
+ * What the batch at work is made from, and what the identity sheet says of its commit. The batches that come after it are
+ * there too: they start by themselves, or the person starts them.
+ */
 async function madeIn(
   project: Project,
   place: { stage: number } | { batch: string },
@@ -357,15 +374,27 @@ async function drawnIn(project: Project): Promise<Record<string, unknown>> {
   const { elements, themes, isNothing } = await mockupsOf(project);
   // The person decided it: each box is proven by that.
   if (isNothing) return { nothingToDraw: true };
+  const there = await thereLeft(project);
   return {
     themes,
     elements: elements.map(({ id, name, proposals, kept, remark }) => ({
       id,
       name,
-      proposals: proposals.map(({ id, title }) => ({ id, title })),
+      proposals: proposals.map(({ id, title, there }) => ({ id, title, ...(there ? { there } : {}) })),
       kept,
       ...(remark ? { remark } : {}),
     })),
+    // The app takes them by itself. One that failed says why: repair it, and name it again.
+    ...(there.length > 0
+      ? {
+          beingTaken: there.map(({ element, address, device, failed }) => ({
+            element,
+            address,
+            device,
+            failed,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -645,6 +674,31 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, given) => ({ proposed: await proposeMockup(project, given) }),
+  },
+  mockup_there: {
+    title: 'Name a screen that is there',
+    description:
+      'In a project that had code before, gives the screen that an element of the list has today. The app opens it on this ' +
+      'computer, takes it in each theme, and shows it to the person as a proposal: they keep it when it stays as it is. ' +
+      'Start the product first, and stop after the last one. Only at the stage 2.',
+    takes: {
+      element: text('The id of the element, as the tool "state" gives it', 60),
+      title: text(
+        'What the person reads under it, in their language, with what it is seen on: "Today, on a phone"',
+        120,
+      ),
+      address: text(
+        'Its whole address, at the one the identity sheet has for the product on this computer',
+        500,
+      ),
+      device: {
+        type: 'string',
+        enum: ['desktop', 'phone'],
+        description: 'What it is seen on. Name it twice for both',
+      },
+    },
+    isReadOnly: false,
+    run: async (project, given) => ({ asked: await askForThere(project, given) }),
   },
   breakdown_set: {
     title: 'Plan the batches',

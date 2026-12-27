@@ -2,7 +2,8 @@ import {
   afterNextRender,
   Component,
   computed,
-  type ElementRef,
+  ElementRef,
+  Injector,
   inject,
   signal,
   viewChild,
@@ -104,6 +105,21 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
       @if (isCopy()) {
         <p class="launch-copy" role="alert">{{ 'launch.copy' | t: { name: nameOf(folder() ?? '') } }}</p>
       }
+      @if (files(); as files) {
+        <section class="launch-copy" aria-labelledby="there">
+          <div role="status">
+            <h2 id="there">{{ 'launch.there' | t: { name: nameOf(folder() ?? ''), count: files } }}</h2>
+            <p>{{ 'launch.there.what' | t }}</p>
+          </div>
+          <div class="row">
+            <button dpButton="primary" #adopt (click)="begin(undefined, true)">{{ 'launch.adopt' | t }}</button>
+            <button dpButton (click)="choose()">{{ 'launch.elsewhere' | t }}</button>
+          </div>
+          @if (isMute()) {
+            <p class="failed" role="alert">{{ 'launch.adopt.say' | t }}</p>
+          }
+        </section>
+      }
       @if (workbench.failure(); as failure) {
         <p class="failed" role="alert">{{ failure | t }}</p>
       }
@@ -135,11 +151,17 @@ export class LaunchPage {
   protected readonly folder = signal<string | undefined>(undefined);
   /** The folder is the copy of a project whose state is not there. */
   protected readonly isCopy = signal(false);
+  /** How many files of code it has, when they have to say whether they take it on. */
+  protected readonly files = signal<number | undefined>(undefined);
+  /** They took it on without a word of what they want of it. */
+  protected readonly isMute = signal(false);
   protected readonly brief = signal<string | undefined>(undefined);
   protected readonly found = computed(() => {
     const agent = this.workbench.agent();
     return agent?.found ? agent : undefined;
   });
+  private readonly injector = inject(Injector);
+  private readonly adopt = viewChild<string, ElementRef<HTMLButtonElement>>('adopt', { read: ElementRef });
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
 
   constructor() {
@@ -157,6 +179,8 @@ export class LaunchPage {
       return this.workbench.open(chosen.path);
     this.folder.set(chosen.path);
     this.isCopy.set(chosen.holds === 'copy');
+    this.files.set(chosen.holds === 'code' ? chosen.files : undefined);
+    this.isMute.set(false);
   }
 
   protected async attach(): Promise<void> {
@@ -170,10 +194,11 @@ export class LaunchPage {
     this.begin();
   }
 
-  protected async begin(shortcut?: PlainKey): Promise<void> {
+  protected async begin(shortcut?: PlainKey, adopts = false): Promise<void> {
     const idea = this.idea();
     const brief = this.brief();
     if (!idea.trim() && !brief && !shortcut) {
+      this.isMute.set(adopts);
       this.field().nativeElement.focus();
       return;
     }
@@ -184,6 +209,16 @@ export class LaunchPage {
     }
     const folder = this.folder();
     if (!folder) return;
-    await this.workbench.open(folder, { idea, ...(brief && { brief }), ...(shortcut && { shortcut }) });
+    // The code that is there is theirs: they say what becomes of it before anything is written beside it.
+    if (this.files() && !adopts) {
+      afterNextRender(() => this.adopt()?.nativeElement.focus(), { injector: this.injector });
+      return;
+    }
+    await this.workbench.open(folder, {
+      idea,
+      ...(brief && { brief }),
+      ...(shortcut && { shortcut }),
+      ...(adopts && { adopts }),
+    });
   }
 }

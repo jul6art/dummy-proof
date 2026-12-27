@@ -7,7 +7,7 @@ import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
 import { boxOfGate, gateOf, lineOf } from './gate.ts';
 import { refusalOfSecrets } from './guard.ts';
-import { acceptanceFolder, testFilesIn } from './identity.ts';
+import { acceptanceFolder, isOfProduct } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
@@ -240,18 +240,23 @@ async function refusalOfCode(
 ): Promise<string | undefined> {
   const place = placeAtWork(await readState(project));
   if (!('batch' in place) || (table[4] ?? []).some((path) => isOne(name, path))) return undefined;
-  const folder = acceptanceFolder(sheet);
-  if ([...testFilesIn(sheet), ...(folder ? [folder] : [])].some((pattern) => isOne(name, pattern)))
-    return undefined;
+  if (!isOfProduct(name, sheet, [])) return undefined;
   // This one only: it is asked at each file that is written.
   const box = await boxOfGate(
     project,
     place,
-    ({ expects }) => expects.type === 'acceptance' && expects.holds === 'red',
+    ({ expects }) => expects.type === 'acceptance' && expects.holds !== 'green',
   );
-  if (box?.status !== 'empty' || box.expects.type !== 'acceptance') return undefined;
-  const { installs = [] } = box.expects;
-  if (installs.some((pattern) => isOne(name, pattern))) return undefined;
+  if (box?.expects.type !== 'acceptance' || box.status === 'waived') return undefined;
+  const { installs = [], holds } = box.expects;
+  if (!isOfProduct(name, sheet, installs)) return undefined;
+  if (holds === 'there') {
+    const why = `"${name}" is code that was there before, and the batch "${place.batch}" describes it: it changes none of it.`;
+    const way =
+      'Write the test that says what it does today, even when that is wrong. What has to change is for a batch after this one, with a test seen red first.';
+    return refusal(why, 4, allowed, way);
+  }
+  if (box.status !== 'empty') return undefined;
   const why = `"${name}" is code, and the acceptance tests of the batch "${place.batch}" were not seen red yet.`;
   const way =
     box.last?.reason === 'green-tests'

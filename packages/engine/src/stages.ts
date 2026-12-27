@@ -1,7 +1,16 @@
 import { type Document, isMap, parseDocument, stringify } from 'yaml';
+import { adoptionOf } from './adoption.ts';
 import { breakdownOf, isLeft } from './breakdown.ts';
 import { keepStart } from './changes.ts';
-import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
+import {
+  adoptedBoxes,
+  type BoxTemplate,
+  fileOf,
+  format,
+  instantiate,
+  samePlace,
+  writeChecklist,
+} from './checklist.ts';
 import { headOf, mark, unstash } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readLines, write } from './files.ts';
@@ -120,14 +129,16 @@ export async function start(
   id: string,
   checklist: BoxTemplate[],
 ): Promise<void> {
-  const boxes = instantiate(checklist, `the batch ${checkName(id)}`);
+  checkName(id);
   const batch = batchOf(state, id);
+  const { needs = [], isFoundation } = (await breakdownOf(project)).find((one) => one.id === id) ?? {};
+  const isCatchingUp = isFoundation === true && (await adoptionOf(project)) !== undefined;
+  const boxes = instantiate(isCatchingUp ? adoptedBoxes(checklist) : checklist, `the batch ${id}`);
   const other = atWork(state);
   if (other) throw new EngineError('too-soon', `The batch ${other.id} is not finished`);
   if (state.stage < 4) throw new EngineError('too-soon', 'The breakdown is not signed yet');
   if (batch.status === 'done') throw new EngineError('too-soon', `The batch ${id} is done: reopen it first`);
   if (batch.status === 'dropped') throw new EngineError('too-soon', `The batch ${id} was dropped`);
-  const { needs = [] } = (await breakdownOf(project)).find((one) => one.id === id) ?? {};
   const left = needs.filter((one) => state.batches.some(({ id, status }) => id === one && isLeft(status)));
   if (left.length > 0)
     throw new EngineError('too-soon', `The batch ${id} needs ${left.join(', ')}, that is not done`);

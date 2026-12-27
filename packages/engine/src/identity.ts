@@ -309,6 +309,13 @@ export function acceptanceFolder(sheet: Record<string, unknown>): string | undef
   return place.slice(0, place.lastIndexOf('/'));
 }
 
+/** Whether a file is the code of the product: neither a test, nor what is around it and lets the tests run. */
+export function isOfProduct(name: string, sheet: Record<string, unknown>, installs: string[]): boolean {
+  const folder = acceptanceFolder(sheet);
+  const others = [...testFilesIn(sheet), ...(folder ? [folder] : []), ...installs];
+  return !others.some((pattern) => isOne(name, pattern));
+}
+
 /** The value of a field, from the words of an option or of the person. What they read is what is written. */
 export function valueFrom(name: string, words: string): unknown {
   const parts = () =>

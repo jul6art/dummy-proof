@@ -17,7 +17,9 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   addWorkaround,
+  adoptionOf,
   ask,
+  askForThere,
   type BoxTemplate,
   createProject,
   endReview,
@@ -1657,6 +1659,81 @@ it('takes a remark and an answer for what they are, and nothing else', () => {
     { ...answer, print: 2 },
   ])
     expect(() => checkRuleAnswer(wrong)).toThrow();
+});
+
+it('knows a folder that has code, takes it on when the person says so, and shows the screens it has', {
+  timeout: 20_000,
+}, async () => {
+  const shop = join(work, 'shop');
+  mkdirSync(shop);
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.org', ...args], { cwd: shop });
+  expect(await workspaces.holds(shop)).toEqual({ holds: 'nothing' });
+  git('init', '-q');
+  writeFileSync(join(shop, 'README.md'), '# Shop\n');
+  git('add', '-A');
+  git('commit', '-qm', 'Start');
+  // A repository that has only its first words is a new one.
+  expect(await workspaces.holds(shop)).toEqual({ holds: 'nothing' });
+  writeFileSync(join(shop, 'shop.js'), 'export {};\n');
+  git('add', '-A');
+  git('commit', '-qm', 'Sell');
+  expect(await workspaces.holds(shop)).toEqual({ holds: 'code', files: 1 });
+
+  expect(await workspaces.begin(shop, [{ from: 'Typed', text: 'Returns' }], undefined, true)).toBe('kept');
+  expect(await workspaces.holds(shop)).toEqual({ holds: 'project' });
+  const theirs = { root: shop, documents: 'repository' as const };
+  expect(await adoptionOf(theirs)).toMatchObject({ files: 1 });
+  expect(readFileSync(join(shop, 'shop.js'), 'utf8')).toBe('export {};\n');
+
+  const state = join(shop, '.dummy-proof/state.json');
+  writeFileSync(state, readFileSync(state, 'utf8').replace('"stage": 0', '"stage": 2'));
+  copyFileSync(join(shop, '.dummy-proof/stages/0.yaml'), join(shop, '.dummy-proof/stages/2.yaml'));
+  const stage = join(shop, '.dummy-proof/stages/2.yaml');
+  writeFileSync(stage, readFileSync(stage, 'utf8').replace('stage: 0', 'stage: 2'));
+  await fillIdentity(theirs, { themes: ['light'], localAddress: ['http://localhost:3000'] });
+  const about = 'mockups' as const;
+  const [id = ''] = await ask(theirs, [
+    { text: 'What is drawn?', options: ['cart', 'none'], recommended: 'cart', why: 'It is there', about },
+  ]);
+  await rule(theirs, [{ id, answer: 'cart' }]);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await note(theirs, 'SessionStart');
+  await noteTold(theirs, await untold(theirs));
+  await note(theirs, 'Stop');
+  const take = vi.fn(async (_: Take): Promise<Took> => {
+    throw new NotTaken('no-answer', 'http://localhost:3000');
+  });
+  workspaces.take = take;
+  const cart = { element: 'cart', title: 'Today', address: 'http://localhost:3000/cart', device: 'phone' };
+  await askForThere(theirs, cart);
+  await workspaces.checklist(shop);
+  const notTaken = { name: 'cart', why: 'no-answer', about: 'http://localhost:3000', isTheirs: true };
+  await vi.waitFor(() => expect(say).toHaveBeenCalledExactlyOnceWith(shop, { notTaken }, undefined), soon);
+  // Nothing takes it again before the agent has named it again, and it is not told twice.
+  await note(theirs, 'Stop');
+  await workspaces.checklist(shop);
+  await new Promise((done) => setTimeout(done, 300));
+  expect(take).toHaveBeenCalledOnce();
+  expect(say).toHaveBeenCalledOnce();
+
+  const image = await drawn({ width: 390, height: 900, density: 1 });
+  take.mockImplementation(async () => ({ image, height: 900, blocked: [] }));
+  await askForThere(theirs, cart);
+  await workspaces.checklist(shop);
+  const shown = async () => (await workspaces.mockups(shop))?.elements[0]?.proposals ?? [];
+  await vi.waitFor(async () => expect(await shown()).toHaveLength(1), soon);
+  const [one] = await shown();
+  expect(one).toMatchObject({ title: 'Today', width: 390, height: 900, isThere: true });
+  const nameOf = (address = '') => address.replace(/^drawn\/|\.png$/g, '');
+  // It is the image that was taken, at the size of the proposals beside it.
+  const draw = vi.fn(async (_: Parameters<typeof workspaces.draw>[0]) => image);
+  workspaces.draw = draw;
+  expect(await workspaces.images.read(nameOf(one?.images.light))).toEqual(image);
+  expect(draw.mock.calls[0]?.[0].html).toContain(image.toString('base64'));
+  workspaces.leave(shop);
 });
 
 /** The project in the development of a batch that says which screens it changes. */

@@ -1204,6 +1204,13 @@ button.project {
   gap: 12px;
 }
 
+.choosing-title {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+
 .choosing-small {
   display: grid;
   place-items: center;
@@ -1258,7 +1265,7 @@ button.project {
   min-height: 0;
 }
 
-/* The width of a computer beside the one of a phone. */
+/* What the folder that they chose holds already. */
 .launch-copy {
   max-width: 640px;
   padding: 12px 16px;
@@ -1266,7 +1273,15 @@ button.project {
   border-radius: 12px;
   background: var(--surface);
 }
+.launch-copy h2 {
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+.launch-copy .row {
+  margin-top: 12px;
+}
 
+/* The width of a computer beside the one of a phone. */
 .looking-pair {
   display: grid;
   flex: 1;

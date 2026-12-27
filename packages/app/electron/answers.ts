@@ -7,6 +7,8 @@ export interface NotTakenYet {
   name: string;
   why: Failure;
   about: string;
+  /** One that the project had before it was taken on. */
+  isTheirs?: true;
 }
 
 /** The batch that the person returned to, and the ones that are to be done again. */
@@ -46,6 +48,8 @@ const texts = {
       'not-drawn': () => 'the page could not be drawn.',
     },
     retake: 'Put it right, then prove its box again with the tool "prove": the app tries once more.',
+    nameAgain:
+      'Put it right, then name this screen again with the tool "mockup_there": the app tries once more.',
     returned: (batch: string, undone: string) =>
       `I returned the project to the end of the batch "${batch}", in a new commit. To be done again: ${undone}.`,
     readAgain: 'The files are not as you knew them: read the state again. I start the next batch.',
@@ -104,6 +108,8 @@ const texts = {
     },
     retake:
       "Remets-le d'aplomb, puis prouve à nouveau sa case avec l'outil « prove » : l'application réessaie.",
+    nameAgain:
+      "Remets-le d'aplomb, puis nomme à nouveau cet écran avec l'outil « mockup_there » : l'application réessaie.",
     returned: (batch: string, undone: string) =>
       `J'ai ramené le projet à la fin du lot « ${batch} », dans un nouveau commit. À refaire : ${undone}.`,
     readAgain: "Les fichiers ne sont plus comme tu les connaissais : relis l'état. Je lance le lot suivant.",
@@ -232,7 +238,11 @@ export const returnOf = ({ language, answer }: Speech, { batch, undone }: Return
 };
 
 /** What stops the app from taking a screen, for the agent to put right. */
-export const failureOf = ({ language, answer }: Speech, { name, why, about }: NotTakenYet): string => {
+export const failureOf = (
+  { language, answer }: Speech,
+  { name, why, about, isTheirs }: NotTakenYet,
+): string => {
   const text = texts[language];
-  return [text.notTaken(name, text.why[why](about)), text.retake, ...(answer ? [answer] : [])].join('\n\n');
+  const next = isTheirs ? text.nameAgain : text.retake;
+  return [text.notTaken(name, text.why[why](about)), next, ...(answer ? [answer] : [])].join('\n\n');
 };

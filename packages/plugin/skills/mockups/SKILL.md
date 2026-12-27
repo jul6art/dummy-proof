@@ -55,6 +55,18 @@ them yourself.
 Draw the logo first, when there is one: the screens carry it. Do not wait for the choice to go on, the person chooses all of it
 in one go, in the app.
 
+## A project that had screens
+
+When `state` says `adopted`, the screens that are there stand for mockups. List them with the ones that are to change or to come.
+
+- For each screen that is there, start the product with the command of the sheet, then call `mockup_there` with its address, once
+  for a computer and once for a phone when it has both. The app takes it: you do not draw it again. One is enough, and the person
+  keeps it.
+- Stop once you have named them all. When `beingTaken` says that one failed, repair what it says, and name
+  it again.
+- Draw three proposals only for a screen that changes, or that is not there yet. The logo that is there is not in the list.
+- With data that belongs to somebody, do not take the screen: start the product with data of a demonstration.
+
 ## Their choice
 
 The person keeps one proposal or more for each element, or leaves a remark. The app tells you what they kept, with the id of the

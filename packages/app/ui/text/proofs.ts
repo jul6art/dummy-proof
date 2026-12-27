@@ -108,6 +108,7 @@ function expectedText(expects: Expected, t: Translator): string {
     case 'breakdown':
       return t.text(planned[expects.holds]);
     case 'acceptance':
+      if (expects.holds === 'there') return t.text('expects.acceptance.there');
       return t.text(expects.holds === 'red' ? 'expects.acceptance.red' : 'expects.acceptance.green');
     case 'identity':
       return expects.of
@@ -201,6 +202,7 @@ function provenText(proof: Proof, t: Translator): string {
         : t.text('proof.breakdown.tests.later');
     case 'acceptance': {
       const { tests = 0 } = count ?? {};
+      if (expected.holds === 'there') return t.text('proof.acceptance.there', { at: t.time(at) });
       if (expected.holds === 'red') return t.text('proof.acceptance.red', { tests, red: t.time(at) });
       return redAt
         ? t.text('proof.acceptance.green', { tests, red: t.time(redAt, at), green: t.time(at) })
@@ -297,6 +299,7 @@ const ofFiles = {
   'not-seen-image': 'reason.not-seen-image',
   'unread-image': 'reason.unread-image',
   'not-committed': 'reason.not-committed',
+  'code-changed': 'reason.code-changed',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
 const ofBatches = {
@@ -425,6 +428,7 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'empty-file':
     case 'not-in-file':
     case 'not-rewritten':
+    case 'code-changed':
     case 'not-committed':
     case 'no-number':
     case 'not-an-image':

@@ -14,7 +14,7 @@ import { type BoxSeen, boxAtWork, gateOf, log } from './gate.ts';
 import { isGuarded, secretsLeft } from './guard.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { launchIn } from './launch.ts';
-import { elementsFrom, least, mockupsOf } from './mockups.ts';
+import { elementsFrom, isEnough, mockupsOf } from './mockups.ts';
 import { emptyBefore, waitsFor } from './order.ts';
 import { type Project, readSheet } from './project.ts';
 import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
@@ -256,7 +256,7 @@ const isTheirs = (expects: Expected): boolean =>
 /** How many elements wait for a choice of the person, once each one has its proposals: they choose in one go. */
 async function toChoose(project: Project): Promise<number> {
   const { elements } = await mockupsOf(project);
-  if (elements.some(({ proposals }) => proposals.length < least)) return 0;
+  if (!elements.every(isEnough)) return 0;
   return elements.filter(({ isToChoose }) => isToChoose).length;
 }
 

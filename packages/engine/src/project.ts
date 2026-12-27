@@ -1,6 +1,7 @@
 import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { keepAdoption } from './adoption.ts';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, inside, read, whole, write } from './files.ts';
@@ -105,10 +106,13 @@ export async function isCopy(folder: string, names: string[]): Promise<boolean> 
   return false;
 }
 
-/** Starts a project in a folder, at the kickoff, with the checklist of that stage. */
+/**
+ * Starts a project in a folder, at the kickoff, with the checklist of that stage. `adopts`: the person takes on the code that
+ * is there.
+ */
 export async function createProject(
   folder: string,
-  options: { documents: Documents; checklist: BoxTemplate[] },
+  options: { documents: Documents; checklist: BoxTemplate[]; adopts?: boolean },
 ): Promise<Project> {
   const root = await rootOf(folder);
   const boxes = instantiate(options.checklist, 'the kickoff');
@@ -129,6 +133,7 @@ export async function createProject(
       `# The identity sheet of the project.\n# Where its state and its documents are kept: "repository", with the code, or "local".\ndocuments: ${options.documents}\n`,
     );
     for (const name of ['person', 'rulings']) await write(root, `.dummy-proof/${name}.jsonl`, '');
+    if (options.adopts) await keepAdoption(root);
     await writeChecklist(root, { stage: 0 }, boxes);
     // The first commit is then not the one of this project.
     const hadCommits = (await git(root, 'rev-parse', '-q', '--verify', 'HEAD')) !== undefined;

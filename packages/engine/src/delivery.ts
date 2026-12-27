@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import { parse, stringify } from 'yaml';
+import { type Adoption, adoptionOf, untouchedSince } from './adoption.ts';
 import { changedIn } from './amendments.ts';
 import { breakdownOf, recordsOf } from './breakdown.ts';
 import { type BoxTemplate, fileOf, format, type Place } from './checklist.ts';
@@ -70,6 +71,8 @@ export interface Delivery extends MadeWith {
     dropped: string[];
     sections: string[];
   }[];
+  /** The code that was there before the project was taken on. No gate has seen it written. */
+  before?: Adoption & { untouched?: number };
   batches: DeliveredBatch[];
   /** What the person kept at the mockups, in each theme. */
   visuals: (Picture & { element: string; title: string; theme: Theme })[];
@@ -92,6 +95,8 @@ export interface DeliveredBatch {
   title: string;
   record: string;
   status: BatchStatus;
+  /** It describes what was there before, and changed none of it: its tests came after their code. */
+  isBefore?: true;
   finishedAt?: string;
   commit?: string;
   work?: Work;
@@ -136,7 +141,8 @@ function modelsOf(value: unknown): Pick<DeliveredBatch, 'models'> {
 async function batchesOf(project: Project, titles: Map<string, string>): Promise<DeliveredBatch[]> {
   const { root } = project;
   const all: DeliveredBatch[] = [];
-  for (const { id, record, status } of await breakdownOf(project)) {
+  const isAdopted = (await adoptionOf(project)) !== undefined;
+  for (const { id, record, status, isFoundation } of await breakdownOf(project)) {
     const [boxes, plan] = [
       await boxesOf(project, { batch: id }),
       Object(parse((await read(root, fileOf({ batch: id }))) ?? '')) as Record<string, unknown>,
@@ -153,6 +159,7 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
       title: titles.get(record) ?? id,
       record,
       status,
+      ...(isAdopted && isFoundation ? { isBefore: true as const } : {}),
       ...(typeof plan.finished === 'string' ? { finishedAt: plan.finished } : {}),
       ...(commit ? { commit } : {}),
       ...(plan.work === 'sub-agents' || plan.work === 'in-series' ? { work: plan.work } : {}),
@@ -234,6 +241,8 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
     };
     waivers.push(label === undefined ? about : { ...about, label });
   }
+  const adoption = await adoptionOf(project);
+  const untouched = adoption && (await untouchedSince(root, adoption));
   const titleOf = (path: string) => records.find((one) => one.path === path);
   const [text, commit, told] = [await read(root, specs), await commitOf(root), await read(root, history)];
   const all = imagesOf(mockups);
@@ -271,6 +280,7 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
         sections,
       }),
     ),
+    ...(adoption ? { before: { ...adoption, ...(untouched === undefined ? {} : { untouched }) } } : {}),
     batches,
     visuals: all
       .filter(({ path }) => isThere.has(path))
