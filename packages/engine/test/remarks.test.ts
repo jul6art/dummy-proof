@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   createProject,
@@ -436,10 +436,23 @@ describe('a rule for all the projects of the person', () => {
       '.agent/commands/CLAUDE.md',
       '.agent/skills/review/SKILL.md',
       '.agent/notes.txt',
+      '.agent/NOTES.md',
+      'code/other/.agent/agents/reviewer.md',
+      'code/other/.editor/rules/style.mdc',
+      'code/other/.forge/instructions.md',
       '.ssh/notes.txt',
       'Library/Application Support/App/rules.txt',
     ])
       expect(await at(wrong), wrong).toBe('outside');
+    // Kept elsewhere, it is read there by a link: that is where the person sees it.
+    await at('.dotfiles/agent/CLAUDE.md');
+    await mkdir(join(root, '.linked'));
+    const link = join(root, '.linked/CLAUDE.md');
+    await symlink(join(root, '.dotfiles/agent/CLAUDE.md'), link);
+    expect(await checkRulesFile(link)).toBe(await realpath(join(root, '.dotfiles/agent/CLAUDE.md')));
+    // The other way round, a link of theirs opens nothing of a program.
+    await symlink(join(root, '.agent/agents/reviewer.md'), join(root, 'notes/linked.md'));
+    await expect(checkRulesFile(join(root, 'notes/linked.md'))).rejects.toMatchObject({ code: 'outside' });
     vi.unstubAllEnvs();
   });
 });

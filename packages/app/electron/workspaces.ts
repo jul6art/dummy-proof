@@ -978,8 +978,9 @@ export class Workspaces {
     return named === undefined ? undefined : checkRulesFile(named).catch(() => undefined);
   }
 
+  /** Kept by the name that they chose: a link in the folder of an agent can lead somewhere else tomorrow. */
   async nameRules(chosen: string): Promise<Outcome> {
-    return outcomeOf(checkRulesFile(chosen).then((file) => this.ownRules?.set(file)));
+    return outcomeOf(checkRulesFile(chosen).then(() => this.ownRules?.set(chosen)));
   }
 
   async keeping(path: string): Promise<Keeping | undefined> {

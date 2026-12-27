@@ -172,7 +172,7 @@ function serveProjects(
     const isApart = windows.isApart(path) ? { isApart: true as const } : {};
     return { path, name, ...(progress ? { progress } : {}), ...isApart };
   };
-  const pick = async (property: 'openDirectory' | 'openFile') => {
+  const pick = async (property: 'openDirectory' | 'openFile', ...more: 'noResolveAliases'[]) => {
     const { filePaths } = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? windows.main, {
       properties: [property, 'createDirectory'],
     });
@@ -246,7 +246,8 @@ function serveProjects(
   answer('project:keeping', (path) => workspaces.keeping(list.check(path)));
   answer('project:remember', (path, remark) => workspaces.remember(list.check(path), checkRemark(remark)));
   answer('rules:choose', async () => {
-    const picked = await pick('openFile');
+    // A link that they choose is where the agent reads it, and not only what it leads to.
+    const picked = await pick('openFile', 'noResolveAliases');
     return picked && workspaces.nameRules(picked);
   });
   answer('project:answer-rule', (path, message) =>

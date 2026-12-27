@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument, stringify } from 'yaml';
 import { changeAgreement } from './agreements.ts';
@@ -59,6 +59,12 @@ async function isReadFirst(path: string): Promise<boolean> {
   return /^(CLAUDE|AGENTS|GEMINI)\.md$/.test(basename(path)) && [home, join(home, '.config')].includes(above);
 }
 
+/** In a project too, a hidden folder is what a program is set with. */
+const isHidden = (path: string): boolean =>
+  dirname(path)
+    .split(sep)
+    .some((name) => name.startsWith('.'));
+
 /** The file that the person named for the rules of all their projects: a document, that is there. By the place it is at. */
 export async function checkRulesFile(chosen: unknown): Promise<string> {
   const real =
@@ -69,7 +75,10 @@ export async function checkRulesFile(chosen: unknown): Promise<string> {
   if (!/\.(md|mdc|markdown|txt)$/i.test(real))
     throw new EngineError('damaged', 'The rules of the person are in a document');
   // In the folder of a program, only what an agent reads first: the rest is what it is set with, or keeps for itself.
-  if ((await isOfPrograms(real, true)) && !(await isReadFirst(real)))
+  // A link that is read there leads to where the person keeps it.
+  const named = join(await realpath(dirname(String(chosen))), basename(String(chosen)));
+  const isTheirs = (await isOfPrograms(real, true)) || isHidden(real);
+  if (isTheirs && !(await isReadFirst(real)) && !(await isReadFirst(named)))
     throw new EngineError('outside', 'This is where programs keep what is theirs');
   return real;
 }
