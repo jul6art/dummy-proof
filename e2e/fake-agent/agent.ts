@@ -146,7 +146,7 @@ function talk(): void {
     } else if (word === 'say') {
       print(JSON.parse(rest));
     } else if (word === 'slowly') {
-      for (const [i, piece] of JSON.parse(rest).entries()) setTimeout(() => stdout.write(piece), 40 * i);
+      for (const [i, piece] of JSON.parse(rest).entries()) setTimeout(() => stdout.write(piece), 200 * i);
     } else if (word === 'has') {
       print(process.env[rest] ? 'has it' : 'has not');
     } else if (word === 'lines') {

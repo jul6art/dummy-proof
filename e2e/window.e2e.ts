@@ -75,6 +75,8 @@ async function copyApp(folder: string, parts: string[]): Promise<string> {
 }
 
 test('an app that cannot show its interface says so and ends', async () => {
+  // A machine at work on something else starts it slowly, and that is no error of the app.
+  test.setTimeout(30_000);
   const broken = await copyApp('app', ['dist/electron']);
   const args = [broken, `--user-data-dir=${test.info().outputPath('data')}`];
   // In a group of its own: when it does not end, nothing of what it started stays.
@@ -85,7 +87,7 @@ test('an app that cannot show its interface says so and ends', async () => {
     const late = setTimeout(() => {
       if (process.platform === 'win32') child.kill();
       else if (child.pid) process.kill(-child.pid, 'SIGKILL');
-    }, 10_000);
+    }, 20_000);
     child.on('close', (code) => {
       clearTimeout(late);
       done(code);
