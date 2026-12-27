@@ -58,6 +58,9 @@ describe('a report of the lines that ran', () => {
     // A sum can follow the count, and a tool that knows no better writes a count under zero.
     const odd = measuredIn('SF:a\nDA:1,3,Zm9v\nDA:2,-1\nDA:3,=====\nend_of_record');
     expect(odd?.get('a')).toMatchObject({ lines: 3, ran: 1 });
+    // A tool can write the sums alone.
+    const sums = measuredIn('SF:a\nFNF:2\nFNH:0\nLF:9\nLH:4\nend_of_record')?.get('a');
+    expect(sums).toEqual({ lines: 9, ran: 4, functions: 2, called: 0 });
     // Tests that run nothing.
     expect(measuredIn('')?.size).toBe(0);
   });
@@ -83,6 +86,11 @@ describe('a proof by the lines that the tests ran', () => {
       'not-exercised',
     ],
     ['a file with a function that ran', measured(withFunctions(record('code/a.ts', 1, 1), 0, 1)), undefined],
+    [
+      'functions that nobody called, of no line',
+      measured('SF:code/a.ts\nFN:1,f\nFNDA:0,f\nend_of_record\n'),
+      'not-exercised',
+    ],
     ['a file that the report does not name', measured(record('code/b.ts', 1)), 'not-exercised'],
     ['a file that has no line to run', measured(record('code/a.ts')), undefined],
     ['a file that the box leaves out', measured('', { except: ['code/a.ts'] }), undefined],
