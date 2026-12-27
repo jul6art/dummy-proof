@@ -2,8 +2,8 @@
 // after its documentation, and only this shows that it is true. It uses the plan of the person, so nothing starts it but
 // them: `npm run codex:contract`. Its report is printed.
 // Codex runs a hook once the person has read it and said yes, in its own command "/hooks". The first time, it opens here for
-// that: nothing answers in their place. It opens twice more, for what only its terminal shows: a new conversation, and one
-// that goes on, as the app has them.
+// that: nothing answers in their place. It opens again after, for what only its terminal shows: a new conversation, one that
+// goes on, and one that is closed from the outside, as the app has them.
 import { execFile, spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -200,7 +200,7 @@ async function question(words: string): Promise<void> {
 async function reviewed(): Promise<string[]> {
   const { root, env } = await prepare();
   const told: string[] = [];
-  const open = async (what: string, words: string[], current?: string) => {
+  const open = async (what: string, words: string[], current?: string, seconds?: number) => {
     const known = (await journalOf(root)).length;
     console.log(`\n${what}\n${words.map((one, i) => `  ${i + 1}. ${one}`).join('\n')}\n`);
     await question('Press Enter to open Codex. ');
@@ -210,10 +210,20 @@ async function reviewed(): Promise<string[]> {
       env: { ...own, ...env, ...codex.env },
       stdio: 'inherit',
     });
+    // As the app does when the person closes the session.
+    const end = seconds && setTimeout(() => child.kill('SIGHUP'), seconds * 1_000);
     await new Promise((done) => {
       child.on('error', done);
       child.on('close', done);
     });
+    if (end) {
+      clearTimeout(end);
+      // It had no time to put the terminal back as it was.
+      await new Promise((done) =>
+        spawn('stty', ['sane'], { stdio: 'inherit' }).on('error', done).on('close', done),
+      );
+      process.stdout.write('\x1b[?1049l\x1b[?2004l\x1b[?25h\x1b[0m\n');
+    }
     const seen = (await journalOf(root)).slice(known).map(({ at, event, source }) => {
       const after = ((Date.parse(String(at)) - from) / 1_000).toFixed(1);
       return `  ${after.padStart(6)} s  ${event}${source ? ` (${source})` : ''}`;
@@ -229,13 +239,19 @@ async function reviewed(): Promise<string[]> {
     'Wait ten seconds, without a key.',
     'Type /status, and wait ten seconds more.',
     'Write a word, press Ctrl+J, write another word, then press Enter. Wait for its answer.',
+    'Ask for a long text, and press Escape while it answers.',
     'Leave with /quit.',
   ];
   await open('A new conversation, with its hooks', steps);
   const { session } = await gaugeOf(root, env);
-  if (typeof session === 'string' && isConversation(session))
+  if (typeof session === 'string' && isConversation(session)) {
     await open('The same conversation, that goes on', steps, session);
-  else told.push('\nIt gave its conversation no name that can be read: going on with it was not played.');
+    const last = [
+      'Write "hello", and wait for its answer.',
+      'Touch nothing: it is closed from here, after 40 seconds.',
+    ];
+    await open('The same conversation, closed from the outside', last, session, 40);
+  } else told.push('\nIt gave its conversation no name that can be read: going on with it was not played.');
   return told;
 }
 
@@ -265,7 +281,10 @@ if (review) {
   console.log(
     '\n# What you played, with the seconds since Codex opened\n' +
       '\nsession/SessionStart long before session/UserPromptSubmit: it runs when Codex opens, and not at the first message.' +
-      '\nTwo session/UserPromptSubmit for one Enter: Ctrl+J sends the message too.',
+      '\nTwo session/UserPromptSubmit for one Enter: Ctrl+J sends the message too.' +
+      '\nsession/server: the server of the state answers from there, and the app waits for the hooks from there too.' +
+      '\nWhat comes after Escape, after /quit and once it is closed from the outside is what each of them tells.' +
+      `\nPlayed in ${process.env.TERM_PROGRAM ?? 'a terminal that does not say its name'}: another one can send its keys otherwise.`,
   );
   for (const line of told) console.log(line);
 }
