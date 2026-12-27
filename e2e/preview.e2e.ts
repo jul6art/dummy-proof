@@ -47,8 +47,15 @@ const pageOf = (title: string, body = '') =>
 
 const data = () => test.info().outputPath('data');
 
-/** `isStarted`: the project is where the engine puts a new one, so that the tools of the agent answer. */
-async function open({ isStarted = false, ...options }: Options & { isStarted?: boolean } = {}) {
+/**
+ * `isStarted`: the project is where the engine puts a new one, so that the tools of the agent answer. `allowed`: the
+ * sites that the person said yes to before, in the first project.
+ */
+async function open({
+  isStarted = false,
+  allowed = [],
+  ...options
+}: Options & { isStarted?: boolean; allowed?: string[] } = {}) {
   const known = ['clinic', 'stock'].map((name, i) => ({
     path: test.info().outputPath('work', name),
     name,
@@ -64,6 +71,7 @@ async function open({ isStarted = false, ...options }: Options & { isStarted?: b
   const path = known[0]?.path ?? '';
   await mkdir(data(), { recursive: true });
   await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
+  if (allowed.length > 0) await writeFile(join(data(), 'sites.json'), JSON.stringify({ [path]: allowed }));
   const app = await launch(data(), {
     ...options,
     // Every name of another machine is this one.
@@ -270,7 +278,7 @@ test('a site that refuses to be shown is for the browser, and the product that s
 
 test('the agent has a page wait for the person, who goes in it and comes back with the keyboard', async () => {
   const site = await serve(() => ({ '/': pageOf('Slots', '<input autofocus>'), '/rooms': pageOf('Rooms') }));
-  const { app, window, path } = await open({ isStarted: true });
+  const { app, window, path } = await open({ isStarted: true, allowed: ['shop.example'] });
   await expect(window.getByRole('tab', { name: 'Preview' })).toHaveCount(0);
   const act = async (step: object) => {
     await window.locator('.xterm-helper-textarea').focus();
@@ -284,7 +292,7 @@ test('the agent has a page wait for the person, who goes in it and comes back wi
     await expect.poll(refusals).toBe(i + 1);
   }
   await expect(window.getByRole('tab', { name: 'Preview' })).toHaveCount(0);
-  // Another machine waits for more than the tab: the address itself says something to it.
+  // Another machine waits for more than the tab, even one that they said yes to: the address itself says something to it.
   await act({ call: 'preview_open', input: { address: `http://shop.example:${site.port}/rooms?said=it` } });
   await window.getByRole('tab', { name: 'Preview a page to see' }).click();
   await expect(window.getByRole('button', { name: 'Open it' })).toBeVisible();
@@ -348,7 +356,6 @@ test('the agent has a page wait for the person, who goes in it and comes back wi
   // Another machine hears nothing that the agent says, even one that they said yes to.
   await address(window).fill(`http://shop.example:${site.port}/`);
   await address(window).press('Enter');
-  await window.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => inPages(app, 'document.title')).toEqual(['Slots', 'Slots']);
   await window.getByRole('tab', { name: 'Session' }).click();
   await act({ call: 'preview_open', input: { address: `http://shop.example:${site.port}/rooms?said=it` } });
