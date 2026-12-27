@@ -13,6 +13,7 @@ export const fr: Catalogue = {
   'projects.failed': "Ce dossier n'a pas pu être ouvert.",
   'projects.forget.failed': "Ce projet n'a pas pu être oublié.",
   'launch.question': "Que construisons-nous aujourd'hui ?",
+  'launch.wall': 'La mire a fini dans le mur. Aucun blessé : elle est faite pour ça.',
   'launch.promise': "De l'idée à la mise en ligne, étape par étape, preuve à l'appui.",
   'launch.idea': 'Votre idée',
   'launch.idea.hint': 'Décrivez un projet, ou collez un brief…',
@@ -423,6 +424,7 @@ export const fr: Catalogue = {
   'waiver.why': 'Il dit :',
   'waiver.reason': 'Votre raison',
   'waiver.hint': 'Elle reste écrite dans le projet, avec la date.',
+  'waiver.dummies': "C'est ce que disent tous les mannequins.",
   'waiver.give': 'Lever',
   'waiver.keep': 'Ne pas lever',
 

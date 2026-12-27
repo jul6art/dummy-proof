@@ -641,6 +641,7 @@ button.project {
 }
 
 .launch {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -648,7 +649,7 @@ button.project {
   gap: 28px;
   min-height: 0;
   padding: 28px 24px;
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 /* Centred when there is room, and never cut at the top when there is not. */
@@ -671,6 +672,65 @@ button.project {
 
 .launch-head h1 {
   font-size: 46px;
+}
+
+/* The target goes into the wall, and comes back as if nothing had happened. */
+.launch-wall {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 0 auto;
+  width: 18px;
+  background: repeating-linear-gradient(-45deg, var(--accent) 0 12px, var(--on-accent) 12px 24px);
+  animation: wall 1.5s both;
+}
+
+.mark-crash {
+  z-index: 2;
+  animation: crash 1.5s both;
+}
+
+@keyframes crash {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.6, 0, 1, 0.6);
+  }
+  38% {
+    transform: translateX(var(--wall)) rotate(720deg);
+    transform-origin: right;
+  }
+  42% {
+    transform: translateX(var(--wall)) rotate(720deg) scale(0.4, 1.35);
+    transform-origin: right;
+  }
+  52% {
+    transform: translateX(calc(var(--wall) - 60px)) translateY(-26px) rotate(660deg);
+  }
+  62% {
+    transform: translateX(calc(var(--wall) - 90px)) rotate(630deg);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes wall {
+  0%,
+  100% {
+    transform: translateX(100%);
+  }
+  12%,
+  36%,
+  46%,
+  84% {
+    transform: none;
+  }
+  39% {
+    transform: translateX(6px);
+  }
+  42% {
+    transform: translateX(-3px);
+  }
 }
 
 .launch-head p {

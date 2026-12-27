@@ -11,6 +11,7 @@ export const en = {
   'projects.failed': 'This folder could not be opened.',
   'projects.forget.failed': 'This project could not be forgotten.',
   'launch.question': 'What are we building today?',
+  'launch.wall': 'The target went into the wall. Nobody was hurt: it is what it is for.',
   'launch.promise': 'From idea to go-live, stage by stage, with proof.',
   'launch.idea': 'Your idea',
   'launch.idea.hint': 'Describe a project, or paste a brief…',
@@ -416,6 +417,7 @@ export const en = {
   'waiver.why': 'It says:',
   'waiver.reason': 'Your reason',
   'waiver.hint': 'It stays written in the project, with the date.',
+  'waiver.dummies': 'That is what all the dummies say.',
   'waiver.give': 'Waive',
   'waiver.keep': 'Do not waive',
 

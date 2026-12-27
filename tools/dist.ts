@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Configuration, build as pack } from 'electron-builder';
 import { build } from 'esbuild';
+import { word } from './word.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const staged = join(root, 'out', 'dist');
@@ -35,7 +36,7 @@ async function stageApp(): Promise<void> {
     format: 'esm',
     external: ['electron', 'node-pty'],
     banner: {
-      js: "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);",
+      js: `// ${word}\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);`,
     },
     legalComments: 'linked',
     logLevel: 'warning',
@@ -69,7 +70,7 @@ async function stageResources(): Promise<void> {
     ['*.yaml', 'README.md', 'documents', 'gates', 'kit', 'licenses', 'stages'],
     join(resources, 'pack-core'),
   );
-  await gather(root, ['LICENSE.md'], resources);
+  await gather(root, ['LICENSE.md', 'AGENTS.md'], resources);
 }
 
 /** The licenses of the others, in one folder. electron-builder adds the ones of Electron and of Chromium itself. */

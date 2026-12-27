@@ -179,6 +179,64 @@ describe('the projects', () => {
     page.remove();
   });
 
+  it('send the target into the wall for who knows the keys, and take nothing from who writes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const { page } = await open(settings, undefined, { listProjects });
+    document.body.append(page);
+    onTestFinished(() => page.remove());
+    await vi.waitFor(() => expect(page.querySelector('textarea')).not.toBeNull());
+    const settle = () => TestBed.inject(ApplicationRef).whenStable();
+    const field = page.querySelector('textarea') as HTMLTextAreaElement;
+    const text = (value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
+    const arrows = ['Up', 'Up', 'Up', 'Down', 'Down', 'Left', 'Right', 'Left', 'Right'].map(
+      (one) => `Arrow${one}`,
+    );
+    /** As a keyboard does: what is not taken is written. */
+    const press = async (...keys: string[]) => {
+      for (const key of keys) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        if (field.dispatchEvent(event) && key.length === 1) text(field.value + key);
+        await settle();
+      }
+    };
+    const said = () => page.querySelector('.launch-head [role=status]')?.textContent;
+    const promise = () => page.querySelector('.launch-head p')?.textContent;
+    expect(said()).toBe('');
+
+    await press(...arrows, 'b', 'a');
+    expect(page.querySelector('.launch-wall')).not.toBeNull();
+    expect(page.querySelector('.mark-crash')).not.toBeNull();
+    expect(said()).toContain('Nobody was hurt');
+    // The two letters are not an idea.
+    expect(field.value).toBe('');
+    vi.advanceTimersByTime(1_600);
+    await settle();
+    expect(page.querySelector('.launch-wall, .mark-crash')).toBeNull();
+    expect(said()).toBe('');
+
+    // Whoever writes has each of their letters, and nothing moves.
+    await press(...arrows, 'b', 'o', 'a', 't');
+    expect(field.value).toBe('boat');
+    await press(...arrows, 'b', 'a');
+    expect(field.value).toBe('boatba');
+    expect(page.querySelector('.launch-wall')).toBeNull();
+
+    // Fewer things that move: a sentence says it, in the place of the promise.
+    text('');
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    const before = promise();
+    await press(...arrows, 'B', 'A');
+    expect(page.querySelector('.launch-wall, .mark-crash')).toBeNull();
+    expect(promise()).toContain('The target went into the wall.');
+    vi.advanceTimersByTime(5_100);
+    await settle();
+    expect(promise()).toBe(before);
+  });
+
   it('say on the tab of the agent that it waits, to somebody who looks at another one', async () => {
     const question = { text: 'Which name?', options: ['A', 'B'], recommended: 'A', why: 'Shorter' };
     const waiting = [{ id: 'q1', question }];

@@ -372,6 +372,18 @@ describe('the page of the questions', () => {
     expect(bridge.answerWaiver).toHaveBeenLastCalledWith('/work/clinic', 'w1', seen, 'I checked by hand');
   });
 
+  it('answers to who has no proof what all the dummies say, and lets the box go all the same', async () => {
+    const { bridge, page, press, write } = await show([waiver]);
+    const said = () => page.querySelector('dp-waiver-card [role=status]')?.textContent;
+    expect(said()).toBeUndefined();
+    await write('Trust me!');
+    expect(said()).toBe('That is what all the dummies say.');
+    await press('Waive');
+    const seen = waiver.waiver.box.last.at;
+    // The wink is written nowhere: the reason is the one that they gave, as they gave it.
+    expect(bridge.answerWaiver).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'w1', seen, 'Trust me!');
+  });
+
   it('names each file that a waiver is for, and not only their folder', async () => {
     const files = (file: string, files: string[]) => ({
       id: 'w2',

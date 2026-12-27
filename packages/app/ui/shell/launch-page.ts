@@ -2,6 +2,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   Injector,
   inject,
@@ -15,7 +16,11 @@ import { stages } from '../kit/stage-rail';
 import type { PlainKey } from '../text/en';
 import { T } from '../text/translator';
 import { Signature } from './signature';
+import { codeReader, lasts } from './wall';
 import { Workbench } from './workbench';
+
+/** As the style sheet draws it. */
+const wallWidth = 18;
 
 const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
 
@@ -23,13 +28,17 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
 @Component({
   selector: 'dp-launch-page',
   imports: [Button, Icon, Mark, Signature, T],
-  host: { class: 'content' },
+  host: { class: 'content', '(keydown)': 'press($event)' },
   template: `
-    <main class="launch">
+    <main class="launch" #page>
       <div class="launch-head">
-        <dp-mark [size]="44" />
+        <dp-mark [size]="44" [class.mark-crash]="crash() === 'seen'" [style.--wall.px]="wall()" #mark />
+        @if (crash() === 'seen') {
+          <div class="launch-wall" aria-hidden="true"></div>
+        }
+        <span class="unseen" role="status">{{ crash() ? ('launch.wall' | t) : '' }}</span>
         <h1>{{ 'launch.question' | t }}</h1>
-        <p>{{ 'launch.promise' | t }}</p>
+        <p>{{ (crash() === 'said' ? 'launch.wall' : 'launch.promise') | t }}</p>
       </div>
       <div class="agents">
         @if (found(); as agent) {
@@ -164,11 +173,36 @@ export class LaunchPage {
   private readonly adopt = viewChild<string, ElementRef<HTMLButtonElement>>('adopt', { read: ElementRef });
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
 
+  /** The target is on its way to the wall, or a sentence says so to who wants fewer things that move. */
+  protected readonly crash = signal<'seen' | 'said' | undefined>(undefined);
+  /** How far the wall is from it. */
+  protected readonly wall = signal(0);
+  private readonly isCode = codeReader();
+  private readonly mark = viewChild.required<string, ElementRef<HTMLElement>>('mark', { read: ElementRef });
+  private readonly page = viewChild.required<ElementRef<HTMLElement>>('page');
+  private back: ReturnType<typeof setTimeout> | undefined;
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.back));
     afterNextRender(() => {
       // Not under the fingers of a person who is already typing in the search.
       if (!(document.activeElement instanceof HTMLInputElement)) this.field().nativeElement.focus();
     });
+  }
+
+  /** The keys go where they go. Nothing happens over an idea: only the two letters of the code are taken back from the field. */
+  protected press(event: KeyboardEvent): void {
+    const isCode = this.isCode(event);
+    if (!isCode || this.crash() || !/^b?$/i.test(this.idea())) return;
+    event.preventDefault();
+    this.idea.set('');
+    // Pressed fast, the first letter is in the field and was not drawn from the idea yet.
+    this.field().nativeElement.value = '';
+    const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const [mark, page] = [this.mark(), this.page()].map((one) => one.nativeElement.getBoundingClientRect());
+    this.wall.set(Math.max(0, (page?.right ?? 0) - (mark?.right ?? 0) - wallWidth));
+    this.crash.set(isCalm ? 'said' : 'seen');
+    this.back = setTimeout(() => this.crash.set(undefined), isCalm ? lasts.sentence : lasts.crash);
   }
 
   protected async choose(): Promise<void> {

@@ -7,6 +7,7 @@ import { Card } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { summaryOf } from '../text/proofs';
 import { T, Translator } from '../text/translator';
+import { isTrustMe } from '../text/trust';
 import { drawn } from '../text/written';
 import { ProofSheet } from './proof-sheet';
 import { Requests } from './requests';
@@ -43,6 +44,9 @@ type Asked = Extract<Request, { waiver: unknown }>;
         [value]="reason()"
         (valueChange)="requests.write(request().id, { own: $event })"
       />
+      @if (isTrustMe(reason())) {
+        <p class="said" role="status">{{ 'waiver.dummies' | t }}</p>
+      }
       <p class="hint">{{ 'waiver.hint' | t }}</p>
       <div class="ask-acts">
         <button dpButton="primary" [disabled]="!reason().trim()" (click)="decide(reason())">
@@ -62,6 +66,7 @@ export class WaiverCard {
     () => this.requests.begunFor(this.request().id)?.own ?? this.request().waiver.why,
   );
   protected readonly drawn = drawn;
+  protected readonly isTrustMe = isTrustMe;
   /** Where something looks like a key: the person reads it there. What is there is not shown. */
   protected readonly places = computed(() => {
     const { waiver } = this.request();

@@ -1,6 +1,7 @@
 // Makes the four programs of the plugin, one file each: the agent runs them where nothing is installed.
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { word } from './word.ts';
 
 const dist = fileURLToPath(new URL('../packages/plugin/dist/', import.meta.url));
 
@@ -19,7 +20,7 @@ await build({
   format: 'esm',
   // The one dependency that is not a module of Node is written in the older form.
   banner: {
-    js: "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);",
+    js: `// ${word}\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);`,
   },
   legalComments: 'linked',
   logLevel: 'warning',

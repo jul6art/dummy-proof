@@ -476,6 +476,62 @@ test('the whole screen is reached with the keyboard, in the order it is read', a
   await quit(app);
 });
 
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the target goes into the wall for who knows the keys, and comes back: ${theme}`, async () => {
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    const field = window.locator('#idea');
+    await expect(field).toBeFocused();
+    const mark = window.locator('.launch-head dp-mark');
+    const place = async () => mark.evaluate((one) => Math.round(one.getBoundingClientRect().left));
+    const before = await place();
+    const keys = 'Up Up Down Down Left Right Left Right'.split(' ').map((one) => `Arrow${one}`);
+    const press = async () => {
+      for (const key of [...keys, 'b', 'a']) await window.keyboard.press(key);
+    };
+    await press();
+    await expect(window.locator('.launch-wall')).toBeVisible();
+    // At the moment of the shock, whenever it is looked at.
+    await window.evaluate(() => {
+      for (const one of document.getAnimations()) {
+        one.pause();
+        one.currentTime = 600;
+      }
+    });
+    const edges = await window.evaluate(() =>
+      ['.launch-head dp-mark', '.launch-wall'].map((one) =>
+        document.querySelector(one)?.getBoundingClientRect(),
+      ),
+    );
+    expect(Math.abs((edges[0]?.right ?? 0) - (edges[1]?.left ?? 0))).toBeLessThan(12);
+    await window.screenshot({ path: test.info().outputPath(`wall-${theme}.png`), scale: 'css' });
+    // It is over by itself, and there is nothing of it left, nor anything to scroll to.
+    await expect(window.locator('.launch-wall')).toHaveCount(0);
+    expect(await place()).toBe(before);
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    const main = window.locator('.launch');
+    expect(await main.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0);
+
+    await window.emulateMedia({ reducedMotion: 'reduce' });
+    await press();
+    const words = language === 'fr' ? 'La mire a fini dans le mur.' : 'The target went into the wall.';
+    await expect(window.locator('.launch-head p')).toContainText(words);
+    await window.screenshot({ path: test.info().outputPath(`calm-${theme}.png`), scale: 'css' });
+    expect(await window.evaluate(() => document.getAnimations().length)).toBe(0);
+    expect(await place()).toBe(before);
+    // An idea is written as it comes.
+    await field.fill('Un outil');
+    await press();
+    await expect(field).toHaveValue('Un outilba');
+    await quit(app);
+  });
+}
+
 test('two hundred projects and a very long name do not break the screen', async () => {
   await mkdir(data(), { recursive: true });
   const list = Array.from({ length: 200 }, (_, i) => {
