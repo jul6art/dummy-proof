@@ -18,6 +18,7 @@ import {
   answerTo,
   isLoopback,
   isNamedHere,
+  isOfWeb,
   mayBeHere,
   refusesToBeShown,
   type Sites,
@@ -31,8 +32,8 @@ const mostSites = 12;
 /** A page can change its address at each letter that is typed. */
 const settling = 300;
 /**
- * Nothing answers there. The requests of a page are filtered, and a call that a page of the product has the browser
- * prepare is not a request yet: it goes through this, like all that the person has not said yes to.
+ * Nothing answers there. The requests of a page are filtered, and a call from one browser to another is not a request: it
+ * goes through this, like all that the person has not said yes to.
  */
 const nowhere = 'socks5://127.0.0.1:9';
 /** What the browser says of a page that something else took the place of, and of one that was not let through. */
@@ -42,7 +43,7 @@ const hostOf = (url: string | undefined): string => (url && URL.canParse(url) ? 
 
 /** The page that the person looks at for a project, in the width of a computer and of a phone. */
 class Preview {
-  seen: PreviewSeen = { address: '', status: 'empty', sites: [], canGoBack: false, isNew: false };
+  seen: PreviewSeen = { address: '', status: 'empty', sites: [], canGoBack: false, wanted: '' };
   private readonly window: BrowserWindow;
   private readonly path: string;
   private readonly sites: Sites;
@@ -62,7 +63,8 @@ class Preview {
   private places: Places | undefined;
   private readonly sizes = new Map<Device, string>();
   private readonly here = new Map<string, Promise<boolean>>();
-  private ways = '';
+  private ways: string | undefined;
+  private opened: Promise<void> | undefined;
   private isInside = true;
 
   constructor(window: BrowserWindow, path: string, sites: Sites, tell: (seen: PreviewSeen) => void) {
@@ -72,10 +74,16 @@ class Preview {
     this.tell = tell;
   }
 
-  async open(address: string, isNew: boolean): Promise<void> {
+  /** The agent asks them to look at a page. What they have there stays, and nothing is loaded: they open it, or not. */
+  ask(address: string): void {
+    this.change({ wanted: address });
+  }
+
+  async open(address: string): Promise<void> {
     // Where a name leads can have changed.
     this.here.clear();
-    this.change({ address, status: 'loading', sites: [], isNew: isNew && !this.places });
+    const { wanted } = this.seen;
+    this.change({ address, status: 'loading', sites: [], wanted: wanted === address ? '' : wanted });
     this.made ??= this.make();
     await this.made;
     for (const device of devices) this.load(device, address);
@@ -83,20 +91,25 @@ class Preview {
 
   place(places: Places | undefined): void {
     this.places = places;
-    if (places && this.seen.isNew) this.change({ isNew: false });
     this.lay();
   }
 
   act(act: PreviewAct): void {
-    const { address } = this.seen;
-    // It was read as the one of a page, here or in the browser.
+    const { address, status, wanted } = this.seen;
     if (act === 'copy') clipboard.writeText(address);
-    else if (act === 'outside') shell.openExternal(address).catch(console.error);
-    else if (act === 'reload') void this.open(address, false);
+    else if (act === 'outside') {
+      if (isOfWeb(address)) shell.openExternal(address).catch(console.error);
+    } else if (act === 'reload') void this.open(address);
+    else if (act === 'look') {
+      // There is nothing to take the place of, and nobody else hears of it.
+      if (wanted && status === 'empty' && isNamedHere(hostOf(wanted))) void this.open(wanted);
+    } else if (act === 'see') {
+      if (wanted) void this.open(wanted);
+    } else if (act === 'skip') this.change({ wanted: '' });
     else if (act === 'desktop' || act === 'phone') this.views.get(act)?.webContents.focus();
     else if (act === 'back') {
       if (this.canGoBack()) this.views.get(this.leader)?.webContents.navigationHistory.goBack();
-    } else if (this.last) void this.open(this.last, false);
+    } else if (this.last) void this.open(this.last);
     else this.change({ address: '', status: 'empty', sites: [] });
   }
 
@@ -104,7 +117,7 @@ class Preview {
     // Only what the page asked for: the interface cannot make one up.
     if (!this.seen.sites.includes(site)) return;
     this.sites.allow(this.path, site);
-    void this.open(this.seen.address, false);
+    void this.open(this.seen.address);
   }
 
   /** The page as the person has it in front of them, in both widths: where they scrolled, with what they opened. */
@@ -210,7 +223,7 @@ class Preview {
     page.on('will-prevent-unload', (event) => event.preventDefault());
     page.setWindowOpenHandler(({ url }) => {
       // There is one page here: another one takes its place.
-      if (hostOf(url)) page.loadURL(url).catch(() => {});
+      if (isOfWeb(url)) page.loadURL(url).catch(() => {});
       return { action: 'deny' };
     });
     page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -353,11 +366,14 @@ class Preview {
     const known = await Promise.all([...this.here].map(async ([name, is]) => ((await is) ? [name] : [])));
     const names = [...known.flat(), ...this.sites.of(this.path)].toSorted();
     const ways = this.isInside ? names.join(';') : 'all';
-    if (ways === this.ways && ways !== '') return;
-    this.ways = ways;
-    await this.own?.setProxy(
-      this.isInside ? { proxyRules: nowhere, proxyBypassRules: ways } : { mode: 'system' },
-    );
+    if (ways !== this.ways) {
+      this.ways = ways;
+      this.opened = this.own?.setProxy(
+        this.isInside ? { proxyRules: nowhere, proxyBypassRules: ways } : { mode: 'system' },
+      );
+    }
+    // The other width can have asked for the same: neither goes before they are there.
+    await this.opened;
   }
 }
 
@@ -385,14 +401,14 @@ export class Previews {
   }
 
   /** Whether it is the address of a page: it opens then. */
-  open(path: string, text: string, isNew = false): boolean {
+  open(path: string, text: string): boolean {
     let address: string;
     try {
       address = addressOf(text);
     } catch {
       return false;
     }
-    this.of(path).open(address, isNew).catch(console.error);
+    this.of(path).open(address).catch(console.error);
     return true;
   }
 
@@ -424,7 +440,18 @@ export function checkPlaces(message: unknown): Places {
   return { desktop: placeOf(desktop), phone: placeOf(phone) };
 }
 
-const acts: readonly PreviewAct[] = ['back', 'reload', 'leave', 'copy', 'outside', 'desktop', 'phone'];
+const acts: readonly PreviewAct[] = [
+  'back',
+  'reload',
+  'leave',
+  'copy',
+  'outside',
+  'desktop',
+  'phone',
+  'look',
+  'see',
+  'skip',
+];
 
 export function checkPreviewAct(message: unknown): PreviewAct {
   const act = acts.find((one) => one === message);

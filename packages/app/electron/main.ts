@@ -217,7 +217,7 @@ function serveProjects(
   const previews = new Previews(window, new Sites(join(data, 'sites.json')), (path, seen) => {
     if (!window.isDestroyed()) window.webContents.send('project:previewed', path, seen);
   });
-  workspaces.preview = (path, address) => previews.open(path, address, true);
+  workspaces.preview = (path, address) => previews.of(path).ask(address);
   answer('project:preview', (path) => previews.of(list.check(path)).seen);
   answer('project:open-preview', (path, address) => previews.open(list.check(path), checkWords(address)));
   answer('project:place-preview', (path, places) =>

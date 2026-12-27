@@ -1073,6 +1073,8 @@ export const fr: Catalogue = {
   'preview.wrong': 'Ce n’est pas l’adresse d’une page : elle commence par http:// ou https://.',
   'preview.empty':
     'Écrivez l’adresse de votre produit, cliquez-en une dans la session, ou demandez à l’agent de le montrer. Une page s’affiche en largeur d’ordinateur et de téléphone.',
+  'preview.wanted': 'L’agent vous demande de regarder cette page : {address}',
+  'preview.see': 'L’ouvrir',
   'preview.asks': 'Cette page est sur une autre machine : {site}. La charger ?',
   'preview.asks.hint': 'Rien n’a encore quitté cet ordinateur. Votre réponse est retenue pour ce projet.',
   'preview.allow': 'La charger',

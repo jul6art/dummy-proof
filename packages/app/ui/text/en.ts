@@ -1056,6 +1056,8 @@ export const en = {
   'preview.wrong': 'This is not the address of a page: it begins with http:// or https://.',
   'preview.empty':
     'Write the address of your product, click one in the session, or ask the agent to show it. A page is shown in the width of a computer and of a phone.',
+  'preview.wanted': 'The agent asks you to look at this page: {address}',
+  'preview.see': 'Open it',
   'preview.asks': 'This page is on another machine: {site}. Load it?',
   'preview.asks.hint': 'Nothing has left this computer yet. Your answer is kept for this project.',
   'preview.allow': 'Load it',

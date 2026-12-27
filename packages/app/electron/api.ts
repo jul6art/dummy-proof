@@ -452,8 +452,12 @@ export interface Places {
   phone: Room;
 }
 
-/** `leave`: they say no to a site. `desktop`, `phone`: the keyboard goes in that page. */
-export type PreviewAct = 'back' | 'reload' | 'leave' | 'copy' | 'outside' | 'desktop' | 'phone';
+/**
+ * `leave`: they say no to a site. `desktop`, `phone`: the keyboard goes in that page. `look`: they are on the tab. `see`,
+ * `skip`: they open the page that the agent asked for, or not.
+ */
+export type PreviewAct =
+  'back' | 'reload' | 'leave' | 'copy' | 'outside' | 'desktop' | 'phone' | 'look' | 'see' | 'skip';
 
 export interface PreviewSeen {
   /** Nothing before the first page. */
@@ -463,8 +467,8 @@ export interface PreviewSeen {
   /** The sites that the person is asked about: the one of the page, or the ones that it loads something from. */
   sites: string[];
   canGoBack: boolean;
-  /** The agent asked for it, and the person has not looked yet. */
-  isNew: boolean;
+  /** The page that the agent asked them to look at, or nothing. It is not loaded before they open it. */
+  wanted: string;
 }
 
 /** What the preload script gives the interface, under `window.dummyProof`. */

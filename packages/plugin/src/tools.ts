@@ -694,12 +694,13 @@ export const tools: Record<string, Tool> = {
     run: async (project, { screens }) => ({ screens: await setScreens(project, screens) }),
   },
   preview_open: {
-    title: 'Show a page',
+    title: 'Ask the person to look at a page',
     description:
-      'Shows a page to the person in the app, in the width of a computer and of a phone: the product that runs on this ' +
-      'computer, once it is started. A site elsewhere is loaded once the person says yes. You see nothing of it.',
+      'Asks the person to look at a page in the app, in the width of a computer and of a phone: the product that runs on ' +
+      'this computer, once it is started. Nothing is loaded before they open it, and what they have there stays. You see ' +
+      'nothing of it.',
     takes: { address: text('The address of the page, like "http://localhost:3000/slots"', 2000) },
-    isReadOnly: true,
+    isReadOnly: false,
     run: (project, { address }) => askPreview(project, address),
   },
   workaround_add: {

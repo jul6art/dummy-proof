@@ -8,7 +8,7 @@ const shown: PreviewSeen = {
   status: 'shown',
   sites: [],
   canGoBack: false,
-  isNew: false,
+  wanted: '',
 };
 
 beforeEach(() => {
@@ -114,6 +114,23 @@ describe('the page that the person looks at', () => {
       'copy',
       'outside',
     ]);
+  });
+
+  it('has the page that the agent asks for wait for them, over the one that is there', async () => {
+    const wanted = 'http://localhost:3000/<b>rooms</b>';
+    const { bridge, page, press, say } = await show();
+    expect(bridge.actOnPreview).not.toHaveBeenCalled();
+    await say({ wanted });
+    // They are on the tab. The main process loads it when there is nothing else.
+    expect(bridge.actOnPreview).toHaveBeenLastCalledWith('/work/clinic', 'look');
+    expect(page.textContent).toContain(`The agent asks you to look at this page: ${wanted}`);
+    expect(page.querySelector('.preview-room')).not.toBeNull();
+    await press('Open it');
+    expect(bridge.actOnPreview).toHaveBeenLastCalledWith('/work/clinic', 'see');
+    await press('Not now');
+    expect(bridge.actOnPreview).toHaveBeenLastCalledWith('/work/clinic', 'skip');
+    await say({ wanted: '' });
+    expect(page.textContent).not.toContain('The agent asks you');
   });
 
   it('asks before it goes on another machine, and leaves no room for the page', async () => {

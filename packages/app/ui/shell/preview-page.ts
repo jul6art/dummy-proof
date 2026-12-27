@@ -12,6 +12,7 @@ import {
 import type { PreviewAct, Room } from '../../electron/api';
 import { Button } from '../kit/button';
 import { T } from '../text/translator';
+import { drawn } from '../text/written';
 import { AnnotatePage } from './annotate-page';
 import { Annotations, mostPages } from './annotations';
 import { BRIDGE } from './preferences';
@@ -92,6 +93,13 @@ function roomOf(frame: HTMLElement): Room {
         }
       }
     </form>
+    @if (seen().wanted; as wanted) {
+      <div class="preview-sites" role="status">
+        <p>{{ 'preview.wanted' | t: { address: drawn(wanted) } }}</p>
+        <button dpButton="primary" (click)="act('see')">{{ 'preview.see' | t }}</button>
+        <button dpButton (click)="act('skip')">{{ 'preview.leave' | t }}</button>
+      </div>
+    }
     @if (isSent()) {
       <p role="status">{{ 'annotate.sent' | t }}</p>
     }
@@ -172,6 +180,7 @@ function roomOf(frame: HTMLElement): Room {
 })
 export class PreviewPage {
   readonly path = input.required<string>();
+  protected readonly drawn = drawn;
   /** There is a product to correct: before the development, there is none. */
   readonly canAnnotate = input(false);
   private readonly bridge = inject(BRIDGE);
@@ -194,6 +203,11 @@ export class PreviewPage {
 
   constructor() {
     const address = computed(() => this.seen().address);
+    const wanted = computed(() => this.seen().wanted);
+    effect(() => {
+      // They are here: the page of their own product needs nothing more, when no other one is there.
+      if (wanted()) this.bridge.actOnPreview(this.path(), 'look').catch(console.error);
+    });
     effect(() => {
       // The page went elsewhere.
       address();

@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import type { PreviewSeen } from '../../electron/api';
 import { BRIDGE } from './preferences';
 
-const empty: PreviewSeen = { address: '', status: 'empty', sites: [], canGoBack: false, isNew: false };
+const empty: PreviewSeen = { address: '', status: 'empty', sites: [], canGoBack: false, wanted: '' };
 
 /** The page that the person looks at in each project. The main process shows it, and says what becomes of it. */
 @Injectable({ providedIn: 'root' })

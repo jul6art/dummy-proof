@@ -331,12 +331,17 @@ export class ProjectPage {
     },
     { id: 'stages', label: this.translator.text('tabs.stages') },
     // Nothing runs before, and a page can be looked at all the same.
-    ...((this.project().progress?.stage ?? 0) >= 4 || this.preview().status !== 'empty'
+    ...((this.project().progress?.stage ?? 0) >= 4 ||
+    this.preview().status !== 'empty' ||
+    this.preview().wanted ||
+    this.active() === 'preview'
       ? [
           {
             id: 'preview',
             label: this.translator.text('tabs.preview'),
-            ...(this.preview().isNew ? { mark: this.translator.text('mark.page') } : {}),
+            ...(this.preview().wanted && this.active() !== 'preview'
+              ? { mark: this.translator.text('mark.page') }
+              : {}),
           },
         ]
       : []),
