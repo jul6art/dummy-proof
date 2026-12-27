@@ -9,6 +9,8 @@ import { type BoxTemplate, createProject, gateOf } from '@dummy-proof/engine';
 import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 import { type Browser, chromium, expect, type Page, test } from '@playwright/test';
 import { environment } from './app.ts';
+import { clinic, lead } from './clinic.ts';
+import { Person } from './whole.ts';
 
 const release = fileURLToPath(new URL('../release/', import.meta.url));
 const isWindows = process.platform === 'win32';
@@ -86,7 +88,7 @@ test.afterEach(async () => {
 test.afterAll(() => rm(folder, { recursive: true, force: true }));
 
 /** Starts it on its own data, with the fake agent, and gives its page. */
-async function start(data: string, more: string[] = []): Promise<Page> {
+async function start(data: string, more: string[] = [], env: object = {}): Promise<Page> {
   const port = join(data, 'DevToolsActivePort');
   const args = [
     `--user-data-dir=${data}`,
@@ -96,7 +98,7 @@ async function start(data: string, more: string[] = []): Promise<Page> {
     '--use-mock-keychain',
     ...more,
   ];
-  running = spawn(app.program, args, { env: environment(), stdio: 'ignore' });
+  running = spawn(app.program, args, { env: { ...environment(), ...env }, stdio: 'ignore' });
   await expect.poll(() => readFile(port, 'utf8').catch(() => ''), { timeout: 30_000 }).toMatch(/^\d+\n/);
   const [number] = (await readFile(port, 'utf8')).split('\n');
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${number}`);
@@ -164,6 +166,35 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
   // The log sees what goes out: this is not a page that the app could ask for, it is sent there from the outside.
   await window.goto('http://control.invalid/').catch(() => {});
   await expect.poll(asked).toContain('http://control.invalid/');
+});
+
+// Without the windows of the system, which nothing can answer here: the folder is known already, and it ends where an image
+// of their disk is to be picked.
+test('it leads a project from an empty folder to its first version online', async () => {
+  test.setTimeout(240_000);
+  test.skip(isWindows, 'The launcher of the plugin is a script of the other systems');
+  const [data, work] = ['data-whole', 'whole'].map((name) => join(folder, name)) as [string, string];
+  await mkdir(data);
+  await mkdir(work);
+  const { root, server, own } = await clinic(work);
+  const known = [{ path: root, name: 'clinic-bookings', lastOpened: '2026-01-09T00:00:00.000Z' }];
+  await writeFile(join(data, 'projects.json'), JSON.stringify(known));
+  await writeFile(join(data, 'settings.json'), JSON.stringify({ theme: 'dark', language: 'en' }));
+  await writeFile(join(data, 'alerts.json'), JSON.stringify({ notices: false }));
+
+  const window = await start(data, [], { DUMMY_PROOF_FAKE_AGENT_OWN: own });
+  await window.setViewportSize({ width: 1440, height: 900 });
+  window.setDefaultTimeout(10_000);
+  // What the launch screen asks for, once the folder is picked.
+  await window.evaluate(async (path) => {
+    type Bridge = { dummyProof: { beginProject(path: string, idea: string): Promise<unknown> } };
+    await (globalThis as unknown as Bridge).dummyProof.beginProject(
+      path,
+      'Patients book a slot, without a phone.',
+    );
+  }, root);
+  await window.getByRole('button', { name: /^clinic-bookings/ }).click();
+  await lead(await Person.at(window, 'en'), { root, server });
 });
 
 test('its fuses are blown, but the one that runs the plugin', async () => {
