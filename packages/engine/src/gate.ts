@@ -225,18 +225,20 @@ export async function boxAtWork(
   return { box, checklist };
 }
 
-/** Changes one box, alone at work on the project. */
+/** Changes one box, alone at work on the project. Nothing changes when there is nothing to write of it. */
 export async function changeBox(
   project: Project,
   place: Place,
   id: string,
-  prepare: (box: Box, checklist: Checklist) => Promise<Change>,
+  prepare: (box: Box, checklist: Checklist, isFull: boolean) => Promise<Change | undefined>,
 ): Promise<void> {
   await alone(project.root, async () => {
     const { box, checklist } = await boxAtWork(project, place, id);
     // Out of date, a ticked box is empty too.
     const wasEmpty = box.status === 'empty' || (await gateOf(project, place)).missing.includes(id);
-    const { event, reason, ...change } = await prepare(box, checklist);
+    const prepared = await prepare(box, checklist, !wasEmpty);
+    if (!prepared) return;
+    const { event, reason, ...change } = prepared;
     await writeBox(project, place, checklist, id, change);
     // To prove a full box again is no progress: an agent could go round that way for ever.
     const isSame = change.status === 'ticked' && !wasEmpty;

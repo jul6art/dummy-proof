@@ -114,6 +114,19 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     expect((await readState(project)).status).toBe('gate-ready');
   });
 
+  it('is the same one when a full box is proven again and nothing has changed: the person can be about to sign it', async () => {
+    const project = await start(documents);
+    await prove(project, stage, 'one');
+    await prove(project, stage, 'two');
+    const { print } = await gateOf(project, stage);
+    await Promise.all([prove(project, stage, 'one'), prove(project, stage, 'two')]);
+    expect((await gateOf(project, stage)).print).toBe(print);
+    await sign(project, print);
+    await writeFile(join(project.root, 'ready.md'), 'Another one\n');
+    await prove(project, stage, 'one');
+    expect((await gateOf(project, stage)).print).not.toBe(print);
+  });
+
   it('goes to the next stage with the signature of the person and a whole checklist, not one of the two', async () => {
     const project = await start(documents);
     await expect(advance(project, next)).rejects.toMatchObject({ code: 'closed' });
@@ -148,6 +161,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
 
     // What the person has in front of them is not what the gate has become.
     const { print } = await gateOf(project, stage);
+    await writeFile(join(project.root, 'ready.md'), 'Written again\n');
+    await prove(project, stage, 'one');
     await prove(project, stage, 'two');
     await expect(sign(project, print)).rejects.toMatchObject({ code: 'changed' });
     await signed(project);

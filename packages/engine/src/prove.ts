@@ -49,10 +49,17 @@ async function floorOf(project: Project, place: Place, id: string): Promise<numb
     .tests;
 }
 
-/** Writes what was read, and ticks the box or empties it. */
-async function record(project: Project, proof: Proof): Promise<void> {
+/** Whether two proofs say the same thing, whenever each one was read. */
+const isSame = (one: Proof, other: Proof): boolean =>
+  written({ ...one, at: '' }) === written({ ...other, at: '' });
+
+/**
+ * Writes what was read, and ticks the box or empties it. Read again and found the same, a full box keeps its proof: the
+ * person can have the gate on screen, and what they sign is what it was made of.
+ */
+async function record(project: Project, proof: Proof, isRun: boolean): Promise<void> {
   const { place, box: id, at } = proof;
-  await changeBox(project, place, id, async (box, { since }) => {
+  await changeBox(project, place, id, async (box, { since }, isFull) => {
     if (!isDeepStrictEqual(box.expects, proof.expected) || Date.parse(at) < Date.parse(since)) {
       throw new EngineError('changed', `The box ${id} has changed during its proof`);
     }
@@ -62,6 +69,8 @@ async function record(project: Project, proof: Proof): Promise<void> {
       const status = box.status === 'waived' ? 'waived' : 'empty';
       return { event: 'refused', status, ...(proof.reason ? { reason: proof.reason } : {}) };
     }
+    const before = isFull && !isRun ? await proofOf(project.root, place, box, since) : undefined;
+    if (before && isSame(before, proof)) return undefined;
     // Readable, and never the same twice.
     const name = `${id}-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
     await write(project.root, `.dummy-proof/proofs/${name}.yaml`, written(proof));
@@ -85,6 +94,12 @@ export async function prove(
     checklist,
   } = await boxAtWork(project, place, id);
   const isOnce = expected.type === 'command' && expected.once === true;
+  const isRun =
+    expected.type === 'tests' ||
+    expected.type === 'command' ||
+    expected.type === 'filled' ||
+    expected.type === 'acceptance' ||
+    (expected.type === 'breakdown' && expected.holds === 'tests');
   const work = async (): Promise<Proof> => {
     const at = new Date().toISOString();
     const evidence: Evidence = await evidenceOf(root, expected, {
@@ -112,7 +127,7 @@ export async function prove(
     });
     const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
     // Stopped on the way, it says nothing of the code: the box stays as it was.
-    if (proof.reason !== 'cancelled') await record(project, proof);
+    if (proof.reason !== 'cancelled') await record(project, proof, isRun);
     const isRed = proof.passed && expected.type === 'acceptance' && expected.holds === 'red';
     // Seen red, they do not change any more.
     if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));
@@ -124,12 +139,6 @@ export async function prove(
     if (seen?.status === 'ticked' && seen.last) return seen.last;
     checkOrder(boxes, id);
   }
-  const isRun =
-    expected.type === 'tests' ||
-    expected.type === 'command' ||
-    expected.type === 'filled' ||
-    expected.type === 'acceptance' ||
-    (expected.type === 'breakdown' && expected.holds === 'tests');
   if (!isRun) return work();
   // One run at a time: two of them would write the same report.
   await mkdir(await inside(root, raw), { recursive: true });
