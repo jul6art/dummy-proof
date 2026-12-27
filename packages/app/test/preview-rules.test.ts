@@ -2,7 +2,14 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { answerTo, isNamedHere, mayBeHere, refusesToBeShown, Sites } from '../electron/preview-rules.ts';
+import {
+  answerTo,
+  isNamedHere,
+  isOfWeb,
+  mayBeHere,
+  refusesToBeShown,
+  Sites,
+} from '../electron/preview-rules.ts';
 
 const known = {
   isHere: (name: string) => isNamedHere(name) || name === 'clinic.test',
@@ -23,7 +30,15 @@ describe('what a page can reach', () => {
       'https://shop.example/',
     ])
       expect(page(url), url).toBe('yes');
-    for (const url of ['https://other.example/', 'http://192.168.1.4/', 'https://localhost.example/'])
+    for (const url of [
+      'https://other.example/',
+      'http://192.168.1.4/',
+      'https://localhost.example/',
+      // Named like this computer, and of somebody else.
+      'http://127.outside.example/',
+      'http://127.0.0.1.outside.example/',
+      'http://notlocalhost/',
+    ])
       expect(page(url), url).toBe('ask');
   });
 
@@ -65,6 +80,20 @@ describe('what a page can reach', () => {
       expect(part('https://images.example/a.png', from)).toBe('ask');
     }
   });
+});
+
+it('knows the address of a page from what the system would open with a program', () => {
+  for (const url of ['http://localhost:3000/', 'https://shop.example/a?b'])
+    expect(isOfWeb(url), url).toBe(true);
+  for (const url of [
+    'file:///a.command',
+    'ssh://a',
+    'smb://a/b',
+    'dummy-proof://app/',
+    'data:text/html,x',
+    '',
+  ])
+    expect(isOfWeb(url), url).toBe(false);
 });
 
 it('looks for the names that can be the one of this computer, and for no other', () => {

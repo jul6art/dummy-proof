@@ -2,11 +2,16 @@
 import { readJson, writeJson } from './files.ts';
 
 /** Whether the system gives this address to this computer alone. */
-export const isLoopback = (address: string): boolean => address === '::1' || /^127\./.test(address);
+export const isLoopback = (address: string): boolean =>
+  address === '::1' || /^127(\.\d{1,3}){3}$/.test(address);
 
 /** A name that every browser keeps on this computer by itself. */
 export const isNamedHere = (hostname: string): boolean =>
   hostname === '[::1]' || isLoopback(hostname) || /(^|\.)localhost$/.test(hostname);
+
+/** Whether it is the address of a page, for this app or for the browser: the system would open the others with a program. */
+export const isOfWeb = (url: string): boolean =>
+  URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol);
 
 /** A name that only a machine can explain: no public site ends like this. The others are never looked for. */
 export const mayBeHere = (hostname: string): boolean =>
@@ -30,8 +35,8 @@ export type Answer = 'yes' | 'ask' | 'no';
 
 /**
  * What becomes of a request. A page of this computer has what is on this computer, and the sites that the person said yes
- * to. One of a site they said yes to loads as in a browser, and gets nothing of this computer: it can only send them to a
- * page of it, as when they come back from signing in.
+ * to. One of a site they said yes to loads as in a browser, and gets nothing of this computer by its names: it can only send
+ * them to a page of it, as when they come back from signing in. A name of the web that leads here is not known as one.
  */
 export function answerTo({ url, isPage, from }: Asked, { isHere, isAllowed }: Known): Answer {
   if (!URL.canParse(url)) return 'no';
