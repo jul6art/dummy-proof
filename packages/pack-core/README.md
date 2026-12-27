@@ -13,5 +13,14 @@ It holds data only.
 - `licenses/`: the texts of the licenses, as their authors publish them. Only the year and the name of who holds the
   rights are filled in, where the text leaves them blank.
 
-Another pack has the same files, and `gates/<name>.yaml` for the gates a project can take or leave. It adds boxes to
-these ones, or asks for more in them. It cannot take one away, nor ask for less.
+A box can say `adopted`: its words and its proof in a project that had code before Dummy-Proof.
+
+Another pack has the same files, and three more:
+
+- `gates/<name>.yaml`: the gates that a project can take or leave.
+- `lookups.yaml`: the commands that ask whether a workaround is still needed.
+- `channels.yaml`: the commands that tell the person something when they are away, with the name of the project and one
+  sentence.
+
+It adds boxes to these ones, or asks for more in them. It cannot take one away, nor ask for less. A person agrees to each
+command of a pack before it runs.
