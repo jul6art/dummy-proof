@@ -20,9 +20,10 @@ import { type Standing, standingOf } from './lookups.ts';
 import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
 import { type Ran, ranIn, type Worker } from './models.ts';
 import type { Project } from './project.ts';
+import { rulingsOf } from './rulings.ts';
 import { type Device, screensOf } from './screens.ts';
 import { looksSecret } from './secrets.ts';
-import { specs } from './sections.ts';
+import { market, specs } from './sections.ts';
 import { settle } from './settle.ts';
 import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt, git } from './tree.ts';
@@ -54,6 +55,8 @@ export interface Delivery extends MadeWith {
   /** The last one that changed something else than what the engine keeps. */
   commit?: { id: string; at: string; subject: string };
   specs: { text?: string; signed: { at: string; label: Label }[] };
+  /** What the person decided once they had read who does it already. Only for what is made for others. */
+  look?: { at: string; answer: string };
   records: {
     number: string;
     title: string;
@@ -245,6 +248,7 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
   const untouched = adoption && (await untouchedSince(root, adoption));
   const titleOf = (path: string) => records.find((one) => one.path === path);
   const [text, commit, told] = [await read(root, specs), await commitOf(root), await read(root, history)];
+  const look = (await rulingsOf(project)).findLast(({ about }) => about === 'market');
   const all = imagesOf(mockups);
   const isThere = new Set(
     await filesAt(
@@ -258,6 +262,7 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
     name: String(values.name ?? root.split(/[\\/]/).at(-1)),
     ...(commit ? { commit } : {}),
     specs: { ...(text === undefined ? {} : { text }), signed },
+    ...(look ? { look: { at: look.at, answer: look.answer } } : {}),
     records: records.map(({ path, number, title, status, batch, replacedBy = [] }) => {
       const at = acceptedAt.get(path);
       return {
@@ -336,6 +341,7 @@ export function secretIn(delivery: Delivery): Leak | undefined {
     ]),
     ['batches', commit?.id.slice(0, 7) ?? '', commit?.subject ?? ''],
     ...lines('specs', specs, its.text),
+    ...lines('specs', market, delivery.look?.answer),
     ...records.map(({ number, title }): [Part, string, string] => ['decisions', `ADR ${number}`, title]),
     ...changes.map(({ number, ...one }): [Part, string, string] => [
       'decisions',

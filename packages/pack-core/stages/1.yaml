@@ -1,4 +1,39 @@
 boxes:
+  - id: market
+    when: { purpose: [sell, publish] }
+    label:
+      en: "The frank look is written: who does it already, what can end it, and who wants it"
+      fr: "Le regard franc est écrit : qui le fait déjà, ce qui peut le tuer, et qui en veut"
+    expects:
+      type: file
+      path: docs/market.md
+      # The titles of documents/market.en.md and documents/market.fr.md.
+      sections:
+        - { en: In short, fr: En bref }
+        - { en: Who does it already, fr: Qui le fait déjà }
+        - { en: What is different here, fr: Ce qui est différent ici }
+        - { en: What can end it, fr: Ce qui peut le tuer }
+        - { en: Who wants it, fr: Qui en veut }
+        - { en: What it can bring in, fr: Ce qu'il peut rapporter }
+        - { en: My advice, fr: Mon avis }
+        - { en: What was decided, fr: Ce qui a été tranché }
+        - { en: The sources, fr: Les sources }
+  - id: market-sources
+    when: { purpose: [sell, publish] }
+    label:
+      en: It names three sources at least, each with the day it was read
+      fr: Il nomme au moins trois sources, chacune avec le jour où elle a été lue
+    expects:
+      type: file
+      path: docs/market.md
+      # Three lines of a list, each with an address and a day, in one order or the other.
+      contains: '(?:^- (?=.*https?://\S)(?=.*(?<=[\s(])20\d\d-\d\d-\d\d\b)[\s\S]*?){3}'
+  - id: market-ruling
+    when: { purpose: [sell, publish] }
+    label:
+      en: You read it, and decided what comes of it
+      fr: Vous l'avez lu, et vous avez tranché la suite
+    expects: { type: rulings, in: [docs/market.md], about: market }
   - id: specs-written
     label:
       en: The specs are written, with each of their sections

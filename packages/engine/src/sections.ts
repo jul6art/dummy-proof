@@ -1,5 +1,7 @@
 /** The document that the planning writes. */
 export const specs = 'docs/specs.md';
+/** Who does it already, and what can end it: read before the specs of what is made for others. */
+export const market = 'docs/market.md';
 
 /** A title as it is compared: without its number, its marks, and the shape of its quotes. */
 export const titleOf = (title: string): string =>

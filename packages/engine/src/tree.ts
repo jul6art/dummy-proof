@@ -180,6 +180,7 @@ const aside = [
   '.dummy-proof',
   'docs/history.md',
   'docs/brief',
+  'docs/market.md',
   'docs/specs.md',
   'docs/adr',
   'docs/corrections',

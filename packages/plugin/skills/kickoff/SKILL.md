@@ -25,6 +25,9 @@ Say in two or three sentences what you understood of the project, in the languag
 once, with one question for each field below that `identitySheet.missing` names, `field` filled each time. The first time,
 ask about `documents` and `reads` too.
 
+- `purpose`: what the project is for: `sell`, `publish`, for others and free of charge, `internal`, for the person or their
+  company, or `learn`. Ask it first. With `sell` or `publish`, the planning begins with a frank look at who does it already and
+  what can end it: say so in the text of the question.
 - `license`: who can use, change and sell the work. Its values are `MIT`, `Apache-2.0`, `GPL-3.0`, `AGPL-3.0`, `MPL-2.0`,
   `all-rights-reserved` and `own`, for a text the person brings. None is the usual one: say in plain words what each option
   allows, and recommend the one the brief leads to, without a promise about the law.

@@ -8,11 +8,11 @@ import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
 import { boxOfGate, gateOf, lineOf } from './gate.ts';
 import { refusalOfSecrets } from './guard.ts';
-import { acceptanceFolder, isOfProduct } from './identity.ts';
+import { acceptanceFolder, fieldIn, isOfProduct } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
-import { specs } from './sections.ts';
+import { market, specs } from './sections.ts';
 import { placeAtWork, readState, stages } from './state.ts';
 import { folded, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
@@ -51,10 +51,17 @@ function allowedAt(stage: number, sheet: Record<string, unknown>, frozen: string
   const folder = acceptanceFolder(sheet);
   // More tests are always welcome.
   const acceptance = stage === 3 || stage === 4 ? folder : undefined;
+  const isForOthers = ['sell', 'publish'].includes(fieldIn(sheet, 'purpose') as string);
   // From the breakdown on, a decision that changes is a new record.
   const records = stage > 3 ? [decisions] : [];
   return {
-    paths: [...(table[stage] ?? []), ...(acceptance ? [acceptance] : []), ...records, ...more],
+    paths: [
+      ...(table[stage] ?? []),
+      ...(stage === 1 && isForOthers ? [market] : []),
+      ...(acceptance ? [acceptance] : []),
+      ...records,
+      ...more,
+    ],
     code: stage === 4 && more.length === 0,
     frozen,
   };

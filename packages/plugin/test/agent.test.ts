@@ -1286,6 +1286,8 @@ it('has a skill for the planning, that asks for the fields of the stack and prov
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'planning' });
   const { stages } = await readPack(join(pluginFolder, '../pack-core'));
   const boxes = stages[1] ?? [];
+  expect(text).toContain('Never a percentage of success');
+  expect(text).toContain('ask with the tool `ask` before the first search');
   const isTheirs = (type: string) => type === 'signature';
   for (const { id, expects } of boxes.filter((one) => !isTheirs(one.expects.type)))
     expect(text, `${id}: ${expects.type}`).toContain(`\`${id}\``);
@@ -1316,7 +1318,7 @@ it('has a skill for the planning, that asks for the fields of the stack and prov
     expect(text).toContain(`\`${tool}\``);
     expect(said[6]).toContain(`"name":"${tool}"`);
   }
-  expect(said[6]).toContain('"enum":["stack","mockups"]');
+  expect(said[6]).toContain('"enum":["stack","mockups","market"]');
 });
 
 it('has a skill for the mockups, that asks for the list and the themes, and proposes what the app draws', async () => {

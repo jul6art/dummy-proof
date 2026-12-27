@@ -358,6 +358,7 @@ describe('a rule that is taken from elsewhere', () => {
     await fillIdentity(work.project, {
       name: 'Clinic',
       license: 'Apache-2.0',
+      purpose: 'internal',
       codeLanguage: 'en',
       documentsLanguage: 'en',
       conversation: 'en',

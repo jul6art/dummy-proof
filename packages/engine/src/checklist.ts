@@ -14,8 +14,11 @@ export interface BoxTemplate {
   /** Its text, in one language or in each: `{ en: …, fr: … }`. */
   label: string | Record<string, string>;
   expects: Expected;
-  /** The box is for the projects whose identity sheet says this, or that say nothing when it is what is usual. */
-  when?: Partial<Record<IdentityField, string>>;
+  /**
+   * The box is for the projects whose identity sheet says this, or one of these, or that say nothing when it is what is
+   * usual.
+   */
+  when?: Partial<Record<IdentityField, string | string[]>>;
   /** What it is in a project that the person took on with its code. In a batch, for the foundation alone. */
   adopted?: Pick<BoxTemplate, 'label' | 'expects'>;
 }

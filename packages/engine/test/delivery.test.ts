@@ -406,6 +406,24 @@ describe('the delivery record', () => {
     expect(await text(project, 'delivery/delivery-record.pdf')).toBe(`%PDF of ${Buffer.byteLength(words)}`);
   });
 
+  it('says what the person decided of the frank look, and nothing of it when there was none', async () => {
+    const project = await delivered();
+    expect(await deliveryOf(project, at0)).not.toHaveProperty('look');
+    const what = {
+      text: 'What comes of it?',
+      options: ['go on', 'stop'],
+      recommended: 'go on',
+      why: 'It is wanted',
+    };
+    for (const answer of ['stop', 'another <angle>']) {
+      const [id = ''] = await ask(project, [{ ...what, about: 'market' }]);
+      await rule(project, [{ id, answer }]);
+    }
+    expect((await deliveryOf(project, at0)).look).toMatchObject({ answer: 'another <angle>' });
+    await make(project);
+    expect(await page(project)).toContain('The person answered: another &lt;angle&gt; (');
+  });
+
   it('says whether something looked for keys, and what was let go', async () => {
     const project = await madeAt();
     await make(project);
@@ -618,6 +636,11 @@ describe('a key in the delivery record', () => {
       'the name of a box that was signed',
       ({ specs: its }) => ({ specs: { ...its, signed: [{ at: at0.at, label: { en: 'One', fr: key } }] } }),
       { part: 'specs', about: 'docs/specs.md' },
+    ],
+    [
+      'the answer to the frank look',
+      () => ({ look: { at: at0.at, answer: `Go on, with ${key}` } }),
+      { part: 'specs', about: 'docs/market.md:1' },
     ],
     [
       'the name of a pack',

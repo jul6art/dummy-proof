@@ -104,7 +104,7 @@ describe('the identity sheet', () => {
     expect(Object.keys(usual)).not.toContain('license');
     await keepUsual(project);
     const { values, missing } = await identityOf(project);
-    expect(missing).toEqual(['license']);
+    expect(missing).toEqual(['purpose', 'license']);
     expect(values).toEqual({
       name: basename(project.root),
       codeLanguage: 'en',
@@ -120,10 +120,11 @@ describe('the identity sheet', () => {
       packs: ['core'],
       work: 'sub-agents',
     });
-    await fillIdentity(project, { license: 'MIT', conversation: 'de', url: 'http://clinic.localhost' });
+    const more = { purpose: 'internal', license: 'MIT', conversation: 'de' };
+    await fillIdentity(project, { ...more, url: 'http://clinic.localhost' });
     const filled = await identityOf(project);
     expect(filled.missing).toEqual([]);
-    expect(filled.values).toMatchObject({ ...values, license: 'MIT', conversation: 'de' });
+    expect(filled.values).toMatchObject({ ...values, ...more });
     expect(await conversationOf(project)).toEqual({ language: 'de', name: 'German' });
     // Where the documents are kept was said before, and the project still opens.
     expect(await openProject(project.root)).toEqual(project);
@@ -201,7 +202,7 @@ describe('the identity sheet', () => {
   it('does not count a value that somebody broke by hand', async () => {
     const project = await start();
     await keepUsual(project);
-    await fillIdentity(project, { license: 'MIT' });
+    await fillIdentity(project, { license: 'MIT', purpose: 'learn' });
     await put(
       project,
       'project.yaml',
@@ -318,8 +319,12 @@ it('keeps its box empty as long as a field is missing, and says which one', asyn
   const proven = () => prove(project, { stage: 0 }, 'sheet');
   expect(await proven()).toMatchObject({ passed: false, reason: 'field-missing' });
   await keepUsual(project);
-  expect(await proven()).toMatchObject({ passed: false, reason: 'field-missing', fields: ['license'] });
-  await fillIdentity(project, { license: 'MIT' });
+  expect(await proven()).toMatchObject({
+    passed: false,
+    reason: 'field-missing',
+    fields: ['purpose', 'license'],
+  });
+  await fillIdentity(project, { license: 'MIT', purpose: 'learn' });
   expect(await proven()).toMatchObject({ passed: true });
   const [ticked] = (await gateOf(project, { stage: 0 })).boxes;
   expect(ticked?.status).toBe('ticked');

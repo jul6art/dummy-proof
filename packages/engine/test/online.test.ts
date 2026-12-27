@@ -461,7 +461,14 @@ describe('the last two stages of the neutral pack', () => {
     const about = 'format: 1\nname: trial\nversion: "1.0"\nlanguages: [en]\ndescription: { en: A trial }\n';
     await writeFile(join(pack, 'pack.yaml'), about);
     await mkdir(join(pack, 'stages'));
-    for (const when of ['{ goesOnline: maybe }', '{ weather: fine }', '{}', 'yes']) {
+    for (const when of [
+      '{ goesOnline: maybe }',
+      '{ goesOnline: ["yes", maybe] }',
+      '{ goesOnline: [] }',
+      '{ weather: fine }',
+      '{}',
+      'yes',
+    ]) {
       const one = `boxes:\n  - { id: a, label: { en: A }, expects: { type: signature }, when: ${when} }\n`;
       await writeFile(join(pack, 'stages/6.yaml'), one);
       await expect(readPack(pack), when).rejects.toMatchObject({ code: 'damaged' });

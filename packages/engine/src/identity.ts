@@ -9,6 +9,7 @@ import { isOne } from './tree.ts';
 
 export type IdentityField =
   | 'name'
+  | 'purpose'
   | 'remote'
   | 'branch'
   | 'url'
@@ -147,6 +148,8 @@ const when = oneOf('each-batch', 'on-request', 'never');
 /** What the kickoff asks once, in the order it is shown, then what the stack decides, at the planning. */
 const fields: Record<IdentityField, Field> = {
   name: { holds: isLine },
+  // What somebody makes for others has others beside it: the planning looks at them first. Nobody can guess it.
+  purpose: { holds: oneOf('sell', 'publish', 'internal', 'learn') },
   remote: { holds: isAddress, optional: true },
   branch: { holds: isLine, optional: true },
   url: { holds: isLine, optional: true },
@@ -189,6 +192,7 @@ const fields: Record<IdentityField, Field> = {
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
 export const fieldsToAsk: readonly IdentityField[] = [
+  'purpose',
   'license',
   'visibility',
   'conversation',

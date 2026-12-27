@@ -1,5 +1,8 @@
 # The documents the agent writes after the kickoff, as it finds them before it does.
 files:
+  # Only for what is made for others: who does it already, and what can end it.
+  - path: docs/market.md
+    from: { en: documents/market.en.md, fr: documents/market.fr.md }
   - path: docs/specs.md
     from: { en: documents/specs.en.md, fr: documents/specs.fr.md }
   # One for each batch, under its number and its title.

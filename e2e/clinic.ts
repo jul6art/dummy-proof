@@ -44,6 +44,7 @@ async function lines(root: string, address: string, server: string): Promise<obj
   const commit = (message: string) => run(`git add -A && git commit -qm "${message}"`);
 
   const kickoff = ask(
+    about('What is it for?', ['internal', 'sell'], { field: 'purpose' }),
     about('Who can use this work?', ['all-rights-reserved', 'MIT'], { field: 'license' }),
     about('Who sees the repository?', ['private', 'public'], { field: 'visibility' }),
     about('Where do the documents go?', ['repository', 'local'], { field: 'documents' }),
@@ -66,7 +67,7 @@ async function lines(root: string, address: string, server: string): Promise<obj
   );
   const specs = (await form('specs'))
     .replace('{{name}}', 'Clinic bookings')
-    .replace(/<!--[\s\S]*?-->/g, 'Patients book by themselves, and can cancel (R-10). SQLite (R-11).');
+    .replace(/<!--[\s\S]*?-->/g, 'Patients book by themselves, and can cancel (R-11). SQLite (R-12).');
 
   const page = (color: string) =>
     `<!doctype html><style>body{margin:0;font:20px sans-serif}b{display:block;height:200px;background:${color}}</style><b></b><p>Book a slot</p>`;
@@ -105,8 +106,8 @@ async function lines(root: string, address: string, server: string): Promise<obj
     write(
       path,
       record
-        .replace(/^# .*/, `# ADR-000${i + 1} — ${titles[id]}`)
-        .replace(/<!--[\s\S]*?-->/g, 'A slot is thirty minutes (R-21). The tests are in one place (R-20).')
+        .replace(/^# .*/, `# ADR-0${i + 1} — ${titles[id]}`)
+        .replace(/<!--[\s\S]*?-->/g, 'A slot is thirty minutes (R-22). The tests are in one place (R-21).')
         .replace(/^- \[ \].*$/m, `- [ ] ${titles[id]}`),
     ),
     write(`tests/acceptance/${id}/opens.js`, `// ${titles[id]}: src/${id}.js is there.\n`),

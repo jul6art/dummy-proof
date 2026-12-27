@@ -5,6 +5,7 @@ import { commandLine, drawn, spelled } from './written';
 
 const labels: Record<IdentityField, PlainKey> = {
   name: 'field.name',
+  purpose: 'field.purpose',
   remote: 'field.remote',
   branch: 'field.branch',
   url: 'field.url',
@@ -80,6 +81,12 @@ const often: Record<string, PlainKey> = {
 };
 /** The fields that hold one of a few values, and how each one reads. The others are names, the same everywhere. */
 const known: Partial<Record<IdentityField, Record<string, PlainKey | undefined>>> = {
+  purpose: {
+    sell: 'value.purpose.sell',
+    publish: 'value.purpose.publish',
+    internal: 'value.purpose.internal',
+    learn: 'value.purpose.learn',
+  },
   visibility: { private: 'value.private', public: 'value.public' },
   documents: { repository: 'value.repository', local: 'value.local' },
   license: {
@@ -110,6 +117,7 @@ const abouts: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
     'all-rights-reserved': 'about.all-rights-reserved',
     own: 'about.own',
   },
+  purpose: { sell: 'about.purpose.others', publish: 'about.purpose.others' },
   goesOnline: { no: 'about.online.no' },
   work: { 'sub-agents': 'about.sub-agents', 'in-series': 'about.in-series' },
   gates: { secrets: 'about.gates.secrets', none: 'about.gates.none' },

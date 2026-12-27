@@ -16,6 +16,7 @@ const en = {
   specs: 'The specs',
   signed: 'Signed by the person',
   'specs.none': 'Nobody signed them.',
+  look: 'Before the specs, a look at who does it already. The person answered: {answer}',
   decisions: 'The decisions',
   record: 'Record',
   status: 'Status',
@@ -107,6 +108,7 @@ const fr: Record<Key, string> = {
   specs: 'Les specs',
   signed: 'Signées par la personne',
   'specs.none': 'Personne ne les a signées.',
+  look: 'Avant les specs, un regard sur ceux qui le font déjà. La personne a répondu : {answer}',
   decisions: 'Les décisions',
   record: 'ADR',
   status: 'Statut',
@@ -295,7 +297,7 @@ export function pageOf(delivery: Delivery): string {
         ? label
         : (label[delivery.language] ?? label.en ?? Object.values(label)[0] ?? ''),
     );
-  const { before, batches, commit, waivers, workarounds, visuals, records, changes, specs, history } =
+  const { before, batches, commit, waivers, workarounds, visuals, records, changes, specs, look, history } =
     delivery;
   const live = batches.filter(({ status }) => status !== 'dropped');
   const done = batches.filter(({ status }) => status === 'done');
@@ -363,12 +365,13 @@ export function pageOf(delivery: Delivery): string {
   };
 
   const signed = specs.signed.map(({ at, label }) => `<li>${own(label)}${colon} ${minute(at)}</li>`).join('');
+  const decided = look ? `\n<p>${t('look', { answer: look.answer })} (${day(look.at)})</p>` : '';
   const shots = batches.filter(({ screens }) => screens.length > 0);
   const sections: [string, string, string][] = [
     [
       'specs',
       t('specs'),
-      `<h3>${t('signed')}</h3>${signed ? `<ul>${signed}</ul>` : `<p>${t('specs.none')}</p>`}\n${document(blocksOf(specs.text ?? ''))}`,
+      `<h3>${t('signed')}</h3>${signed ? `<ul>${signed}</ul>` : `<p>${t('specs.none')}</p>`}${decided}\n${document(blocksOf(specs.text ?? ''))}`,
     ],
     [
       'decisions',

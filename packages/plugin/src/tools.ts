@@ -551,9 +551,10 @@ export const tools: Record<string, Tool> = {
             ),
             about: {
               type: 'string',
-              enum: ['stack', 'mockups'],
+              enum: ['stack', 'mockups', 'market'],
               description:
-                '"stack", only for a choice of the stack, at the planning. "mockups", only for the list of what is drawn, at ' +
+                '"stack", only for a choice of the stack, at the planning. "market", only for what the person decides once they ' +
+                'have read the frank look. "mockups", only for the list of what is drawn, at ' +
                 'the stage 2: each option is then a whole list of short names with commas, like "logo, home page, booking page", ' +
                 'or "nothing" when the product has nothing to draw',
             },
@@ -580,7 +581,7 @@ export const tools: Record<string, Tool> = {
     title: 'The form of a document',
     description:
       'Reads the form of a document you are about to write, in the language of the documents of the project: its ' +
-      'titles, and what goes under each one. At the planning, "docs/specs.md". At the breakdown, "docs/adr/NNNN-title.md" ' +
+      'titles, and what goes under each one. At the planning, "docs/specs.md", and "docs/market.md" when the gate asks for it. At the breakdown, "docs/adr/NNNN-title.md" ' +
       'for every decision record. From then on, "docs/adr/NNNN-change.md" for one that changes another.',
     takes: { path: text('The path of the document, from the root of the project', 200) },
     isReadOnly: true,

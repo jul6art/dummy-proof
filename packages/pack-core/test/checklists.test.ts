@@ -7,7 +7,17 @@ const core = await readPack(fileURLToPath(new URL('..', import.meta.url)));
 /** What the gate of each stage asks for, as the method says it. */
 const gates = [
   ['brief', 'identity-sheet', 'license', 'starter-kit'],
-  ['specs-written', 'stack', 'stack-fields', 'no-open-question', 'inventory', 'specs'],
+  [
+    'market',
+    'market-sources',
+    'market-ruling',
+    'specs-written',
+    'stack',
+    'stack-fields',
+    'no-open-question',
+    'inventory',
+    'specs',
+  ],
   ['elements', 'themes', 'proposals', 'choices', 'images', 'brand', 'visuals'],
   ['batches', 'records', 'acceptance-tests', 'no-open-question', 'rulings', 'decisions'],
   ['batches', 'full-suite'],

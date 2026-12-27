@@ -9,6 +9,7 @@ import {
   gateOf,
   identityOf,
   type Project,
+  packsOf,
   pendingOf,
   prove,
   type Question,
@@ -24,7 +25,9 @@ import { file, folder, start, text } from './helpers/project.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 const sources = { core, packs: join(core, 'none') };
-const boxes = (await readPack(core)).stages[1] ?? [];
+const all = (await readPack(core)).stages[1] ?? [];
+/** The gate of a project that is not made for others. */
+const boxes = all.filter(({ when }) => !when);
 const stage = { stage: 1 };
 const specs = 'docs/specs.md';
 
@@ -35,8 +38,8 @@ async function write(project: Project, path: string, content: string): Promise<v
 }
 
 /** A project at its planning, with the gate of the pack and the agreements of the person beside it. */
-async function planned(): Promise<Project> {
-  const project = await start('repository', boxes);
+async function planned(checklist = boxes): Promise<Project> {
+  const project = await start('repository', checklist);
   const at = (from: string) => join(project.root, '.dummy-proof', from);
   await writeFile(
     at('stages/1.yaml'),
@@ -355,5 +358,103 @@ describe('the specs the person signs', () => {
       syncBuiltinESMExports();
     }
     expect((await filesToSign(project, stage, 'inventory')).files[1]?.text).toBe('Something else');
+  });
+});
+
+describe('the frank look at a project that is made for others', () => {
+  const market = 'docs/market.md';
+  const sources3 = [
+    '- Two of them are free, https://one.example/pricing, 2026-12-27',
+    '- 2026-12-26: people ask for it, http://forum.example/t/12',
+    '- [Its price](https://three.example) (2026-12-27)',
+  ].join('\n');
+  const form = async (project: Project, language = 'en') => {
+    await fillIdentity(project, { documentsLanguage: language });
+    const text = await templateOf(project, sources, market);
+    return text.replace(/<!--[\s\S]*?-->/g, 'Something is said here.');
+  };
+  const reasonOf = async (project: Project, id: string) => {
+    const said = await prove(project, stage, id);
+    return said.passed ? 'passed' : said.reason;
+  };
+
+  it('is asked of what is to sell or to publish, and of nothing else', async () => {
+    const project = await start();
+    const gate = async () => (await packsOf(project, sources)).stages[1]?.map(({ id }) => id);
+    for (const purpose of ['sell', 'publish']) {
+      await fillIdentity(project, { purpose });
+      expect((await gate())?.slice(0, 4)).toEqual([
+        'market',
+        'market-sources',
+        'market-ruling',
+        'specs-written',
+      ]);
+    }
+    for (const purpose of ['internal', 'learn']) {
+      await fillIdentity(project, { purpose });
+      expect((await gate())?.[0]).toBe('specs-written');
+    }
+    await expect(fillIdentity(project, { purpose: 'fame' })).rejects.toMatchObject({ code: 'damaged' });
+    // The one that never said it, and whose planning began before the question was there.
+    const older = await planned();
+    expect((await identityOf(older)).missing).toContain('purpose');
+    expect((await gateOf(older, stage)).boxes[0]).toMatchObject({ id: 'specs-written' });
+  });
+
+  it('has each of its parts, in either language', async () => {
+    const project = await planned(all);
+    expect(await reasonOf(project, 'market')).toBe('no-file');
+    for (const language of ['en', 'fr']) {
+      const text = await form(project, language);
+      await write(project, market, text);
+      expect(await reasonOf(project, 'market'), language).toBe('passed');
+      await write(project, market, text.replace(/(## (What can end it|Ce qui peut le tuer)\n)[^#]*/, '$1\n'));
+      expect(await reasonOf(project, 'market'), language).toBe('no-section');
+    }
+  });
+
+  it('names three sources, with the day each one was read', async () => {
+    const project = await planned(all);
+    const text = await form(project);
+    const lines = sources3.split('\n');
+    const without = [
+      '',
+      lines.slice(1).join('\n'),
+      // A day in an address is the one of the page, and not the one it was read.
+      sources3.replace('/pricing, 2026-12-27', '/2026-12-27/pricing'),
+      sources3.replace('https://three.example', 'three'),
+      // On the line after, it is of nothing.
+      sources3.replace(' (2026-12-27)', '\n2026-12-27'),
+    ];
+    for (const said of without) {
+      await write(project, market, `${text}\n${said}\n`);
+      expect(await reasonOf(project, 'market-sources'), said).toBe('not-in-file');
+    }
+    await write(project, market, `${text}\n${sources3}\n`);
+    expect(await reasonOf(project, 'market-sources')).toBe('passed');
+  });
+
+  it('is over once the person has said what comes of it, and is not written after the planning', async () => {
+    const project = await planned(all);
+    await write(project, market, `${await form(project)}\n${sources3}\n`);
+    expect(await reasonOf(project, 'market-ruling')).toBe('no-ruling');
+    // The answer to something else is not this one.
+    await answer(project, choice({ about: 'stack' }), 'SQLite');
+    expect(await reasonOf(project, 'market-ruling')).toBe('no-ruling');
+    const what = { text: 'What comes of it?', options: ['go on', 'stop here'], recommended: 'go on' };
+    const id = await answer(project, choice({ ...what, about: 'market' }), 'go on');
+    expect(await reasonOf(project, 'market-ruling')).toBe('not-written-down');
+    await write(project, market, `${await form(project)}\nGo on (${id}).\n${sources3}\n`);
+    expect(await reasonOf(project, 'market-ruling')).toBe('passed');
+    // Nobody writes it for a project that is not made for others.
+    expect(await refusalToWrite(project, market)).toContain('is not written now');
+    await fillIdentity(project, { purpose: 'sell' });
+    expect(await refusalToWrite(project, market)).toBeUndefined();
+    const at = join(project.root, '.dummy-proof/state.json');
+    for (const other of [0, 2, 3, 4]) {
+      const state = JSON.parse(await readFile(at, 'utf8'));
+      await writeFile(at, JSON.stringify({ ...state, stage: other }));
+      expect(await refusalToWrite(project, market), String(other)).toContain('is not written now');
+    }
   });
 });

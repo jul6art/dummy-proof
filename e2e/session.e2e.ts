@@ -3426,6 +3426,7 @@ for (const theme of ['dark', 'light'] as const) {
       why: 'It is the usual one',
     });
     const questions = [
+      about('purpose', 'What is it for?', ['sell', 'internal']),
       about('license', 'Who can use, change and sell this work?', ['all-rights-reserved', 'MIT']),
       about('documents', 'Do the documents of the project go in the repository?', ['repository', 'local']),
       about('interfaceLanguages', 'Which languages does the interface speak?', ['en, fr', 'en']),
@@ -3440,11 +3441,14 @@ for (const theme of ['dark', 'light'] as const) {
     // Each license is there, whichever the agent named, with what it allows.
     await expect(page).toContainText('Nobody can use it, copy it or change it without your permission.');
     await expect(page.getByRole('link', { name: 'MPL-2.0' })).toBeVisible();
+    await expect(page).toContainText('begins with a frank look: who does it already');
+    await page.getByRole('radio', { name: 'To sell it' }).check();
     await page.getByRole('radio', { name: 'All rights reserved' }).check();
     await page.getByRole('radio', { name: 'Out of the repository, on this computer' }).check();
     await page.getByRole('radio', { name: 'English, French' }).check();
     await page.getByRole('button', { name: 'Record the rulings' }).click();
     await expect(row('license')).toContainText('All rights reserved');
+    await expect(row('purpose')).toContainText('To sell it');
     await expect(row('documents')).toContainText('Out of the repository');
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
     expect(git('status', '--porcelain')).toBe('');

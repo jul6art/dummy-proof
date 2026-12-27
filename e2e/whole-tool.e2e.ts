@@ -23,6 +23,7 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
   const commit = (message: string) => run(`git add -A && git commit -qm "${message}"`);
 
   const kickoff = ask(
+    about('À quoi sert-il ?', ['publish', 'learn'], { field: 'purpose' }),
     about('Qui peut se servir de ce travail ?', ['MIT', 'all-rights-reserved'], { field: 'license' }),
     about('Qui voit le dépôt ?', ['public', 'private'], { field: 'visibility' }),
     about('Où vont les documents ?', ['local', 'repository'], { field: 'documents' }),
@@ -41,9 +42,13 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
     about("Qu'est-ce qui le démarre ici ?", ['none', 'npm start'], { field: 'localStack' }),
     about('Avec quoi est-il écrit ?', ['Node.js', 'Go'], { about: 'stack' }),
   );
+  const market = (await form('market'))
+    .replace('{{name}}', 'Créneaux')
+    .replace(/<!--[\s\S]*?-->/g, 'Deux outils le font déjà, et aucun hors ligne.');
+  const sources = ['un', 'deux', 'trois'].map((name) => `- Son prix, https://${name}.example, 2026-12-27\n`);
   const specs = (await form('specs'))
     .replace('{{name}}', 'Créneaux')
-    .replace(/<!--[\s\S]*?-->/g, 'Il liste les créneaux libres (R-10). Node.js (R-16).');
+    .replace(/<!--[\s\S]*?-->/g, 'Il liste les créneaux libres (R-12). Node.js (R-18).');
 
   const batches = [
     { id: 'base', record: 'docs/adr/0001-base.md', needs: [], isFoundation: true },
@@ -55,10 +60,10 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
     write(
       path,
       record
-        .replace(/^# .*/, `# ADR-000${i + 1} — ${titles[id]}`)
+        .replace(/^# .*/, `# ADR-0${i + 1} — ${titles[id]}`)
         .replace(
           /<!--[\s\S]*?-->/g,
-          'Un créneau dure trente minutes (R-19). Les essais sont au même endroit (R-18).',
+          'Un créneau dure trente minutes (R-21). Les essais sont au même endroit (R-20).',
         )
         .replace(/^- \[ \].*$/m, `- [ ] ${titles[id]}`),
     ),
@@ -82,12 +87,12 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
   const done = (id: string) => [commit(`feat: the batch ${id}`), prove('commit'), ends];
 
   const change = (await form('change'))
-    .replace(/^# .*/, '# ADR-0003 — Un créneau dure quinze minutes')
-    .replace(/^(- \*\*Remplace\*\* : ).*$/m, '$1ADR-0002')
+    .replace(/^# .*/, '# ADR-3 — Un créneau dure quinze minutes')
+    .replace(/^(- \*\*Remplace\*\* : ).*$/m, '$1ADR-2')
     .replace(/^(- \*\*Rouvre\*\* : ).*$/m, '$1`list`')
     .replace(/^(- \*\*(?:Ajoute|Retire)\*\* : ).*$/gm, '$1rien')
     .replace(/^(- \*\*Specs\*\* : ).*$/m, '$1`Ce que fait le produit`')
-    .replace(/<!--[\s\S]*?-->/g, 'Trente minutes laissent des trous dans la journée (R-19).')
+    .replace(/<!--[\s\S]*?-->/g, 'Trente minutes laissent des trous dans la journée (R-21).')
     .replace(/^- \[ \].*$/m, '- [ ] La liste compte en quarts d’heure');
   const card = (await form('showcase'))
     .replace(/^# .*/, '# Créneaux')
@@ -99,6 +104,13 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
     '/dummy-proof:kickoff': [begins, state, kickoff, ends],
     'Mes réponses :': [
       [begins, { call: 'kit' }, prove('brief'), prove('identity-sheet'), ends],
+      [
+        begins,
+        write('docs/market.md', `${market}\n${sources.join('')}\nOn continue (R-11).\n`),
+        prove('market-ruling'),
+        ask(about('Compte-t-il les jours fériés ?', ['Oui', 'Non'])),
+        ends,
+      ],
       [begins, stack, ends],
       [
         begins,
@@ -130,7 +142,9 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
     '/dummy-proof:planning': [
       begins,
       state,
-      ask(about('Compte-t-il les jours fériés ?', ['Oui', 'Non'])),
+      write('docs/market.md', `${market}\n${sources.join('')}`),
+      ...['market', 'market-sources'].map(prove),
+      ask(about('Que fait-on de ce regard ?', ['Continuer', "S'arrêter là"], { about: 'market' })),
       ends,
     ],
     '/dummy-proof:mockups': [
@@ -239,7 +253,7 @@ async function lines(root: string): Promise<Record<string, object[] | object[][]
         'docs/specs.md',
         specs.replace(
           /(## Ce que fait le produit\n\n).*/,
-          "$1Il liste les créneaux libres, par quart d'heure (R-10).",
+          "$1Il liste les créneaux libres, par quart d'heure (R-12).",
         ),
       ),
       write('tests/acceptance/list/quarter.js', '// holds quarter\n'),
@@ -409,7 +423,8 @@ for (const [title, how] of [
     await person.sign(1);
     await expect.poll(stage).toBe(1);
 
-    // 1. The specs are not in the repository: they are signed all the same.
+    // 1. The tool is for others: who does it already comes first. The specs are not in the repository, and signed all the same.
+    await person.choose('Continuer');
     await person.choose('Oui');
     await person.answer('stack-questions');
     await person.sees(said('ask.signatures', { count: 2 }));

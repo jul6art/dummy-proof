@@ -3,8 +3,9 @@ import { isField } from './identity.ts';
 import { isStep, type Step } from './online.ts';
 
 /** What a question can be about, for a box to ask that it was decided. */
-export type Topic = 'stack' | 'mockups';
-export const isTopic = (value: unknown): value is Topic => value === 'stack' || value === 'mockups';
+const topics = ['stack', 'mockups', 'market'] as const;
+export type Topic = (typeof topics)[number];
+export const isTopic = (value: unknown): value is Topic => topics.includes(value as Topic);
 
 /** A number of tests, or as many as the same box had in the last finished batch. */
 export type Floor = number | 'last-batch';

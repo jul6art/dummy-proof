@@ -682,6 +682,13 @@ export const en = {
   'stage.over':
     'You signed the last gate: the project is delivered. It stays open. A change starts with a new decision, and brings it back to the development.',
   'project.delivered': 'Delivered',
+  'field.purpose': 'What it is for',
+  'value.purpose.sell': 'To sell it',
+  'value.purpose.publish': 'To publish it, free of charge',
+  'value.purpose.internal': 'For us, and nobody else',
+  'value.purpose.learn': 'To learn',
+  'about.purpose.others':
+    'The planning begins with a frank look: who does it already, what can end it, and who wants it.',
   'field.goesOnline': 'Goes online',
   'field.siteCheck': 'Command that looks whether it answers',
   'field.deploymentFiles': 'Files it is deployed with',

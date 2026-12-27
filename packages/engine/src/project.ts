@@ -27,6 +27,7 @@ export const sheet = '.dummy-proof/project.yaml';
 export const documents: string[] = [
   'history.md',
   'brief/',
+  'market.md',
   'specs.md',
   'adr/',
   'corrections/',

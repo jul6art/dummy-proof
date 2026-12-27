@@ -116,7 +116,9 @@ export async function readPack(asked: string): Promise<Pack> {
       }
       if (when === undefined) return box;
       const said = Object.entries(Object(when) as object);
-      if (said.length === 0 || !said.every(([name, value]) => isField(name) && fieldTakes(name, value)))
+      const isOf = ([name, value]: [string, unknown]) =>
+        isField(name) && [value].flat().length > 0 && [value].flat().every((one) => fieldTakes(name, one));
+      if (said.length === 0 || !said.every(isOf))
         throw damaged(`In the pack ${name}, the box ${box.id} is for a project that cannot be`);
       return { ...box, when };
     });
@@ -425,7 +427,9 @@ export async function packsOf(project: Project, sources: PackSources): Promise<P
     .filter((gate) => said.includes(gate) || packs.some(({ gates }) => Object.hasOwn(gates, gate)));
   const { stages, batch } = compose(packs, wanted);
   const isFor = ({ when = {} }: BoxTemplate) =>
-    Object.entries(when).every(([name, value]) => usualIn(sheet, name as IdentityField) === value);
+    Object.entries(when).every(([name, value]) =>
+      [value].flat().includes(usualIn(sheet, name as IdentityField) as string),
+    );
   const isAdopted = (await adoptionOf(project)) !== undefined;
   const its = (boxes: BoxTemplate[]) => boxes.filter(isFor);
   return {

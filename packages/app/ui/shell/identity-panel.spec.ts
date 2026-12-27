@@ -68,7 +68,7 @@ describe('the identity sheet on screen', () => {
     expect(row('license')?.textContent?.trim()).toMatch(/to answer$/);
     expect(row('url')?.textContent).toContain('nothing');
     expect(row('gates')?.textContent).toContain('Keys and passwords, unless you say otherwise');
-    expect(page.querySelectorAll('.identity-row')).toHaveLength(20);
+    expect(page.querySelectorAll('.identity-row')).toHaveLength(21);
   });
 
   it('speaks French', async () => {

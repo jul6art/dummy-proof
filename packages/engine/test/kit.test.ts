@@ -57,7 +57,7 @@ async function kickedOff(more: object = {}, root?: string): Promise<Project> {
   git(project, 'config', 'commit.gpgsign', 'false');
   git(project, 'config', 'maintenance.auto', 'false');
   await keepUsual(project);
-  await fillIdentity(project, { name: 'Clinic', license: 'Apache-2.0', ...more });
+  await fillIdentity(project, { name: 'Clinic', purpose: 'internal', license: 'Apache-2.0', ...more });
   return project;
 }
 
@@ -376,6 +376,7 @@ describe('the starter kit', () => {
     await prove(project, stage, 'brief');
     const { push, ...most } = {
       license: 'MIT',
+      purpose: 'internal',
       visibility: 'private',
       conversation: 'en',
       documentsLanguage: 'en',

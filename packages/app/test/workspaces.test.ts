@@ -536,10 +536,11 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.usual(root)).toBe('kept');
   expect(await workspaces.identity(root)).toMatchObject({
     repository: 'own',
-    missing: ['license'],
+    missing: ['purpose', 'license'],
     usual: {},
     values: { interfaceLanguages: ['en', 'fr'], visibility: 'private' },
   });
+  expect(await workspaces.fill(root, 'purpose', 'learn')).toBe('kept');
   const asked = { ...question, options: ['MIT', 'own'], recommended: 'MIT', field: 'license' as const };
   const [id = ''] = await ask(project, [asked]);
   expect(await workspaces.firstLead(root)).toBeUndefined();
@@ -562,6 +563,7 @@ it('shows the starter kit, writes what is approved and commits it with the messa
   expect(await workspaces.usual(folder)).toBe('kept');
   expect((await workspaces.identity(folder))?.kit).toBeUndefined();
   expect(await workspaces.fill(folder, 'license', 'own')).toBe('kept');
+  expect(await workspaces.fill(folder, 'purpose', 'internal')).toBe('kept');
   expect((await workspaces.identity(folder))?.kit).toBe('waits');
   expect((await workspaces.kit(folder, ''))?.needs).toBe('text');
   expect(await workspaces.bringLicense(folder, undefined)).toBe('damaged');
@@ -882,6 +884,7 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
   expect(await workspaces.firstLead(root)).toBeUndefined();
   writeFileSync(state, before);
   expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');
+  expect(await workspaces.fill(root, 'purpose', 'sell')).toBe('kept');
   // The rest is beside the session, for the person: the agent has nothing to say of it.
   expect((await workspaces.identity(root))?.missing).toEqual([
     'name',

@@ -693,6 +693,13 @@ export const fr: Catalogue = {
   'stage.over':
     'Vous avez signé la dernière porte : le projet est livré. Il reste ouvert. Un changement passe par une nouvelle décision, qui le ramène au développement.',
   'project.delivered': 'Livré',
+  'field.purpose': 'À quoi il sert',
+  'value.purpose.sell': 'Le vendre',
+  'value.purpose.publish': 'Le publier, gratuitement',
+  'value.purpose.internal': "Pour nous, et personne d'autre",
+  'value.purpose.learn': 'Apprendre',
+  'about.purpose.others':
+    'La planification commence par un regard franc : qui le fait déjà, ce qui peut le tuer, et qui en veut.',
   'field.goesOnline': 'Se met en ligne',
   'field.siteCheck': "Commande qui regarde s'il répond",
   'field.deploymentFiles': 'Fichiers de son déploiement',
