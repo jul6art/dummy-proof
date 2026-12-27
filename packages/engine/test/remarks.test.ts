@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   createProject,
@@ -172,6 +172,16 @@ describe('a rule that the agent proposes', () => {
         '```\n~~~\n```\n\n## Rules to keep\n\n- One.\n- It holds.\n',
         8,
       ],
+      // Four spaces make words of them.
+      ['    ```\n\n## Rules to keep\n\n- One.\n', '    ```\n\n## Rules to keep\n\n- One.\n- It holds.\n', 6],
+      ['    ## Rules to keep\n', '    ## Rules to keep\n\n## Rules to keep\n\n- It holds.\n', 5],
+      // A block that nobody ended is ended: the rule would be a line of it.
+      ['# A\n\n~~~sh\nnpm test\n', '# A\n\n~~~sh\nnpm test\n~~~\n\n## Rules to keep\n\n- It holds.\n', 9],
+      [
+        '## Rules to keep\n\n- One.\n\n````\nnpm test',
+        '## Rules to keep\n\n- One.\n\n````\nnpm test\n````\n- It holds.\n',
+        8,
+      ],
     ] as const) {
       await write(before);
       await keepRemark(project, remark);
@@ -264,6 +274,28 @@ describe('the box of a rule', () => {
       await rm(pack, { recursive: true });
       await writeFile(join(project.root, 'CLAUDE.md'), about);
     }
+  });
+
+  it('is not asked for twice when the rule could not be written the first time', async () => {
+    // Nobody is held back there: neither Windows, nor the one who can do all.
+    if (process.platform === 'win32' || process.getuid?.() === 0) return;
+    const project = await planned();
+    const its = await folder();
+    const own = join(its, 'rules.md');
+    await writeFile(own, '# Mine\n');
+    await keepRemark(project, { ...remark, scope: 'all' });
+    await proposeRule(project, { remark: await idOf(project), rule, box: proof }, sources);
+    const { print = '' } = (await ruleToRead(project, own)) ?? {};
+    const answer = () => answerRule(project, sources, { print, isKept: true, hasBox: true }, own);
+    await chmod(its, 0o500);
+    await expect(answer()).rejects.toThrow();
+    await chmod(its, 0o700);
+    expect(await readFile(own, 'utf8')).toBe('# Mine\n');
+    expect(await answer()).toMatchObject({ line: 5 });
+    expect((await readFile(own, 'utf8')).split(rule)).toHaveLength(2);
+    expect((await packsOf(project, sources)).batch.filter(({ id }) => id === proof.id)).toHaveLength(1);
+    const said = (await text(project, 'person.jsonl')).trimEnd().split('\n').at(-1) ?? '';
+    expect(JSON.parse(said)).toMatchObject({ act: 'rule', isKept: true, scope: 'all', box: proof.id });
   });
 
   it('is not added when the person wants the rule alone', async () => {

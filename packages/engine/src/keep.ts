@@ -3,7 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import { parseDocument, stringify } from 'yaml';
+import { isDeepStrictEqual } from 'node:util';
+import { parse, parseDocument, stringify } from 'yaml';
 import { changeAgreement } from './agreements.ts';
 import { format } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
@@ -132,13 +133,17 @@ async function addBox(project: Project, { box }: RuleProposed, sources: PackSour
   const { root } = project;
   const { waiting, stages, batch } = await packsOf(project, sources);
   if (waiting) throw new EngineError('changed', 'The pack has changed');
-  if ([...stages.flat(), ...batch].some(({ id }) => id === box.id))
-    throw new EngineError('exists', `There is a box "${box.id}" already`);
   const path = `${ownFolder}/batch.yaml`;
   const text = await read(root, path);
   const document = text === undefined ? undefined : parseDocument(text);
   if (document && document.errors.length > 0)
     throw new EngineError('damaged', `Not a file of a pack: ${path}`);
+  if ([...stages.flat(), ...batch].some(({ id }) => id === box.id)) {
+    // Taken by a yes whose rule could not be written: this one goes on.
+    const all: unknown = document?.toJS()?.boxes;
+    if (Array.isArray(all) && all.some((one) => isDeepStrictEqual(one, parse(stringify(box))))) return;
+    throw new EngineError('exists', `There is a box "${box.id}" already`);
+  }
   if ((await read(root, `${ownFolder}/pack.yaml`)) === undefined) {
     const pack = {
       format: 1,

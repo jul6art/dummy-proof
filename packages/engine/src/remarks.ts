@@ -138,20 +138,22 @@ export function withRule(
   language: 'en' | 'fr',
 ): { text: string; line: number } {
   const lines = before.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  const isTitle = (one: string) => Object.values(titles).some((title) => one.trim() === `## ${title}`);
-  // A title in a block of code is not one. A block ends with the marks that it began with, or with more of them.
+  const isTitle = (one: string) =>
+    Object.values(titles).some((title) => one.trimEnd().replace(/^ {1,3}/, '') === `## ${title}`);
+  // A title in a block of code is not one. A block ends with the marks that it began with, or with more of them. Further
+  // than three spaces, marks and titles are words.
   let code = '';
   let start = -1;
   let at = lines.length;
   for (const [i, one] of lines.entries()) {
-    const [, marks = '', more = ''] = /^\s*(`{3,}|~{3,})(.*)/.exec(one) ?? [];
+    const [, marks = '', more = ''] = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(one) ?? [];
     if (code) {
       if (marks.startsWith(code) && !more.trim()) code = '';
       continue;
     }
     if (marks) code = marks;
     else if (start < 0 && isTitle(one)) start = i;
-    else if (start >= 0 && /^#{1,6}\s/.test(one)) {
+    else if (start >= 0 && /^ {0,3}#{1,6}\s/.test(one)) {
       at = i;
       break;
     }
@@ -160,10 +162,13 @@ export function withRule(
   const last = lines[at - 1];
   // As the line before it ends, or as the first one does.
   const end = /\r\n$/.test(last?.endsWith('\n') ? last : (lines[0] ?? '')) ? '\r\n' : '\n';
-  const its =
-    start >= 0
+  const its = [
+    // A block that nobody ended would show the rule as code.
+    ...(code ? [code] : []),
+    ...(start >= 0
       ? [...(at === start + 1 ? [''] : [])]
-      : [...(last?.trim() ? [''] : []), `## ${titles[language]}`, ''];
+      : [...(code || last?.trim() ? [''] : []), `## ${titles[language]}`, '']),
+  ];
   const added = [...its, `- ${rule}`].map((one) => `${one}${end}`).join('');
   const isCut = last !== undefined && !last.endsWith('\n');
   return {
