@@ -13,12 +13,16 @@ export const titleOf = (title: string): string =>
     .replace(/^\d+(\.\d+)*[.)]?\s+/, '')
     .toLowerCase();
 
+/** Nobody reads a comment. What is written as code, on a line, opens none. */
+const withoutComments = (text: string): string =>
+  text.replace(/(?<!`)(`+)(?!`)[^`\n]+\1|<!--[\s\S]*?(?:-->|$)/g, (one) => (one.startsWith('`') ? one : ''));
+
 /** The titles of a document, and whether something is written under each one. A comment is nothing: nobody reads it. */
 function sectionsOf(text: string): Map<string, boolean> {
   const found = new Map<string, boolean>();
   let open: { level: number; title: string }[] = [];
   let fence = '';
-  for (const line of text.replace(/<!--[\s\S]*?(-->|$)/g, '').split(/\r?\n/)) {
+  for (const line of withoutComments(text).split(/\r?\n/)) {
     const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? '';
     if (fence ? mark.startsWith(fence) : mark) {
       fence = fence ? '' : mark;
@@ -44,25 +48,40 @@ export function sectionsMissing(text: string, wanted: Record<string, string>[]):
   return wanted.filter((titles) => !Object.values(titles).some((title) => found.get(titleOf(title))));
 }
 
-/** An address ends where the text around it goes on. */
-const addresses = /https?:\/\/[^\s<>()[\]|,;"'`]+/g;
+/** An address ends where the text around it goes on. A page can have a name in parentheses. */
+const addresses = /https?:\/\/(?:[^\s<>()[\]|,;"'`]|\([^\s<>()[\]|,;"'`]*\))+/gi;
+
+/** The page of an address, whatever it is written with. Nothing for this computer, or for what is no name of a site. */
+function pageOf(address: string): string | undefined {
+  if (!URL.canParse(address)) return undefined;
+  const at = new URL(address.replace(/[.:!?]+$/, ''));
+  if (!/\.[a-z][a-z\d-]*$/.test(at.hostname)) return undefined;
+  for (const name of [...at.searchParams.keys()]) if (name.startsWith('utm_')) at.searchParams.delete(name);
+  return `${at.host.replace(/^www\./, '')}${at.pathname.replace(/\/+$/, '')}${at.search}`;
+}
+
 const days = /(?<!\d)20\d\d-\d\d-\d\d(?!\d)/g;
-const isDay = (day: string): boolean => {
+/** A day that has come, wherever the person is. */
+const isPast = (day: string): boolean => {
   const at = new Date(`${day}T00:00:00Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day);
+  const isDay = !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day);
+  return isDay && at.getTime() < Date.now() + 24 * 3_600_000;
 };
 
 /**
  * How many sources a document names: a line of a list or of a table with an address, and the day it was read. The same
- * address is one source, and a comment holds none.
+ * page is one source, and a comment holds none.
  */
 export function sourcesIn(text: string): number {
   const found = new Set<string>();
-  for (const line of text.replace(/<!--[\s\S]*?(-->|$)/g, '').split(/\r?\n/)) {
-    if (!/^\s*([-*+]|\d+[.)]|\|)\s*\S/.test(line)) continue;
+  for (const line of withoutComments(text).split(/\r?\n/)) {
+    if (!/^[\s>]*([-*+]|\d+[.)]|\|)\s*\S/.test(line)) continue;
     // A day in an address is the one of the page.
-    if (!line.replace(addresses, ' ').match(days)?.some(isDay)) continue;
-    const other = line.match(addresses)?.find((one) => !found.has(one));
+    if (!line.replace(addresses, ' ').match(days)?.some(isPast)) continue;
+    const other = line
+      .match(addresses)
+      ?.map(pageOf)
+      .find((one) => one && !found.has(one));
     if (other) found.add(other);
   }
   return found.size;

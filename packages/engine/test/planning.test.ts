@@ -435,6 +435,22 @@ describe('the frank look at a project that is made for others', () => {
       [[one, one, one].join('\n'), 1],
       [sources3.replaceAll('2026-12', '2026-13'), 0],
       [`<!--\n${sources3}\n-->`, 0],
+      [sources3.replaceAll(/20\d\d/g, '2099'), 0],
+      // One page is one source, however its address is written.
+      [
+        [
+          'https://one.example/pricing',
+          'http://www.one.example/pricing/',
+          'HTTPS://one.example/pricing#monthly',
+          'https://one.example/pricing?utm_source=a&utm_medium=b.',
+        ]
+          .map((address) => `- ${address} (2026-12-27)`)
+          .join('\n'),
+        1,
+      ],
+      // Nobody else can read what is on this computer, and a number is no site.
+      [sources3.replace(/\w+:\/\/\w+\.example/g, 'http://localhost:3000'), 0],
+      [sources3.replace(/\w+:\/\/\w+\.example/g, 'https://1'), 0],
     ];
     for (const [said, named] of without) {
       await write(project, market, `${text}\n${said}\n`);
@@ -448,7 +464,14 @@ describe('the frank look at a project that is made for others', () => {
     const numbered = lines.map((line, i) => line.replace('-', `${i + 1}.`)).join('\n');
     // It names one that is known, then its own.
     const beside = sources3.replace('http://forum', 'https://one.example/pricing http://forum');
-    for (const said of [sources3, beside, sources3.replaceAll('- ', '  * '), numbered, table]) {
+    const quoted = sources3.replaceAll('- ', '> - ');
+    // Three pages of an encyclopedia, one of each letter.
+    const letters = ['a', 'b', 'c'];
+    const pages = letters.map((one) => `- https://en.wiki.example/wiki/Name_(${one}) 2026-12-27`).join('\n');
+    // What is written as code opens no comment.
+    const code = `A comment begins with \`<!--\`.\n\n${sources3}`;
+    const list = sources3.replaceAll('- ', '  * ');
+    for (const said of [sources3, beside, list, numbered, table, quoted, pages, code]) {
       await write(project, market, `${text}\n${said}\n`);
       expect(await reasonOf(project, 'market-sources'), said).toBe('passed');
     }
