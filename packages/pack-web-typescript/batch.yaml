@@ -28,4 +28,8 @@ boxes:
       lines: var/coverage/lcov.info
       of: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"]
       except:
-        ["**/*.d.{ts,mts,cts}", "**/*.config.{ts,mts,cts,js,mjs,cjs}", "src/**/main.{ts,tsx,js,jsx,mjs}"]
+        [
+          "**/*.d.{ts,mts,cts}",
+          "**/*.config.{ts,mts,cts,js,mjs,cjs}",
+          "src/**/main.{ts,mts,cts,tsx,js,mjs,cjs,jsx}",
+        ]

@@ -17,6 +17,7 @@ stages:
         command: [npm, audit, --omit=dev, --audit-level=high]
         # It says it too when the ones it found are less serious.
         prints: "vulnerabilit(y|ies)"
-        covers: [package.json, package-lock.json]
+        # The registry that answers is the one that .npmrc names.
+        covers: [package.json, package-lock.json, .npmrc]
       when: { goesOnline: "yes" }
       before: deployment
