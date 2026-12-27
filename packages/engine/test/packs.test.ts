@@ -371,7 +371,7 @@ describe('a pack of a stack', () => {
     ['a field that nobody knows', { nothing: 'x' }],
     ['a value that it cannot have', { code: ['../elsewhere'] }],
     ['a command that is a line', { testCommand: 'npm test' }],
-    ['tests that are all the code', { code: ['src'], testFiles: ['src'] }],
+    ['tests that are all the code', { code: ['spec'], testFiles: ['spec'] }],
   ])('is refused with %s', async (_, wrong) => {
     const refused = readPack(await pack(web({ usual: wrong })));
     await expect(refused).rejects.toMatchObject({

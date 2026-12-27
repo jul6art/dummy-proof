@@ -1,6 +1,14 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type Expected, gateOf, measuredIn, prove, startBatch } from '@dummy-proof/engine';
+import {
+  type Expected,
+  gateOf,
+  measuredIn,
+  pendingOf,
+  prove,
+  runningOf,
+  startBatch,
+} from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { boxes, developed, write } from './helpers/developed.ts';
@@ -123,6 +131,24 @@ describe('a proof by the lines that the tests ran', () => {
       ['empty', true],
       ['empty', undefined],
     ]);
+  });
+
+  it('runs what the sheet says when it has no command, once the person has agreed to it, and is seen at work', async () => {
+    const { command, ...without } = measured(record('code/a.ts', 1)) as Extract<
+      Expected,
+      { type: 'coverage' }
+    >;
+    const project = await repository({ it: without });
+    const sheet = parse(await text(project, 'project.yaml'));
+    await put(project, 'project.yaml', JSON.stringify({ ...sheet, tests: { ...sheet.tests, command } }));
+    const asked = { agreement: { place: stage, box: 'it', command } };
+    expect(await pendingOf(project)).toContainEqual(asked);
+    expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'not-agreed' });
+    const agreed = await agreeTo(project, command ?? []);
+    expect(await pendingOf(agreed)).not.toContainEqual(asked);
+    const run = prove(agreed, stage, 'it');
+    await expect.poll(() => runningOf(agreed)).toMatchObject({ place: stage, box: 'it' });
+    expect(await run).toMatchObject({ passed: true, files: ['code/a.ts'] });
   });
 
   it('never removes a file of the project to make room for its report', async () => {

@@ -22,6 +22,7 @@ import {
   setWorkarounds,
   startBatch,
   startReview,
+  templateOf,
   waitingIn,
 } from '@dummy-proof/engine';
 import {
@@ -232,6 +233,9 @@ it('puts no file on the code of a project that was there before', async () => {
   expect(paths).toContain('CLAUDE.md');
   expect(paths.filter((path) => /json$|\.ts$|typescript/.test(path))).toEqual([]);
   expect(kit?.files.find(({ path }) => path === 'CLAUDE.md')?.text).not.toContain('typescript.md');
+  // The agent reads them when a batch puts the tools in place.
+  const settings = JSON.parse(await templateOf(project, sources, 'package.json'));
+  expect(settings.devDependencies).toHaveProperty('vitest');
   // It has the boxes, and what is usual.
   expect((await packsOf(project, sources)).batch.map(({ id }) => id)).toContain('coverage');
   expect((await identityOf(project)).values.testCommand).toEqual(['npm', 'test']);
