@@ -28,7 +28,7 @@ import {
   session,
   shell,
 } from 'electron';
-import type { Beginning } from './adapters.ts';
+import { type Beginning, ofIts } from './adapters.ts';
 import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
 import { Agents, adapters, checkAgent, offered } from './agents.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
@@ -579,11 +579,14 @@ function serveSessions(
     wait(path, true);
   };
   workspaces.unheldBy = holdBack;
+  /** What the person chose there, by the names of its agent. */
+  const choiceFor = (path: string, stage: number | undefined) =>
+    ofIts(adapters[agents.of(path)], choiceAt(models.of(path), stage));
   /** What an agent starts with. Nothing to do, as long as the person has to approve what holds it. */
   const beginningOf = async (path: string, leads: boolean): Promise<Beginning> => {
     const isWaiting = agents.isToApprove(agents.of(path), files);
     const lead = leads && !isWaiting ? await workspaces.firstLead(path) : undefined;
-    const chosen = choiceAt(models.of(path), await workspaces.stage(path));
+    const chosen = choiceFor(path, await workspaces.stage(path));
     wait(path, isWaiting);
     if (lead) listen(path);
     return { lead, chosen };
@@ -646,12 +649,14 @@ function serveSessions(
     return workspaces.startAgain(path, (how) => replace(path, how, installed, true));
   });
   workspaces.again = async (path, stage, how) => {
-    if (!isOther(choiceAt(models.of(path), stage), sessions.chosenFor(path), gauges.of(path))) return false;
+    const isDue = () => isOther(choiceFor(path, stage), sessions.chosenFor(path), gauges.of(path));
+    if (!isDue()) return false;
     const installed = await agentOf(path);
     if (!installed) return false;
     // It is led once it reads a message, as after any other stage.
     await replace(path, how, installed, false);
-    return true;
+    // The one before may not have left: asked for once more, it would never end.
+    return !isDue();
   };
   answer('project:gauges', (project) => gauges.of(list.check(project)));
   answer('session:printed', (project) => sessions.printed(list.check(project)));

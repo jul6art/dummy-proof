@@ -14,7 +14,7 @@ export function checkModels(value: unknown): ModelsChosen {
  * Whether an agent that runs would have something else if it started now. What it was given is not asked for again, even
  * when it took another one: the account of the person may not have it. What it says that it has, it has.
  */
-export function isOther(asked: ModelChoice, given: NamedChoice | undefined, said: NamedChoice = {}): boolean {
+export function isOther(asked: NamedChoice, given: NamedChoice | undefined, said: NamedChoice = {}): boolean {
   if (!given) return false;
   const { model, effort } = asked;
   const hasModel = !model || model === given.model || said.model?.toLowerCase().includes(model);

@@ -57,7 +57,10 @@ export interface Adapter {
 }
 
 /** What was chosen by the names of this agent. A choice with the model of another one is not for it, whole. */
-function ofIts(its: Pick<Adapter, 'models' | 'efforts'>, { model, effort }: NamedChoice = {}): NamedChoice {
+export function ofIts(
+  its: Pick<Adapter, 'models' | 'efforts'>,
+  { model, effort }: NamedChoice = {},
+): NamedChoice {
   if (model !== undefined && !its.models.includes(model)) return {};
   const hasEffort = effort !== undefined && its.efforts.includes(effort);
   return { ...(model === undefined ? {} : { model }), ...(hasEffort ? { effort } : {}) };

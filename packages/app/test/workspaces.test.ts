@@ -1426,8 +1426,21 @@ it('has the agent start again when the stage asks for something else, and leads 
   again.mockClear();
   await lead();
   expect(again).not.toHaveBeenCalled();
+  // It is due: it starts again when what went on is over, and goes on with the stage without leading it once more.
+  say.mockClear();
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 1 });
+  await new Promise((done) => setTimeout(done, 300));
+  expect(again).not.toHaveBeenCalled();
   await note(project, 'UserPromptSubmit');
   await note(project, 'Stop', { running: 0 });
+  await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 1, 'resume'), soon);
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 0 });
+  await new Promise((done) => setTimeout(done, 300));
+  expect(again).toHaveBeenCalledOnce();
+  expect(led()).toEqual([]);
+  again.mockClear();
   let isWriting = true;
   workspaces.isWriting = () => isWriting;
   await lead();
@@ -1454,6 +1467,24 @@ it('has the agent start again when the stage asks for something else, and leads 
   await note(project, 'SessionStart', { source: 'resume' });
   await new Promise((done) => setTimeout(done, 300));
   expect(led()).toEqual([]);
+  // They were writing when it began: it is due there too.
+  again.mockClear();
+  isWriting = true;
+  await lead();
+  isWriting = false;
+  expect(again).not.toHaveBeenCalled();
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 0 });
+  await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 5, 'resume'), soon);
+});
+
+it('begins another conversation with the model of the stage when nothing was said in this one', async () => {
+  const again = vi.fn(async () => true);
+  Object.assign(workspaces, { again, hasAgent: () => true, say: () => true });
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await (workspaces as unknown as { lead(path: string): Promise<void> }).lead(root);
+  expect(again).toHaveBeenCalledExactlyOnceWith(root, 0, 'new');
 });
 
 it('tells nothing of a project that the person has just closed', async () => {

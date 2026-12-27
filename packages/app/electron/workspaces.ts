@@ -410,6 +410,8 @@ export class Workspaces {
   private readonly unheard = new Map<string, NodeJS.Timeout>();
   /** The projects whose agent was to be led, while it was still starting or while the person wrote to it. */
   private readonly toLead = new Set<string>();
+  /** Whose stage began with another model than its own, because something would have been lost. */
+  private readonly toSwitch = new Set<string>();
   /** The batches with a screen that could not be taken, that the agent does not know of yet, for the same reason. */
   private readonly notTaken = new Map<string, string>();
   /** The screens that a project had before, while the app takes them, and the ones that the agent knows it could not. */
@@ -519,6 +521,7 @@ export class Workspaces {
     this.callAway(path).catch(console.error);
     this.deliver(path).catch(console.error);
     if (this.toLead.has(path)) this.lead(path).catch(console.error);
+    else if (this.toSwitch.has(path)) this.switch(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
     this.tellOfTheirs(path).catch(console.error);
@@ -593,6 +596,7 @@ export class Workspaces {
     this.heard.delete(path);
     this.freed.delete(path);
     this.toLead.delete(path);
+    this.toSwitch.delete(path);
     this.waited.delete(path);
     this.unsent.delete(path);
     this.notTaken.delete(path);
@@ -1426,6 +1430,7 @@ export class Workspaces {
   private lead(path: string): Promise<void> {
     return this.inOrder(path, async () => {
       this.toLead.delete(path);
+      this.toSwitch.delete(path);
       const project = await this.open(path);
       if (!project) return;
       const state = await readState(project);
@@ -1437,9 +1442,22 @@ export class Workspaces {
     });
   }
 
-  /** Never while the person writes, nor when something goes on beside the agent: it would be lost. */
+  /** The agent does not lead the stage once more: it goes on with it, once nothing would be lost with its session. */
+  private switch(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const project = (await this.isFree(path)) ? await this.open(path) : undefined;
+      if (!project || !this.toSwitch.delete(path)) return;
+      await this.isStartedAgain(path, project, (await readState(project)).stage);
+    });
+  }
+
+  /** Never while the person writes, nor when something goes on beside the agent: it would be lost. It is due, then. */
   private async isStartedAgain(path: string, project: Project, stage: number): Promise<boolean> {
-    if (!this.hasAgent(path) || this.isWriting(path) || (await besideOf(project)) > 0) return false;
+    if (!this.hasAgent(path)) return false;
+    if (this.isWriting(path) || (await besideOf(project)) > 0) {
+      this.toSwitch.add(path);
+      return false;
+    }
     try {
       return await this.again(path, stage, (await hasTalked(project)) ? 'resume' : 'new');
     } catch (error) {
