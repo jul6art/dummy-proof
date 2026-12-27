@@ -1187,6 +1187,9 @@ export class Workspaces {
     const unheard = setTimeout(() => {
       if (this.typed.get(path) === turn) this.typed.delete(path);
       this.changed(path);
+      // What waited for it would wait for another change in the project.
+      this.speak(path);
+      this.fetch(path);
     }, hearing);
     this.unheard.set(path, unheard);
     return true;

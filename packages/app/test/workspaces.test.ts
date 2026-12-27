@@ -820,6 +820,34 @@ it('leads the agent once it has started, when the person was faster than it', as
   expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
 });
 
+it('starts the batch that waited for an answer, when the agent never took that answer', async () => {
+  const [id = ''] = await ask(project, [question]);
+  await developing(['base']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await started();
+  const later = setTimeout;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('kept');
+    expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
+    // The last change of the files is seen before the minute is over, and starts nothing.
+    for (let i = 0; i < 4; i++) {
+      await new Promise((done) => later(done, 200));
+      vi.advanceTimersByTime(5_000);
+    }
+    await new Promise((done) => later(done, 300));
+    expect(await readState(project)).toMatchObject({ next: ['base'] });
+    vi.advanceTimersByTime(40_000);
+  } finally {
+    vi.useRealTimers();
+  }
+  await vi.waitFor(() => expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' }), soon);
+  expect((await readState(project)).batch).toBe('base');
+});
+
 it('has a batch wait for the answers that the agent does not know yet, even when it is still starting', async () => {
   const [id = ''] = await ask(project, [question]);
   await developing(['base', 'slots']);
