@@ -2,11 +2,13 @@
 // after its documentation, and only this shows that it is true. It uses the plan of the person, so nothing starts it but
 // them: `npm run codex:contract`. Its report is printed.
 // Codex runs a hook once the person has read it and said yes, in its own command "/hooks". The first time, it opens here for
-// that, and for that only: nothing answers in their place.
+// that: nothing answers in their place. It opens twice more, for what only its terminal shows: a new conversation, and one
+// that goes on, as the app has them.
 import { execFile, spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { createProject, type Expected, gaugeFile } from '@dummy-proof/engine';
@@ -26,7 +28,7 @@ interface Played {
 interface Trial {
   files?: Record<string, string>;
   steps: string[];
-  /** As when the person has not trusted them. */
+  /** None is on its command line. The ones that it has, and that nobody has trusted yet, are for the review. */
   isWithoutHooks?: true;
   check: (played: Played) => Checks | Promise<Checks>;
 }
@@ -35,6 +37,12 @@ const plugin = fileURLToPath(new URL('../packages/plugin', import.meta.url));
 const { review } = parseArgs({ options: { review: { type: 'boolean', default: false } } }).values;
 const brief: Expected = { type: 'file', path: 'docs/history.md' };
 
+const journalOf = async (root: string): Promise<Json[]> => {
+  const lines = await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8').catch(() => '');
+  return lines.split('\n').flatMap((line) => (line ? [JSON.parse(line) as Json] : []));
+};
+const gaugeOf = async (root: string, env: Record<string, string>): Promise<Json> =>
+  JSON.parse(await readFile(join(env.DUMMY_PROOF_GAUGES ?? '', gaugeFile(root)), 'utf8').catch(() => '{}'));
 const events = (journal: Json[], event: string): number =>
   journal.filter((one) => one.event === event || one.event === `session/${event}`).length;
 const isThere = (path: string): Promise<boolean> =>
@@ -79,7 +87,7 @@ const trials: Record<string, Trial> = {
       ),
     }),
   },
-  'a session where no hook runs': {
+  'a session that has no hook': {
     isWithoutHooks: true,
     files: { 'docs/history.md': 'The brief\n' },
     steps: ['Call the tool "prove" of the server "dummy_proof", with the box "brief".'],
@@ -118,8 +126,8 @@ if (!found) {
   process.exit(1);
 }
 const { file, env: own } = found;
-const argumentsWith = (env: Record<string, string>) =>
-  codex.argumentsOf({ plugin, settings: '', env }, '', false);
+const argumentsWith = (env: Record<string, string>, current?: string) =>
+  codex.argumentsOf({ plugin, settings: '', env }, '', current !== undefined, current ? { current } : {});
 const isHook = (one: string | undefined) => one?.startsWith('hooks.');
 const withoutHooks = (args: string[]) =>
   args.filter((one, i) => !isHook(one) && !(one === '-c' && isHook(args[i + 1])));
@@ -171,10 +179,8 @@ async function play({
   });
   // A text in a text: what is looked for is the same.
   printed = printed.replace(/\\+"/g, '"');
-  const lines = await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8');
-  const journal = lines.split('\n').flatMap((line) => (line ? [JSON.parse(line) as Json] : []));
-  const told = await readFile(join(env.DUMMY_PROOF_GAUGES ?? '', gaugeFile(root)), 'utf8').catch(() => '{}');
-  const checks = await check({ root, printed, journal, gauge: JSON.parse(told) as Json });
+  const journal = await journalOf(root);
+  const checks = await check({ root, printed, journal, gauge: await gaugeOf(root, env) });
   return { checks, trace: JSON.stringify({ code: String(code), printed, journal }, null, 2) };
 }
 
@@ -183,22 +189,57 @@ console.log(
   `# The contract with Codex ${version ?? '(it does not say its version as expected)'}, ${new Date().toISOString()}`,
 );
 
-if (review) {
-  const { root, env } = await prepare();
-  console.log(
-    '\nCodex opens. Type /hooks, read the hooks that Dummy-Proof gave for this session, and trust them if you agree.' +
-      '\nThen leave with /quit: the contract is played after that, without a question.\n',
-  );
-  const child = spawn(file, argumentsWith(env), {
-    cwd: root,
-    env: { ...own, ...env, ...codex.env },
-    stdio: 'inherit',
-  });
-  await new Promise((done) => {
-    child.on('error', done);
-    child.on('close', done);
-  });
+/** Asks in this terminal, and leaves the keys to Codex after. */
+async function question(words: string): Promise<void> {
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  await lines.question(words);
+  lines.close();
 }
+
+/** What only a person can play, in its terminal, and what its hooks told then. Nothing of it is green or red: it is read. */
+async function reviewed(): Promise<string[]> {
+  const { root, env } = await prepare();
+  const told: string[] = [];
+  const open = async (what: string, words: string[], current?: string) => {
+    const known = (await journalOf(root)).length;
+    console.log(`\n${what}\n${words.map((one, i) => `  ${i + 1}. ${one}`).join('\n')}\n`);
+    await question('Press Enter to open Codex. ');
+    const from = Date.now();
+    const child = spawn(file, argumentsWith(env, current), {
+      cwd: root,
+      env: { ...own, ...env, ...codex.env },
+      stdio: 'inherit',
+    });
+    await new Promise((done) => {
+      child.on('error', done);
+      child.on('close', done);
+    });
+    const seen = (await journalOf(root)).slice(known).map(({ at, event, source }) => {
+      const after = ((Date.parse(String(at)) - from) / 1_000).toFixed(1);
+      return `  ${after.padStart(6)} s  ${event}${source ? ` (${source})` : ''}`;
+    });
+    told.push(`\n${what}`, ...(seen.length > 0 ? seen : ['  nothing was told']));
+  };
+  await open('Hooks that nobody has trusted yet', [
+    'Write "hello", and wait for its answer. See what it says of the hooks.',
+    'Type /hooks, read the ones that Dummy-Proof gave for this session, and trust them if you agree.',
+    'Leave with /quit.',
+  ]);
+  const steps = [
+    'Wait ten seconds, without a key.',
+    'Type /status, and wait ten seconds more.',
+    'Write a word, press Ctrl+J, write another word, then press Enter. Wait for its answer.',
+    'Leave with /quit.',
+  ];
+  await open('A new conversation, with its hooks', steps);
+  const { session } = await gaugeOf(root, env);
+  if (typeof session === 'string' && isConversation(session))
+    await open('The same conversation, that goes on', steps, session);
+  else told.push('\nIt gave its conversation no name that can be read: going on with it was not played.');
+  return told;
+}
+
+const told = review ? await reviewed() : [];
 
 const played = await Promise.all(
   Object.entries(trials).map(async ([name, trial]) => ({
@@ -220,6 +261,17 @@ for (const { name, checks, trace } of played) {
   for (const [what, isTrue] of Object.entries(checks)) console.log(`  ${isTrue ? 'ok ' : 'RED'} ${what}`);
   if (!Object.values(checks).every(Boolean)) console.log(trace);
 }
+if (review) {
+  console.log(
+    '\n# What you played, with the seconds since Codex opened\n' +
+      '\nsession/SessionStart long before session/UserPromptSubmit: it runs when Codex opens, and not at the first message.' +
+      '\nTwo session/UserPromptSubmit for one Enter: Ctrl+J sends the message too.',
+  );
+  for (const line of told) console.log(line);
+}
+console.log(
+  '\nNot played: one hook that is turned off alone in /hooks while the others run. The app would not know of it.',
+);
 const isRed = !version || played.some(({ checks }) => !Object.values(checks).every(Boolean));
 if (isRed && !review)
   console.log('\nIf no hook ran, they were not trusted yet: npm run codex:contract -- --review');
