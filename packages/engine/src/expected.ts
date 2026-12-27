@@ -264,6 +264,8 @@ export function wrongIn(expected: unknown): string | undefined {
   if (type === 'rulings' && !given.in && !given.about) return `${type}, and its in`;
   if (type === 'score' && given.atLeast === undefined && given.atMost === undefined)
     return `${type}, and its atLeast`;
+  if (type === 'score' && Number(given.atLeast ?? -Infinity) > Number(given.atMost ?? Infinity))
+    return `${type}, and its atMost`;
   if (type === 'score' && given.command && !isReportOfNumbers(given.file)) return `${type}, and its file`;
   return undefined;
 }

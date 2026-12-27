@@ -84,6 +84,12 @@ function expectedText(expects: Expected, t: Translator): string {
     case 'version':
       return t.text('expects.version');
     case 'score':
+      if (expects.atLeast !== undefined && expects.atMost !== undefined)
+        return t.text('expects.score.both', {
+          atLeast: expects.atLeast,
+          atMost: expects.atMost,
+          file: expects.file,
+        });
       return expects.atLeast === undefined
         ? t.text('expects.score.most', { atMost: expects.atMost ?? 0, file: expects.file })
         : t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
@@ -184,6 +190,12 @@ function provenText(proof: Proof, t: Translator): string {
     case 'version':
       return t.text('proof.version', { version });
     case 'score':
+      if (expected.atLeast !== undefined && expected.atMost !== undefined)
+        return t.text('proof.score.both', {
+          score: score ?? 0,
+          atLeast: expected.atLeast,
+          atMost: expected.atMost,
+        });
       return expected.atLeast === undefined
         ? t.text('proof.score.most', { score: score ?? 0, atMost: expected.atMost ?? 0 })
         : t.text('proof.score', { score: score ?? 0, atLeast: expected.atLeast });

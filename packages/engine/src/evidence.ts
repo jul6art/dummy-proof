@@ -362,6 +362,10 @@ async function runFor(
   };
   if (done.stopped) return { evidence: { ...evidence, reason: done.stopped } };
   if (done.exitCode === undefined) return { evidence: { ...evidence, reason: 'not-started' } };
+  // Put there by the program, it would have another file read in its place.
+  for (const report of reports ?? [])
+    if (await isByLink(root, report))
+      return { evidence: { ...evidence, reason: 'report-is-link', files: [report] } };
   const after = (await covered()) ?? new Map<string, string>();
   const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
     (path) => before.get(path) !== after.get(path),

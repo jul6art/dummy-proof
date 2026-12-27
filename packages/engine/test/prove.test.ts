@@ -544,11 +544,29 @@ it('measures again each time, and reads nothing that was there before', async ()
   expect((await prove(other, stage, 'it')).reason).toBe('not-agreed');
 });
 
+it('reads no other file than the one that a tool measured in', async () => {
+  const file = 'out/a.report.json';
+  const outside = join((await start()).root, 'score.json');
+  await writeFile(outside, '{"found":0}');
+  for (const to of [outside, 'ready.json']) {
+    const command = script(`fs.symlinkSync(${JSON.stringify(to)}, '${file}')`);
+    const project = await repository({ it: { type: 'score', file, value: ['found'], atMost: 0, command } });
+    await mkdir(join(project.root, 'out'), { recursive: true });
+    await writeFile(join(project.root, 'out/ready.json'), '{"found":0}');
+    expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'report-is-link', files: [file] });
+  }
+  expect(await readFile(outside, 'utf8')).toBe('{"found":0}');
+});
+
 it('refuses an expectation nothing could meet', async () => {
   for (const expects of [
     { type: 'tests', command: 'npm test' },
     { type: 'tests', command: [] },
     { type: 'tests', atleast: 12 },
+    { type: 'tests', command: ['npm', 'test'], report: '../report.xml' },
+    { type: 'score', file: '../a.report.json', value: ['a'], atMost: 0, command: ['npm', 'run', 'a'] },
+    { type: 'score', file: 'a.json', value: ['a'], atLeast: 5, atMost: 1 },
+    { type: 'faults', tool: '/opt/axe.js' },
     { type: 'tests', atLeast: '12' },
     { type: 'command', command: ['ls'] },
     { type: 'command', command: ['ls'], prints: '(' },

@@ -5,21 +5,23 @@ export const isCommand = (value: unknown): value is string[] =>
   value.every((one) => typeof one === 'string') &&
   value[0] !== '';
 
+/** A file of the project, by its path from there. */
+const isPath = (value: unknown): value is string =>
+  typeof value === 'string' && !/^([/\\]|[a-z]:)|(^|[/\\])\.\.([/\\]|$)/i.test(value);
+
 /** The engine removes this file: nothing else it could name ends so. */
-export const isReport = (value: unknown): value is string =>
-  typeof value === 'string' && /[^/\\]\.xml$/i.test(value);
+export const isReport = (value: unknown): value is string => isPath(value) && /[^/\\]\.xml$/i.test(value);
 
 /** The same, for the lines that the tests ran. */
 export const isReportOfLines = (value: unknown): value is string =>
-  typeof value === 'string' && /[^/\\]\.info$/i.test(value);
+  isPath(value) && /[^/\\]\.info$/i.test(value);
 
 /** The same, for a number that a tool measured. */
 export const isReportOfNumbers = (value: unknown): value is string =>
-  typeof value === 'string' && /[^/\\]\.report\.json$/i.test(value);
+  isPath(value) && /[^/\\]\.report\.json$/i.test(value);
 
 /** What runs in a page, and that a page can read as it is. */
-export const isPageTool = (value: unknown): value is string =>
-  typeof value === 'string' && /[^/\\]\.js$/.test(value);
+export const isPageTool = (value: unknown): value is string => isPath(value) && /[^/\\]\.js$/.test(value);
 
 /**
  * What a program is started with, from the words of a person. No shell reads them: what only a shell understands is

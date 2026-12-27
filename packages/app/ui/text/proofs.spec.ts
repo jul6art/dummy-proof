@@ -361,6 +361,24 @@ describe('the line under a box', () => {
       'todo',
       'waiting for no more than 0 in s.json',
     ],
+    [
+      'a score between two numbers that is not measured yet',
+      { expects: { type: 'score', file: 's.json', value: ['total'], atLeast: 1, atMost: 5 } },
+      'todo',
+      'waiting for 1 to 5 in s.json',
+    ],
+    [
+      'a score between two numbers',
+      {
+        status: 'ticked',
+        last: proof({
+          score: 3,
+          expected: { type: 'score', file: 's.json', value: ['total'], atLeast: 1, atMost: 5 },
+        }),
+      },
+      'ok',
+      '3, from 1 to 5 expected · 4 min ago',
+    ],
   ])('says %s', async (_, more, state, text) => {
     expect(summaryOf(box(more), now, await translator())).toEqual({ state, text });
   });

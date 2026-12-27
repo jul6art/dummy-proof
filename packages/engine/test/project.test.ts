@@ -216,12 +216,12 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       box('score', { type: 'score', file: out, value: ['a'], atLeast: 1 }),
       box('image', { type: 'capture', images: [{ path: out, width: 1 }] }),
       box('signed', { type: 'signature', of: [out] }),
-      box('report', { type: 'tests', command: ['node'], report: `${out}.xml` }),
     ]);
-    const agreed = await agreeTo(leaving, ['node']);
-    for (const id of ['file', 'score', 'image', 'signed', 'report']) {
-      await expect(prove(agreed, stage, id), id).rejects.toMatchObject({ code: 'outside' });
-    }
+    for (const id of ['file', 'score', 'image', 'signed'])
+      await expect(prove(leaving, stage, id), id).rejects.toMatchObject({ code: 'outside' });
+    // The engine removes this one before each run: no box can even name it.
+    const report = box('report', { type: 'tests', command: ['node'], report: `${out}.xml` });
+    await expect(start(documents, [report])).rejects.toMatchObject({ code: 'damaged' });
     await expect(waive(project, { batch: out }, 'one', 'because')).rejects.toMatchObject({ code: 'outside' });
     await expect(gateOf(project, { stage: out as never })).rejects.toMatchObject({ code: 'outside' });
     await expect(advance(project, [{ ...box('a'), id: out }])).rejects.toMatchObject({ code: 'outside' });

@@ -29,6 +29,7 @@ the format of lcov, that the tools of most languages know. Without `command`, it
 A box can ask for a `score`: a number in a JSON file, that is `atLeast` this one, `atMost` that one, or both. With a `command`, that writes the
 file each time: it is then a `.report.json` one, that is removed before each run. This is how a pack measures a project once it
 is online: a box of `stages/6.yaml` that comes after the deployment, the command that writes the measures, and a threshold.
+The way the command ends says nothing: another program that writes that file while it runs is believed in its place.
 
 A box can ask for `faults`: what a `tool` of the project, a script that runs in a page, finds on the screens of the batch as
 the app takes them. The tool is axe-core, or answers as it does. The proof keeps the version that it gives, and the mark of
