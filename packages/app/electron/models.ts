@@ -1,12 +1,25 @@
 import { isDeepStrictEqual } from 'node:util';
-import { type ModelChoice, type ModelsChosen, modelsIn } from '@dummy-proof/engine';
+import {
+  type AgentName,
+  effortsOf,
+  type ModelChoice,
+  type ModelsChosen,
+  modelsIn,
+  modelsOf,
+} from '@dummy-proof/engine';
 import type { NamedChoice } from './api.ts';
 import { readJson, rootOf, writeJson } from './files.ts';
 
-/** Accepts exactly that: the interface is not a trusted source, and some of it goes on the command line of the agent. */
-export function checkModels(value: unknown): ModelsChosen {
+/**
+ * Accepts exactly that, by the names that the agent of the project has: the interface is not a trusted source, and some of
+ * it goes on the command line of the agent, or is told to it.
+ */
+export function checkModels(value: unknown, agent: AgentName): ModelsChosen {
   const chosen = modelsIn(value);
-  if (!isDeepStrictEqual(chosen, value)) throw new Error('Not models');
+  const all = [chosen.session, ...Object.values(chosen.stages), ...Object.values(chosen.roles)];
+  const isIts = ({ model, effort }: ModelChoice = {}) =>
+    (!model || modelsOf[agent].includes(model)) && (!effort || effortsOf[agent].includes(effort));
+  if (!isDeepStrictEqual(chosen, value) || !all.every(isIts)) throw new Error('Not models');
   return chosen;
 }
 

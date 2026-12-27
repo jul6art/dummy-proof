@@ -65,8 +65,14 @@ it('are the ones of the person, whatever was written in their file since', () =>
 });
 
 it('are refused when they are not some of the choices: a part of them is on the command line of the agent', () => {
-  expect(checkModels(opus)).toEqual(opus);
-  expect(checkModels(nothing)).toEqual(nothing);
+  expect(checkModels(opus, 'claude-code')).toEqual(opus);
+  expect(checkModels(nothing, 'claude-code')).toEqual(nothing);
+  // The roles are told as they are to the agent of the project, that knows no name of another one.
+  const theirs = { ...nothing, roles: { quality: { model: 'gpt-6.2-sol', effort: 'ultra' } } };
+  expect(checkModels(theirs, 'codex')).toEqual(theirs);
+  expect(() => checkModels(theirs, 'claude-code')).toThrow('Not models');
+  expect(() => checkModels(opus, 'codex')).toThrow('Not models');
+  expect(() => checkModels({ ...nothing, stages: { 1: { effort: 'ultra' } } }, 'claude-code')).toThrow();
   for (const wrong of [
     undefined,
     'opus',
@@ -84,7 +90,7 @@ it('are refused when they are not some of the choices: a part of them is on the 
     { ...nothing, roles: { stranger: { model: 'opus' } } },
     { ...nothing, roles: { tester: {} } },
   ])
-    expect(() => checkModels(wrong), JSON.stringify(wrong)).toThrow('Not models');
+    expect(() => checkModels(wrong, 'claude-code'), JSON.stringify(wrong)).toThrow('Not models');
 });
 
 it('ask for another start only when the agent would have something else', () => {

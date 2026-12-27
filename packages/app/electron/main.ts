@@ -220,7 +220,10 @@ function serveProjects(
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   const data = app.getPath('userData');
   const models = new Models(modelsPath());
-  answer('project:save-models', (project, message) => models.save(list.check(project), checkModels(message)));
+  answer('project:save-models', (project, message) => {
+    const path = list.check(project);
+    models.save(path, checkModels(message, agents.of(path)));
+  });
   const gauges = new Gauges(
     { folder: join(data, 'gauges'), file: join(data, 'spent.json') },
     async (path) => {
