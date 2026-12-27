@@ -92,10 +92,10 @@ import { Workbench } from './workbench';
                   } @else if (row.field === 'packs' && sheet.packs.length > 0) {
                     <fieldset class="choices">
                       <legend class="field-label">{{ row.label }}</legend>
-                      @for (pack of sheet.packs; track pack.name) {
+                      @for (pack of packs(); track pack.name) {
                         <dp-toggle
                           [label]="shown('packs', pack.name)"
-                          [hint]="aboutPack(pack.description)"
+                          [hint]="pack.about"
                           [on]="names().includes(pack.name)"
                           (onChange)="takePack(pack.name, $event)"
                         />
@@ -213,6 +213,19 @@ export class IdentityPanel {
     const { usual = {}, offered = {} } = this.sheet() ?? {};
     return Object.keys({ ...usual, ...offered }).length > 0;
   });
+  /** The ones that they can take, and the ones that the sheet names and that are not there any more, to turn them off. */
+  protected readonly packs = computed(() => {
+    const { packs = [], values = {} } = this.sheet() ?? {};
+    const isThere = (name: string) => name === 'core' || packs.some((one) => one.name === name);
+    const gone = [values.packs ?? []]
+      .flat()
+      .map(String)
+      .filter((name) => !isThere(name));
+    return [
+      ...packs.map(({ name, description }) => ({ name, about: this.aboutPack(description) })),
+      ...gone.map((name) => ({ name, about: this.translator.text('identity.packs.gone') })),
+    ];
+  });
   /** The packs that they have on, as the field says it. */
   protected readonly names = computed(() =>
     this.words()
@@ -272,7 +285,7 @@ export class IdentityPanel {
     this.words.set(['core', ...others, ...(isOn ? [name] : [])].join(', '));
   }
 
-  protected aboutPack(description: Record<string, string>): string {
+  private aboutPack(description: Record<string, string>): string {
     return drawn(this.translator.own(description));
   }
 

@@ -285,6 +285,8 @@ export const fr: Catalogue = {
   'identity.cancel': 'Annuler',
   'identity.packs':
     'Un paquet ajoute ses cases aux portes, et dit ce qui est habituel pour sa stack. Le neutre, « core », est toujours là.',
+  'identity.packs.gone':
+    "L'application ne le trouve plus, et les portes l'attendent. Remettez-le, ou éteignez-le.",
   'identity.stack': 'Ce qui est habituel pour votre stack',
   'identity.stack.take': "Prendre l'habituel",
   'identity.stack.hint':

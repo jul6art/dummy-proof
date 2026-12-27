@@ -577,6 +577,7 @@ it('says which packs the project can take, and what the ones that it took say is
   // It is not there any more: the sheet is, for the person to correct it.
   rmSync(its, { recursive: true });
   expect(await workspaces.identity(root)).toMatchObject({ offered: {}, values: { packs: ['core', 'lamp'] } });
+  expect(await workspaces.usual(root)).toBe('kept');
 });
 
 it('shows the starter kit, writes what is approved and commits it with the message of the person', async () => {

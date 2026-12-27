@@ -446,10 +446,13 @@ export async function packsToTake(sources: PackSources): Promise<Pick<Pack, 'nam
   return found.flat();
 }
 
-/** What the packs of a project say is usual, for the fields that nobody has filled. The last one that says it wins. */
+/**
+ * What the packs of a project say is usual, for the fields that nobody has filled. The last one that says it wins. Nothing
+ * when one of them cannot be read: that is said where its boxes are, and the sheet is still there to correct it.
+ */
 export async function offeredOf(project: Project, sources: PackSources): Promise<Identity> {
   const sheet = await readSheet(project.root);
-  const { packs } = await takenIn(project, sources, sheet);
+  const { packs } = await takenIn(project, sources, sheet).catch(() => ({ packs: [] as Pack[] }));
   const said: Identity = Object.assign({}, ...packs.map(({ usual }) => usual));
   return Object.fromEntries(
     Object.entries(said).filter(([name]) => fieldIn(sheet, name as IdentityField) === undefined),

@@ -1607,8 +1607,7 @@ export class Workspaces {
       identityOf(project),
       repositoryOf(project),
       readState(project),
-      // A pack that is not there any more is said where its boxes are read. The sheet is still there to be corrected.
-      offeredOf(project, this.packs).catch(() => ({})),
+      offeredOf(project, this.packs),
       packsToTake(this.packs),
     ]);
     const sheet = { ...its, offered, packs };

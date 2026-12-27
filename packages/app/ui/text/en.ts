@@ -284,6 +284,8 @@ export const en = {
   'identity.commas': 'Several of them, with commas between them.',
   'identity.packs':
     'A pack adds its boxes to the gates, and says what is usual for its stack. The neutral one, "core", is always there.',
+  'identity.packs.gone':
+    'The app does not find it any more, and the gates wait for it. Put it back, or turn it off.',
   'identity.stack': 'What is usual for your stack',
   'identity.stack.take': 'Take what is usual',
   'identity.stack.hint':

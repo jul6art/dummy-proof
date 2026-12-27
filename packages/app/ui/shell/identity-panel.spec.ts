@@ -250,6 +250,20 @@ describe('the identity sheet on screen', () => {
     expect(bridge.fillField).toHaveBeenLastCalledWith('/work/clinic', 'packs', 'core');
   });
 
+  it('has them turn off a pack that the sheet names, and that is not there any more', async () => {
+    const values = { ...started.values, packs: ['core', 'lamp', 'web'] };
+    const { bridge, open, page, press, settle } = await show({ ...started, values, packs: [web] });
+    await open('packs');
+    const form = page.querySelector('.identity-form');
+    expect(form?.textContent).toContain('lampThe app does not find it any more');
+    const toggles = [...page.querySelectorAll<HTMLInputElement>('.identity-form input[role="switch"]')];
+    expect(toggles.map(({ checked }) => checked)).toEqual([true, true]);
+    toggles[1]?.click();
+    await settle();
+    await press('Save');
+    expect(bridge.fillField).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'packs', 'core, web');
+  });
+
   it('takes what is usual for the stack even when the rest is filled', async () => {
     const { bridge, page, press, row, set } = await show({ ...started, missing: [], usual: {}, offered });
     expect(page.textContent).toContain('Every field is filled.');

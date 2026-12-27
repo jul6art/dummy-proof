@@ -96,7 +96,8 @@ When `state` says `adopted`, the specs say what is there, then what is wanted, a
 - The stack is there: you do not propose another one. Say what it is, with its versions, in one question with `about` set to
   `stack`: to keep it, or what they want changed and why. Recommend to keep it.
 - The fields of the sheet come from what is there too: its own command of tests, its own folders. When it has none that writes a
-  JUnit report, ask for the one that the foundation will bring.
+  JUnit report, ask for the one that the foundation will bring. What a pack says is usual is for a project that starts: when it is
+  not how this one is, say so, and ask for the field, though `missing` does not name it.
 - What nobody can say of the code, not even the person, goes in "What is still open". Do not guess what somebody wanted.
 
 ## The end

@@ -248,11 +248,7 @@ async function review(project: Project): Promise<Record<string, unknown>> {
 /** The packs that the project can take, and what the ones that it has say is usual: the person takes that in the app. */
 async function packsIn(project: Project): Promise<{ packs: { name: string }[]; offered: Identity }> {
   if (!packSources) return { packs: [], offered: {} };
-  const [packs, offered] = await Promise.all([
-    packsToTake(packSources),
-    // One that is not there any more is said where its boxes are read.
-    offeredOf(project, packSources).catch(() => ({})),
-  ]);
+  const [packs, offered] = await Promise.all([packsToTake(packSources), offeredOf(project, packSources)]);
   return { packs, offered };
 }
 
