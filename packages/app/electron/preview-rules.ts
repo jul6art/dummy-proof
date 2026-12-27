@@ -97,6 +97,17 @@ export class Sites {
     this.write();
   }
 
+  /** Says whether they had said yes to it. */
+  takeBack(path: string, site: string): boolean {
+    if (!this.isAllowed(path, site)) return false;
+    this.allowed.set(
+      path,
+      this.of(path).filter((one) => one !== site),
+    );
+    this.write();
+    return true;
+  }
+
   /** The project is off the list. */
   forget(path: string): void {
     if (this.allowed.delete(path)) this.write();

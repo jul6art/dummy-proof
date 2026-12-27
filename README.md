@@ -95,7 +95,7 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   approve;
 - your product inside the app, in the width of a computer and of a phone side by side: click an address in
   the terminal, write one, or have the agent show it. A page of another machine is loaded once you say
-  yes to its site;
+  yes to its site, and a list lets you take that back, with what the site left;
 - pins on what is wrong, put on the page as you see it or on a screenshot of the batch. The ones of the
   product make one report, and one batch corrects it: each pin gets a test that names it;
 - a **Remember this** button: what you say once becomes a written rule, in the project or in the document of

@@ -130,6 +130,11 @@ it('keeps the sites of each project apart, from one time to the next', () => {
   expect(again.isAllowed('/a', 'shop.example')).toBe(true);
   expect(again.isAllowed('/a', 'other.example')).toBe(false);
   expect(again.isAllowed('/b', 'shop.example')).toBe(false);
+  expect(again.takeBack('/a', 'shop.example')).toBe(true);
+  expect(again.takeBack('/a', 'shop.example')).toBe(false);
+  expect(again.takeBack('/a', 'other.example')).toBe(false);
+  expect([new Sites(file).of('/a'), new Sites(file).of('/b')]).toEqual([[], ['other.example']]);
+  again.allow('/a', 'shop.example');
   again.forget('/a');
   expect(new Sites(file).isAllowed('/a', 'shop.example')).toBe(false);
   writeFileSync(file, '{"/a": "shop.example", "/b": [3, "x.example"]}');

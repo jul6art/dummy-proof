@@ -7,6 +7,7 @@ const shown: PreviewSeen = {
   address: 'http://localhost:3000/slots',
   status: 'shown',
   sites: [],
+  allowed: [],
   canGoBack: false,
   wanted: '',
 };
@@ -31,6 +32,8 @@ async function show(first: Partial<PreviewSeen> = {}, language: 'en' | 'fr' = 'e
     placePreview: vi.fn(async (_path: string, _places?: unknown) => {}),
     actOnPreview: vi.fn(async (_path: string, _act: string) => {}),
     allowSite: vi.fn(async (_path: string, _site: string) => {}),
+    takeBackSite: vi.fn(async (_path: string, _site: string) => {}),
+    preview: async () => shown,
     onPreview: (listener: typeof tell) => {
       tell = listener;
     },
@@ -150,6 +153,35 @@ describe('the page that the person looks at', () => {
     expect(page.querySelectorAll('.preview-room')).toHaveLength(2);
     await press('Allow maps.example');
     expect(bridge.allowSite).toHaveBeenCalledWith('/work/clinic', 'maps.example');
+  });
+
+  it('lists the sites that they said yes to, and lets them take each one back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { bridge, fixture, page, field, press, say, button } = await show();
+    document.body.append(page);
+    onTestFinished(() => page.remove());
+    expect(page.querySelector('.preview-allowed')).toBeNull();
+    await say({ allowed: ['fonts.example', '<b>maps</b>.example'] });
+    expect(button('Allowed sites: 2 ▾').getAttribute('aria-expanded')).toBe('false');
+    expect(page.querySelector('.preview-allowed ul')).toBeNull();
+    await press('Allowed sites: 2 ▾');
+    const line = button('Allowed sites: 2 ▴');
+    expect(line.getAttribute('aria-expanded')).toBe('true');
+    const sites = () => [...page.querySelectorAll('.preview-allowed li span')].map((one) => one.textContent);
+    expect(sites()).toEqual(['fonts.example', '<b>maps</b>.example']);
+    await press('Take back <b>maps</b>.example');
+    expect(bridge.takeBackSite).toHaveBeenCalledWith('/work/clinic', '<b>maps</b>.example');
+    // Its button goes: the keyboard is not left nowhere.
+    expect(document.activeElement).toBe(line);
+    await say({ allowed: ['fonts.example'] });
+    expect(sites()).toEqual(['fonts.example']);
+    bridge.takeBackSite.mockRejectedValueOnce(new Error('No disk'));
+    await press('Take back fonts.example');
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(field);
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be taken back in full');
+    await say({ allowed: [] });
+    expect(page.querySelector('.preview-allowed')).toBeNull();
   });
 
   it.each([

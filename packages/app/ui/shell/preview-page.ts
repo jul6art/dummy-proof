@@ -93,6 +93,43 @@ function roomOf(frame: HTMLElement): Room {
         }
       }
     </form>
+    @if (seen().allowed.length) {
+      <div class="preview-allowed">
+        <button
+          type="button"
+          class="preview-allowed-line"
+          aria-controls="preview-allowed"
+          [attr.aria-expanded]="isListed()"
+          (click)="isListed.set(!isListed())"
+          #line
+        >
+          {{ 'preview.allowed' | t: { count: seen().allowed.length } }}
+          <span class="picker-mark" aria-hidden="true">{{ isListed() ? '▴' : '▾' }}</span>
+        </button>
+        @if (isListed()) {
+          <div id="preview-allowed">
+            <p class="hint">{{ 'preview.allowed.hint' | t }}</p>
+            <ul>
+              @for (site of seen().allowed; track site) {
+                <li>
+                  <span>{{ drawn(site) }}</span>
+                  <button
+                    dpButton
+                    [attr.aria-label]="'preview.take-back.site' | t: { site: drawn(site) }"
+                    (click)="takeBack(site)"
+                  >
+                    {{ 'preview.take-back' | t }}
+                  </button>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    }
+    @if (hasKept()) {
+      <p class="failed" role="alert">{{ 'preview.take-back.failed' | t }}</p>
+    }
     @if (seen().wanted; as wanted) {
       <div class="preview-sites" role="status">
         <p>{{ 'preview.wanted' | t: { address: drawn(wanted) } }}</p>
@@ -198,12 +235,23 @@ export class PreviewPage {
   protected readonly isSent = signal(false);
   protected readonly isUntaken = signal(false);
   private readonly isTaking = signal(false);
+  /** The sites that they said yes to are on screen. */
+  protected readonly isListed = signal(false);
+  /** A site is still allowed, though they took it back. */
+  protected readonly hasKept = signal(false);
+  private readonly line = viewChild<ElementRef<HTMLElement>>('line');
+  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   private readonly desktop = viewChild<ElementRef<HTMLElement>>('desktop');
   private readonly phone = viewChild<ElementRef<HTMLElement>>('phone');
 
   constructor() {
     const address = computed(() => this.seen().address);
     const wanted = computed(() => this.seen().wanted);
+    effect(() => {
+      void this.previews.read(this.path());
+      this.isListed.set(false);
+      this.hasKept.set(false);
+    });
     effect(() => {
       // They are here: the page of their own product needs nothing more, when no other one is there.
       if (wanted()) this.bridge.actOnPreview(this.path(), 'look').catch(console.error);
@@ -261,5 +309,17 @@ export class PreviewPage {
 
   protected allow(site: string): void {
     this.bridge.allowSite(this.path(), site).catch(console.error);
+  }
+
+  protected async takeBack(site: string): Promise<void> {
+    // Its button goes with it.
+    (this.seen().allowed.length > 1 ? this.line() : this.box())?.nativeElement.focus();
+    this.hasKept.set(false);
+    try {
+      await this.bridge.takeBackSite(this.path(), site);
+    } catch (error) {
+      console.error(error);
+      this.hasKept.set(true);
+    }
   }
 }

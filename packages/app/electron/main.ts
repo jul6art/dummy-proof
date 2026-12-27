@@ -285,6 +285,7 @@ function serveProjects(
     workspaces.sendCorrections(list.check(path), checkPins(pins)),
   );
   answer('project:allow-site', (path, site) => previews.of(list.check(path)).allow(checkText(site)));
+  answer('project:take-back-site', (path, site) => previews.of(list.check(path)).takeBack(checkText(site)));
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');

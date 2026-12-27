@@ -48,7 +48,7 @@ const hostOf = (url: string | undefined): string => (url && URL.canParse(url) ? 
 
 /** The page that the person looks at for a project, in the width of a computer and of a phone. */
 class Preview {
-  seen: PreviewSeen = { address: '', status: 'empty', sites: [], canGoBack: false, wanted: '' };
+  seen: PreviewSeen;
   private readonly window: BrowserWindow;
   private readonly path: string;
   private readonly sites: Sites;
@@ -68,6 +68,8 @@ class Preview {
   private places: Places | undefined;
   private readonly sizes = new Map<Device, string>();
   private readonly here = new Map<string, Promise<boolean>>();
+  /** Where each site that they said yes to had its pages go: what it can have left something from. */
+  private readonly reached = new Map<string, Set<string>>();
   private ways: string | undefined;
   private opened: Promise<void> | undefined;
   private isInside = true;
@@ -77,6 +79,8 @@ class Preview {
     this.path = path;
     this.sites = sites;
     this.tell = tell;
+    const allowed = [...sites.of(path)];
+    this.seen = { address: '', status: 'empty', sites: [], allowed, canGoBack: false, wanted: '' };
   }
 
   /** The agent asks them to look at a page. What they have there stays, and nothing is loaded: they open it, or not. */
@@ -158,6 +162,46 @@ class Preview {
     void this.open(this.seen.address);
   }
 
+  /** They change their mind: the site is not loaded any more, and what it left is gone. */
+  async takeBack(site: string): Promise<void> {
+    if (!this.sites.takeBack(this.path, site)) return;
+    this.change({});
+    const origins = this.reached.get(site);
+    // Nothing came from it since the app started, and nothing is kept from one time to the next.
+    if (!origins) return;
+    this.reached.delete(site);
+    await this.made;
+    // A page keeps in memory what it took, and the ones it was on: the next one is new.
+    this.drop();
+    await this.clean(site, origins);
+    if (hostOf(this.last) === site) this.last = '';
+    const { address, status } = this.seen;
+    if (status !== 'empty') await this.open(address);
+  }
+
+  /** Takes away what a site left, and the others that its pages went to, but for what another one needs. */
+  private async clean(site: string, origins: ReadonlySet<string>): Promise<void> {
+    const { own } = this;
+    if (!own) return;
+    const needed = new Set([...this.reached.values()].flatMap((some) => [...some]));
+    const left = [...origins].filter(
+      (one) => !needed.has(one) && !this.sites.isAllowed(this.path, hostOf(one)),
+    );
+    const names = [...new Set([site, ...left.map(hostOf)])];
+    for (const { name, domain = '', path = '/', secure } of await own.cookies.get({})) {
+      const of = domain.replace(/^\./, '');
+      if (!names.some((one) => one === of || (domain.startsWith('.') && one.endsWith(domain)))) continue;
+      await own.cookies.remove(`${secure ? 'https' : 'http'}://${of}${path}`, name);
+    }
+    if (left.length === 0) return;
+    await own.clearData({
+      // The browser would take the cookies of the names around too.
+      dataTypes: ['backgroundFetch', 'cache', 'fileSystems', 'indexedDB', 'localStorage', 'serviceWorkers'],
+      origins: left,
+      originMatchingMode: 'origin-in-all-contexts',
+    });
+  }
+
   /** The page as the person has it in front of them, in both widths: where they scrolled, with what they opened. */
   async take(): Promise<Pictured | undefined> {
     const { address, status } = this.seen;
@@ -185,13 +229,20 @@ class Preview {
   }
 
   close(): void {
+    this.drop();
+    this.own?.clearStorageData().catch(console.error);
+  }
+
+  /** The pages go, with all that they had in memory. Others are made for the next address. */
+  private drop(): void {
     clearTimeout(this.following);
     for (const view of this.views.values()) {
       if (!this.window.isDestroyed()) this.window.contentView.removeChildView(view);
       view.webContents.close();
     }
     this.views.clear();
-    this.own?.clearStorageData().catch(console.error);
+    this.made = undefined;
+    for (const one of [this.ours, this.begun, this.sizes]) one.clear();
   }
 
   private canGoBack(): boolean {
@@ -200,7 +251,8 @@ class Preview {
   }
 
   private change(some: Partial<PreviewSeen>): void {
-    this.seen = { ...this.seen, canGoBack: this.canGoBack(), ...some };
+    const allowed = [...this.sites.of(this.path)];
+    this.seen = { ...this.seen, allowed, canGoBack: this.canGoBack(), ...some };
     this.lay();
     this.tell(this.seen);
   }
@@ -389,6 +441,7 @@ class Preview {
     );
     if (answer === 'yes') {
       if (isPage) this.isInside = isIt;
+      if (!isIt) this.keepOrigin(url, name, asker);
       await this.openWays();
       return true;
     }
@@ -401,6 +454,14 @@ class Preview {
     else if (answer === 'ask' && this.seen.status !== 'asks' && !this.seen.sites.includes(name))
       this.change({ sites: [...this.seen.sites, name].slice(0, mostSites) });
     return false;
+  }
+
+  /** What a page of a site takes elsewhere is there because they said yes to the site. */
+  private keepOrigin(url: string, name: string, asker: string): void {
+    const { protocol, origin } = new URL(url);
+    if (!/^https?:$/.test(protocol)) return;
+    const site = this.sites.isAllowed(this.path, name) ? name : asker;
+    this.reached.set(site, (this.reached.get(site) ?? new Set()).add(origin));
   }
 
   /** From a page of this computer, the only ways are the ones to it, and to the sites that the person said yes to. */

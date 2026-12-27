@@ -166,6 +166,7 @@ test('the interface has no access to the system', async () => {
       'stepAway',
       'stopAfter',
       'stopSession',
+      'takeBackSite',
       'takePage',
       'takeScreens',
       'toSign',

@@ -72,6 +72,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   placePreview: (path, places) => ipcRenderer.invoke('project:place-preview', path, places),
   actOnPreview: (path, act) => ipcRenderer.invoke('project:act-on-preview', path, act),
   allowSite: (path, site) => ipcRenderer.invoke('project:allow-site', path, site),
+  takeBackSite: (path, site) => ipcRenderer.invoke('project:take-back-site', path, site),
   demo: (path) => ipcRenderer.invoke('project:demo', path),
   actOnDemo: (path, act, name) => ipcRenderer.invoke('project:act-on-demo', path, act, name),
   keeping: (path) => ipcRenderer.invoke('project:keeping', path),

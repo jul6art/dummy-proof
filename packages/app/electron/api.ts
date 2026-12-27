@@ -521,6 +521,8 @@ export interface PreviewSeen {
   status: 'empty' | 'loading' | 'shown' | 'asks' | 'refused' | 'failed';
   /** The sites that the person is asked about: the one of the page, or the ones that it loads something from. */
   sites: string[];
+  /** The ones that they said yes to in this project: they can take it back. */
+  allowed: string[];
   canGoBack: boolean;
   /** The page that the agent asked them to look at, or nothing. It is not loaded before they open it. */
   wanted: string;
@@ -658,6 +660,8 @@ export interface Bridge {
   actOnPreview(path: string, act: PreviewAct): Promise<void>;
   /** The person says yes to a site that the page asked for, in this project. */
   allowSite(path: string, site: string): Promise<void>;
+  /** What the site left goes with it, and the page is loaded again when it can have taken something from it. */
+  takeBackSite(path: string, site: string): Promise<void>;
   onPreview(listener: (path: string, seen: PreviewSeen) => void): void;
   /** Nothing as long as the agent has said nothing of it. */
   demo(path: string): Promise<DemoSeen | undefined>;

@@ -211,6 +211,93 @@ test('another machine is reached once the person says yes, and only in this proj
   await quit(app);
 });
 
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the person takes back a site that they said yes to, and what it left is gone: ${theme}`, async () => {
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const shop = await serve(() => ({ '/': pageOf('Shop'), '/a.js': 'document.title += "+a"' }), {
+      'cache-control': 'max-age=3600',
+    });
+    const site = await serve(() => ({
+      '/': pageOf('Product', `<script src="http://cdn.example:${shop.port}/a.js"></script>`),
+    }));
+    const allowed = ['cdn.example', 'shop.example'];
+    const { app, window, path } = await open({ allowed, settings: { theme, language } });
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await window.getByRole('tab', { name: said('Preview', 'Aperçu') }).click();
+    const line = window.locator('.preview-allowed-line');
+    const field = window.getByRole('textbox', { name: said('Address', 'Adresse') });
+    const visit = async (where: string) => {
+      await field.fill(where);
+      await field.press('Enter');
+    };
+    const titles = () => inPages<string>(app, 'document.title');
+    const left = () => inPages(app, '[document.cookie, localStorage.was ?? ""].join()');
+    const cookies = () =>
+      app.evaluate(async ({ BrowserWindow }) => {
+        const view = BrowserWindow.getAllWindows()[0]?.contentView.children.at(
+          -1,
+        ) as Electron.WebContentsView;
+        const all = await view.webContents.session.cookies.get({});
+        return all.map(({ name }) => name).toSorted();
+      });
+    // Before any page, and in this project only.
+    await expect(line).toContainText(said('Allowed sites: 2', 'Sites accordés : 2'));
+    await visit(`127.0.0.1:${site.port}`);
+    await expect.poll(titles).toEqual(['Product+a', 'Product+a']);
+    await inPages(app, 'document.cookie = "ours=1"');
+    await visit(`http://shop.example:${shop.port}/`);
+    await expect.poll(titles).toEqual(['Shop', 'Shop']);
+    await inPages(app, 'document.cookie = "theirs=1"; localStorage.was = "here"');
+    expect(await left()).toEqual(['theirs=1,here', 'theirs=1,here']);
+
+    // With the keyboard, on the page of the site itself: it is not there any more, and they are asked again.
+    await line.focus();
+    await window.keyboard.press('Enter');
+    await window.screenshot({ path: test.info().outputPath(`allowed-${theme}.png`), scale: 'css' });
+    await window.keyboard.press('Tab');
+    await window.keyboard.press('Tab');
+    await expect(
+      window.getByRole('button', { name: said('Take back shop.example', 'Reprendre shop.example') }),
+    ).toBeFocused();
+    await window.keyboard.press('Enter');
+    const asks = window.locator('.preview-say');
+    await expect(asks).toContainText('shop.example');
+    await expect(line).toBeFocused();
+    await expect(line).toContainText(said('Allowed sites: 1', 'Sites accordés : 1'));
+    const kept = async () => JSON.parse(await readFile(join(data(), 'sites.json'), 'utf8'));
+    expect(await kept()).toEqual({ [path]: ['cdn.example'] });
+    expect(await cookies()).toEqual(['ours']);
+    await window.getByRole('button', { name: said('Not now', 'Pas maintenant') }).click();
+    await expect(asks).toHaveCount(0);
+    await visit(`http://shop.example:${shop.port}/`);
+    await window.getByRole('button', { name: said('Load it', 'La charger') }).click();
+    await expect.poll(titles).toEqual(['Shop', 'Shop']);
+    expect(await left()).toEqual([',', ',']);
+
+    // The page of the product took something from the other one: it is loaded again, without it.
+    await visit(`127.0.0.1:${site.port}`);
+    await expect.poll(titles).toEqual(['Product+a', 'Product+a']);
+    shop.asked.length = 0;
+    await window
+      .getByRole('button', { name: said('Take back cdn.example', 'Reprendre cdn.example') })
+      .click();
+    await expect.poll(titles).toEqual(['Product', 'Product']);
+    await expect(
+      window.getByRole('button', { name: said('Allow cdn.example', 'Autoriser cdn.example') }),
+    ).toBeVisible();
+    expect(shop.asked).toEqual([]);
+    expect(await cookies()).toEqual(['ours']);
+    // The other project has none.
+    await show(window, 'stock');
+    await window.getByRole('tab', { name: said('Preview', 'Aperçu') }).click();
+    await expect(line).toHaveCount(0);
+    await quit(app);
+  });
+}
+
 test('a page is there however fast the person answers, and is loaded once in each width', async () => {
   const shop = await serve(() => ({ '/': pageOf('Shop') }));
   const { app, window, path } = await open();

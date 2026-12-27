@@ -1114,6 +1114,12 @@ export const en = {
   'preview.failed': 'Nothing answers at this address. Is the product started?',
   'preview.sites': 'Not loaded: what this page takes on other machines.',
   'preview.allow.site': 'Allow {site}',
+  'preview.allowed': 'Allowed sites: {count}',
+  'preview.allowed.hint':
+    'What you said yes to, for this project. Taken back, a site is not loaded any more, what it left here is erased, and you are asked again.',
+  'preview.take-back': 'Take back',
+  'preview.take-back.site': 'Take back {site}',
+  'preview.take-back.failed': 'This could not be taken back in full. Try again.',
   'preview.desktop': 'Desktop · 1280',
   'preview.phone': 'Mobile · 390',
   'preview.desktop.keys': 'The page in the width of a computer. Enter goes in it, F6 comes back.',

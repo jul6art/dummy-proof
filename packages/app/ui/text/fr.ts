@@ -1131,6 +1131,12 @@ export const fr: Catalogue = {
   'preview.failed': 'Rien ne répond à cette adresse. Le produit est-il démarré ?',
   'preview.sites': 'Non chargé : ce que cette page prend sur d’autres machines.',
   'preview.allow.site': 'Autoriser {site}',
+  'preview.allowed': 'Sites accordés : {count}',
+  'preview.allowed.hint':
+    "Ce à quoi vous avez dit oui, pour ce projet. Repris, un site n'est plus chargé, ce qu'il a laissé ici est effacé, et la question vous est reposée.",
+  'preview.take-back': 'Reprendre',
+  'preview.take-back.site': 'Reprendre {site}',
+  'preview.take-back.failed': "L'accord n'a pas pu être repris en entier. Réessayez.",
   'preview.desktop': 'Bureau · 1280',
   'preview.phone': 'Mobile · 390',
   'preview.desktop.keys': 'La page en largeur d’ordinateur. Entrée y va, F6 en revient.',

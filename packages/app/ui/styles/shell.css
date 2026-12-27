@@ -2249,6 +2249,48 @@ button.project {
   margin: 0;
 }
 
+/* A line of text, until the person opens it. */
+.preview-allowed-line {
+  margin: -4px 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-quiet);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.preview-allowed-line:hover {
+  color: var(--text);
+}
+
+#preview-allowed {
+  margin-top: 8px;
+}
+
+.preview-allowed ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 160px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.preview-allowed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.preview-allowed li span {
+  overflow-wrap: anywhere;
+}
+
 /* Both at the same scale. */
 .preview-widths {
   display: grid;
