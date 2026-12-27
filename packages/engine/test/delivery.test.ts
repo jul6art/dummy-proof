@@ -247,6 +247,18 @@ const boxAt = async (project: Project, id = 'made') =>
 const at0 = { ...made, at: '2026-12-27T01:02:03.000Z' };
 
 describe('the delivery record', () => {
+  it('says nothing of its own gate: what the person signs there is the record itself', async () => {
+    const project = await delivered();
+    const before = await deliveryOf(project, at0);
+    const again = box('again', { type: 'signature', of: ['docs/specs.md'] });
+    await put(project, 'stages/5.yaml', `${await text(project, 'stages/5.yaml')}${listed(again)}`);
+    await sign(project, place, 'again');
+    expect((await boxAt(project, 'again'))?.status).toBe('ticked');
+    // Made again later, it is still the same one.
+    await at(project, 6);
+    expect(await deliveryOf(project, at0)).toEqual(before);
+  });
+
   it('holds what the project kept, each thing with its proof', async () => {
     const project = await delivered();
     const found = await deliveryOf(project, at0);
