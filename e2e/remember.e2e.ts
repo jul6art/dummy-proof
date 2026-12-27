@@ -44,6 +44,10 @@ async function say(window: Page, ...steps: object[]): Promise<void> {
   }
 }
 
+/** The agent takes the message that the app typed, does this, and stops. */
+const hear = (window: Page, ...steps: object[]): Promise<void> =>
+  say(window, { event: 'UserPromptSubmit' }, ...steps, { event: 'Interrupt' });
+
 /** The pickers of the system give this file. */
 const pick = (app: ElectronApplication, file: string) =>
   app.evaluate(({ dialog }, file) => {
@@ -94,7 +98,7 @@ for (const [theme, language] of [
       prints: '^[1-9]\\d* files, 0 wrong$',
     };
     const input = { remark: await remarkIn(path), rule, boxes: [box] };
-    await say(window, { call: 'rule_propose', input });
+    await hear(window, { call: 'rule_propose', input });
     const banner = window.locator('dp-waiting-banner');
     await expect(banner).toContainText(said('a rule to read', 'une règle à lire'));
     expect(await readFile(join(path, 'CLAUDE.md'), 'utf8')).toBe('# Clinic\n\nBookings for clinics.\n');
@@ -116,8 +120,10 @@ for (const [theme, language] of [
       { id: 'signature', expects: { type: 'command', command: box.command } },
     ]);
     await press('Back', 'Retour');
-    // They have read it: they are not asked again for the same command.
+    // The agent is told at once. They have read it: they are not asked again for the same command.
+    await expect(terminal).toContainText(said('I keep the rule', 'Je garde la règle'));
     await expect(banner).toBeHidden();
+    await hear(window);
 
     // For all their projects, in the document that they name.
     const own = test.info().outputPath('my-rules.md');
@@ -132,13 +138,18 @@ for (const [theme, language] of [
     await page.getByRole('textbox').fill('Short');
     await press('Keep', 'Garder');
     await expect(page).toBeHidden();
-    await say(window, {
+    await expect(terminal).toContainText(
+      said('for all my projects: “Short”', 'pour tous mes projets : « Short »'),
+    );
+    await hear(window, {
       call: 'rule_propose',
       input: { remark: await remarkIn(path), rule: 'Be short.', boxes: [] },
     });
     await banner.getByRole('button', { name: said('Read the rule', 'Lire la règle') }).click();
     await press('Do not keep it', 'Ne pas la garder');
     await expect(page).toBeHidden();
+    await expect(terminal).toContainText(said('I do not keep the rule', 'Je ne garde pas la règle'));
+    await expect(banner).toBeHidden();
     expect(await readFile(own, 'utf8')).toBe('# Mine\n');
     await quit(app);
   });
