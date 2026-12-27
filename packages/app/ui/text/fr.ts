@@ -172,6 +172,8 @@ export const fr: Catalogue = {
   'gauges.again': 'Il repart à {time}.',
   'gauges.week': 'Cette semaine : {part}.',
   'gauges.open': 'Ouvrir les jauges.',
+  'gauges.codex':
+    "Codex dit son modèle à l'application, et rien d'autre : le forfait, le contexte et les coûts restent à un tiret.",
   'gauges.hours': 'Utilisé dans les cinq heures en cours.',
   'gauges.memory': 'Contexte',
   'gauges.memory.about': "Occupé, de ce que l'agent peut tenir dans une conversation.",

@@ -115,8 +115,8 @@ describe('the gauges', () => {
 });
 
 describe('the page of the gauges', () => {
-  async function show(gauges: GaugesSeen, answered?: number) {
-    set({ gauges: async () => gauges });
+  async function show(gauges: GaugesSeen, answered?: number, bridge: Partial<Bridge> = {}) {
+    set({ gauges: async () => gauges, ...bridge });
     await TestBed.inject(Workbench).open(clinic.path);
     const fixture = TestBed.createComponent(GaugesPage);
     for (const [name, value] of Object.entries({ path: clinic.path, stage: 4, answered }))
@@ -163,6 +163,16 @@ describe('the page of the gauges', () => {
     const { page, values } = await show({ stages: {} });
     expect(values()).toEqual(['—', '—', '—', '—', '—', '—']);
     expect(page.querySelector('[role=meter]')).toBeNull();
+    // It can still come.
+    expect(page.querySelector('[role=note]')).toBeNull();
+  });
+
+  it('says why the dashes stay with an agent that says nothing more', async () => {
+    const codex = { ...clinic, agent: 'codex' as const };
+    const theirs = { openProject: async () => codex, listProjects: async () => [codex] };
+    const { page, values } = await show({ model: 'gpt-6.2-sol', stages: {} }, 2, theirs);
+    expect(values()).toEqual(['—', 'gpt-6.2-sol', '—', '2 of 2', '—', '—']);
+    expect(page.querySelector('[role=note]')?.textContent).toContain('Codex tells the app its model');
   });
 });
 

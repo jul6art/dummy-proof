@@ -12,10 +12,12 @@ import { Button } from '../kit/button';
 import { Meter } from '../kit/meter';
 import { stages } from '../kit/stage-rail';
 import { Card } from '../kit/surfaces';
+import { agentNames } from '../text/agents';
 import { effortText } from '../text/models';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { Gauges, nearlyFull } from './gauges';
+import { Workbench } from './workbench';
 
 /** All that the agent says of what it uses, and what each stage of the project has cost. A dash for what it does not say. */
 @Component({
@@ -27,6 +29,9 @@ import { Gauges, nearlyFull } from './gauges';
       <h2 tabindex="-1" #heading>{{ 'gauges.title' | t }}</h2>
       <button dpButton (click)="over.emit()">{{ 'ask.back' | t }}</button>
     </div>
+    @if (silent(); as silent) {
+      <p role="note">{{ silent | t }}</p>
+    }
     <div class="tiles">
       <dp-card>
         <h3 class="overline">{{ 'gauges.plan' | t }}</h3>
@@ -91,6 +96,9 @@ export class GaugesPage {
   private readonly gauges = inject(Gauges);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly gauge = computed(() => this.gauges.of(this.path()));
+  private readonly workbench = inject(Workbench);
+  /** Why there are dashes that nothing will fill. */
+  protected readonly silent = computed(() => agentNames[this.workbench.agentOf(this.path())].silent);
   protected readonly effort = computed(() => effortText(this.translator, this.gauge()?.effort));
   /** Each stage has its line: one that the agent said nothing of is not free. */
   protected readonly costs = computed(() =>

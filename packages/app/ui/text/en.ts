@@ -169,6 +169,8 @@ export const en = {
   'gauges.again': 'It starts again at {time}.',
   'gauges.week': 'This week: {part}.',
   'gauges.open': 'Open the gauges.',
+  'gauges.codex':
+    'Codex tells the app its model, and nothing else: the plan, the context and the costs stay at a dash.',
   'gauges.hours': 'Used in the five hours that run now.',
   'gauges.memory': 'Context',
   'gauges.memory.about': 'Used of what the agent can hold in one conversation.',
