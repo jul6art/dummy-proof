@@ -392,6 +392,15 @@ input[type="checkbox"] {
   gap: 8px;
 }
 
+.tab-mark {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .rail {
   display: flex;
   flex-wrap: wrap;

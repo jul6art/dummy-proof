@@ -272,6 +272,16 @@ export class ProjectPage {
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
   protected readonly isWhere = signal(false);
+  /** The pages that take the place of the tabs. */
+  private readonly pages = [
+    this.isAsking,
+    this.isKit,
+    this.isChoosing,
+    this.isReading,
+    this.isLooking,
+    this.isDelivering,
+  ];
+  private readonly isElsewhere = computed(() => this.pages.some((is) => is()) || this.toSign() !== undefined);
   /** What they said on the launch screen that the agent takes after: it comes first, and stays there once it is chosen. */
   protected readonly asksFor = computed((): ReadingFor | undefined =>
     this.project().progress?.stage === 0 ? afterOf(this.workbench.start()) : undefined,
@@ -283,7 +293,17 @@ export class ProjectPage {
   private readonly answered = signal<Connections | undefined>(undefined);
   /** A tab is there once it does something. */
   protected readonly tabs = computed<Tab[]>(() => [
-    { id: 'session', label: this.translator.text('tabs.session'), icon: 'terminal' },
+    {
+      id: 'session',
+      label: this.translator.text('tabs.session'),
+      icon: 'terminal',
+      // It says what, and has the commands to agree to: from another tab, nobody sees it.
+      ...(this.active() !== 'session' &&
+      !this.isElsewhere() &&
+      (this.requests.isWaiting() || this.requests.asked().isToAgree)
+        ? { mark: this.translator.text('mark.waits') }
+        : {}),
+    },
     { id: 'stages', label: this.translator.text('tabs.stages') },
     // There is no code to work around before.
     ...((this.project().progress?.stage ?? 0) >= 4
@@ -300,23 +320,17 @@ export class ProjectPage {
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {
-    const pages = [
-      this.isAsking,
-      this.isKit,
-      this.isChoosing,
-      this.isReading,
-      this.isLooking,
-      this.isDelivering,
-    ];
-    const isElsewhere = pages.some((is) => is()) || this.toSign() !== undefined;
-    const isHere = this.active() === 'session' && !isElsewhere;
+    const isHere = this.active() === 'session' && !this.isElsewhere();
     this.isWhere.update((is) => !(is && isHere));
     this.active.set('session');
-    for (const page of pages) page.set(false);
+    for (const page of this.pages) page.set(false);
     this.toSign.set(undefined);
   }
 
-  /** What waits for their signature, one after the other. Once all is signed, the gate itself is left to sign. */
+  /**
+   * What waits for their signature, one after the other. Once all is signed, the gate itself is left to sign, or the agent
+   * goes on with what waited for them.
+   */
   protected async next(): Promise<void> {
     const { path } = this.project();
     const from = this.toSign();
@@ -324,8 +338,10 @@ export class ProjectPage {
     // They went elsewhere meanwhile.
     if (this.project().path !== path || this.toSign() !== from) return;
     const [one] = this.requests.asked().toSign;
+    const gate = one ? undefined : await this.bridge.checklist(path).catch(() => undefined);
+    if (this.project().path !== path || this.toSign() !== from) return;
     this.toSign.set(one);
-    if (!one) this.active.set('stages');
+    if (gate?.open) this.active.set('stages');
   }
 
   /** All is chosen: the images of it wait for their signature, or the agent goes on. */
@@ -375,8 +391,10 @@ export class ProjectPage {
     this.terminals.resume(this.project().path);
   }
 
+  private readonly bridge = inject(BRIDGE);
+
   constructor() {
-    const bridge = inject(BRIDGE);
+    const { bridge } = this;
     const path = computed(() => this.project().path);
     effect(() => {
       // A project opens on its agent.

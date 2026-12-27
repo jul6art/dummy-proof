@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { computed, Injectable, inject, signal } from '@angular/core';
 import type { Asked, Given, Outcome, Question, Request } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { optionsFor } from '../text/identity';
@@ -59,6 +59,12 @@ export class Requests {
   private reads = 0;
   private last: Promise<void> = Promise.resolve();
   readonly asked = signal<Asked>(none);
+  /** Whether something waits for them, that they can do now. */
+  readonly isWaiting = computed(() => {
+    const { waiting, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart } = this.asked();
+    const count = waiting.length + toSign.length + toChoose + toAccept + toChange;
+    return count > 0 || !!toSee || !!toDeliver || !!isToStart;
+  });
   readonly failure = signal<PlainKey | undefined>(undefined);
 
   read(path: string): Promise<void> {

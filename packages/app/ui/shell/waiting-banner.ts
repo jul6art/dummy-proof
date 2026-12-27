@@ -87,15 +87,7 @@ export class WaitingBanner {
   protected readonly text = computed(() => {
     const { waiting, isHeld, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart } =
       this.requests.asked();
-    if (
-      waiting.length === 0 &&
-      toSign.length === 0 &&
-      toChoose + toAccept + toChange === 0 &&
-      !toSee &&
-      !toDeliver &&
-      !isToStart
-    )
-      return isHeld ? this.translator.text('ask.held') : '';
+    if (!this.requests.isWaiting()) return isHeld ? this.translator.text('ask.held') : '';
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
     const waivers = waiting.length - questions;

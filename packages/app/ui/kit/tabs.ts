@@ -6,6 +6,8 @@ export interface Tab {
   id: string;
   label: string;
   icon?: IconName;
+  /** What the person has to know of it while they look at another one. */
+  mark?: string;
 }
 
 /** One stop for the Tab key. The arrows move among the tabs, and Enter opens one: a panel can take the focus. */
@@ -31,6 +33,9 @@ export interface Tab {
             <dp-icon [name]="icon" />
           }
           {{ tab.label }}
+          @if (tab.mark; as mark) {
+            <span class="tab-mark">{{ mark }}</span>
+          }
         </button>
       }
     </div>

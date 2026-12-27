@@ -177,6 +177,8 @@ export interface Asked {
   toSee?: { batch: string; images: number };
   /** No batch is at work, and some are left: they start the next ones. */
   isToStart?: boolean;
+  /** A command to agree to before it runs: the session has it beside the agent. */
+  isToAgree?: boolean;
 }
 
 /** A screen of the batch, at one width, in one theme, as the app took it. */

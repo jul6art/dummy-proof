@@ -1,6 +1,6 @@
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { Agent, Bridge, Project, Settings } from '../../electron/api';
+import type { Agent, Asked, Bridge, Project, Settings } from '../../electron/api';
 import { BRIDGE, Preferences } from '../shell/preferences';
 import { Terminals } from '../shell/terminals';
 import { Root } from './root';
@@ -170,6 +170,34 @@ describe('the projects', () => {
     await press('New project');
     expect(document.activeElement).toBe(page.querySelector('textarea'));
     page.remove();
+  });
+
+  it('say on the tab of the agent that it waits, to somebody who looks at another one', async () => {
+    const question = { text: 'Which name?', options: ['A', 'B'], recommended: 'A', why: 'Shorter' };
+    const waiting = [{ id: 'q1', question }];
+    const none: Asked = { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
+    let asked: Asked = { ...none, waiting };
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      openProject: async () => clinic,
+      asked: async () => asked,
+      checklist: async () => undefined,
+    });
+    const tabs = () => [...page.querySelectorAll('[role=tab]')].map((tab) => tab.textContent.trim());
+    await press('Clinic');
+    // There, the banner says it, and what it is.
+    expect(tabs()).toEqual(['Session', 'Stages', 'Workarounds']);
+    await press('Stages');
+    expect(tabs()[0]).toMatch(/^Session\s+waiting for you$/);
+    await press('Session');
+    expect(tabs()[0]).toBe('Session');
+    // A command to agree to is beside the agent, and nowhere else.
+    asked = { ...none, isToAgree: true };
+    await press('New project');
+    await press('Clinic');
+    expect(page.querySelector<HTMLElement>('dp-waiting-banner')?.hidden).toBe(true);
+    await press('Stages');
+    expect(tabs()[0]).toMatch(/waiting for you$/);
   });
 
   it('say when one cannot be forgotten or opened, on the page the person is on', async () => {

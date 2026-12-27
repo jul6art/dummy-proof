@@ -537,6 +537,7 @@ export class Workspaces {
         ? [{ batch: one.screens.place.batch, images: one.screens.images }]
         : [],
     );
+    const isToAgree = pending.some((one) => 'agreement' in one);
     const isHeld = (await untold(project)).length > 0;
     const state = await readState(project);
     const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
@@ -550,6 +551,7 @@ export class Workspaces {
       ...(toDeliver ? { toDeliver } : {}),
       ...(toSee ? { toSee } : {}),
       ...(isToStart ? { isToStart } : {}),
+      ...(isToAgree ? { isToAgree } : {}),
     };
   }
 
