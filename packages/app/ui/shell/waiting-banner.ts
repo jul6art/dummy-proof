@@ -43,7 +43,7 @@ import { isClosed, Requests } from './requests';
       <span class="banner-acts">
         <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
       </span>
-    } @else if (requests.asked().toAccept > 0) {
+    } @else if (requests.asked().toAccept + requests.asked().toChange > 0) {
       <span class="banner-acts">
         <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.open' | t }}</button>
       </span>
@@ -79,8 +79,14 @@ export class WaitingBanner {
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
   });
   protected readonly text = computed(() => {
-    const { waiting, isHeld, toSign, toChoose, toAccept, toSee, isToStart } = this.requests.asked();
-    if (waiting.length === 0 && toSign.length === 0 && toChoose + toAccept === 0 && !toSee && !isToStart)
+    const { waiting, isHeld, toSign, toChoose, toAccept, toChange, toSee, isToStart } = this.requests.asked();
+    if (
+      waiting.length === 0 &&
+      toSign.length === 0 &&
+      toChoose + toAccept + toChange === 0 &&
+      !toSee &&
+      !isToStart
+    )
       return isHeld ? this.translator.text('ask.held') : '';
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
@@ -97,6 +103,8 @@ export class WaitingBanner {
           ...(toChoose > 1 ? [this.translator.text('ask.choices', { count: toChoose })] : []),
           ...(toAccept === 1 ? [this.translator.text('ask.records.one')] : []),
           ...(toAccept > 1 ? [this.translator.text('ask.records', { count: toAccept })] : []),
+          ...(toChange === 1 ? [this.translator.text('ask.changes.one')] : []),
+          ...(toChange > 1 ? [this.translator.text('ask.changes', { count: toChange })] : []),
           ...(toSign.length === 1 ? [this.translator.text('ask.signatures.one')] : []),
           ...(toSign.length > 1 ? [this.translator.text('ask.signatures', { count: toSign.length })] : []),
           ...(isToStart ? [this.translator.text('ask.batch')] : []),

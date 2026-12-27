@@ -1,3 +1,4 @@
+import { isLeft } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { type BoxSeen, gateOf } from './gate.ts';
 import type { Project } from './project.ts';
@@ -94,8 +95,8 @@ export async function whereOf(
     (one) => !('signature' in one && one.signature.early) && !('records' in one && one.records.early),
   );
   const isOver = stage === 7 && state.status === 'signed';
-  const isLeft = stage === 4 && batches.some(({ status }) => status !== 'done');
-  const isToSign = open && 'stage' in place && !isOver && !isLeft;
+  const areLeft = stage === 4 && batches.some(({ status }) => isLeft(status));
+  const isToSign = open && 'stage' in place && !isOver && !areLeft;
 
   const now = (): Pick<Where, 'status' | 'for' | 'since'> => {
     if (isOver) return { status: 'done' };
@@ -109,7 +110,7 @@ export async function whereOf(
     if (blocked && !asked) return { status: 'blocked', since: blocked };
     const since = asked ?? (hasAgent ? turn?.at : undefined);
     // Between two batches, and with no range that goes on by itself, the person starts the next one.
-    const isToStart = isLeft && 'stage' in place && !state.next?.length;
+    const isToStart = areLeft && 'stage' in place && !state.next?.length;
     const by = isToSign ? 'signature' : isToStart ? 'batch' : hasAgent && turn ? 'message' : 'agent';
     const why = pending.length > 0 ? 'answer' : by;
     return { status: 'waiting', for: why, ...(since ? { since } : {}) };

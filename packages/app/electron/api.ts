@@ -1,5 +1,6 @@
 // What crosses between the main process and the interface. Types only: the interface imports nothing else.
 import type {
+  Amendment,
   BoxSeen,
   DecisionRecord,
   Doing,
@@ -115,6 +116,8 @@ export interface Asked {
   toChoose: number;
   /** How many decision records are ready for them to accept. */
   toAccept: number;
+  /** How many changes of decision wait for them. */
+  toChange: number;
   /** The images of the screens of a batch that wait for their eyes. */
   toSee?: { batch: string; images: number };
   /** No batch is at work, and some are left: they start the next ones. */
@@ -156,9 +159,14 @@ export interface Board {
   range: Range;
   /** Whether they can accept: behind and ahead, it is only there to be read. */
   isAtWork: boolean;
+  /** The ones that change a decision, and that wait for them: what each one does when they accept it. */
+  changes: Change[];
   /** During the development alone. */
   course?: Course;
 }
+
+/** A decision record that changes another one. */
+export type Change = Omit<Amendment, 'batches'>;
 
 /** What the batches do, and what the person can do about it. */
 export interface Course {
@@ -166,6 +174,8 @@ export interface Course {
   working?: string;
   /** The ones that come after it by themselves. */
   next: string[];
+  /** The ones that a change of decision has opened again. */
+  again: string[];
   /** For each batch they can return to, the ones that this undoes. */
   returns: Record<string, string[]>;
 }

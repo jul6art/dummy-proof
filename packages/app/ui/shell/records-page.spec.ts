@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Board, DecisionRecord, Outcome } from '../../electron/api';
+import type { Board, Change, DecisionRecord, Outcome } from '../../electron/api';
 import { BRIDGE, Preferences } from './preferences';
 import { RecordsPage } from './records-page';
 
@@ -26,7 +26,7 @@ async function show(records: DecisionRecord[], more: Partial<Board> = {}, outcom
   const bridge = {
     records: vi.fn(async (_path: string, picked: string[]): Promise<Board | undefined> => {
       const order = now.filter(({ path }) => picked.includes(path)).map(({ batch }) => batch ?? '');
-      return { records: now, batches: ids, range: { order }, isAtWork: true, ...more };
+      return { records: now, batches: ids, range: { order }, isAtWork: true, changes: [], ...more };
     }),
     acceptRecords: vi.fn(async (_path: string, marks: Record<string, string>): Promise<Outcome> => {
       if (outcome === 'kept')
@@ -91,7 +91,7 @@ const accepted = (done = 0) =>
 
 describe('the board of the batches', () => {
   afterEach(() => document.body.replaceChildren());
-  const free = { isAtWork: false, course: { next: [], returns: {} } };
+  const free = { isAtWork: false, course: { next: [], again: [], returns: {} } };
 
   it('runs the ones that are ticked, in their order, and says which ones before', async () => {
     const { bridge, page, started, press, tick, boxes } = await show(accepted(1), free);
@@ -120,7 +120,7 @@ describe('the board of the batches', () => {
   });
 
   it('shows the batch at work, the ones that follow, and stops after this one', async () => {
-    const course = { working: 'slots', next: ['booking', 'reminders'], returns: {} };
+    const course = { working: 'slots', next: ['booking', 'reminders'], again: [], returns: {} };
     const { bridge, page, press, boxes, rows, started } = await show(accepted(1), { ...free, course });
     expect(boxes()).toHaveLength(0);
     expect(rows()[1]).toBe('ADR 0002 The <b>slots</b> 2 tests after 1 Batch 2 in progress');
@@ -131,7 +131,7 @@ describe('the board of the batches', () => {
   });
 
   it('returns to a batch once the person has read what it undoes', async () => {
-    const course = { next: [], returns: { base: ['slots', 'booking', 'reminders'] } };
+    const course = { next: [], again: [], returns: { base: ['slots', 'booking', 'reminders'] } };
     const { bridge, page, press, started } = await show(accepted(4), { ...free, course });
     await press('ADR 0002');
     expect(page.textContent).not.toContain('Return to this batch');
@@ -149,7 +149,7 @@ describe('the board of the batches', () => {
   });
 
   it('says why nothing went back', async () => {
-    const course = { next: [], returns: { base: ['slots'] } };
+    const course = { next: [], again: [], returns: { base: ['slots'] } };
     for (const [outcome, words] of [
       ['agent', 'The agent is at work'],
       ['not-committed', 'in no commit'],
@@ -263,5 +263,117 @@ describe('the board of the decision records', () => {
     expect(page.textContent).not.toContain('Accept');
     await press('The <b>slots</b>');
     expect(page.textContent).not.toContain('I accept');
+  });
+});
+
+describe('a change of decision on the board', () => {
+  afterEach(() => document.body.replaceChildren());
+  const path = 'docs/adr/0009-zones.md';
+  const text = '# A day has a time zone';
+  const zones = record(1, {
+    path,
+    number: '0009',
+    title: 'A day has a time zone',
+    needs: [],
+    text,
+    print: 'print-9',
+  });
+  const { batch: _, ...alone } = zones;
+  const change: Change = {
+    path,
+    number: '0009',
+    title: 'A day has a time zone',
+    print: 'print-9',
+    replaces: [{ path: four[1]?.path ?? '' }, { path: four[0]?.path ?? '', part: 'A day is a <i>date</i>.' }],
+    reopens: ['slots'],
+    adds: ['zones'],
+    drops: ['reminders'],
+    specs: ['The day'],
+    brings: ['docs/adr/0010-zones.md'],
+    unnamed: ['booking'],
+    goesBack: false,
+    problems: [],
+  };
+  const brought = record(1, {
+    path: 'docs/adr/0010-zones.md',
+    number: '0010',
+    title: 'The zones',
+    print: 'print-10',
+  });
+  const { batch: __, ...its } = brought;
+  const board = { isAtWork: false, course: { next: [], again: [], returns: {} } };
+
+  it('is read with all that it does, and accepted with the records it brings', async () => {
+    const { bridge, page, press, boxes, started } = await show([...accepted(2), alone, its], {
+      ...board,
+      changes: [change],
+    });
+    // It is not ticked with others: it is read.
+    expect(boxes()).toHaveLength(2);
+    await press('A day has a time zone');
+    expect([...page.querySelectorAll('.change-does li')].map((one) => one.textContent)).toEqual([
+      'Replaces ADR 0002.',
+      'Replaces one decision of ADR 0001: A day is a <i>date</i>.',
+      'To do again, with every box of the gate: batch 2 (slots).',
+      'New batches: zones.',
+      'Not made any more: batch 4 (reminders).',
+      'Sections of the specs to write again, and that you sign again: The day.',
+      'Accepted with it: ADR 0010.',
+    ]);
+    expect(page.querySelector('i')).toBeNull();
+    expect(page.querySelector('.change-unnamed')?.textContent).toContain('not named: batch 3.');
+    await press('Read ADR 0010');
+    // The record of a batch it adds has no button of its own.
+    expect(page.textContent).not.toContain('I accept it');
+    await press('Back to the list');
+    await press('A day has a time zone');
+    await press('I have read it, and I accept it');
+    expect(bridge.acceptRecords).toHaveBeenCalledWith('/work/clinic', {
+      [path]: 'print-9',
+      'docs/adr/0010-zones.md': 'print-10',
+    });
+    // The agent has the specs and the tests to write.
+    expect(started).toHaveBeenCalledOnce();
+  });
+
+  it('says what stops it, and cannot be accepted before the agent has put it right', async () => {
+    const problems: Change['problems'] = [
+      { why: 'unsaid', about: 'Drops' },
+      { why: 'unplaced', about: 'slots' },
+    ];
+    const nothing = { replaces: [], reopens: [], adds: [], drops: [], specs: [], brings: [], unnamed: [] };
+    const { page, press } = await show([...accepted(2), alone], {
+      ...board,
+      changes: [{ ...change, ...nothing, goesBack: true, problems }],
+    });
+    await press('A day has a time zone');
+    expect([...page.querySelectorAll('.change-does li')].map((one) => one.textContent)).toEqual([
+      'The project goes back to the development.',
+      'The line “Drops” does not say what it does, nor that it does nothing.',
+      'Its record is replaced, and nothing is said of the batch slots.',
+    ]);
+    expect(page.textContent).not.toContain('I accept it');
+  });
+
+  it('shows what replaces what, and the batches to do again', async () => {
+    const records = accepted(3).map((one, i) =>
+      i === 1 ? { ...one, status: 'superseded' as const, replacedBy: [path] } : one,
+    );
+    const { page, press, rows, boxes, tick } = await show(
+      [...records, { ...zones, batch: 'slots', status: 'accepted', needs: ['base'] }],
+      { ...board, course: { ...board.course, again: ['slots'] } },
+    );
+    expect(rows()[1]).toBe(
+      'ADR 0002 The <b>slots</b> 2 tests after 1 Batch 2 replaced by ADR 0009 superseded',
+    );
+    expect(rows()[4]).toBe('ADR 0009 A day has a time zone 1 test after 1 Batch 2 to do again');
+    expect(page.querySelector('.records-over')?.textContent).toBe('The <b>slots</b>');
+    // It can be started like the ones that were never done.
+    expect(boxes()).toHaveLength(2);
+    await tick(1);
+    expect([...page.querySelectorAll('button')].at(-1)?.textContent?.trim()).toBe('Run batch 2');
+    await press('The <b>slots</b>');
+    await press('Read ADR 0009');
+    expect(page.querySelector('dp-document')?.textContent).toContain('A day has a time zone');
   });
 });

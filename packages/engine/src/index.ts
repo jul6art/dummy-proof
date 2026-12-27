@@ -4,10 +4,20 @@ import manifest from '../package.json' with { type: 'json' };
 export const engineVersion: string = manifest.version;
 
 export {
+  type Amendment,
+  amendmentsOf,
+  type Changed,
+  changedIn,
+  type Problem,
+  type SpecsOpen,
+  specsOpen,
+} from './amendments.ts';
+export {
   type BatchSeen,
   type BatchToPlan,
   breakdownOf,
   type DecisionRecord,
+  isLeft,
   isOfBatch,
   type Range,
   type RecordStatus,

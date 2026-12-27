@@ -129,3 +129,31 @@ it('says what the person undid, and to read it all again', () => {
     /^J'ai ramené le projet .*« base ».*slots, booking\.\n\n.*\n\nRéponds en français\.$/s,
   );
 });
+
+it('says what a change of decision does, and what the agent has to do of it', () => {
+  const change = {
+    record: 'docs/adr/0009-zones.md',
+    reopened: ['slots'],
+    added: [],
+    dropped: ['notes'],
+    specs: ['The day'],
+  };
+  expect(messageOf(en, [{ id: 'change-0009', change }])).toBe(
+    `I accept the change of decision docs/adr/0009-zones.md.
+Batches to be done again: slots.
+Batches that are not made any more: notes.
+Sections of docs/specs.md to write again: The day.
+Do now what the skill "change" says of a change that is accepted.`,
+  );
+  const all = { ...change, added: ['zones'] };
+  expect(messageOf(fr, [{ id: 'change-0009', change: all }])).toBe(
+    `J'accepte le changement de décision docs/adr/0009-zones.md.
+Lots à refaire : slots.
+Nouveaux lots : zones.
+Lots qui ne se font plus : notes.
+Parties de docs/specs.md à récrire : The day.
+Fais maintenant ce que le skill « change » dit d'un changement accepté.
+
+Réponds en français.`,
+  );
+});

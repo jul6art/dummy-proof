@@ -56,7 +56,7 @@ class Host {
 }
 
 async function show(waiting: object[], isHeld = false, more: object = {}) {
-  let now = { waiting, isHeld, toSign: [], toChoose: 0, toAccept: 0 } as unknown as Asked;
+  let now = { waiting, isHeld, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 } as unknown as Asked;
   const found = {
     at: '',
     status: 'asked',
@@ -68,7 +68,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
     findings: vi.fn(async () => ['F-1', 'F-2', 'F-3'].map((id) => ({ ...proven, id }))),
     asked: vi.fn(async () => now),
     rule: vi.fn(async () => {
-      now = { waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0 };
+      now = { waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
       return 'kept';
     }),
     answerWaiver: vi.fn(async () => true),
@@ -110,7 +110,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
     await fixture.whenStable();
   };
   const set = (waiting: object[]) => {
-    now = { waiting, isHeld: false, toSign: [], toChoose: 0, toAccept: 0 } as unknown as Asked;
+    now = { waiting, isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 } as unknown as Asked;
     return read();
   };
   return { banner, bridge, button, fixture, page, pick, press, set, write };
@@ -407,11 +407,11 @@ describe('the line of what waits', () => {
     await vi.waitFor(() => expect(reads).toHaveLength(1));
     // The file has changed too, and is read again before the first answer comes.
     void requests.read('/work/clinic');
-    reads[0]?.({ waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0 });
+    reads[0]?.({ waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 });
     await new Promise((done) => setTimeout(done));
     expect(requests.asked().waiting).toHaveLength(1);
     expect(resume).not.toHaveBeenCalled();
-    reads[1]?.({ waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0 });
+    reads[1]?.({ waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 });
     await ruled;
     expect(requests.asked().waiting).toEqual([]);
     expect(resume).toHaveBeenCalledExactlyOnceWith('/work/clinic');
@@ -420,9 +420,10 @@ describe('the line of what waits', () => {
   it('calls the person to what they sign, once nothing else is asked', async () => {
     const { banner, bridge, fixture, press, set } = await show([question('q1'), question('q2')]);
     const toSign = ['inventory', 'specs'].map((box) => ({ place: { stage: 1 }, box }));
-    const waits = (waiting: object[], boxes = toSign, toChoose = 0, toAccept = 0) => {
+    const waits = (waiting: object[], boxes = toSign, toChoose = 0, toAccept = 0, toChange = 0) => {
       bridge.asked.mockImplementation(
-        async () => ({ waiting, isHeld: false, toSign: boxes, toChoose, toAccept }) as unknown as Asked,
+        async () =>
+          ({ waiting, isHeld: false, toSign: boxes, toChoose, toAccept, toChange }) as unknown as Asked,
       );
       return set(waiting);
     };
@@ -447,9 +448,15 @@ describe('the line of what waits', () => {
     expect(banner?.textContent).toContain('Waiting for you: 4 decision records to accept');
     await press('See the decision records', banner);
     expect(fixture.componentInstance.reading).toBe(1);
+    await waits([], [], 0, 0, 2);
+    expect(banner?.textContent).toContain('Waiting for you: 2 changes of decision to read');
+    await waits([], [], 0, 0, 1);
+    expect(banner?.textContent).toContain('Waiting for you: a change of decision to read');
+    await press('See the decision records', banner);
+    expect(fixture.componentInstance.reading).toBe(2);
     const see = async (images: number) => {
       bridge.asked.mockImplementation(async () => ({
-        ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0 },
+        ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 },
         toSee: { batch: 'slots', images },
       }));
       await set([]);

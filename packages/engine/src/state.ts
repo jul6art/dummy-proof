@@ -15,7 +15,7 @@ export const stages: readonly string[] = [
   'the showcase',
 ];
 
-export type BatchStatus = 'todo' | 'in-progress' | 'gate-ready' | 'done' | 'reopened';
+export type BatchStatus = 'todo' | 'in-progress' | 'gate-ready' | 'done' | 'reopened' | 'dropped';
 
 /** Where a project is. Written for a person to read it too, in `.dummy-proof/state.json`. */
 export interface State {
@@ -42,7 +42,7 @@ export function placeAtWork({ stage, batches }: State): Place {
 export const schema = 1;
 const path = '.dummy-proof/state.json';
 const statuses: unknown[] = ['open', 'gate-ready', 'signed'];
-const batchStatuses: unknown[] = ['todo', 'in-progress', 'gate-ready', 'done', 'reopened'];
+const batchStatuses: unknown[] = ['todo', 'in-progress', 'gate-ready', 'done', 'reopened', 'dropped'];
 
 // Windows keeps a few names for its devices, whatever the folder.
 const name = /^(?!(con|prn|aux|nul|com\d|lpt\d)$)[a-z0-9][a-z0-9-]*$/;

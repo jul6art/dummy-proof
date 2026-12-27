@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import {
   addWorkaround,
+  amendmentsOf,
   ask,
   askAboutFindings,
   breakdownOf,
@@ -13,6 +14,7 @@ import {
   findingsOf,
   gateOf,
   identityOf,
+  isLeft,
   kitOf,
   leftBy,
   lookOf,
@@ -38,6 +40,7 @@ import {
   setBreakdown,
   setScreens,
   setWorkarounds,
+  specsOpen,
   startReview,
   templateOf,
   wantScreens,
@@ -95,6 +98,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
     ...(stage === 4 ? { development: await madeIn(project, place) } : {}),
+    ...(stage > 2 ? { changes: await changesIn(project) } : {}),
     // What the review found in the batch at work, and that is not closed.
     ...('batch' in place
       ? {
@@ -204,13 +208,34 @@ async function madeIn(
   const one = 'batch' in place ? batches.find(({ id }) => id === place.batch) : undefined;
   return {
     // Null when the person has to start one.
-    batch: one ? { id: one.id, record: one.record, needs: one.needs, isFoundation: one.isFoundation } : null,
+    batch: one
+      ? {
+          id: one.id,
+          record: one.record,
+          needs: one.needs,
+          isFoundation: one.isFoundation,
+          // Done once, and opened again by this record.
+          ...(one.reopenedBy ? { reopenedBy: one.reopenedBy } : {}),
+        }
+      : null,
     ...(one ? { acceptance: String(values.acceptance ?? '').replaceAll('{batch}', one.id) || null } : {}),
     testCommand: values.testCommand ?? null,
     testReport: values.testReport ?? null,
     commit: { rule: values.commit ?? null, push: values.push ?? null, tag: values.tag ?? null },
     startNext: next,
-    left: batches.filter(({ status }) => status !== 'done').map(({ id }) => id),
+    left: batches.filter(({ status }) => isLeft(status)).map(({ id }) => id),
+  };
+}
+
+/**
+ * The changes of decision that wait for the person, each with what stops it. Then the sections of the specs that are written
+ * again after the ones they accepted, and the ones that nobody has written yet.
+ */
+async function changesIn(project: Project): Promise<Record<string, unknown>> {
+  const [proposed, open] = [await amendmentsOf(project), await specsOpen(project.root)];
+  return {
+    proposed: proposed.map(({ batches: _, print: __, title: ___, number: ____, ...one }) => one),
+    ...(open ? { specs: { sections: open.sections, toWrite: open.left } } : {}),
   };
 }
 
@@ -408,7 +433,7 @@ export const tools: Record<string, Tool> = {
     description:
       'Reads the form of a document you are about to write, in the language of the documents of the project: its ' +
       'titles, and what goes under each one. At the planning, "docs/specs.md". At the breakdown, "docs/adr/NNNN-title.md" ' +
-      'for every decision record.',
+      'for every decision record. From then on, "docs/adr/NNNN-change.md" for one that changes another.',
     takes: { path: text('The path of the document, from the root of the project', 200) },
     isReadOnly: true,
     run: async (project, { path }) => ({ path, text: await templateOf(project, packsHere(), String(path)) }),

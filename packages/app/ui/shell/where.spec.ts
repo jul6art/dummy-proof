@@ -23,7 +23,8 @@ async function show(where: object, waiting: object[] = [], language = 'en', isHe
   const now = { ...calm, strays: [], pending: [], isToSign: false, ...where } as unknown as Where;
   const bridge = {
     where: vi.fn(async (): Promise<Where | undefined> => now),
-    asked: async () => ({ waiting, isHeld, toSign: [], toChoose: 0, toAccept: 0 }) as unknown as Asked,
+    asked: async () =>
+      ({ waiting, isHeld, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 }) as unknown as Asked,
     rule: vi.fn(async () => 'kept'),
     onProject: () => {},
     listProjects: async () => [],
@@ -215,6 +216,26 @@ describe('where we are', () => {
     TestBed.resetTestingModule();
     const early = await show({ pending: [{ records: { ...records, early: true } }] });
     expect(early.sections['Waiting on you']).toEqual(['Nothing.']);
+  });
+
+  it('leads to a change of decision, and does not count a batch that was dropped', async () => {
+    const change = { path: 'docs/adr/0009-zones.md', number: '0009', title: 'Zones' };
+    const batches = [
+      { id: 'base', status: 'done' as const },
+      { id: 'slots', status: 'dropped' as const },
+      { id: 'notes', status: 'reopened' as const },
+    ];
+    const { fixture, page, sections } = await show({ stage: 4, batches, pending: [{ change }] });
+    expect(sections['Waiting on you']).toEqual([
+      'A change of decision waits for you: nothing moves before you accept it.',
+    ]);
+    expect(sections.Done).toContain('Batches done: 1 of 2, the last one base.');
+    expect(sections.Next?.join(' ')).toContain('notes');
+    expect(sections.Next?.join(' ')).not.toContain('slots');
+    const opened = vi.fn();
+    fixture.componentInstance.openRecords.subscribe(opened);
+    page.querySelector<HTMLButtonElement>('.ask-acts button')?.click();
+    expect(opened).toHaveBeenCalledOnce();
   });
 
   it('says what became of their answer', async () => {

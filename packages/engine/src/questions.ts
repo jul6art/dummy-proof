@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { agreementOf, commandFor } from './agreements.ts';
+import { amendmentsOf, boxForSpecs, type Changed, specsOpen } from './amendments.ts';
 import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
@@ -55,7 +56,9 @@ export type Pending =
   /** How many decision records they have to read and accept. `early`: as for a signature. */
   | { records: { place: Place; box: string; count: number; early?: true } }
   /** How many images of the screens of the batch wait for their eyes. */
-  | { screens: { place: Place; box: string; images: number } };
+  | { screens: { place: Place; box: string; images: number } }
+  /** A change of decision to read and accept, by its record. */
+  | { change: { path: string; number: string; title: string } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
 export type Answer = { id: string } & (
@@ -65,6 +68,8 @@ export type Answer = { id: string } & (
   | { mockup: { element: string; kept: string[]; remark?: string } }
   /** What they said of the screens of a batch, by the names of these. None: they are right. */
   | { screens: { batch: string; remarks: { name: string; text: string }[] } }
+  /** A change of decision that they accepted: what it opens again, adds and takes away, and the specs to write again. */
+  | { change: Pick<Changed, 'record' | 'reopened' | 'added' | 'dropped' | 'specs'> }
 );
 
 const journal = '.dummy-proof/journal.jsonl';
@@ -198,6 +203,8 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   const isFilled = (await identityOf(project)).missing.length === 0;
   const isEarly = 'stage' in place && empty.some(({ expects }) => !isTheirs(expects));
   const early = isEarly ? { early: true as const } : {};
+  const toWrite = (await specsOpen(root))?.left ?? [];
+  const isUnwritten = (box: string) => toWrite.length > 0 && box.startsWith(boxForSpecs(''));
   for (const { id: box, expects } of empty) {
     if (isFilled && (expects.type === 'kit' || expects.type === 'license'))
       toSign.push({ kit: { place, box } });
@@ -206,6 +213,8 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
       if (count > 0) toSign.push({ records: { place, box, count, ...early } });
     }
     if (expects.type !== 'signature') continue;
+    // The specs that a change of decision has to change are signed once they say it.
+    if (isUnwritten(box)) continue;
     const files = await Promise.all(
       (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
     );
@@ -225,7 +234,12 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     screens && look?.state === 'to-see'
       ? [{ screens: { place, box: screens.id, images: look.taken.images.length } }]
       : [];
-  return [...left, ...toAgree, ...toKeep, ...toSee, ...toSign];
+  // At the breakdown, they are with the other records. One that cannot be accepted yet waits for the agent.
+  const changes = 'stage' in place && place.stage === 3 ? [] : await amendmentsOf(project);
+  const toChange = changes
+    .filter(({ problems }) => problems.length === 0)
+    .map(({ path, number, title }): Pending => ({ change: { path, number, title } }));
+  return [...left, ...toChange, ...toAgree, ...toKeep, ...toSee, ...toSign];
 }
 
 async function namesOfScreens(project: Project, batch: string): Promise<Map<string, string>> {
@@ -254,6 +268,11 @@ export async function untold(project: Project): Promise<Answer[]> {
   for (const line of await readLines(root, personFile)) {
     const { act, at, request: id, box, file, reason, asked } = line;
     if (typeof id !== 'string') continue;
+    if (act === 'accept') {
+      const { record, reopened, added, dropped, specs } = Object(line.change) as Changed;
+      others.set(id, { id, at: String(at), change: { record, reopened, added, dropped, specs } });
+      continue;
+    }
     if (act === 'choose') {
       const { element, kept, remark } = line;
       const mockup = { element: String(element), kept: Object.keys(Object(kept)) };

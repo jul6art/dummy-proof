@@ -1,3 +1,4 @@
+import { isLeft } from './breakdown.ts';
 import type { Expected } from './expected.ts';
 import { alone, readLines } from './files.ts';
 import { gateOf, lineOf, log } from './gate.ts';
@@ -46,7 +47,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const state = await readState(project);
     const place = placeAtWork(state);
     const pending = await pendingOf(project);
-    if (pending.some((one) => 'id' in one)) return undefined;
+    if (pending.some((one) => 'id' in one || 'change' in one)) return undefined;
     // They answered while it worked: it is told once it has stopped.
     if ((await untold(project)).length > 0) return undefined;
     // What only the person can fill is not for the agent.
@@ -72,7 +73,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     if (missing.length === 0 && strays.length === 0) return undefined;
     // Between two batches, the person starts the next one.
     const isBetween =
-      state.stage === 4 && 'stage' in place && state.batches.some(({ status }) => status !== 'done');
+      state.stage === 4 && 'stage' in place && state.batches.some(({ status }) => isLeft(status));
     if (isBetween && strays.length === 0) return undefined;
 
     const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) =>

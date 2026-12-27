@@ -49,6 +49,8 @@ function statusOf(where: Where, now: number, t: Translator): string {
 function doneOf({ stage, batches, boxes, repository, status }: Where, now: number, t: Translator): string[] {
   const signed = status === 'done' ? stage + 1 : stage;
   const finished = batches.filter((one) => one.status === 'done');
+  // What the person has dropped is neither done nor to be done.
+  const count = batches.filter((one) => one.status !== 'dropped').length;
   const proven = boxes.filter((one) => one.status === 'ticked').length;
   const { commit, changed = 0, ahead = 0 } = repository ?? {};
   return [
@@ -58,7 +60,7 @@ function doneOf({ stage, batches, boxes, repository, status }: Where, now: numbe
       ? [
           t.text('where.done.batches', {
             done: finished.length,
-            count: batches.length,
+            count,
             name: finished.at(-1)?.id ?? '',
           }),
         ]
@@ -84,7 +86,8 @@ function nextOf({ stage, place, batches, boxes, status }: Where, t: Translator):
   if (status === 'done') return [];
   const empty = boxes.filter((one) => one.status === 'empty').map((one) => drawn(t.own(one.label)));
   const left = batches.filter(
-    (one) => one.status !== 'done' && !('batch' in place && place.batch === one.id),
+    (one) =>
+      one.status !== 'done' && one.status !== 'dropped' && !('batch' in place && place.batch === one.id),
   );
   const after = stages[stage + 1];
   return [

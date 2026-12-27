@@ -1,0 +1,590 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import {
+  amendmentsOf,
+  type BoxTemplate,
+  breakdownOf,
+  changedIn,
+  gateOf,
+  noteStrays,
+  noteTold,
+  type Project,
+  pendingOf,
+  toSign as printOf,
+  prove,
+  rangeOf,
+  readState,
+  recordsOf,
+  refusalToStop,
+  refusalToWrite,
+  setBreakdown,
+  startBatch,
+  untold,
+} from '@dummy-proof/engine';
+import {
+  acceptRecords,
+  fillIdentity,
+  goOn,
+  returnsOf,
+  returnTo,
+  runBatches,
+  sign,
+  signBox,
+  waive,
+} from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { box, put, text } from './helpers/project.ts';
+import { agreeTo, git, node, repository } from './helpers/repository.ts';
+
+const specs = `# Clinic
+
+## The day
+
+A day is a date.
+
+### Its hours
+
+From 8 to 18.
+
+## Booking
+
+One person, one slot.
+`;
+const change = 'docs/adr/0009-time-zones.md';
+const four = ['base', 'slots', 'booking', 'notes'] as const;
+const needs = { base: [], slots: ['base'], booking: ['slots'], notes: ['base'] };
+const recordOf = (id: string) => `docs/adr/000${four.indexOf(id as 'base') + 1}-${id}.md`;
+
+/** A test is green once the code of its batch holds the word that its file asks for. */
+const runner = `
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+const at = 'tests/acceptance/';
+const cases = readdirSync(at, { recursive: true }).filter((one) => one.endsWith('.js')).map((name) => {
+  const code = 'src/' + name.split(/[\\\\/]/)[0] + '.js';
+  const isGreen = existsSync(code) && readFileSync(code, 'utf8').includes(readFileSync(at + name, 'utf8').trim());
+  return '<testcase name="works" classname="' + at + name + '">' + (isGreen ? '' : '<failure/>') + '</testcase>';
+});
+writeFileSync('report.xml', '<testsuite name="all">' + cases.join('') + '</testsuite>');
+process.exitCode = cases.some((one) => one.includes('failure')) ? 1 : 0;
+`;
+const boxes: BoxTemplate[] = [
+  box('red', { type: 'acceptance', holds: 'red' }),
+  box('green', { type: 'acceptance', holds: 'green' }),
+  box('suite', { type: 'tests', atLeast: 'last-batch' }),
+  box('commit', { type: 'commit' }),
+];
+const stage4: BoxTemplate[] = [box('batches', { type: 'breakdown', holds: 'done' })];
+const next = async () => boxes;
+
+async function write(project: Project, path: string, words: string): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), words);
+}
+const read = (project: Project, path: string): Promise<string | undefined> =>
+  readFile(join(project.root, path), 'utf8').catch(() => undefined);
+
+const at = async (project: Project, stage: number) =>
+  put(project, 'state.json', (await text(project, 'state.json')).replace(/"stage": \d/, `"stage": ${stage}`));
+const marks = async (project: Project, ...paths: string[]) =>
+  Object.fromEntries(
+    (await recordsOf(project))
+      .filter(({ path }) => paths.includes(path))
+      .map(({ path, print }) => [path, print]),
+  );
+
+/** A project at its development, whose four records are accepted, and with these batches done. */
+async function developed(...done: string[]): Promise<Project> {
+  const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+  const testCommand = [node, 'run-tests.mjs'];
+  await write(project, 'run-tests.mjs', runner);
+  await write(project, 'docs/specs.md', specs);
+  await fillIdentity(project, {
+    acceptance: 'tests/acceptance/{batch}/',
+    testCommand,
+    testReport: 'report.xml',
+  });
+  await agreeTo(project, testCommand);
+  for (const id of four) {
+    await write(
+      project,
+      recordOf(id),
+      `# The batch ${id}\n\n- **Status**: Proposed\n\n## Decision\n\nIt has ${id}.\n`,
+    );
+    await write(project, `tests/acceptance/${id}/works.js`, id);
+  }
+  await at(project, 3);
+  await setBreakdown(
+    project,
+    four.map((id, i) => ({ id, record: recordOf(id), needs: needs[id], isFoundation: i === 0 })),
+  );
+  await put(project, 'stages/3.yaml', (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 3'));
+  await acceptRecords(project, await marks(project, ...four.map(recordOf)));
+  await at(project, 4);
+  const checklist = (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 4');
+  const [head = ''] = checklist.split('boxes:');
+  await put(project, 'stages/4.yaml', `${head}boxes:\n${stage4.map(listed).join('')}`);
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'The breakdown');
+  await noteStrays(project);
+  for (const id of done) {
+    await startBatch(project, id, boxes);
+    await made(project, id);
+  }
+  return project;
+}
+const listed = ({ id, label, expects }: BoxTemplate) =>
+  `  - id: ${id}\n    label: ${JSON.stringify(label)}\n    expects: ${JSON.stringify(expects)}\n    status: empty\n`;
+
+/** What the agent does in a batch: its tests red, its code, its commit. */
+async function made(project: Project, id: string, code = id): Promise<void> {
+  const place = { batch: id };
+  expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
+  await write(project, `src/${id}.js`, `${code}\n`);
+  for (const one of ['green', 'suite'])
+    expect(await prove(project, place, one)).toMatchObject({ passed: true });
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', `feat: the batch ${id}`);
+  expect(await prove(project, place, 'commit')).toMatchObject({ passed: true });
+  expect(await goOn(project, next)).toMatchObject({ finished: id });
+}
+
+/** A record that changes a decision: what is not said here changes nothing. */
+const said = (lines: Record<string, string> = {}, body = 'A day has a time zone.') => {
+  const all = {
+    Supersedes: 'nothing',
+    Reopens: 'nothing',
+    Adds: 'nothing',
+    Drops: 'nothing',
+    Specs: 'nothing',
+  };
+  const head = Object.entries({ ...all, ...lines }).map(([name, value]) => `- **${name}**: ${value}\n`);
+  return `# ADR-0009 — A day has a time zone\n\n- **Status**: Proposed\n${head.join('')}\n## Decision\n\n${body}\n`;
+};
+const accept = async (project: Project, ...paths: string[]) =>
+  acceptRecords(project, await marks(project, change, ...paths));
+const statusOf = async (project: Project) =>
+  Object.fromEntries((await readState(project)).batches.map(({ id, status }) => [id, status]));
+const recordAt = async (project: Project, path: string) =>
+  (await recordsOf(project)).find((one) => one.path === path);
+
+describe('a change of decision', () => {
+  it('is a new record: the one that was accepted is not written again', async () => {
+    const project = await developed('base');
+    expect(await refusalToWrite(project, recordOf('slots'))).toContain(
+      'A decision that changes is a new record',
+    );
+    expect(await refusalToWrite(project, change)).toBeUndefined();
+    await write(project, change, said({ Reopens: '`base`' }));
+    expect(await refusalToWrite(project, change)).toBeUndefined();
+    // By a command, no hook sees it: the gate does.
+    await write(project, recordOf('slots'), 'Another decision\n');
+    expect((await gateOf(project, { stage: 4 })).strays).toEqual([recordOf('slots')]);
+    await write(project, change, said({ Reopens: '`base`' }));
+    // It is not a new one either.
+    expect((await amendmentsOf(project)).map(({ path }) => path)).toEqual([change]);
+  });
+
+  it('says what it does, in English and in French, on one line or on several', async () => {
+    const project = await developed('base', 'slots');
+    const does = {
+      replaces: [{ path: recordOf('slots') }, { path: recordOf('base'), part: 'It has base.' }],
+      reopens: ['slots', 'base'],
+      adds: ['zones'],
+      drops: ['notes'],
+      specs: ['The day', 'Zones'],
+      problems: [],
+    };
+    const english = said({
+      Supersedes: 'ADR-0002, ADR-0001 ("It has base.")',
+      Reopens: '`slots`, and\n  `base`',
+      Adds: '`zones` (needs `base`)',
+      Drops: '`notes`',
+      Specs: '`The day`, `Zones`',
+    });
+    await write(project, change, english);
+    // What it drops is replaced by it, without a word more.
+    const replaces = [...does.replaces, { path: recordOf('notes') }];
+    // The two of them cannot be built from the same record.
+    const problems = [{ why: 'same-record', about: change }];
+    expect(await amendmentsOf(project)).toMatchObject([{ ...does, replaces, problems }]);
+    const french = english
+      .replace('Supersedes**:', 'Remplace** :')
+      .replace('Reopens**:', 'Rouvre** :')
+      .replace('Adds**:', 'Ajoute** :')
+      .replace('Drops**:', 'Retire** :')
+      .replace('Specs**:', 'Specs** :')
+      .replace('Status**: Proposed', 'Statut** : Proposée');
+    await write(project, change, french);
+    expect(await amendmentsOf(project)).toMatchObject([{ ...does, replaces, problems }]);
+    // What is not said is named as the record names it.
+    await write(project, change, french.replace('Retire** : `notes`', 'Retire** : les notes'));
+    expect((await amendmentsOf(project))[0]?.problems).toContainEqual({ why: 'unsaid', about: 'Retire' });
+  });
+
+  it.each<[string, Record<string, string>, object]>([
+    ['says nothing of the batches', { Reopens: '' }, { why: 'unsaid', about: 'Reopens' }],
+    ['says it without a name', { Drops: 'the notes' }, { why: 'unsaid', about: 'Drops' }],
+    ['replaces what nobody accepted', { Supersedes: 'ADR-0012' }, { why: 'no-record', about: 'ADR-0012' }],
+    [
+      'replaces words that are not there',
+      { Supersedes: 'ADR-0001 ("Never")' },
+      { why: 'no-record', about: 'ADR-0001 (Never)' },
+    ],
+    ['opens again what is not planned', { Reopens: '`other`' }, { why: 'no-batch', about: 'other' }],
+    ['needs what is not planned', { Adds: '`zones` (needs `other`)' }, { why: 'no-batch', about: 'other' }],
+    ['adds one that is there', { Adds: '`slots`' }, { why: 'taken', about: 'slots' }],
+    ['adds one that is no name', { Adds: '`../zones`' }, { why: 'taken', about: '../zones' }],
+    [
+      'forgets the batch of what it replaces',
+      { Supersedes: 'ADR-0002' },
+      { why: 'unplaced', about: 'slots' },
+    ],
+    [
+      'goes in a circle',
+      { Reopens: '`slots` (needs `booking`)' },
+      { why: 'circle', about: 'slots > booking > slots' },
+    ],
+    ['drops what the others are built on', { Drops: '`base`' }, { why: 'foundation', about: 'base' }],
+    [
+      'names a record that is not there',
+      { Adds: '`zones` (ADR-0010)' },
+      { why: 'no-record', about: 'ADR-0010' },
+    ],
+  ])('is not accepted when it %s', async (_, lines, problem) => {
+    const project = await developed();
+    await write(project, change, said(lines));
+    const [seen] = await amendmentsOf(project);
+    expect(seen?.problems).toContainEqual(problem);
+    const before = await text(project, 'state.json');
+    await expect(accept(project)).rejects.toMatchObject({ code: 'damaged' });
+    expect(await text(project, 'state.json')).toBe(before);
+    expect(await read(project, change)).toBe(said(lines));
+    // The agent puts it right: the person is not asked for it.
+    expect((await pendingOf(project)).some((one) => 'change' in one)).toBe(false);
+  });
+
+  it('takes effect when the person accepts it, and not before', async () => {
+    const project = await developed('base', 'slots', 'booking', 'notes');
+    expect((await prove(project, { stage: 4 }, 'batches')).passed).toBe(true);
+    expect((await readState(project)).status).toBe('gate-ready');
+    await write(project, change, said({ Supersedes: 'ADR-0002', Reopens: '`slots`' }));
+    expect(await statusOf(project)).toMatchObject({ slots: 'done' });
+    expect(await pendingOf(project)).toContainEqual({
+      change: { path: change, number: '0009', title: 'A day has a time zone' },
+    });
+    // The agent can stop: the person has something to read.
+    expect(await refusalToStop(project)).toBeUndefined();
+    const [seen] = await amendmentsOf(project);
+    // What is built on it is said, whoever forgot it.
+    expect(seen).toMatchObject({ unnamed: ['booking'], goesBack: false, problems: [] });
+
+    await accept(project);
+    expect(await statusOf(project)).toEqual({
+      base: 'done',
+      slots: 'reopened',
+      booking: 'done',
+      notes: 'done',
+    });
+    expect((await readState(project)).status).toBe('open');
+    expect((await gateOf(project, { stage: 4 })).boxes[0]).toMatchObject({ status: 'empty' });
+    const gate = await gateOf(project, { batch: 'slots' });
+    expect(gate.boxes.map(({ status }) => status)).toEqual(Array(4).fill('empty'));
+    expect(await read(project, recordOf('slots'))).toMatch(
+      /^- \*\*Status\*\*: Superseded by ADR-0009 — 20\d\d-/m,
+    );
+    expect(await recordAt(project, recordOf('slots'))).toMatchObject({
+      status: 'superseded',
+      replacedBy: [change],
+    });
+    // From now on, the batch is made from the new one.
+    expect(await recordAt(project, change)).toMatchObject({
+      status: 'accepted',
+      batch: 'slots',
+      needs: ['base'],
+    });
+    expect(await changedIn(project.root)).toMatchObject([
+      { record: change, replaced: [recordOf('slots')], reopened: ['slots'], added: [], dropped: [] },
+    ]);
+    // The records are the doing of the person, and nobody changes them any more.
+    expect(gate.strays).toEqual([]);
+    expect(await refusalToWrite(project, change)).toContain('does not change any more');
+    await expect(accept(project)).rejects.toMatchObject({ code: 'changed' });
+  });
+
+  it('is told to the agent, and the range waits for that', async () => {
+    const project = await developed('base');
+    await runBatches(project, ['slots', 'notes'], boxes);
+    await write(project, change, said({ Reopens: '`base`' }));
+    await made(project, 'slots');
+    // The next batch can be the one it is about.
+    expect((await readState(project)).next).toEqual(['notes']);
+    await accept(project);
+    const [answer] = await untold(project);
+    expect(answer).toMatchObject({ change: { record: change, reopened: ['base'], added: [], specs: [] } });
+    expect(await goOn(project, next)).toEqual({});
+    await noteTold(project, await untold(project));
+    await expect(goOn(project, next)).rejects.toThrow('needs base, that is not done');
+  });
+
+  it('replaces one decision of a record, and the rest of it stays', async () => {
+    const project = await developed('base', 'slots');
+    await write(project, change, said({ Supersedes: 'ADR-0002 ("It has slots.")', Reopens: '`slots`' }));
+    await accept(project);
+    expect(await read(project, recordOf('slots'))).toMatch(
+      /^- \*\*Status\*\*: Accepted — \S+ ; superseded in part by ADR-0009 — \S+$/m,
+    );
+    const record = await recordAt(project, recordOf('slots'));
+    expect(record).toMatchObject({ status: 'accepted', batch: 'slots', replacedBy: [change] });
+    expect((await gateOf(project, { stage: 4 })).strays).toEqual([]);
+  });
+});
+
+describe('a batch that is opened again', () => {
+  it('has its tests written again, kept once they are red, and its own commit', async () => {
+    const project = await developed('base', 'slots');
+    const test = 'tests/acceptance/slots/works.js';
+    const place = { batch: 'slots' };
+    expect(await refusalToWrite(project, test)).toContain('was accepted with its decision record');
+    await write(project, change, said({ Supersedes: 'ADR-0002', Reopens: '`slots`' }));
+    await accept(project);
+    expect(await refusalToWrite(project, test)).toBeUndefined();
+    // The ones of the others stay as they were accepted.
+    expect(await refusalToWrite(project, 'tests/acceptance/base/works.js')).toContain('was accepted');
+    await startBatch(project, 'slots', boxes);
+    // The code of before is there: these tests ask nothing new.
+    expect(await prove(project, place, 'red')).toMatchObject({ passed: false, reason: 'green-tests' });
+    expect(await prove(project, place, 'commit')).toMatchObject({ passed: false });
+    await write(project, 'tests/acceptance/slots/zone.js', 'zone');
+    expect(await prove(project, place, 'red')).toMatchObject({
+      passed: true,
+      count: { tests: 2, failures: 1 },
+    });
+    for (const one of [test, 'tests/acceptance/slots/zone.js'])
+      expect(await refusalToWrite(project, one)).toContain('was accepted');
+    expect((await gateOf(project, place)).strays).toEqual([]);
+    await write(project, 'tests/acceptance/slots/zone.js', 'slots');
+    expect((await gateOf(project, place)).strays).toEqual(['tests/acceptance/slots/zone.js']);
+    await write(project, 'tests/acceptance/slots/zone.js', 'zone');
+    await made(project, 'slots', 'slots zone');
+    expect(await statusOf(project)).toMatchObject({ slots: 'done' });
+    // Done again, it is a batch like the others.
+    expect((await breakdownOf(project)).find(({ id }) => id === 'slots')?.reopenedBy).toBeUndefined();
+  });
+
+  it('does not hold the suite of the others, whose floor stays', async () => {
+    const project = await developed('base', 'notes', 'slots');
+    await write(project, change, said({ Reopens: '`notes`' }));
+    await accept(project);
+    const its = 'tests/acceptance/notes/works.js';
+    await write(project, its, 'zone');
+    await startBatch(project, 'booking', boxes);
+    const suite = () => prove(project, { batch: 'booking' }, 'suite');
+    await prove(project, { batch: 'booking' }, 'red');
+    await write(project, 'src/booking.js', 'booking');
+    // The last batch had three tests, one of them to come again, and this one brings its own.
+    expect(await suite()).toMatchObject({ passed: true, atLeast: 3, toCome: 1, count: { tests: 3 } });
+    await rm(join(project.root, 'tests/acceptance/base/works.js'));
+    expect(await suite()).toMatchObject({ passed: true, count: { tests: 2 } });
+    await rm(join(project.root, its));
+    expect(await suite()).toMatchObject({ reason: 'fewer-tests' });
+  });
+
+  it('goes on from where it had started when it was at work', async () => {
+    const project = await developed('base');
+    await startBatch(project, 'slots', boxes);
+    const from = async () => /^from: (\w+)$/m.exec(await text(project, 'batches/slots/batch.yaml'))?.[1];
+    const kept = () => text(project, 'proofs/raw/batches/slots/start.json');
+    const [before, files] = [await from(), await kept()];
+    await write(project, 'src/slots.js', 'slots');
+    await write(project, change, said({ Reopens: '`slots`' }));
+    await accept(project);
+    expect(await statusOf(project)).toMatchObject({ slots: 'reopened' });
+    git(project, 'commit', '-qm', 'docs: a time zone', '--', '.dummy-proof');
+    await startBatch(project, 'slots', boxes);
+    expect(await from()).toBe(before);
+    // Its code was written since: it is still what the batch has changed.
+    expect(await kept()).toBe(files);
+  });
+
+  it('is accepted alone, for each one moves the batches', async () => {
+    const project = await developed('base', 'slots');
+    const other = 'docs/adr/0010-notes.md';
+    await write(project, change, said({ Reopens: '`slots`' }));
+    await write(project, other, said({ Reopens: '`base`' }).replaceAll('0009', '0010'));
+    expect(await amendmentsOf(project)).toHaveLength(2);
+    await expect(accept(project, other)).rejects.toMatchObject({ code: 'too-soon' });
+    expect(await statusOf(project)).toMatchObject({ base: 'done', slots: 'done' });
+    await accept(project);
+    expect(await amendmentsOf(project)).toMatchObject([{ path: other }]);
+  });
+
+  it('brings the project back to its development, when a stage after it had started', async () => {
+    const project = await developed('base', 'slots', 'booking', 'notes');
+    await prove(project, { stage: 4 }, 'batches');
+    await sign(project, (await gateOf(project, { stage: 4 })).print);
+    await at(project, 5);
+    await put(
+      project,
+      'stages/5.yaml',
+      (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 5'),
+    );
+    await write(project, change, said({ Reopens: '`notes`' }));
+    expect(await amendmentsOf(project)).toMatchObject([{ goesBack: true, unnamed: [] }]);
+    await accept(project);
+    expect(await readState(project)).toMatchObject({ stage: 4, status: 'open' });
+    const gate = await gateOf(project, { stage: 4 });
+    expect(gate).toMatchObject({ open: false, strays: [] });
+    await runBatches(project, ['notes'], boxes);
+  });
+});
+
+describe('a batch that is added', () => {
+  it('comes with its record, after the ones it needs', async () => {
+    const project = await developed('base');
+    const its = 'docs/adr/0010-zones.md';
+    const lines = { Adds: '`zones` (ADR-0010, needs `base`)', Reopens: '`booking` (needs `zones`)' };
+    await write(project, change, said(lines));
+    await write(project, its, '# The zones\n\n- **Status**: Proposed\n- **Needs**: ADR-0001\n');
+    // The record of the batch is not a change of its own.
+    expect(await amendmentsOf(project)).toMatchObject([{ path: change, brings: [its], problems: [] }]);
+    await expect(accept(project)).rejects.toMatchObject({ code: 'changed' });
+    await expect(acceptRecords(project, await marks(project, its))).rejects.toMatchObject({
+      code: 'not-at-work',
+    });
+    await accept(project, its);
+    expect((await readState(project)).batches.map(({ id }) => id)).toEqual([
+      'base',
+      'slots',
+      'notes',
+      'zones',
+      'booking',
+    ]);
+    expect(await recordAt(project, its)).toMatchObject({
+      status: 'accepted',
+      batch: 'zones',
+      needs: ['base'],
+    });
+    expect(await breakdownOf(project)).toContainEqual(
+      expect.objectContaining({ id: 'booking', needs: ['slots', 'zones'], status: 'todo' }),
+    );
+    // Its tests are written now, and they are kept once they are seen red.
+    await write(project, 'tests/acceptance/zones/works.js', 'zones');
+    await startBatch(project, 'zones', boxes);
+    expect(await refusalToWrite(project, 'tests/acceptance/zones/works.js')).toBeUndefined();
+    await made(project, 'zones');
+    expect(await refusalToWrite(project, 'tests/acceptance/zones/works.js')).toContain('was accepted');
+  });
+});
+
+describe('a batch that is dropped', () => {
+  it('does not follow the one at work any more', async () => {
+    const project = await developed('base');
+    await runBatches(project, ['slots', 'notes', 'booking'], boxes);
+    await write(project, change, said({ Drops: '`notes`' }));
+    await accept(project);
+    expect(await readState(project)).toMatchObject({ next: ['booking'] });
+    expect(await statusOf(project)).toMatchObject({ slots: 'in-progress', notes: 'dropped' });
+  });
+
+  it('is not to be done any more, nor waited for, and keeps its history', async () => {
+    const project = await developed('base', 'slots');
+    await write(project, change, said({ Drops: '`notes`, `slots`' }));
+    expect(await amendmentsOf(project)).toMatchObject([{ unnamed: ['booking'], problems: [] }]);
+    await accept(project);
+    expect(await statusOf(project)).toEqual({
+      base: 'done',
+      slots: 'dropped',
+      booking: 'todo',
+      notes: 'dropped',
+    });
+    for (const id of ['slots', 'notes'])
+      expect(await recordAt(project, recordOf(id))).toMatchObject({
+        status: 'superseded',
+        replacedBy: [change],
+      });
+    expect(await text(project, 'batches/slots/batch.yaml')).toContain('batch: slots');
+    await expect(startBatch(project, 'notes', boxes)).rejects.toThrow('was dropped');
+    expect(rangeOf(await breakdownOf(project), ['notes', 'booking'])).toEqual({ order: ['booking'] });
+    // Its tests can go.
+    expect(await refusalToWrite(project, 'tests/acceptance/slots/works.js')).toBeUndefined();
+    await startBatch(project, 'booking', boxes);
+    for (const { id } of boxes) await waive(project, { batch: 'booking' }, id, 'Not what is tried here');
+    await goOn(project, next);
+    expect(await prove(project, { stage: 4 }, 'batches')).toMatchObject({ passed: true });
+  });
+});
+
+describe('the specs', () => {
+  const path = 'docs/specs.md';
+  const writes = (project: Project, words: string) => refusalToWrite(project, path, async () => words);
+
+  it('are written again where the change says, and nowhere else, then signed', async () => {
+    const project = await developed('base');
+    await write(project, change, said({ Reopens: '`base`', Specs: '`The day`, `Zones`' }));
+    expect(await refusalToWrite(project, path)).toContain('is not written now');
+    await accept(project);
+    const day = specs.replace('A day is a date.', 'A day has a zone.').replace('From 8', 'From 9');
+    expect(await writes(project, day)).toBeUndefined();
+    expect(await writes(project, `${day}\n## Zones\n\nOne for each clinic.\n`)).toBeUndefined();
+    expect(await writes(project, specs.replace('One person', 'Two people'))).toContain('"clinic > booking"');
+    expect(await writes(project, specs.replace(/## Booking[\s\S]*/, ''))).toContain('"clinic > booking"');
+    expect(await writes(project, `${specs}\n## Payment\n\nBy card.\n`)).toContain('"clinic > payment"');
+
+    const gate = async () => gateOf(project, { stage: 4 });
+    const toSign = async () => (await pendingOf(project)).filter((one) => 'signature' in one);
+    expect((await gate()).boxes.at(-1)).toMatchObject({ id: 'specs-0009', status: 'empty' });
+    // Nothing is written yet: there is nothing to sign.
+    expect(await toSign()).toEqual([]);
+    await write(project, path, `${day}\n## Payment\n`);
+    expect((await gate()).strays).toEqual([path]);
+    await write(project, path, `${day}\n## Zones\n\nOne for each clinic.\n`);
+    expect((await gate()).strays).toEqual([]);
+    expect(await toSign()).toMatchObject([{ signature: { box: 'specs-0009', early: true } }]);
+    const place = { stage: 4 };
+    expect(
+      (await signBox(project, place, 'specs-0009', await printOf(project, place, 'specs-0009'))).passed,
+    ).toBe(true);
+    // Signed, they are closed again, and known as they are.
+    expect((await gate()).strays).toEqual([]);
+    expect(await refusalToWrite(project, path)).toContain('is not written now');
+    await write(project, path, specs);
+    expect((await gate()).strays).toEqual([path]);
+  });
+
+  it('stay closed when the change touches none of them', async () => {
+    const project = await developed('base');
+    await write(project, change, said({ Reopens: '`base`' }));
+    await accept(project);
+    expect(await refusalToWrite(project, path)).toContain('is not written now');
+    expect((await gateOf(project, { stage: 4 })).boxes.map(({ id }) => id)).toEqual(['batches']);
+  });
+});
+
+describe('a return to a batch', () => {
+  it('does not undo what the person has decided since', async () => {
+    const project = await developed('base', 'slots');
+    await write(project, change, said({ Supersedes: 'ADR-0003', Reopens: '`booking`' }));
+    await accept(project);
+    await write(project, 'tests/acceptance/booking/works.js', 'zone');
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'docs: a day has a time zone');
+    await returnTo(project, 'base', (await returnsOf(project)).base ?? []);
+    expect(await read(project, 'src/slots.js')).toBeUndefined();
+    expect(await read(project, 'tests/acceptance/booking/works.js')).toBe('zone');
+    expect(await recordAt(project, change)).toMatchObject({ status: 'accepted', batch: 'booking' });
+    expect(await recordAt(project, recordOf('booking'))).toMatchObject({ status: 'superseded' });
+    expect(await statusOf(project)).toMatchObject({ base: 'done', slots: 'todo', booking: 'todo' });
+
+    // What was decided before the batch was done is in its commit: the return brings the project back to that.
+    for (const id of ['slots', 'booking', 'notes']) {
+      await startBatch(project, id, boxes);
+      await made(project, id, id === 'booking' ? 'zone' : id);
+    }
+    await write(project, 'tests/acceptance/booking/more.js', 'zone');
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'test: one more');
+    await returnTo(project, 'booking', (await returnsOf(project)).booking ?? []);
+    expect(await read(project, 'tests/acceptance/booking/more.js')).toBeUndefined();
+    expect(await read(project, 'tests/acceptance/booking/works.js')).toBe('zone');
+  });
+});

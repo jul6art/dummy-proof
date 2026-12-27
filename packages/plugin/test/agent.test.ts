@@ -1404,6 +1404,51 @@ it('has a skill for a batch, that commits once, when every other box is full, an
   expect(working[2]).toMatch(/^refused: .*never pushed/);
 });
 
+it('has a skill for a change of decision, whose record the engine reads', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/change/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'change' });
+  const project = await start(box('brief'));
+  const { root } = project;
+  await goTo(project, 4);
+  await planBatches(project, [{ id: 'slots', adr: 'docs/adr/0001-slots.md', tests: ['It opens'] }]);
+  const change = 'docs/adr/0002-zones.md';
+  const lines = ['Supersedes', 'Reopens', 'Adds', 'Drops', 'Specs'];
+  const record = `# Zones\n\n- **Status**: Proposed\n${lines.map((line) => `- **${line}**: nothing\n`).join('')}`;
+  const wrong = record.replace('Reopens**: nothing', 'Reopens**: the slots');
+  const [before, write, tools] = await play(root, [
+    { call: 'state' },
+    { use: 'Write', input: { file_path: join(root, change), content: wrong } },
+    { tools: true },
+  ]);
+  const [form] = await play(root, [{ call: 'template', input: { path: 'docs/adr/NNNN-change.md' } }], {
+    env: packs,
+  });
+  expect(read(before).value.changes).toEqual({ proposed: [] });
+  expect(write).toBe('done');
+  for (const line of lines) {
+    expect(text).toContain(`- \`${line}\`:`);
+    expect(read(form).value.text).toContain(`- **${line}**: `);
+  }
+  for (const tool of ['state', 'ask', 'template']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(tools).toContain(`"name":"${tool}"`);
+  }
+  await mkdir(join(root, 'docs/adr'), { recursive: true });
+  await writeFile(join(root, change), wrong);
+  // It says nothing of the batches: the agent knows it, and the person is not asked.
+  const [seen, start2] = await play(root, [
+    { call: 'state' },
+    { event: 'SessionStart', with: { source: 'startup' } },
+  ]);
+  expect(read(seen).value.changes).toMatchObject({
+    proposed: [{ path: change, problems: [{ why: 'unsaid', about: 'Reopens' }] }],
+  });
+  expect(start2).not.toContain('a change of decision');
+  await writeFile(join(root, change), record);
+  const [ready] = await play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+  expect(ready).toContain(`- their word on a change of decision: ${change}`);
+});
+
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {
   const text = await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'kickoff' });

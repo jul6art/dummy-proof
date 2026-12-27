@@ -1,4 +1,4 @@
-import { type Document, isMap, parseDocument, stringify } from 'yaml';
+import { type Document, isMap, isSeq, parseDocument, stringify } from 'yaml';
 import { EngineError } from './errors.ts';
 import { type Expected, wrongIn } from './expected.ts';
 import { read, write } from './files.ts';
@@ -73,6 +73,17 @@ export function instantiate(templates: BoxTemplate[], where: string): Box[] {
     expects,
     status: 'empty',
   }));
+}
+
+/** Every box is empty, from now on. */
+export function emptied(document: Document): void {
+  const boxes = document.get('boxes');
+  if (!isSeq(boxes)) return;
+  boxes.items.forEach((_, i) => {
+    document.setIn(['boxes', i, 'status'], 'empty');
+    document.deleteIn(['boxes', i, 'proof']);
+  });
+  document.set('since', new Date().toISOString());
 }
 
 export async function writeChecklist(root: string, place: Place, boxes: Box[]): Promise<void> {

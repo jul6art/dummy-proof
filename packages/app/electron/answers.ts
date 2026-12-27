@@ -44,6 +44,12 @@ const texts = {
       `I returned the project to the end of the batch "${batch}", in a new commit. To be done again: ${undone}.`,
     readAgain: 'The files are not as you knew them: read the state again. I start the next batch.',
     kit: 'A change in the starter kit, that you propose with the tool "kit_propose":',
+    changed: (record: string) => `I accept the change of decision ${record}.`,
+    reopened: (batches: string) => `Batches to be done again: ${batches}.`,
+    added: (batches: string) => `New batches: ${batches}.`,
+    dropped: (batches: string) => `Batches that are not made any more: ${batches}.`,
+    sections: (names: string) => `Sections of docs/specs.md to write again: ${names}.`,
+    follow: 'Do now what the skill "change" says of a change that is accepted.',
   },
   fr: {
     answers: 'Mes réponses :',
@@ -74,6 +80,12 @@ const texts = {
       `J'ai ramené le projet à la fin du lot « ${batch} », dans un nouveau commit. À refaire : ${undone}.`,
     readAgain: "Les fichiers ne sont plus comme tu les connaissais : relis l'état. Je lance le lot suivant.",
     kit: "Une retouche du kit de départ, à proposer avec l'outil « kit_propose » :",
+    changed: (record: string) => `J'accepte le changement de décision ${record}.`,
+    reopened: (batches: string) => `Lots à refaire : ${batches}.`,
+    added: (batches: string) => `Nouveaux lots : ${batches}.`,
+    dropped: (batches: string) => `Lots qui ne se font plus : ${batches}.`,
+    sections: (names: string) => `Parties de docs/specs.md à récrire : ${names}.`,
+    follow: "Fais maintenant ce que le skill « change » dit d'un changement accepté.",
   },
 };
 
@@ -95,6 +107,16 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
         if (remarks.length === 0) return [text.right(batch)];
         const each = remarks.map(({ name, text: said }) => `${name}\n→ ${said}`);
         return [[text.wrong(batch), ...each, text.again].join('\n\n')];
+      }
+      if ('change' in one) {
+        const { record, reopened, added, dropped, specs } = one.change;
+        const lines = [
+          ...(reopened.length > 0 ? [text.reopened(reopened.join(', '))] : []),
+          ...(added.length > 0 ? [text.added(added.join(', '))] : []),
+          ...(dropped.length > 0 ? [text.dropped(dropped.join(', '))] : []),
+          ...(specs.length > 0 ? [text.sections(specs.join(', '))] : []),
+        ];
+        return [[text.changed(record), ...lines, text.follow].join('\n')];
       }
       if (!('waiver' in one)) return [];
       const { reason, ...waived } = one.waiver;

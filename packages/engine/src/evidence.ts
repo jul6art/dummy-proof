@@ -3,7 +3,7 @@ import { readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
-import { type BatchSeen, breakdownOf, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
+import { type BatchSeen, breakdownOf, isLeft, isOfBatch, recordsOf, statusLine } from './breakdown.ts';
 import { whyNotWritten } from './changes.ts';
 import { commitOf } from './commits.ts';
 import { unlessOutside } from './errors.ts';
@@ -337,16 +337,29 @@ async function reportOf(
   return { evidence, written, exitCode: done.exitCode };
 }
 
-/** Which tests are the acceptance tests of a batch that has not started. They are red until their code is there. */
+/**
+ * Which tests are the acceptance tests of a batch that has not started, or that is opened again. They are red until their
+ * code is there.
+ */
 async function areToCome(root: string, at: string | undefined): Promise<(test: TestSeen) => boolean> {
   const batches = await breakdownOf({ root });
-  const isLater = ({ id, status }: BatchSeen) => status === 'todo' && id !== at;
+  const isLater = ({ id, status }: BatchSeen) => (status === 'todo' || status === 'reopened') && id !== at;
   const { acceptance } = (await identityOf({ root })).values;
   if (typeof acceptance !== 'string' || !batches.some(isLater)) return () => false;
   const has = (some: BatchSeen[], { labels }: TestSeen) =>
     some.some(({ id, tests }) => isOfBatch(labels, acceptancePlace(acceptance, id), tests));
   const [later, others] = [batches.filter(isLater), batches.filter((one) => !isLater(one))];
   return (test) => has(later, test) && !has(others, test);
+}
+
+/** How many of the tests that are left aside are of batches that were done once: the last count had them. */
+async function countAgain(root: string, seen: TestSeen[], at: string | undefined): Promise<number> {
+  const { acceptance } = (await identityOf({ root })).values;
+  const again = (await breakdownOf({ root })).filter(({ id, status }) => status === 'reopened' && id !== at);
+  if (typeof acceptance !== 'string') return 0;
+  const isOf = ({ labels }: TestSeen) =>
+    again.some(({ id, tests }) => isOfBatch(labels, acceptancePlace(acceptance, id), tests));
+  return seen.filter(isOf).length;
 }
 
 const tests: Read<'tests'> = async (root, expected, context) => {
@@ -377,7 +390,9 @@ const tests: Read<'tests'> = async (root, expected, context) => {
   if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
   // A runner says no for one test that is red, whichever it is.
   if (exitCode !== 0 && toCome.failures === 0) return { ...read, reason: 'exit-code' };
-  if (count.tests < atLeast) return { ...read, reason: 'fewer-tests' };
+  // The ones of a batch that is opened again were counted then.
+  if (count.tests + (await countAgain(root, seen, context.batch)) < atLeast)
+    return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
 };
@@ -631,7 +646,11 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes }, co
   const count = countOf(its);
   const read = { ...evidence, ...own, count, report: digest(written), batches };
   if (count.tests === 0 || count.skipped > 0) return { ...read, reason: 'not-seen' };
-  if (what === 'red') return count.failures < count.tests ? { ...read, reason: 'green-tests' } : read;
+  // Opened again, its code is there: what the change does not touch is green.
+  if (what === 'red') {
+    const isRed = batch.reopenedBy ? count.failures > 0 : count.failures === count.tests;
+    return isRed ? read : { ...read, reason: 'green-tests' };
+  }
   if (count.failures > 0) return { ...read, reason: 'red-tests' };
   const redAt = await context.redAt();
   return { ...read, ...(redAt ? { redAt } : {}) };
@@ -643,7 +662,7 @@ const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], 
   const batches = all.map(({ id }) => id);
   if (what === 'batches') return { batches };
   if (what === 'done') {
-    const left = all.filter(({ status }) => status !== 'done').map(({ id }) => id);
+    const left = all.filter(({ status }) => isLeft(status)).map(({ id }) => id);
     return left.length > 0 ? { reason: 'batches-left', batches: left } : { batches };
   }
   if (what === 'tests') return redIn(root, all, context, minutes);

@@ -10,7 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { Board, DecisionRecord, Outcome } from '../../electron/api';
+import type { Board, Change, DecisionRecord, Outcome } from '../../electron/api';
 import { Button } from '../kit/button';
 import { DocumentText } from '../kit/document';
 import { Card, Chip } from '../kit/surfaces';
@@ -27,6 +27,18 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
   done: 'records.done',
   superseded: 'records.superseded',
 };
+
+/** What stops a change of decision, for the person: the agent puts it right. */
+const problems = {
+  unsaid: 'change.problem.unsaid',
+  'no-record': 'change.problem.no-record',
+  'no-batch': 'change.problem.no-batch',
+  taken: 'change.problem.taken',
+  unplaced: 'change.problem.unplaced',
+  'same-record': 'change.problem.same-record',
+  circle: 'change.problem.circle',
+  foundation: 'change.problem.foundation',
+} as const satisfies Record<Change['problems'][number]['why'], string>;
 
 /** Every decision record of the project: the person reads them, ticks some, and accepts them. */
 @Component({
@@ -46,7 +58,7 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
             <dp-card>
               <h3>{{ 'records.name' | t: { number: one.number } }}</h3>
               <p class="records-marks">
-                <dp-chip [class.chip-ok]="one.status === 'accepted' || one.status === 'done'">{{ wordOf(one) | t }}</dp-chip>
+                <dp-chip [class.chip-ok]="isOk(one)">{{ wordOf(one) | t }}</dp-chip>
                 @if (one.batch) {
                   <span>{{ 'records.batch' | t: { n: placeOf(one.batch) } }}</span>
                 }
@@ -54,7 +66,41 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
               @if (one.needs.length > 0) {
                 <p>{{ 'records.after' | t: { batches: placesOf(one.needs) } }}</p>
               }
-              @if (board.isAtWork && one.status === 'proposed') {
+              @if (one.replacedBy; as others) {
+                @for (path of others; track path) {
+                  <p>
+                    {{ (one.status === 'superseded' ? 'records.replaced' : 'records.replaced.part') | t: { number: numberOf(path) } }}
+                  </p>
+                  <button dpButton (click)="open(path)">{{ 'records.see' | t: { number: numberOf(path) } }}</button>
+                }
+              }
+              @if (change(); as change) {
+                <h4>{{ 'change.does' | t }}</h4>
+                <ul class="change-does">
+                  @for (line of does(change); track $index) {
+                    <li>{{ line }}</li>
+                  }
+                </ul>
+                @for (path of change.brings; track path) {
+                  <button dpButton (click)="open(path)">{{ 'records.see' | t: { number: numberOf(path) } }}</button>
+                }
+                @if (change.unnamed.length > 0) {
+                  <p class="change-unnamed">{{ 'change.unnamed' | t: { batches: placesOf(change.unnamed) } }}</p>
+                }
+                @if (change.problems.length > 0) {
+                  <p>{{ 'change.problems' | t }}</p>
+                  <ul class="change-does">
+                    @for (problem of change.problems; track $index) {
+                      <li>{{ problemText(problem) }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="hint">{{ 'change.hint' | t }}</p>
+                  <button dpButton="primary" [disabled]="accepting()" (click)="acceptChange(one, change)">
+                    {{ 'records.accept.one' | t }}
+                  </button>
+                }
+              } @else if (board.isAtWork && one.status === 'proposed') {
                 <p class="hint">{{ 'records.hint' | t }}</p>
                 <button dpButton="primary" [disabled]="accepting()" (click)="accept([one])">{{ 'records.accept.one' | t }}</button>
               }
@@ -84,7 +130,7 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
             <h3>{{ 'records.page' | t }}</h3>
             <dp-chip role="status">{{ 'records.count' | t: { accepted: accepted(), proposed: proposed().length } }}</dp-chip>
           </div>
-          @if (board.isAtWork && proposed().length > 1) {
+          @if (board.isAtWork && toTick().length > 1) {
             <label class="records-all">
               <input type="checkbox" [checked]="isAll()" [indeterminate]="!isAll() && ticked().length > 0" (change)="tickAll()" />
               {{ 'records.tick.all' | t }}
@@ -119,7 +165,10 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
                   @if (one.batch) {
                     <span>{{ 'records.batch' | t: { n: placeOf(one.batch) } }}</span>
                   }
-                  <dp-chip [class.chip-ok]="one.status === 'accepted' || one.status === 'done'">{{ wordOf(one) | t }}</dp-chip>
+                  @if (one.replacedBy && one.status === 'superseded') {
+                    <span>{{ 'records.replaced' | t: { number: numberOf(one.replacedBy[0]) } }}</span>
+                  }
+                  <dp-chip [class.chip-ok]="isOk(one)">{{ wordOf(one) | t }}</dp-chip>
                 </span>
               </li>
             } @empty {
@@ -142,7 +191,7 @@ const words: Record<DecisionRecord['status'], PlainKey> = {
               }
             </div>
             <button dpButton (click)="back.emit()">{{ 'sign.back' | t }}</button>
-            @if (board.isAtWork && proposed().length > 0) {
+            @if (board.isAtWork && toTick().length > 0) {
               <button dpButton="primary" [disabled]="accepting() || ticked().length === 0" (click)="accept(ticked())">
                 {{ acceptText() | t: { count: ticked().length } }}
               </button>
@@ -189,12 +238,20 @@ export class RecordsPage {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly proposed = computed(() => this.withStatus('proposed'));
+  /** The ones they can accept together. One that changes a decision is read, with what it does, and accepted alone. */
+  protected readonly toTick = computed(() => {
+    const changes = this.board()?.changes ?? [];
+    const others = changes.flatMap(({ path, brings }) => [path, ...brings]);
+    return this.proposed().filter(({ path }) => !others.includes(path));
+  });
+  /** What the record on screen changes. */
+  protected readonly change = computed(() => this.board()?.changes.find(({ path }) => path === this.shown()));
   protected readonly accepted = computed(
     () => this.withStatus('accepted').length + this.withStatus('done').length,
   );
   /** What is ticked and that they can accept. The others are ticked to see in which order they go. */
-  protected readonly ticked = computed(() => this.proposed().filter(({ path }) => this.picked().has(path)));
-  protected readonly isAll = computed(() => this.ticked().length === this.proposed().length);
+  protected readonly ticked = computed(() => this.toTick().filter(({ path }) => this.picked().has(path)));
+  protected readonly isAll = computed(() => this.ticked().length === this.toTick().length);
   protected readonly opened = computed(() => this.board()?.records.find(({ path }) => path === this.shown()));
   protected readonly acceptText = computed(() => {
     const { length } = this.ticked();
@@ -290,14 +347,57 @@ export class RecordsPage {
   }
 
   protected wordOf({ batch, status }: DecisionRecord): PlainKey {
-    const { working } = this.board()?.course ?? {};
-    return working && batch === working ? 'records.at-work' : words[status];
+    const { working, again = [] } = this.board()?.course ?? {};
+    if (working && batch === working) return 'records.at-work';
+    return batch && status === 'accepted' && again.includes(batch) ? 'records.again' : words[status];
+  }
+
+  protected isOk(one: DecisionRecord): boolean {
+    return (one.status === 'accepted' || one.status === 'done') && this.wordOf(one) !== 'records.again';
+  }
+
+  protected numberOf(path = ''): string {
+    return this.board()?.records.find((one) => one.path === path)?.number ?? path;
+  }
+
+  /** What a record does when they accept it, one line for each thing. The names are the ones of the agent. */
+  protected does({ replaces, reopens, adds, drops, specs, brings, goesBack }: Change): string[] {
+    const t = this.translator;
+    const batches = (names: string[]) =>
+      names.map((id) => t.text('change.batch', { n: String(this.placeOf(id)), name: id })).join(', ');
+    const lines = [
+      ...replaces.map(({ path, part }) =>
+        part
+          ? t.text('change.replaces.part', { number: this.numberOf(path), words: drawn(part) })
+          : t.text('change.replaces', { number: this.numberOf(path) }),
+      ),
+      ...(reopens.length > 0 ? [t.text('change.reopens', { batches: batches(reopens) })] : []),
+      ...(adds.length > 0 ? [t.text('change.adds', { batches: drawn(adds.join(', ')) })] : []),
+      ...(drops.length > 0 ? [t.text('change.drops', { batches: batches(drops) })] : []),
+      ...(specs.length > 0 ? [t.text('change.specs', { sections: drawn(specs.join(', ')) })] : []),
+      ...(brings.length > 0
+        ? [t.text('change.brings', { numbers: brings.map((path) => this.numberOf(path)).join(', ') })]
+        : []),
+      ...(goesBack ? [t.text('change.back')] : []),
+    ];
+    return lines.length > 0 ? lines : [t.text('change.nothing')];
+  }
+
+  protected problemText({ why, about }: Change['problems'][number]): string {
+    return this.translator.text(problems[why], { about: drawn(about) });
+  }
+
+  /** What they accept is what they read, with the records of the batches it adds. Then the agent has something to do. */
+  protected acceptChange(record: DecisionRecord, { brings }: Change): Promise<void> {
+    const others = this.board()?.records.filter(({ path }) => brings.includes(path)) ?? [];
+    const marks = Object.fromEntries([record, ...others].map(({ path, print }) => [path, print]));
+    return this.act((path) => this.bridge.acceptRecords(path, marks), true);
   }
 
   /** To accept it, to run its batch, or to see in which order it would go. */
-  protected isToTick({ batch, status }: DecisionRecord): boolean {
+  protected isToTick({ path, batch, status }: DecisionRecord): boolean {
     if (this.board()?.course) return this.canRun() && Boolean(batch) && status === 'accepted';
-    return Boolean(batch) || status === 'proposed';
+    return Boolean(batch) || (status === 'proposed' && this.toTick().some((one) => one.path === path));
   }
 
   /** What the person asked of the batches. Then there is an agent to watch. */
@@ -355,7 +455,7 @@ export class RecordsPage {
 
   protected tickAll(): void {
     const isAll = this.isAll();
-    this.picked.set(new Set(isAll ? [] : this.proposed().map(({ path }) => path)));
+    this.picked.set(new Set(isAll ? [] : this.toTick().map(({ path }) => path)));
   }
 
   /** What they accept is what is on screen, or it is refused. Read one by one, the next one follows. */

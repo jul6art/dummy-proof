@@ -59,4 +59,5 @@ Read again: an answer can open another question. Go on until there is none.
 2. Tell the person in two sentences how many batches there are and what the first ones bring, and that the decision records wait
    for them in the app: they read each one, and accept it. You cannot accept one, nor ask them to hurry.
 
-Once a record is accepted, it does not change any more. What has to change is a new record, that names the one it replaces.
+Once a record is accepted, it does not change any more. What has to change is a new record, that names the one it
+replaces: the skill `change` leads it.

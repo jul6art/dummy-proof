@@ -11,12 +11,12 @@ import { fillIn } from './kickoff.ts';
 import { elementsFrom } from './mockups.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import type { Project } from './project.ts';
-import { prove, toSign } from './prove.ts';
+import { filesToSign, prove, toSign } from './prove.ts';
 import { type FilesToWaive, isText, pendingOf, type Question, stillThere } from './questions.ts';
 import { readingsOf } from './readings.ts';
 import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
-import { straysOf } from './strays.ts';
+import { straysOf, takeFiles } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 import { personFile } from './words.ts';
 
@@ -84,6 +84,11 @@ export async function signBox(project: Project, place: Place, box: string, seen:
       throw new EngineError('changed', `What the box ${box} is about has changed since it was read`);
     }
     await write(project, 'sign', { place, box, files: seen });
+    // They have read them: whatever the stage allows, these are known as they are.
+    await takeFiles(
+      project,
+      (await filesToSign(project, place, box)).files.map(({ path }) => path),
+    );
     await log(project, 'signed', { place, box });
   });
   return prove(project, place, box);

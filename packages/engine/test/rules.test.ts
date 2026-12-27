@@ -60,10 +60,10 @@ describe('what the agent writes', () => {
     [3, ['docs/adr/0001-base.md', 'tests/a/b.acceptance.ts'], ['tests/a/b.test.ts', 'docs/specs.md']],
     [
       4,
-      ['src/app.ts', 'package.json', 'docs/handoff.md', '.github/a.yml', '.claude/commands/a.md'],
-      ['docs/specs.md', 'docs/adr/1.md', '.claude/settings.json', '.claude/Settings.Local.json'],
+      ['src/app.ts', 'docs/handoff.md', 'docs/adr/0009-a.md', '.github/a.yml', '.claude/commands/a.md'],
+      ['docs/specs.md', 'docs/other.md', '.claude/settings.json', '.claude/Settings.Local.json'],
     ],
-    [5, [], ['src/app.ts', 'docs/delivery.md', 'README.md']],
+    [5, ['docs/adr/0009-a.md'], ['src/app.ts', 'docs/delivery.md', 'README.md']],
     [6, ['deploy/host/.env.example'], ['src/app.ts', 'README.md']],
     [7, ['README.md', 'CHANGELOG.md', 'docs/showcase.md'], ['src/app.ts', 'docs/handoff.md']],
   ])('at the stage %i', async (stage, yes, no) => {
@@ -163,7 +163,7 @@ describe('what the agent writes', () => {
     const project = await start('repository');
     await put(project, 'project.yaml', 'documents: repository\nwrites:\n  code: [src, tests, 3, ""]\n');
     await goTo(project, 4);
-    expect(await writableNow(project)).toEqual(['docs/handoff.md', 'src', 'tests']);
+    expect(await writableNow(project)).toEqual(['docs/handoff.md', 'docs/adr', 'src', 'tests']);
     expect(await refusalToWrite(project, 'src/a.ts')).toBeUndefined();
     expect(await refusalToWrite(project, 'srcs/a.ts')).toContain('is not written now');
   });

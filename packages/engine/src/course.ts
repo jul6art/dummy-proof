@@ -1,13 +1,17 @@
 // What the person starts, stops and undoes in the development. The batches of a range follow each other by themselves.
 import { isDeepStrictEqual } from 'node:util';
-import { breakdownOf, rangeOf } from './breakdown.ts';
-import type { BoxTemplate } from './checklist.ts';
+import { parse } from 'yaml';
+import { changedIn } from './amendments.ts';
+import { breakdownOf, rangeOf, recordsFolder } from './breakdown.ts';
+import { type BoxTemplate, fileOf } from './checklist.ts';
 import { marked, notCommitted, restore } from './commits.ts';
 import { EngineError } from './errors.ts';
-import { alone, append } from './files.ts';
+import { alone, append, read } from './files.ts';
 import { gateOf, log } from './gate.ts';
+import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
 import { pendingOf, untold } from './questions.ts';
+import { specs } from './sections.ts';
 import { atWork, finish, start } from './stages.ts';
 import { readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
@@ -78,7 +82,8 @@ export async function goOn(project: Project, checklist: () => Promise<BoxTemplat
     }
     const [id, ...next] = state.next ?? [];
     if (!id) return went;
-    if ((await pendingOf(project)).some((one) => 'id' in one)) return went;
+    // A change of decision that waits for them can be about the next batch.
+    if ((await pendingOf(project)).some((one) => 'id' in one || 'change' in one)) return went;
     // Answered, and the agent does not know it yet: the batch would start without the answer.
     if ((await untold(project)).length > 0) return went;
     await start(project, { ...state, next }, id, await checklist());
@@ -112,6 +117,19 @@ export async function returnsOf(project: Project): Promise<Record<string, string
 }
 
 /**
+ * What a return does not undo: a decision that the person changed since. The records and the specs stay as they are, and so
+ * do the acceptance tests of the batches that it opened again or added.
+ */
+async function decidedSince({ root }: Project, batch: string): Promise<string[]> {
+  const { finished } = Object(parse((await read(root, fileOf({ batch }))) ?? '')) as { finished?: unknown };
+  const changes = (await changedIn(root)).filter(({ at }) => at > String(finished ?? ''));
+  if (changes.length === 0) return [];
+  const { acceptance } = (await identityOf({ root })).values;
+  const ids = new Set(changes.flatMap(({ reopened, added }) => [...reopened, ...added]));
+  return [recordsFolder, specs, ...[...ids].map((id) => acceptancePlace(String(acceptance), id))];
+}
+
+/**
  * Returns to a batch that is done: the files of the project are as they were in its commit, in a new commit, and nothing
  * goes from the history. What the engine keeps, and what the person has said, stays as it is now. `seen`: the batches they
  * were told that this undoes.
@@ -129,7 +147,7 @@ export async function returnTo(project: Project, batch: string, seen: string[]):
     if (!left || left.length > 0)
       throw new EngineError('not-committed', `Not in any commit: ${(left ?? []).slice(0, 5).join(', ')}`);
     const commit = (await marked(root)).find((one) => one.batch === batch)?.commit;
-    if (!commit || !(await restore(root, commit)))
+    if (!commit || !(await restore(root, commit, await decidedSince(project, batch))))
       throw new EngineError('git', 'Git did not put the files back');
     const isSame = (await git(root, 'diff', '--cached', '--quiet')) !== undefined;
     if (!isSame && (await git(root, 'commit', '-q', '-m', `Return to batch ${batch}`)) === undefined) {

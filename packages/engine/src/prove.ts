@@ -9,6 +9,7 @@ import { type Evidence, evidenceOf, printToSign } from './evidence.ts';
 import { alone, endOf, inside, isLocked, read, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf } from './gate.ts';
 import { type Project, readSheet } from './project.ts';
+import { acceptTests } from './stages.ts';
 import { readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
 import { wordsOf } from './words.ts';
@@ -110,6 +111,9 @@ export async function prove(
     const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
     // Stopped on the way, it says nothing of the code: the box stays as it was.
     if (proof.reason !== 'cancelled') await record(project, proof);
+    const isRed = proof.passed && expected.type === 'acceptance' && expected.holds === 'red';
+    // Seen red, they do not change any more.
+    if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));
     return proof;
   };
   const isRun =

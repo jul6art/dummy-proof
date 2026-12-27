@@ -17,7 +17,11 @@ all of it is in one commit. The app starts the next one: you do one batch, and y
    names. A mockup that the person kept for one of its screens is in `.dummy-proof/mockups/kept/`: it is what they expect to see.
 
 What you would have to guess is a question, asked with the tool `ask`, with what you recommend and why. The person decides;
-nothing else starts before they answer. A ruling is written where it applies, with its id.
+nothing else starts before they answer. A ruling is written where it applies, with its id. What does not hold any more in a
+record is not a ruling: it is a new record, and the skill `change` leads it.
+
+When the batch has `reopenedBy`, it was done once, and a decision has changed: read that record, and the difference with what is
+there. Its acceptance tests can change until they are seen red, and at least one must be, for what is new.
 
 ## The code
 

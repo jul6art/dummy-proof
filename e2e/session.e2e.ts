@@ -20,8 +20,10 @@ import {
   brandFiles,
   createProject,
   type Project as EngineProject,
+  finishBatch,
   gateOf,
   openProject,
+  prove,
   readPack,
   readState,
   recordsOf,
@@ -126,6 +128,72 @@ async function cutting(root: string): Promise<void> {
   await writeFile(join(root, '.dummy-proof/stages/3.yaml'), gate.replace('stage: 0', 'stage: 3'));
   const state = join(root, '.dummy-proof/state.json');
   await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 1', '"stage": 3'));
+}
+
+/** A project at its development, in a repository: three batches that need each other, accepted, and a runner of their tests. */
+async function developing(root: string, titles: string) {
+  await cutting(root);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  git('init', '-q');
+  for (const [key, value] of [
+    ['user.name', 'a'],
+    ['user.email', 'a@example.org'],
+    ['commit.gpgsign', 'false'],
+    ['maintenance.auto', 'false'],
+  ] as const)
+    git('config', key, value);
+  const ids = ['base', 'slots', 'booking'];
+  // Each batch has one test, that is green once its code is there.
+  const runner =
+    "import{existsSync,writeFileSync}from'node:fs';let isRed=false;const cases=['base','slots','booking'].map((id)=>{" +
+    "const isThere=existsSync('src/'+id+'.js');isRed||=!isThere;return '<testcase name=\"a\" classname=\"tests/acceptance/'+id+" +
+    "'/opens.js\">'+(isThere?'':'<failure/>')+'</testcase>'});writeFileSync('report.xml','<testsuite>'+cases.join('')+" +
+    "'</testsuite>');process.exitCode=isRed?1:0";
+  await writeFile(join(root, 'run-tests.mjs'), runner);
+  await writeFile(join(root, '.gitignore'), 'report.xml\n');
+  const command = [process.execPath, 'run-tests.mjs'];
+  const tests = {
+    command,
+    report: 'report.xml',
+    acceptance: 'tests/acceptance/{batch}/',
+    files: ['tests'],
+  };
+  const rules = `tests: ${JSON.stringify(tests)}\nwrites: { code: [src, tests] }\nwork: in-series\npush: never\n`;
+  await appendFile(join(root, '.dummy-proof/project.yaml'), rules);
+  await mkdir(join(root, 'docs/adr'), { recursive: true });
+  await mkdir(join(root, 'src'));
+  for (const [i, id] of ids.entries()) {
+    const words = `# ADR-000${i + 1} — ${titles.split(',')[i]}\n\n- **Status**: Proposed\n\n## Context\n\nA clinic.\n`;
+    await writeFile(join(root, `docs/adr/000${i + 1}-${id}.md`), words);
+    await mkdir(join(root, 'tests/acceptance', id), { recursive: true });
+    await writeFile(join(root, 'tests/acceptance', id, 'opens.js'), '');
+  }
+  const made = await openProject(root);
+  await setBreakdown(
+    made,
+    ids.map((id, i) => ({
+      id,
+      record: `docs/adr/000${i + 1}-${id}.md`,
+      needs: ids.slice(Math.max(0, i - 1), i),
+      isFoundation: i === 0,
+    })),
+  );
+  await acceptRecords(
+    made,
+    Object.fromEntries((await recordsOf(made)).map(({ path, print }) => [path, print])),
+  );
+  const { stages } = await readPack(join(appFolder, '../pack-core'));
+  const other = test.info().outputPath('other');
+  await mkdir(other);
+  await createProject(other, { documents: 'repository', checklist: stages[4] ?? [] });
+  const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
+  await writeFile(join(root, '.dummy-proof/stages/4.yaml'), gate.replace('stage: 0', 'stage: 4'));
+  const state = join(root, '.dummy-proof/state.json');
+  await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
+  await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+  git('add', '-A');
+  git('commit', '-qm', 'The breakdown');
+  return { git, made, command };
 }
 
 const screen = (window: Page) => window.locator('.xterm-rows');
@@ -1884,71 +1952,11 @@ for (const [theme, language] of [
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
-    await cutting(root);
-    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
-    git('init', '-q');
-    for (const [key, value] of [
-      ['user.name', 'a'],
-      ['user.email', 'a@example.org'],
-      ['commit.gpgsign', 'false'],
-      ['maintenance.auto', 'false'],
-    ] as const)
-      git('config', key, value);
-    const ids = ['base', 'slots', 'booking'];
     const titles = said(
       'The first page,The slots,Booking an appointment',
       'La première page,Les créneaux,Prendre rendez-vous',
     );
-    // Each batch has one test, that is green once its code is there.
-    const runner =
-      "import{existsSync,writeFileSync}from'node:fs';let isRed=false;const cases=['base','slots','booking'].map((id)=>{" +
-      "const isThere=existsSync('src/'+id+'.js');isRed||=!isThere;return '<testcase name=\"a\" classname=\"tests/acceptance/'+id+" +
-      "'/opens.js\">'+(isThere?'':'<failure/>')+'</testcase>'});writeFileSync('report.xml','<testsuite>'+cases.join('')+" +
-      "'</testsuite>');process.exitCode=isRed?1:0";
-    await writeFile(join(root, 'run-tests.mjs'), runner);
-    await writeFile(join(root, '.gitignore'), 'report.xml\n');
-    const command = [process.execPath, 'run-tests.mjs'];
-    const tests = {
-      command,
-      report: 'report.xml',
-      acceptance: 'tests/acceptance/{batch}/',
-      files: ['tests'],
-    };
-    const rules = `tests: ${JSON.stringify(tests)}\nwrites: { code: [src, tests] }\nwork: in-series\npush: never\n`;
-    await appendFile(join(root, '.dummy-proof/project.yaml'), rules);
-    await mkdir(join(root, 'docs/adr'), { recursive: true });
-    await mkdir(join(root, 'src'));
-    for (const [i, id] of ids.entries()) {
-      const words = `# ADR-000${i + 1} — ${titles.split(',')[i]}\n\n- **Status**: Proposed\n\n## Context\n\nA clinic.\n`;
-      await writeFile(join(root, `docs/adr/000${i + 1}-${id}.md`), words);
-      await mkdir(join(root, 'tests/acceptance', id), { recursive: true });
-      await writeFile(join(root, 'tests/acceptance', id, 'opens.js'), '');
-    }
-    const made = await openProject(root);
-    await setBreakdown(
-      made,
-      ids.map((id, i) => ({
-        id,
-        record: `docs/adr/000${i + 1}-${id}.md`,
-        needs: ids.slice(Math.max(0, i - 1), i),
-        isFoundation: i === 0,
-      })),
-    );
-    await acceptRecords(
-      made,
-      Object.fromEntries((await recordsOf(made)).map(({ path, print }) => [path, print])),
-    );
-    const { stages } = await readPack(join(appFolder, '../pack-core'));
-    const other = test.info().outputPath('other');
-    await mkdir(other);
-    await createProject(other, { documents: 'repository', checklist: stages[4] ?? [] });
-    const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
-    await writeFile(join(root, '.dummy-proof/stages/4.yaml'), gate.replace('stage: 0', 'stage: 4'));
-    const state = join(root, '.dummy-proof/state.json');
-    await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 3', '"stage": 4'));
-    await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
-    git('add', '-A');
-    git('commit', '-qm', 'The breakdown');
+    const { git, made, command } = await developing(root, titles);
 
     // What the agent does by itself, each time it is told to lead a batch.
     const prove = (box: string) => ({ call: 'prove', input: { box } });
@@ -2076,6 +2084,135 @@ for (const [theme, language] of [
     ]);
     await expect(screen(window)).toContainText(said('I returned the project', "J'ai ramené le projet"));
     await picture('returned');
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`a change of decision is read, accepted, and has its batch done again: ${theme}`, async () => {
+    test.slow();
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    const titles = said(
+      'The first page,The slots,Booking an appointment',
+      'La première page,Les créneaux,Prendre rendez-vous',
+    );
+    const { git, made, command } = await developing(root, titles);
+    const specs = '# Clinic\n\n## The day\n\nA day is a date.\n\n## Booking\n\nOne person, one slot.\n';
+    await writeFile(join(root, 'docs/specs.md'), specs);
+    for (const id of ['base', 'slots']) {
+      await writeFile(join(root, `src/${id}.js`), '');
+      const box = {
+        id: 'code',
+        label: 'The code',
+        expects: { type: 'file' as const, path: 'run-tests.mjs' },
+      };
+      await startBatch(made, id, [box]);
+      await prove(made, { batch: id }, 'code');
+      await finishBatch(made);
+    }
+    git('add', '-A');
+    git('commit', '-qm', 'Two batches');
+
+    const path = 'docs/adr/0004-time-zones.md';
+    const title = said('A day has a time zone', 'Une journée a un fuseau horaire');
+    const [status, ...names] = said(
+      'Status**: Proposed,Supersedes,Reopens,Adds,Drops,Specs',
+      'Statut** : Proposée,Remplace,Rouvre,Ajoute,Retire,Specs',
+    ).split(',');
+    const does = ['ADR-0002', '`slots`', said('nothing', 'rien'), said('nothing', 'rien'), '`The day`'];
+    const lines = names.map((name, i) => `- **${name}** : ${does[i]}\n`).join('');
+    const body = said(
+      'A clinic can open another one, elsewhere.',
+      'Un cabinet peut en ouvrir un autre, ailleurs.',
+    );
+    const record = `# ADR-0004 — ${title}\n\n- **${status}\n${lines}\n## ${said('Context', 'Contexte')}\n\n${body}\n`;
+    const write = (file: string, content: string) => ({
+      use: 'Write',
+      input: { file_path: join(root, file), content },
+    });
+    const begins = { event: 'UserPromptSubmit' };
+    const own = test.info().outputPath('own.json');
+    const accepted = said('I accept the change of decision', "J'accepte le changement de décision");
+    await writeFile(
+      own,
+      JSON.stringify({
+        start: [{ event: 'SessionStart', with: { source: 'startup' } }],
+        zones: [begins, write(path, record), { call: 'state' }, { stop: true }],
+        [accepted]: [
+          begins,
+          // Another section is not named by the change.
+          write('docs/specs.md', specs.replace('One person', 'Two people')),
+          write('docs/specs.md', specs.replace('a date.', 'a date, in the time zone of the clinic.')),
+          write('tests/acceptance/slots/zone.js', ''),
+          { use: 'Bash', input: { command: 'git add -A && git commit -qm "docs: a day has a time zone"' } },
+          { stop: true },
+        ],
+      }),
+    );
+    await mkdir(data(), { recursive: true });
+    const agreements = JSON.stringify({ [await realpath(root)]: { commands: [command] } });
+    await writeFile(join(data(), 'agreements.json'), agreements);
+    const app = await launch(data(), {
+      settings: { theme, language },
+      env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
+    });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const picture = (name: string) =>
+      window.screenshot({ path: test.info().outputPath(`change-${name}-${theme}.png`), scale: 'css' });
+    const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
+
+    // The person wants something else, and the agent writes it down: nothing has moved.
+    await keys(window).focus();
+    await tell(window, 'zones');
+    const banner = window.locator('.banner');
+    await expect(banner).toContainText(
+      said('a change of decision to read', 'un changement de décision à lire'),
+    );
+    expect(await statuses()).toBe('done done todo');
+    await banner.getByRole('button', { name: said('See the decision records', 'Voir les ADR') }).click();
+    const board = window.locator('dp-records-page');
+    await board.getByRole('button', { name: new RegExp(title) }).click();
+    await expect(board.locator('.change-does li')).toHaveText([
+      said('Replaces ADR 0002.', "Remplace l'ADR 0002."),
+      said(
+        'To do again, with every box of the gate: batch 2 (slots).',
+        'À refaire, avec chaque case de la porte : lot 2 (slots).',
+      ),
+      said(
+        'Sections of the specs to write again, and that you sign again: The day.',
+        'Parties des specs à récrire, et que vous signez à nouveau : The day.',
+      ),
+    ]);
+    await picture('read');
+    await board.getByRole('button', { name: said('I have read it', "Je l'ai lue") }).click();
+
+    // The agent is told, and writes what follows from it: the specs where the change says, and nowhere else.
+    await expect.poll(statuses).toBe('done reopened todo');
+    await expect(screen(window)).toContainText(accepted);
+    await expect.poll(() => git('log', '-1', '--format=%s').trim()).toBe('docs: a day has a time zone');
+    const now = await readFile(join(root, 'docs/specs.md'), 'utf8');
+    expect(now).toBe(specs.replace('a date.', 'a date, in the time zone of the clinic.'));
+    expect(await readFile(join(root, 'docs/adr/0002-slots.md'), 'utf8')).toContain('Superseded by ADR-0004');
+
+    // The one before leads to the new one, and its batch is to be done again.
+    await window
+      .locator('.banner')
+      .getByRole('button', { name: said('Choose the batches', 'Choisir les lots') })
+      .click();
+    const rows = board.locator('.records-list li');
+    await expect(rows.nth(1)).toContainText(said('replaced by ADR 0004', "remplacée par l'ADR 0004"));
+    await expect(rows.nth(3)).toContainText(said('to do again', 'à refaire'));
+    await rows.nth(3).getByRole('checkbox').click();
+    await expect(board.getByRole('button', { name: said('Run batch 2', 'Lancer le lot 2') })).toBeEnabled();
+    await picture('board');
     await quit(app);
   });
 }

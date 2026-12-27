@@ -1,5 +1,5 @@
 import { type Document, isMap, parseDocument, stringify } from 'yaml';
-import { breakdownOf } from './breakdown.ts';
+import { breakdownOf, isLeft } from './breakdown.ts';
 import { keepStart } from './changes.ts';
 import { type BoxTemplate, fileOf, format, instantiate, samePlace, writeChecklist } from './checklist.ts';
 import { headOf, mark } from './commits.ts';
@@ -8,7 +8,7 @@ import { alone, inside, read, readLines, write } from './files.ts';
 import { log, openGate } from './gate.ts';
 import type { Project } from './project.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
-import { takeReference } from './strays.ts';
+import { takeFiles, takeReference } from './strays.ts';
 import { personFile } from './words.ts';
 import { workInSheet } from './work.ts';
 
@@ -54,13 +54,18 @@ async function readPlan(root: string, id: string): Promise<Document> {
   return plan;
 }
 
-/** Keeps the names of the acceptance tests of a batch, as they are the first time. They came with what the person signed. */
-async function acceptTests(project: Project, id: string): Promise<void> {
+/**
+ * Keeps the names of the acceptance tests of a batch, as they are the first time. They came with what the person signed, or
+ * they are kept once they are seen red: the ones of a batch that a change of decision adds or opens again.
+ */
+export async function acceptTests(project: Project, id: string): Promise<void> {
   const batch = (await breakdownOf(project)).find((one) => one.id === id);
   if (!batch || batch.accepted || batch.tests.length === 0) return;
   const plan = await readPlan(project.root, id);
   plan.set('accepted', plan.createNode(batch.tests));
   await write(project.root, fileOf({ batch: id }), plan.toString(format));
+  // The stage does not allow them to change any more: they are known as they are now.
+  await takeFiles(project, batch.tests);
 }
 
 const batchOf = (state: State, id: string) => {
@@ -120,21 +125,23 @@ export async function start(
   if (other) throw new EngineError('too-soon', `The batch ${other.id} is not finished`);
   if (state.stage < 4) throw new EngineError('too-soon', 'The breakdown is not signed yet');
   if (batch.status === 'done') throw new EngineError('too-soon', `The batch ${id} is done: reopen it first`);
+  if (batch.status === 'dropped') throw new EngineError('too-soon', `The batch ${id} was dropped`);
   const { needs = [] } = (await breakdownOf(project)).find((one) => one.id === id) ?? {};
-  const left = needs.filter((one) => state.batches.some(({ id, status }) => id === one && status !== 'done'));
+  const left = needs.filter((one) => state.batches.some(({ id, status }) => id === one && isLeft(status)));
   if (left.length > 0)
     throw new EngineError('too-soon', `The batch ${id} needs ${left.join(', ')}, that is not done`);
-  await acceptTests(project, id);
   const plan = await readPlan(project.root, id);
+  // Opened again while it was at work, it goes on from the same start: what it had changed is not committed.
+  const isUnderWay = batch.status === 'reopened' && plan.has('from') && !plan.has('finished');
   plan.set('since', new Date().toISOString());
   plan.delete('finished');
-  const from = await headOf(project.root);
+  const from = isUnderWay ? plan.get('from') : await headOf(project.root);
   if (from) plan.set('from', from);
   else plan.delete('from');
   plan.set('work', await workInSheet(project));
   plan.set('boxes', plan.createNode(boxes));
   await write(project.root, fileOf({ batch: id }), plan.toString(format));
-  await keepStart(project, id, boxes);
+  if (!isUnderWay) await keepStart(project, id, boxes);
   const batches = state.batches.map((one) =>
     one.id === id ? { ...one, status: 'in-progress' as const } : one,
   );
@@ -159,8 +166,11 @@ export async function finishBatch(project: Project): Promise<void> {
 export async function finish(project: Project, state: State, id: string): Promise<State> {
   const { root } = project;
   const { boxes } = await openGate(project, { batch: id });
+  // The person can have let them go without a red one: they stay as they are all the same.
+  await acceptTests(project, id);
   const plan = await readPlan(root, id);
   plan.set('finished', new Date().toISOString());
+  plan.delete('reopened');
   await write(root, fileOf({ batch: id }), plan.toString(format));
   if (boxes.some(({ expects, status }) => expects.type === 'commit' && status === 'ticked'))
     await mark(root, id);

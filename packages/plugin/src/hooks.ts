@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import {
   type Answer,
@@ -125,6 +125,19 @@ async function rolesOf(project: Project): Promise<Roles> {
   return { work, isReviewing: Boolean(reading) };
 }
 
+/** The text a file will have once a tool has written it, or nothing when nobody can say. */
+async function textAfter(
+  tool: string,
+  { content, old_string: before, new_string: after, replace_all: isAll }: Record<string, unknown>,
+  path: string,
+): Promise<string | undefined> {
+  if (tool === 'Write') return typeof content === 'string' ? content : undefined;
+  if (tool !== 'Edit' || typeof before !== 'string' || typeof after !== 'string') return undefined;
+  const text = await readFile(path, 'utf8').catch(() => undefined);
+  // As it is, and not as a pattern.
+  return isAll ? text?.replaceAll(before, () => after) : text?.replace(before, () => after);
+}
+
 async function refusalOf(project: Project, event: HookInput): Promise<string | undefined> {
   const tool = event.tool_name;
   const input = Object(event.tool_input) as Record<string, unknown>;
@@ -148,7 +161,9 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
     case 'NotebookEdit': {
       const path = input.file_path ?? input.notebook_path;
       if (typeof path !== 'string') return `${tool} names no file: it cannot be checked.`;
-      return refusalToWrite(project, resolve(cwd, path));
+      return refusalToWrite(project, resolve(cwd, path), () =>
+        textAfter(String(tool), input, resolve(cwd, path)),
+      );
     }
     case 'Read':
     case 'Glob':
@@ -185,6 +200,7 @@ const sayOf = (answers: Answer[]) =>
     answers.map((one) => {
       if ('ruling' in one) return one.ruling;
       if ('waiver' in one) return one.waiver;
+      if ('change' in one) return { changeAccepted: one.change };
       return 'mockup' in one ? one.mockup : { screensSeen: one.screens };
     }),
   );
@@ -219,6 +235,7 @@ function waitsFor(one: Pending): string {
   if ('kit' in one) return `the starter kit: ${one.kit.box}`;
   if ('mockups' in one) return `their choice of mockups: ${one.mockups.box}`;
   if ('records' in one) return `their decision records to accept: ${one.records.count}`;
+  if ('change' in one) return `their word on a change of decision: ${one.change.path}`;
   return `their eyes on the screens: ${one.screens.box}`;
 }
 

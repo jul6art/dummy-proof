@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   type Answer,
   advance,
+  amendmentsOf,
   breakdownOf,
   type Conversation,
   compose,
@@ -20,6 +21,7 @@ import {
   gateOf,
   identityOf,
   isCopy,
+  isLeft,
   type Kit,
   kitOf,
   lookOf,
@@ -199,7 +201,7 @@ export function checkStage(message: unknown): number {
 
 /** The batches that keep the stage of the development open. */
 const leftIn = ({ stage, batches }: State): number =>
-  stage === 4 ? batches.filter(({ status }) => status !== 'done').length : 0;
+  stage === 4 ? batches.filter(({ status }) => isLeft(status)).length : 0;
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
 const passing = /^proofs[\\/]raw[\\/](?!running\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
@@ -418,7 +420,7 @@ export class Workspaces {
   /** What the agent asked, and that waits for the person, each waiver with what failed. */
   async asked(path: string): Promise<Asked> {
     const project = await this.open(path);
-    if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0 };
+    if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
     const waiting: Request[] = [];
     const pending = await pendingOf(project);
     for (const one of pending) {
@@ -441,6 +443,7 @@ export class Workspaces {
     const [toAccept = 0] = pending.flatMap((one) =>
       'records' in one && !one.records.early ? [one.records.count] : [],
     );
+    const toChange = pending.filter((one) => 'change' in one).length;
     const [toSee] = pending.flatMap((one) =>
       'screens' in one && 'batch' in one.screens.place
         ? [{ batch: one.screens.place.batch, images: one.screens.images }]
@@ -455,6 +458,7 @@ export class Workspaces {
       toSign,
       toChoose,
       toAccept,
+      toChange,
       ...(toSee ? { toSee } : {}),
       ...(isToStart ? { isToStart } : {}),
     };
@@ -629,13 +633,15 @@ export class Workspaces {
     const state = await readState(project);
     const place = placeAtWork(state);
     const working = 'batch' in place ? { working: place.batch } : {};
+    const again = batches.filter(({ status }) => status === 'reopened').map(({ id }) => id);
     return {
       records,
       batches: batches.map(({ id }) => id),
       range: rangeOf(batches, some),
       isAtWork: state.stage === 3,
+      changes: (await amendmentsOf(project)).map(({ batches: _, ...one }) => one),
       ...(state.stage === 4
-        ? { course: { ...working, next: state.next ?? [], returns: await returnsOf(project) } }
+        ? { course: { ...working, next: state.next ?? [], again, returns: await returnsOf(project) } }
         : {}),
     };
   }
@@ -692,8 +698,11 @@ export class Workspaces {
     if (isOn) await this.lead(path);
   }
 
-  acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
-    return this.act(path, (project) => acceptRecords(project, records));
+  /** A change of decision moves the batches: the agent is told, and writes what follows from it. */
+  async acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => acceptRecords(project, records));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
   }
 
   async chooseMockups(path: string, choices: Choice[]): Promise<Outcome> {
@@ -915,7 +924,8 @@ export class Workspaces {
     const [{ missing }, waiting] = await Promise.all([identityOf(project), pendingOf(project)]);
     // Asked already, it is for the person to answer.
     const isAsked = waiting.some(
-      (one) => 'question' in one || 'mockups' in one || ('records' in one && !one.records.early),
+      (one) =>
+        'question' in one || 'mockups' in one || 'change' in one || ('records' in one && !one.records.early),
     );
     if (stage > 0) {
       const { boxes } = await gateOf(project, placeAtWork(state));

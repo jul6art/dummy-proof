@@ -1,3 +1,6 @@
+/** The document that the planning writes. */
+export const specs = 'docs/specs.md';
+
 /** A title as it is compared: without its number, its marks, and the shape of its quotes. */
 const plain = (title: string): string =>
   title
@@ -38,3 +41,43 @@ export function sectionsMissing(text: string, wanted: Record<string, string>[]):
   const found = wanted.length > 0 ? sectionsOf(text) : new Map<string, boolean>();
   return wanted.filter((titles) => !Object.values(titles).some((title) => found.get(plain(title))));
 }
+
+/** A part of a document, from its title to the next one: the titles it is under, and all its lines. */
+interface Part {
+  titles: string[];
+  text: string;
+}
+
+/** Every part of a document, under a key that no other part has. What is before the first title has none. */
+export function partsOf(text: string): Map<string, Part> {
+  const parts = new Map<string, Part>();
+  let open: { level: number; title: string }[] = [];
+  let fence = '';
+  let part: Part = { titles: [], text: '' };
+  const keep = () => {
+    const name = part.titles.join(' > ');
+    let key = name;
+    for (let i = 2; parts.has(key); i++) key = `${name} (${i})`;
+    parts.set(key, part);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1] ?? '';
+    if (fence ? mark.startsWith(fence) : mark) fence = fence ? '' : mark;
+    const [, signs = '', title = ''] = (!fence && /^ {0,3}(#{1,6})\s+(\S.*)$/.exec(line)) || [];
+    if (signs) {
+      keep();
+      open = [
+        ...open.filter(({ level }) => level < signs.length),
+        { level: signs.length, title: plain(title) },
+      ];
+      part = { titles: open.map(({ title }) => title), text: '' };
+    }
+    part.text += `${line}\n`;
+  }
+  keep();
+  return parts;
+}
+
+/** Whether a part is one of these sections, or in one of them. */
+export const isInSection = ({ titles }: Pick<Part, 'titles'>, sections: string[]): boolean =>
+  sections.some((one) => titles.includes(plain(one)));

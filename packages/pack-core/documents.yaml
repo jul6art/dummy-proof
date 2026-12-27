@@ -5,3 +5,6 @@ files:
   # One for each batch, under its number and its title.
   - path: docs/adr/NNNN-title.md
     from: { en: documents/record.en.md, fr: documents/record.fr.md }
+  # A decision that changes, from the breakdown on: a new record, that names the one it replaces and the batches it moves.
+  - path: docs/adr/NNNN-change.md
+    from: { en: documents/change.en.md, fr: documents/change.fr.md }

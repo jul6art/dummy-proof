@@ -33,6 +33,8 @@ export interface BatchSeen extends BatchToPlan {
   tests: string[];
   /** The ones that were there when the person signed the breakdown: these do not change any more. */
   accepted?: string[];
+  /** The decision record that had it opened again, until it is done. */
+  reopenedBy?: string;
 }
 
 export type RecordStatus = 'proposed' | 'accepted' | 'done' | 'superseded';
@@ -45,6 +47,8 @@ export interface DecisionRecord {
   status: RecordStatus;
   batch?: string;
   needs: string[];
+  /** The record that replaces it, or the ones that replace one of its decisions. */
+  replacedBy?: string[];
   /** How many acceptance tests it lists. */
   tests: number;
   text: string;
@@ -67,7 +71,7 @@ function checkBatch(value: unknown): BatchToPlan {
 }
 
 /** The first circle found, from a batch back to itself. */
-function circleIn(batches: BatchToPlan[]): string[] | undefined {
+export function circleIn(batches: Pick<BatchToPlan, 'id' | 'needs'>[]): string[] | undefined {
   const needs = new Map(batches.map((one) => [one.id, one.needs]));
   const cleared = new Set<string>();
   const walk = (id: string, way: string[]): string[] | undefined => {
@@ -151,7 +155,7 @@ export async function setBreakdown(project: Project, value: unknown): Promise<st
 async function plannedIn(
   root: string,
   batches: { id: string }[],
-): Promise<(BatchToPlan & Pick<BatchSeen, 'accepted'>)[]> {
+): Promise<(BatchToPlan & Pick<BatchSeen, 'accepted' | 'reopenedBy'>)[]> {
   return Promise.all(
     batches.map(async ({ id }) => {
       let plan: Record<string, unknown> = {};
@@ -168,6 +172,7 @@ async function plannedIn(
         needs,
         isFoundation: plan.foundation === true,
         ...accepted,
+        ...(typeof plan.reopened === 'string' ? { reopenedBy: plan.reopened } : {}),
       };
     }),
   );
@@ -190,6 +195,9 @@ export async function breakdownOf(project: Pick<Project, 'root'>): Promise<Batch
 /** The line where a record says its status, in English or in French: what is before, the word, and what follows it. */
 export const statusLine: RegExp = /^([^\w\n]*(statut|status)[^\w\n]*:[^\w\n]*)(\w[^\n]*)$/im;
 
+/** What the status of a record says of another one that replaces one of its decisions, in each language. */
+const partOf = /(?:superseded in part by|remplacée en partie par) ADR-(\d+)/gi;
+
 /** The mark of each record the person accepted last, as it was then. */
 export async function acceptedIn(root: string): Promise<Map<string, string>> {
   const accepted = new Map<string, string>();
@@ -211,8 +219,12 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
   const paths = (await filesAt(root, [recordsFolder])).filter((path) => recordName.test(path)).sort();
   const marks = await treeOf(root, paths);
   const isAcceptedNow = (path?: string) => path !== undefined && accepted.get(path) === marks.get(path);
-  const replacing = (said: string, path: string) =>
-    paths.find((one) => one !== path && Number(recordName.exec(one)?.[1]) === Number(/\d+/.exec(said)?.[0]));
+  const numbered = (number: unknown, path: string) =>
+    paths.find((one) => one !== path && Number(recordName.exec(one)?.[1]) === Number(number));
+  const replacing = (said: string, path: string) => numbered(/\d+/.exec(said)?.[0], path);
+  /** The records that replace one of its decisions, by the end of its status. */
+  const inPart = (said: string, path: string) =>
+    [...said.matchAll(partOf)].flatMap(([, number]) => numbered(number, path) ?? []).filter(isAcceptedNow);
   return Promise.all(
     paths.map(async (path) => {
       const text = (await read(root, path)) ?? '';
@@ -224,6 +236,7 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
       const isTheirs = batch !== undefined || accepted.has(path);
       const isOver = /^(supersed|remplac)/i.test(said) && (!isTheirs || isAcceptedNow(replacing(said, path)));
       const now = isAccepted ? (batch?.status === 'done' ? 'done' : 'accepted') : 'proposed';
+      const next = isOver ? [replacing(said, path) ?? []].flat() : inPart(said, path);
       const title = /^#\s+(\S.*)$/m.exec(text)?.[1]?.replace(/^ADR[-\s]?\d+\s*[—–:.-]\s*/i, '');
       return {
         path,
@@ -232,6 +245,7 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
         status: isOver ? 'superseded' : now,
         ...(batch ? { batch: batch.id } : {}),
         needs: batch?.needs ?? [],
+        ...(next.length > 0 ? { replacedBy: next } : {}),
         tests: text.match(/^\s*[-*+] \[[ xX]\] /gm)?.length ?? 0,
         text,
         print: marks.get(path) ?? '',
@@ -243,9 +257,12 @@ export async function recordsOf(project: Pick<Project, 'root'>): Promise<Decisio
 /** The batches to run one after the other, or the ones that cannot be, each with what it waits for. */
 export type Range = { order: string[] } | { waits: { batch: string; needs: string[] }[] };
 
+/** Whether a batch is still to be done. The person has dropped some, by a change of decision. */
+export const isLeft = (status: BatchStatus): boolean => status !== 'done' && status !== 'dropped';
+
 /** Puts the batches the person picked in the order they are done. One that is done already is left out. */
 export function rangeOf(batches: Pick<BatchSeen, 'id' | 'needs' | 'status'>[], picked: string[]): Range {
-  const left = batches.filter(({ status }) => status !== 'done');
+  const left = batches.filter(({ status }) => isLeft(status));
   const order = left.filter(({ id }) => picked.includes(id));
   const waits = order.flatMap(({ id, needs }) => {
     const missing = needs.filter((one) => left.some(({ id }) => id === one) && !picked.includes(one));

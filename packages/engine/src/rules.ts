@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { agreementsFile } from './agreements.ts';
+import { specsOpen } from './amendments.ts';
 import { acceptedIn, breakdownOf } from './breakdown.ts';
 import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
@@ -9,13 +10,13 @@ import { acceptanceFolder, testFilesIn } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
+import { specs } from './sections.ts';
 import { placeAtWork, readState, stages } from './state.ts';
 import { folded, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
 import { register } from './workarounds.ts';
 
 const history = 'docs/history.md';
-const specs = 'docs/specs.md';
 const decisions = 'docs/adr';
 
 /** What the agent writes at each stage. A folder goes with all that it holds. */
@@ -38,7 +39,7 @@ export interface Allowed {
   paths: string[];
   /** Without a list of the code in the identity sheet: all that is neither a document nor the state. */
   code: boolean;
-  /** The acceptance tests that the person accepted with their records: nobody changes them any more. */
+  /** The acceptance tests, and after the breakdown the records, that the person accepted: nobody changes them any more. */
   frozen: string[];
 }
 
@@ -48,8 +49,10 @@ function allowedAt(stage: number, sheet: Record<string, unknown>, frozen: string
   const folder = acceptanceFolder(sheet);
   // More tests are always welcome.
   const acceptance = stage === 3 || stage === 4 ? folder : undefined;
+  // From the breakdown on, a decision that changes is a new record.
+  const records = stage > 3 ? [decisions] : [];
   return {
-    paths: [...(table[stage] ?? []), ...(acceptance ? [acceptance] : []), ...more],
+    paths: [...(table[stage] ?? []), ...(acceptance ? [acceptance] : []), ...records, ...more],
     code: stage === 4 && more.length === 0,
     frozen,
   };
@@ -60,8 +63,13 @@ export async function allowedNow(project: Pick<Project, 'root'>): Promise<Allowe
   const { root } = project;
   const [{ stage }, sheet] = [await readState(project as Project), await readSheet(root)];
   const batches = stage === 4 ? await breakdownOf(project) : [];
-  const frozen = batches.flatMap(({ accepted = [] }) => accepted);
-  return allowedAt(stage, sheet, frozen);
+  const records = stage > 3 ? [...(await acceptedIn(root)).keys()] : [];
+  const frozen = [...batches.flatMap(({ accepted = [] }) => accepted), ...records];
+  const allowed = allowedAt(stage, sheet, frozen);
+  // After a change of decision, the sections of the specs that it names, and no other.
+  const open = stage > 2 ? await specsOpen(root) : undefined;
+  const isKept = open?.outside((await read(root, specs)) ?? '').length === 0;
+  return isKept ? { ...allowed, paths: [...allowed.paths, specs] } : allowed;
 }
 
 const isFrozen = (name: string, { frozen }: Allowed) => frozen.some((one) => folded(one) === folded(name));
@@ -130,9 +138,14 @@ async function statusOf(root: string, name: string): Promise<string | undefined>
 
 /**
  * Why the agent cannot write this file now, or nothing when it can. A path out of the project is not the business of
- * the engine, but for what the person opened to read: the agent has the permissions the person gave it.
+ * the engine, but for what the person opened to read: the agent has the permissions the person gave it. `after`: the text
+ * the file will have, when somebody knows it.
  */
-export async function refusalToWrite(project: Project, path: string): Promise<string | undefined> {
+export async function refusalToWrite(
+  project: Project,
+  path: string,
+  after?: () => Promise<string | undefined>,
+): Promise<string | undefined> {
   const { root } = project;
   const [{ stage }, sheet] = [await readState(project), await readSheet(root)];
   const allowed = await allowedNow(project);
@@ -158,13 +171,22 @@ export async function refusalToWrite(project: Project, path: string): Promise<st
     return refusal(`"${name}" is written by its tools alone.`, stage, allowed, way);
   }
   if (isOfGit(name)) return refusal(`"${name}" is written by git alone.`, stage, allowed, askFor);
-  if (isFrozen(name, allowed)) {
+  const open = stage > 2 && isOne(name, specs) ? await specsOpen(root) : undefined;
+  if (open) {
+    const text = await after?.();
+    const [first] = text === undefined ? [] : open.outside(text);
+    if (first === undefined) return undefined;
+    const why = `The change of decision names these sections of "${name}": ${open.sections.join(', ')}. This is another one: `;
+    const way = 'What else has to change there is for another decision record.';
+    return refusal(`${why}"${first}".`, stage, allowed, way);
+  }
+  if (isFrozen(name, allowed) && !isOne(name, decisions)) {
     const way =
       'If it is wrong, do not change it for it to pass: ask the person to waive the box with the tool "waiver_request", or ' +
       'to decide otherwise with the tool "ask". You can add other tests, beside it.';
     return refusal(`"${name}" was accepted with its decision record.`, stage, allowed, way);
   }
-  if (!isAllowed(name, allowed)) {
+  if (!isAllowed(name, allowed) && !(isFrozen(name, allowed) && isOne(name, decisions))) {
     const when = stages.findIndex((_, i) => i !== stage && isAllowed(name, allowedAt(i, sheet)));
     const way = when < 0 ? '' : `"${name}" is written at the stage ${when}, ${stages[when]}. `;
     return refusal(`"${name}" is not written now.`, stage, allowed, way + askFor);
@@ -200,7 +222,9 @@ async function refusalOfCode(
 ): Promise<string | undefined> {
   const place = placeAtWork(await readState(project));
   if (!('batch' in place) || (table[4] ?? []).some((path) => isOne(name, path))) return undefined;
-  if (testFilesIn(sheet).some((pattern) => isOne(name, pattern))) return undefined;
+  const folder = acceptanceFolder(sheet);
+  if ([...testFilesIn(sheet), ...(folder ? [folder] : [])].some((pattern) => isOne(name, pattern)))
+    return undefined;
   const { boxes } = await gateOf(project, place);
   const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
   if (box?.status !== 'empty' || box.expects.type !== 'acceptance') return undefined;

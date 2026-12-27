@@ -612,7 +612,7 @@ it('has a range of batches follow each other, once the turn of the agent is over
   await workspaces.starting(root);
   await note(project, 'SessionStart', { source: 'startup' });
   expect(await workspaces.asked(root)).toMatchObject({ isToStart: true });
-  expect((await workspaces.records(root, []))?.course).toEqual({ next: [], returns: {} });
+  expect((await workspaces.records(root, []))?.course).toEqual({ next: [], again: [], returns: {} });
   // Nothing is at work: the agent has nothing to begin with.
   expect(await workspaces.firstWords(root)).toBeUndefined();
   expect(await workspaces.runBatches(root, ['base', 'slots'])).toBe('kept');
@@ -620,6 +620,7 @@ it('has a range of batches follow each other, once the turn of the agent is over
   expect((await workspaces.records(root, []))?.course).toEqual({
     working: 'base',
     next: ['slots'],
+    again: [],
     returns: {},
   });
   expect((await workspaces.asked(root)).isToStart).toBeUndefined();
@@ -692,6 +693,40 @@ it('ends a range where the person says, and has the last batch lead to the end o
   expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
 }, 20_000);
 
+it('has a change of decision wait for the person, and tells the agent once they accept it', async () => {
+  const git = await developing(['base', 'slots']);
+  await workspaces.runBatches(root, ['base']);
+  await commitBatch('base', git);
+  await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ base: 'done' }));
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'Stop');
+  const path = 'docs/adr/0009-zones.md';
+  const lines = ['Supersedes', 'Adds', 'Drops', 'Specs'].map((line) => `- **${line}**: nothing\n`).join('');
+  mkdirSync(join(root, 'docs/adr'), { recursive: true });
+  writeFileSync(join(root, path), `# Zones\n\n- **Status**: Proposed\n${lines}- **Reopens**: \`base\`\n`);
+  expect(await workspaces.asked(root)).toMatchObject({ toChange: 1, toAccept: 0 });
+  const board = await workspaces.records(root, []);
+  expect(board).toMatchObject({ isAtWork: false, changes: [{ path, reopens: ['base'], problems: [] }] });
+  expect(board?.changes[0]).not.toHaveProperty('batches');
+  expect(await workspaces.acceptRecords(root, { [path]: 'another' })).toBe('changed');
+  expect(say).not.toHaveBeenCalled();
+  expect(await workspaces.acceptRecords(root, { [path]: board?.changes[0]?.print ?? '' })).toBe('kept');
+  expect(say.mock.calls.at(-1)?.[1]).toMatchObject([{ change: { record: path, reopened: ['base'] } }]);
+  expect((await workspaces.records(root, []))?.course).toMatchObject({ again: ['base'] });
+  expect(await workspaces.asked(root)).toMatchObject({ toChange: 0, isToStart: true });
+  // What nobody makes any more is not waited for.
+  const state = join(root, '.dummy-proof/state.json');
+  writeFileSync(
+    state,
+    readFileSync(state, 'utf8').replace('"reopened"', '"dropped"').replace('"todo"', '"done"'),
+  );
+  expect((await workspaces.asked(root)).isToStart).toBeUndefined();
+}, 20_000);
+
 it('returns to a batch as the person saw it, not under the agent, and tells it', async () => {
   const git = await developing(['base', 'slots']);
   await workspaces.runBatches(root, ['base', 'slots']);
@@ -699,7 +734,11 @@ it('returns to a batch as the person saw it, not under the agent, and tells it',
   await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }));
   await commitBatch('slots', git);
   await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'done' }));
-  expect((await workspaces.records(root, []))?.course).toEqual({ next: [], returns: { base: ['slots'] } });
+  expect((await workspaces.records(root, []))?.course).toEqual({
+    next: [],
+    again: [],
+    returns: { base: ['slots'] },
+  });
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;
   workspaces.hasAgent = () => true;

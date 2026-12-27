@@ -119,8 +119,9 @@ export async function changedSince(root: string, commit: string): Promise<string
   return [...new Set(`${changed}\0${added}`.split('\0').filter(Boolean))].sort();
 }
 
-/** Puts the files of the project back as they were in a commit, all but what the engine keeps. */
-export async function restore(root: string, commit: string): Promise<boolean> {
-  const done = await git(root, 'restore', `--source=${commit}`, '--staged', '--worktree', ...others);
+/** Puts the files of the project back as they were in a commit, all but what the engine keeps, and what is to stay. */
+export async function restore(root: string, commit: string, stays: string[] = []): Promise<boolean> {
+  const left = stays.map((path) => `:(exclude,literal)${path}`);
+  const done = await git(root, 'restore', `--source=${commit}`, '--staged', '--worktree', ...others, ...left);
   return done !== undefined;
 }
