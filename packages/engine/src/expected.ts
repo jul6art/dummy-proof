@@ -1,5 +1,6 @@
 import { isCommand, isReport } from './forms.ts';
 import { isField } from './identity.ts';
+import { isStep, type Step } from './online.ts';
 
 /** What a question can be about, for a box to ask that it was decided. */
 export type Topic = 'stack' | 'mockups';
@@ -23,19 +24,42 @@ export type Expected =
       covers?: string[];
       minutes?: number;
     }
-  /** A program that ends well, and prints what it should: a regular expression. */
-  | { type: 'command'; command: string[]; prints: string; covers?: string[]; minutes?: number }
+  /**
+   * A program that ends well, and prints what it should: a regular expression, that every pack gives. `once`: it does
+   * something out of the project, and is not run again as long as its proof holds.
+   */
+  | {
+      type: 'command';
+      command: string[];
+      prints?: string;
+      covers?: string[];
+      minutes?: number;
+      once?: true;
+    }
+  /** A program that counts what is filled in, and says it like `12/12`. What it prints is kept nowhere. */
+  | { type: 'filled'; command: string[]; covers?: string[] }
+  /** A step of the go-live: what the identity sheet has for it, or the signature of the person. */
+  | { type: 'step'; is: Step }
   /** A number in a JSON file, at the end of these keys. */
   | { type: 'score'; file: string; value: string[]; atLeast: number }
   /**
    * A file that is there, that is not empty, and that holds this regular expression. `sections`: its titles, each in the
    * languages it can have, with something written under it. `during`: written again since the batch started, and naming it.
+   * `version`: it says the number of the version that is tagged. `images`: it shows some, that the person has seen.
    */
-  | { type: 'file'; path: string; contains?: string; sections?: Record<string, string>[]; during?: 'batch' }
+  | {
+      type: 'file';
+      path: string;
+      contains?: string;
+      sections?: Record<string, string>[];
+      during?: 'batch';
+      version?: 'tagged';
+      images?: 'seen';
+    }
   /** Images, as wide as they should be. */
   | { type: 'capture'; images: { path: string; width: number; height?: number }[] }
-  /** The signature of the person, for these files as they are. */
-  | { type: 'signature'; of?: string[] }
+  /** The signature of the person, for these files as they are. `joined`: for images that they join to it, one at least. */
+  | { type: 'signature'; of?: string[]; joined?: true }
   /**
    * Every ruling of the person, named by its id in one of these files or folders. `about`: only the ones on this, and one
    * at least, that nothing has to name when there is no `in`.
@@ -80,7 +104,9 @@ export type Expected =
   /** The files of the starter kit that the person approved, as they approved them. */
   | { type: 'kit' }
   /** The license, in the first commit. */
-  | { type: 'license' };
+  | { type: 'license' }
+  /** The last commit has the tag of a version, and all of the project is in it. */
+  | { type: 'version' };
 
 export type ProofType = Expected['type'];
 
@@ -131,10 +157,22 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { command: isCommand, prints: pattern },
     { covers: texts, minutes: time },
   ],
+  // Of the identity sheet alone: a pack does not say how a project counts what it keeps to itself.
+  filled: [{ command: () => false }, {}],
+  step: [{ is: isStep }, {}],
   score: [{ file: text, value: texts, atLeast: (value) => typeof value === 'number' }, {}],
-  file: [{ path: text }, { contains: pattern, sections: titles, during: (value) => value === 'batch' }],
+  file: [
+    { path: text },
+    {
+      contains: pattern,
+      sections: titles,
+      during: (value) => value === 'batch',
+      version: (value) => value === 'tagged',
+      images: (value) => value === 'seen',
+    },
+  ],
   capture: [{ images }, {}],
-  signature: [{}, { of: texts }],
+  signature: [{}, { of: texts, joined: (value) => value === true }],
   rulings: [{}, { in: texts, about: isTopic }],
   identity: [{}, { of: (value) => texts(value) && (value as string[]).every(isField) }],
   mockups: [{ holds: (value) => ['proposals', 'choices', 'images'].includes(String(value)) }, {}],
@@ -155,6 +193,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],
+  version: [{}, {}],
 };
 
 /** Says what is wrong in what a box expects, or nothing. A mistake here would be a box nothing can tick. */
@@ -168,6 +207,7 @@ export function wrongIn(expected: unknown): string | undefined {
   for (const [name, value] of Object.entries(given)) {
     if (!(name in needed) && !possible[name]?.(value)) return `${type}, and its ${name}`;
   }
+  if (type === 'signature' && given.of && given.joined) return `${type}, and its joined`;
   if (type === 'rulings' && !given.in && !given.about) return `${type}, and its in`;
   return undefined;
 }

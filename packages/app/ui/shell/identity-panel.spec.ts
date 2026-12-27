@@ -67,7 +67,7 @@ describe('the identity sheet on screen', () => {
     // The person chooses it: nothing is said to be usual.
     expect(row('license')?.textContent?.trim()).toMatch(/to answer$/);
     expect(row('url')?.textContent).toContain('nothing');
-    expect(page.querySelectorAll('.identity-row')).toHaveLength(18);
+    expect(page.querySelectorAll('.identity-row')).toHaveLength(19);
   });
 
   it('speaks French', async () => {

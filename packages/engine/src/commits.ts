@@ -76,6 +76,21 @@ export async function commitOf(root: string, batch: string): Promise<Committed> 
   return there?.trim() ? { commit } : { reason: 'not-pushed', commit };
 }
 
+/** The version that is tagged on the last commit, by its number, or nothing. */
+export async function versionOf(root: string): Promise<string | undefined> {
+  const tags = await git(root, 'tag', '--points-at', 'HEAD', '--sort=v:refname');
+  return tags
+    ?.split('\n')
+    .flatMap((tag) => /^v?(\d+\.\d+(?:\.\d+)*(?:[-+][\w.+-]+)?)$/i.exec(tag.trim())?.[1] ?? [])
+    .at(-1);
+}
+
+/** Whether a text says the number of a version, and not of another one that has it inside. A badge writes `-` twice. */
+export function saysVersion(text: string, version: string): boolean {
+  const words = version.replace(/[.+]/g, '\\$&').replaceAll('-', '--?');
+  return new RegExp(`(?<![\\d.])${words}(?![\\d+]|\\.\\d|--?(?:alpha|beta|rc|pre|dev)\\b)`, 'iu').test(text);
+}
+
 const tags = 'refs/tags/dummy-proof/batch-';
 
 /** Marks the commit of a batch, on this computer: it is what the person can return to. */

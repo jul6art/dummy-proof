@@ -2,7 +2,9 @@ import { type Document, isMap, isSeq, parseDocument, stringify } from 'yaml';
 import { EngineError } from './errors.ts';
 import { type Expected, wrongIn } from './expected.ts';
 import { read, write } from './files.ts';
-import type { Project } from './project.ts';
+import type { IdentityField } from './identity.ts';
+import { ownIn } from './online.ts';
+import { type Project, readSheet } from './project.ts';
 import { checkName } from './state.ts';
 
 /** A box as a pack writes it. */
@@ -12,6 +14,8 @@ export interface BoxTemplate {
   /** Its text, in one language or in each: `{ en: …, fr: … }`. */
   label: string | Record<string, string>;
   expects: Expected;
+  /** The box is for the projects whose identity sheet says this, or that say nothing when it is what is usual. */
+  when?: Partial<Record<IdentityField, string>>;
 }
 
 export interface Box extends BoxTemplate {
@@ -111,7 +115,10 @@ export async function readChecklist({ root }: Project, place: Place): Promise<Ch
   if (typeof since !== 'string' || Number.isNaN(Date.parse(since))) {
     throw new EngineError('damaged', `A checklist says since when: ${path}`);
   }
-  return { boxes: checkTemplates(boxes, path) as Box[], since, document };
+  const [all, sheet] = [checkTemplates(boxes, path) as Box[], await readSheet(root)];
+  // What a box leaves to the project is read in its sheet each time: said otherwise, it needs another proof.
+  const own = all.map((box) => ({ ...box, expects: ownIn(box.expects, sheet, place, box.id) }));
+  return { boxes: own, since, document };
 }
 
 /** The box of a checklist, by its name. */

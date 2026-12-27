@@ -1,0 +1,393 @@
+import { createHash } from 'node:crypto';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  type Expected,
+  gateOf,
+  identityOf,
+  type Project,
+  packsOf,
+  pendingOf,
+  prove,
+  readPack,
+  showcaseOf,
+  toSign,
+  waitingIn,
+} from '@dummy-proof/engine';
+import { agree, fillIdentity, joinImage, removeJoined, signBox, valueFrom } from '@dummy-proof/engine/person';
+import { describe, expect, it } from 'vitest';
+import { file, folder, start, text } from './helpers/project.ts';
+import { agreeTo, git, repository, script } from './helpers/repository.ts';
+
+const stage = { stage: 0 };
+const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
+const signed = { type: 'signature', joined: true } as const;
+
+/** A PNG of one point, whose colour makes another image of it. */
+function image(mark = 0): Buffer {
+  const head = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489', 'hex');
+  return Buffer.concat([head, Buffer.from([mark]), Buffer.from('0000000049454e44ae426082', 'hex')]);
+}
+
+async function write(project: Project, path: string, content: string | Buffer): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), content);
+}
+
+/** Everything that the engine keeps, in one text. */
+async function kept(project: Project): Promise<string> {
+  const names = await readdir(file(project, ''), { recursive: true, withFileTypes: true });
+  const files = names.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+  return (await Promise.all(files.map((path) => readFile(path, 'latin1')))).join('\n');
+}
+
+const step = (is: 'files' | 'variables' | 'deployment' | 'site'): Expected => ({ type: 'step', is });
+
+describe('a step of the go-live', () => {
+  it('is for the person to sign as long as the project has nothing of its own for it', async () => {
+    const project = await repository({ one: step('site'), two: step('deployment') });
+    expect((await gateOf(project, stage)).boxes.map(({ expects }) => expects)).toEqual([
+      { type: 'signature' },
+      { type: 'signature' },
+    ]);
+    expect(await prove(project, stage, 'one')).toMatchObject({ passed: false, reason: 'not-signed' });
+    await signBox(project, stage, 'one', await toSign(project, stage, 'one'));
+    // The person said that they sign it: they are not asked for a command again.
+    await fillIdentity(project, { siteCheck: 'none' });
+    const [one] = (await gateOf(project, stage)).boxes;
+    expect(one).toMatchObject({ status: 'ticked', expects: { type: 'signature' } });
+    expect((await identityOf(project)).values.siteCheck).toBe('none');
+    // What the pack says of the box stays in the checklist, for the day when the project has something.
+    expect(await text(project, 'stages/0.yaml')).toContain('is: site');
+  });
+
+  it('is the command of the project, once the person has agreed that it runs', async () => {
+    const command = script("console.log('It answers')");
+    const project = await repository({ one: step('site') });
+    await signBox(project, stage, 'one', await toSign(project, stage, 'one'));
+    await fillIdentity(project, { siteCheck: command });
+    // Their signature was for want of a command.
+    expect((await gateOf(project, stage)).boxes[0]).toMatchObject({
+      status: 'empty',
+      expects: { type: 'command', command },
+    });
+    expect(await prove(project, stage, 'one')).toMatchObject({
+      passed: false,
+      reason: 'not-agreed',
+      command,
+    });
+    expect(await pendingOf(project)).toMatchObject([{ agreement: { box: 'one', command } }]);
+    const agreed = await agreeTo(project, command);
+    expect(await prove(agreed, stage, 'one')).toMatchObject({ passed: true, command, exitCode: 0 });
+  });
+
+  it('is the files that the project is deployed with, read by the person as they are', async () => {
+    const project = await repository({ one: step('files') });
+    await fillIdentity(project, { deploymentFiles: ['deploy/'] });
+    expect(await prove(project, stage, 'one')).toMatchObject({ reason: 'no-file', files: ['deploy/'] });
+    await write(project, 'deploy/site.conf', 'listen 443;\n');
+    await signBox(project, stage, 'one', await toSign(project, stage, 'one'));
+    expect((await gateOf(project, stage)).open).toBe(true);
+    await write(project, 'deploy/site.conf', 'listen 80;\n');
+    expect((await gateOf(project, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it('deploys once: another proof of the box starts nothing as long as this one holds', async () => {
+    const project = await repository({ one: step('deployment') });
+    // Out of the project, like a server.
+    const there = join(dirname(project.agreements ?? file(project, '')), `${Date.now()}.log`);
+    const command = script("fs.appendFileSync(process.argv[1], 'deployed\\n')", there);
+    await fillIdentity(project, { deployCommand: command });
+    const agreed = await agreeTo(project, command);
+    const times = async () => (await readFile(there, 'utf8')).split('\n').length - 1;
+    const first = await prove(agreed, stage, 'one');
+    expect(first.passed).toBe(true);
+    expect(await prove(agreed, stage, 'one')).toEqual(first);
+    expect(await times()).toBe(1);
+    // The code is another one: what is online is not it.
+    await write(project, 'code/new.ts', 'export {};\n');
+    expect((await gateOf(agreed, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
+    expect((await prove(agreed, stage, 'one')).passed).toBe(true);
+    expect(await times()).toBe(2);
+  });
+
+  it('is asked as a command, that the person reads, or as none', () => {
+    expect(valueFrom('deployCommand', 'npm run deploy')).toEqual(['npm', 'run', 'deploy']);
+    expect(valueFrom('deployCommand', 'none')).toBe('none');
+    expect(valueFrom('deploymentFiles', 'deploy/, compose.prod.yaml')).toEqual([
+      'deploy/',
+      'compose.prod.yaml',
+    ]);
+    expect(valueFrom('testCommand', 'none')).toEqual(['none']);
+    for (const path of ['.git/hooks', '../server', 'docs/'])
+      expect(() => valueFrom('deploymentFiles', path), path).toThrow();
+  });
+});
+
+describe('the environment variables', () => {
+  const secret = 'v4lue-that-stays-out';
+  const saying = (printed: string, code = 0) =>
+    script(`console.log(${JSON.stringify(printed)}); process.exitCode = ${code}`);
+  const read = async (command: string[]) => {
+    const project = await repository({ one: step('variables') });
+    await fillIdentity(project, { variablesCheck: command });
+    const agreed = await agreeTo(project, command);
+    return { project: agreed, proof: await prove(agreed, stage, 'one') };
+  };
+
+  it('are proven by a count, and nothing of what the program prints is kept', async () => {
+    // It says them all, the way a careless one would.
+    const command = script(
+      "for (const one of ['A', 'B', 'C']) console.log(one + '=' + ['v4lue', 'that', 'stays', 'out'].join('-')); console.log('3/3')",
+    );
+    const { project, proof } = await read(command);
+    expect(proof).toMatchObject({ passed: true, filled: { done: 3, of: 3 }, exitCode: 0 });
+    expect(proof).not.toHaveProperty('output');
+    expect((await gateOf(project, stage)).open).toBe(true);
+    expect(await kept(project)).not.toContain(secret);
+    const print = createHash('sha256');
+    for (const one of ['A', 'B', 'C']) print.update(`${one}=${secret}\n`);
+    expect(await kept(project)).not.toContain(print.update('3/3\n').digest('hex'));
+  });
+
+  it.each<[string, string[], object]>([
+    ['some are missing', saying('11/12'), { reason: 'not-filled', filled: { done: 11, of: 12 } }],
+    ['some are missing, and it says no', saying('2 / 3', 1), { reason: 'not-filled' }],
+    ['all are there, and it says no', saying('3/3', 1), { reason: 'exit-code' }],
+    ['it says nothing', saying('All is well'), { reason: 'no-count' }],
+    ['it counts none', saying('0/0'), { reason: 'no-count' }],
+    ['it has more than all of them', saying('4/3'), { reason: 'no-count' }],
+    ['it says a date', saying('On 12/12 at noon'), { reason: 'no-count' }],
+    ['it says one more, later', saying('1/3\n3/3'), { passed: true, filled: { done: 3, of: 3 } }],
+  ])('%s', async (_, command, proof) => {
+    expect((await read(command)).proof).toMatchObject(proof);
+  });
+});
+
+describe('an image that the person joins', () => {
+  it('is what they sign, and the box waits for one', async () => {
+    const project = await repository({ one: signed });
+    expect(await pendingOf(project)).toMatchObject([{ signature: { box: 'one' } }]);
+    await expect(signBox(project, stage, 'one', await toSign(project, stage, 'one'))).rejects.toMatchObject({
+      code: 'too-soon',
+    });
+    const path = await joinImage(project, stage, 'one', image());
+    expect(path).toMatch(/^\.dummy-proof\/joined\/stages\/0\/one\/[0-9a-f]{16}\.png$/);
+    // The same one twice is one.
+    expect(await joinImage(project, stage, 'one', image())).toBe(path);
+    expect((await signBox(project, stage, 'one', await toSign(project, stage, 'one'))).passed).toBe(true);
+    expect((await gateOf(project, stage)).open).toBe(true);
+    // One more: they have not signed with it.
+    const other = await joinImage(project, stage, 'one', image(1));
+    expect((await gateOf(project, stage)).open).toBe(false);
+    await removeJoined(project, stage, 'one', other);
+    expect((await gateOf(project, stage)).open).toBe(true);
+  });
+
+  it('is an image, for a box that waits for one, and nothing else goes with it', async () => {
+    const project = await repository({ one: signed, two: { type: 'signature' } });
+    await expect(joinImage(project, stage, 'one', Buffer.from('<svg/>'))).rejects.toMatchObject({
+      code: 'damaged',
+    });
+    await expect(joinImage(project, stage, 'two', image())).rejects.toMatchObject({ code: 'unproven' });
+    for (const path of ['ready.md', '.dummy-proof/joined/stages/0/one/../../../../../ready.md'])
+      await expect(removeJoined(project, stage, 'one', path)).rejects.toMatchObject({ code: 'unknown' });
+    for (let i = 0; i < 10; i++) await joinImage(project, stage, 'one', image(i));
+    await expect(joinImage(project, stage, 'one', image(10))).rejects.toMatchObject({ code: 'damaged' });
+  });
+});
+
+describe('the version', () => {
+  const commit = (project: Project) => {
+    git(project, 'add', '-A');
+    git(project, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'All of it');
+  };
+
+  it('is a tag on the last commit, with all of the project in it', async () => {
+    const project = await repository({ one: { type: 'version' } });
+    const reason = async () => (await prove(project, stage, 'one')).reason;
+    commit(project);
+    expect(await reason()).toBe('no-version');
+    git(project, 'tag', 'first');
+    expect(await reason()).toBe('no-version');
+    git(project, 'tag', 'v1.2.0');
+    expect(await prove(project, stage, 'one')).toMatchObject({ passed: true, version: '1.2.0' });
+    await write(project, 'code/more.ts', 'export {};\n');
+    expect((await gateOf(project, stage)).open).toBe(false);
+    expect(await prove(project, stage, 'one')).toMatchObject({
+      reason: 'not-committed',
+      files: ['code/more.ts'],
+    });
+    commit(project);
+    // The tag stayed on the commit before.
+    expect(await reason()).toBe('no-version');
+  });
+
+  it('is the one that a document says, and the box is empty again when the tag changes', async () => {
+    const project = await repository({ one: { type: 'file', path: 'README.md', version: 'tagged' } });
+    await write(project, 'README.md', '![version](https://img.example/badge/version-1.2.0-blue)\n');
+    commit(project);
+    expect((await prove(project, stage, 'one')).reason).toBe('no-version');
+    git(project, 'tag', 'v1.2.0');
+    expect(await prove(project, stage, 'one')).toMatchObject({ passed: true, version: '1.2.0' });
+    expect((await gateOf(project, stage)).open).toBe(true);
+    git(project, 'tag', '-d', 'v1.2.0');
+    expect((await gateOf(project, stage)).boxes[0]).toMatchObject({ status: 'empty', stale: true });
+    git(project, 'tag', 'v1.3.0');
+    expect(await prove(project, stage, 'one')).toMatchObject({ reason: 'other-version', version: '1.3.0' });
+  });
+
+  it.each([
+    ['1.2.0', 'Version 1.2.0', true],
+    ['1.2.0', '## [1.2.0] - 2027-01-01', true],
+    ['1.2.0', 'It is 1.2.0.', true],
+    ['1.2.0', 'version-11.2.0-blue', false],
+    ['1.2.0', 'Version 1.2.01', false],
+    ['1.2.0', 'Version 1.2.0.4', false],
+    ['1.2.0', 'Version 1.2.0-beta.1', false],
+    ['1.2.0-beta.1', 'badge/version-1.2.0--beta.1-blue', true],
+    ['1.2', 'Version 1.2.4', false],
+  ])('%s in "%s": %s', async (version, words, isThere) => {
+    const project = await repository({ one: { type: 'file', path: 'README.md', version: 'tagged' } });
+    await write(project, 'README.md', `${words}\n`);
+    commit(project);
+    git(project, 'tag', `v${version}`);
+    expect((await prove(project, stage, 'one')).passed).toBe(isThere);
+  });
+});
+
+describe('the images of the card', () => {
+  const card: Expected = { type: 'file', path: 'docs/showcase.md', images: 'seen' };
+  const captures = '.dummy-proof/batches/base/captures';
+  /** What the person said of the images of a batch. */
+  const saw = (project: Project, images: Record<string, Buffer>, remarks: object = {}) =>
+    appendFile(
+      file(project, 'person.jsonl'),
+      `${JSON.stringify({
+        at: new Date().toISOString(),
+        by: 'the person',
+        act: 'look',
+        place: { batch: 'base' },
+        images: Object.fromEntries(
+          Object.entries(images).map(([path, one]) => [path, createHash('sha256').update(one).digest('hex')]),
+        ),
+        remarks,
+      })}\n`,
+    );
+  const reason = async (project: Project) => (await prove(project, stage, 'one')).reason;
+
+  it('are the ones that the person saw, as they saw them', async () => {
+    const project = await repository({ one: card });
+    await write(project, `${captures}/day.png`, image());
+    await saw(project, { [`${captures}/day.png`]: image() });
+    await write(project, 'docs/showcase.md', '# Clinic\n');
+    expect(await reason(project)).toBe('no-image');
+    await write(project, 'docs/showcase.md', `# Clinic\n\n![The day](../${captures}/day.png "The day")\n`);
+    expect((await prove(project, stage, 'one')).passed).toBe(true);
+    expect((await gateOf(project, stage)).open).toBe(true);
+    // Taken again, nobody has seen it.
+    await write(project, `${captures}/day.png`, image(1));
+    expect((await gateOf(project, stage)).open).toBe(false);
+    expect(await prove(project, stage, 'one')).toMatchObject({
+      reason: 'not-seen-image',
+      files: [`${captures}/day.png`],
+    });
+    // A copy of one they saw is that one, wherever it is.
+    await write(project, 'docs/a day.png', image());
+    await write(project, 'docs/showcase.md', '<img alt="The day" src="a%20day.png">\n');
+    expect((await prove(project, stage, 'one')).passed).toBe(true);
+  });
+
+  it('are not the ones they found wrong, nor what is out of the project', async () => {
+    const project = await repository({ one: card });
+    await write(project, `${captures}/day.png`, image());
+    await saw(project, { [`${captures}/day.png`]: image() }, { day: 'The hours are cut' });
+    await saw(project, { other: image(3) });
+    await write(project, 'docs/showcase.md', `![](../${captures}/day.png)\n`);
+    expect(await reason(project)).toBe('not-seen-image');
+    for (const link of ['../../day.png', '/etc/hosts', 'none.png', '../ready.md']) {
+      await write(project, 'docs/showcase.md', `![](${link})\n`);
+      expect(await reason(project), link).toBe('no-image');
+    }
+  });
+
+  it('are shown with the card, with what it says of the project', async () => {
+    const project = await repository({ one: card });
+    expect(await showcaseOf(project)).toBeUndefined();
+    await write(project, `${captures}/day.png`, image());
+    const text = `# Clinic **bookings**
+
+<!-- One sentence. -->
+
+Patients book \`online\`; the clinic sees its day.
+
+## What it does
+
+- Book a slot
+- See the day
+
+![](../${captures}/day.png) ![](../${captures}/day.png) ![](none.png) ![](../../out.png)
+`;
+    await write(project, 'docs/showcase.md', text);
+    const said = {
+      title: 'Clinic bookings',
+      lead: 'Patients book online; the clinic sees its day.',
+      features: 2,
+      images: [{ path: `${captures}/day.png`, print: expect.stringMatching(/^\w{64}$/) }],
+    };
+    expect(await showcaseOf(project)).toEqual(said);
+    git(project, 'add', '-A');
+    git(project, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'All of it');
+    git(project, 'tag', 'v1.0.0');
+    expect(await showcaseOf(project)).toEqual({ ...said, version: '1.0.0' });
+    await write(project, 'docs/showcase.md', 'Nothing of the form\n');
+    expect(await showcaseOf(project)).toMatchObject({ title: '', lead: 'Nothing of the form', features: 0 });
+  });
+
+  it('are none in a product that has no screen', async () => {
+    const project = await repository({ one: card });
+    await write(project, 'docs/showcase.md', '![build](https://img.example/badge/build-green)\n');
+    expect((await prove(project, stage, 'one')).passed).toBe(true);
+  });
+});
+
+describe('the last two stages of the neutral pack', () => {
+  const sources = { core, packs: '' };
+
+  it('are one box to sign for a project that does not go online', async () => {
+    const project = await start();
+    const ids = async () => (await packsOf(project, sources)).stages[6]?.map(({ id }) => id);
+    const online = ['workarounds', 'server', 'variables', 'deployment', 'domain', 'after-deployment'];
+    // Said by nobody, it does.
+    expect(await ids()).toEqual(online);
+    await fillIdentity(project, { goesOnline: 'no' });
+    expect(await ids()).toEqual(['nothing-online']);
+    await fillIdentity(project, { goesOnline: 'yes' });
+    expect(await ids()).toEqual(online);
+  });
+
+  it('have what the project runs shown to the person before it runs for the first time', async () => {
+    const project = await repository({ one: step('deployment') });
+    const command = script("console.log('deployed')");
+    await fillIdentity(project, { deployCommand: command });
+    const waiting = await waitingIn(project, sources);
+    expect(waiting?.commands).toEqual([command]);
+    const own = { ...project, agreements: join(await folder(), 'agreements.json') };
+    expect((await prove(own, stage, 'one')).reason).toBe('not-agreed');
+    expect(await agree(own, sources, waiting?.print ?? '')).toBe(true);
+    expect((await prove(own, stage, 'one')).passed).toBe(true);
+  });
+
+  it('refuse a box for a project that cannot be', async () => {
+    const pack = dirname(file(await start(), ''));
+    const about = 'format: 1\nname: trial\nversion: "1.0"\nlanguages: [en]\ndescription: { en: A trial }\n';
+    await writeFile(join(pack, 'pack.yaml'), about);
+    await mkdir(join(pack, 'stages'));
+    for (const when of ['{ goesOnline: maybe }', '{ weather: fine }', '{}', 'yes']) {
+      const one = `boxes:\n  - { id: a, label: { en: A }, expects: { type: signature }, when: ${when} }\n`;
+      await writeFile(join(pack, 'stages/6.yaml'), one);
+      await expect(readPack(pack), when).rejects.toMatchObject({ code: 'damaged' });
+    }
+  });
+});

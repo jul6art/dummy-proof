@@ -207,6 +207,22 @@ export interface ToSign extends ToRead {
   isToSign: boolean;
   /** Among its files, the ones that are images, by their paths. */
   images: Record<string, ImageAddress>;
+  /** The images that its documents show: they are read with them. */
+  shown?: { path: string; image: ImageAddress }[];
+  /** They join the images themselves, one at least. */
+  isToJoin?: true;
+}
+
+/** The card of the project, before it is on a page of somebody. */
+export interface ShowcaseSeen {
+  title: string;
+  lead: string;
+  /** How many things a person does with the product. */
+  features: number;
+  version?: string;
+  images: { path: string; image: ImageAddress }[];
+  /** The box that asks them to read it, at the last stage. */
+  box?: { place: Place; box: string; isToSign: boolean };
 }
 
 /** The delivery record: what goes in it, whether it is made, and what the person can do now. */
@@ -409,6 +425,11 @@ export interface Bridge {
   returnTo(path: string, batch: string, undone: string[]): Promise<Outcome>;
   /** Signs a box for the files they had in front of them. `print`: their mark. */
   signBox(path: string, place: Place, box: string, print: string): Promise<Outcome>;
+  /** Opens the picker of the system, for an image of what they saw. Nothing comes back when they close it. */
+  joinImage(path: string, place: Place, box: string): Promise<Outcome | undefined>;
+  removeJoined(path: string, place: Place, box: string, image: string): Promise<Outcome>;
+  /** The card of the project. Nothing before it is written. */
+  showcase(path: string): Promise<ShowcaseSeen | undefined>;
   /** What the identity sheet says the agent reads out of the project, and what the person opened of it here. */
   readings(path: string): Promise<Reading[]>;
   /** Opens the picker of the system, for what the agent can read. Nothing comes back when they close it. */

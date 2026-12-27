@@ -502,23 +502,24 @@ describe('a batch that is opened again', () => {
     expect(await amendmentsOf(project)).toMatchObject([{ path: other }]);
   });
 
-  it('brings the project back to its development, when a stage after it had started', async () => {
+  it.each([5, 7])('brings the project back to its development, from the stage %i', async (stage) => {
     const project = await developed('base', 'slots', 'booking', 'notes');
     await prove(project, { stage: 4 }, 'batches');
     await sign(project, (await gateOf(project, { stage: 4 })).print);
-    await at(project, 5);
-    await put(
-      project,
-      'stages/5.yaml',
-      (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 5'),
-    );
-    expect(await prove(project, { stage: 5 }, 'ready')).toMatchObject({ passed: true });
+    await at(project, stage);
+    const later = (await text(project, 'stages/0.yaml')).replace('stage: 0', `stage: ${stage}`);
+    await put(project, `stages/${stage}.yaml`, later);
+    await put(project, 'state.json', (await text(project, 'state.json')).replace('"signed"', '"open"'));
+    expect(await prove(project, { stage }, 'ready')).toMatchObject({ passed: true });
+    // At the last one, the project is delivered.
+    await rm(join(project.root, '.dummy-proof/proofs/raw/reference.json'));
+    if (stage === 7) await sign(project, (await gateOf(project, { stage })).print);
     await write(project, change, said({ Reopens: '`notes`' }));
     expect(await amendmentsOf(project)).toMatchObject([{ goesBack: true, unnamed: [] }]);
     await accept(project);
     // What was proven on the way spoke of another product.
-    for (const stage of [4, 5])
-      expect(await text(project, `stages/${stage}.yaml`)).not.toMatch(/ticked|proof:/);
+    for (const one of [4, stage])
+      expect(await text(project, `stages/${one}.yaml`)).not.toMatch(/ticked|proof:/);
     expect(await readState(project)).toMatchObject({ stage: 4, status: 'open' });
     const gate = await gateOf(project, { stage: 4 });
     expect(gate).toMatchObject({ open: false, strays: [] });

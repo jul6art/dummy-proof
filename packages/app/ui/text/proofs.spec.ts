@@ -342,6 +342,12 @@ describe('the line under a box', () => {
       'fewer-tests': true,
       'skipped-tests': true,
       'not-printed': true,
+      'no-count': true,
+      'not-filled': true,
+      'no-version': true,
+      'other-version': true,
+      'no-image': true,
+      'not-seen-image': true,
       'no-file': true,
       'empty-file': true,
       'not-in-file': true,
@@ -392,6 +398,82 @@ describe('the line under a box', () => {
       for (const text of texts) expect(text).toMatch(/^[^{}]{8,}$/);
       expect(new Set(texts).size).toBe(texts.length);
     }
+  });
+
+  it.each<[string, Partial<BoxSeen>, string]>([
+    [
+      'a command that counts',
+      { expects: { type: 'filled', command: ['bin/env', 'count'] } },
+      'waiting for the count of what is filled in: bin/env count',
+    ],
+    [
+      'what it counted',
+      {
+        status: 'ticked',
+        last: proof({ expected: { type: 'filled', command: ['a'] }, filled: { done: 12, of: 12 } }),
+      },
+      '12 of 12 filled in · 4 min ago',
+    ],
+    [
+      'what is left to fill in',
+      {
+        expects: { type: 'filled', command: ['a'] },
+        last: proof({ reason: 'not-filled', filled: { done: 11, of: 12 } }),
+      },
+      '11 of 12 filled in · 4 min ago',
+    ],
+    [
+      'a command that has nothing to print',
+      { status: 'ticked', last: proof({ expected: { type: 'command', command: ['a'], once: true } }) },
+      'the command ended well · 4 min ago',
+    ],
+    [
+      'one that has',
+      { status: 'ticked', last: proof({ expected: { type: 'command', command: ['a'], prints: 'ok' } }) },
+      'the command printed what was expected · 4 min ago',
+    ],
+    [
+      'an image to join',
+      { expects: { type: 'signature', joined: true } },
+      'waiting for an image that you join, and your signature',
+    ],
+    [
+      'the image that was joined',
+      {
+        status: 'ticked',
+        last: proof({ expected: { type: 'signature', joined: true, of: ['a'] }, tree: print }),
+      },
+      'signed by you, with your image · 4 min ago',
+    ],
+    ['a tag', { expects: { type: 'version' } }, 'waiting for the tag of a version on the last commit'],
+    [
+      'the version that is tagged',
+      { status: 'ticked', last: proof({ expected: { type: 'version' }, version: '1.2.0' }) },
+      'version 1.2.0 · 4 min ago',
+    ],
+    [
+      'a file that says it',
+      {
+        status: 'ticked',
+        last: proof({ expected: { type: 'file', path: 'README.md', version: 'tagged' }, version: '1.2.0' }),
+      },
+      'README.md says 1.2.0 · 4 min ago',
+    ],
+    [
+      'a file that says another one',
+      {
+        expects: { type: 'file', path: 'README.md', version: 'tagged' },
+        last: proof({ reason: 'other-version', files: ['README.md'], version: '1.2.0' }),
+      },
+      'README.md does not say 1.2.0, the version that is tagged · 4 min ago',
+    ],
+    [
+      'the images of the card',
+      { expects: { type: 'file', path: 'docs/showcase.md', images: 'seen' } },
+      'waiting for docs/showcase.md, with images that you saw',
+    ],
+  ])('says how the project goes online and is shown: %s', async (_name, more, text) => {
+    expect(summaryOf(box(more), now, await translator()).text).toBe(text);
   });
 
   it('tells the time the way the person reads it', async () => {

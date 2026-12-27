@@ -68,13 +68,23 @@ function expectedText(expects: Expected, t: Translator): string {
         : t.text('expects.tests');
     case 'command':
       return t.text('expects.command', { command: commandLine(expects.command) });
+    case 'filled':
+      return t.text('expects.filled', { command: commandLine(expects.command) });
+    case 'version':
+      return t.text('expects.version');
     case 'score':
       return t.text('expects.score', { atLeast: expects.atLeast, file: expects.file });
     case 'file':
-      return t.text(expects.during ? 'expects.file.during' : 'expects.file', { path: expects.path });
+      if (expects.during) return t.text('expects.file.during', { path: expects.path });
+      if (expects.version) return t.text('expects.file.version', { path: expects.path });
+      return t.text(expects.images ? 'expects.file.images' : 'expects.file', { path: expects.path });
     case 'capture':
       return t.text('expects.images');
+    // It comes here as what the project has for it, or as a signature.
+    case 'step':
+      return t.text('expects.signature');
     case 'signature':
+      if (expects.joined) return t.text('expects.signature.joined');
       return expects.of?.length
         ? t.text('expects.signature.of', { files: expects.of.join(', ') })
         : t.text('expects.signature');
@@ -136,16 +146,25 @@ function provenText(proof: Proof, t: Translator): string {
     commit = '',
     tree,
     fields,
+    filled = { done: 0, of: 0 },
+    version = '',
   } = proof;
   switch (expected.type) {
     case 'tests':
       return suiteOf(proof, t);
     case 'command':
-      return t.text('proof.printed');
+      return t.text(expected.prints === undefined ? 'proof.command' : 'proof.printed');
+    case 'filled':
+      return t.text('proof.filled', filled);
+    case 'version':
+      return t.text('proof.version', { version });
     case 'score':
       return t.text('proof.score', { score: score ?? 0, atLeast: expected.atLeast });
     case 'file':
-      return t.text('proof.file', { path: files?.join(', ') ?? expected.path });
+      if (version) return t.text('proof.file.version', { path: expected.path, version });
+      return t.text(expected.images ? 'proof.file.images' : 'proof.file', {
+        path: files?.join(', ') ?? expected.path,
+      });
     case 'capture':
       return imagesOf(expected.images.length, t);
     case 'mockups':
@@ -174,7 +193,10 @@ function provenText(proof: Proof, t: Translator): string {
         ? t.text('proof.acceptance.green', { tests, red: t.time(redAt, at), green: t.time(at) })
         : t.text('proof.acceptance.green.only', { tests, green: t.time(at) });
     }
+    case 'step':
+      return t.text('proof.signed');
     case 'signature':
+      if (expected.joined) return t.text('proof.signed.joined');
       return t.text(tree ? 'proof.signed' : 'proof.nothing-drawn');
     case 'identity':
       if (fields?.length === 0) return t.text('proof.nothing-drawn');
@@ -231,6 +253,8 @@ const plain = {
   'unreadable-report': 'reason.unreadable-report',
   'no-test': 'reason.no-test',
   'not-printed': 'reason.not-printed',
+  'no-count': 'reason.no-count',
+  'no-version': 'reason.no-version',
   'no-ruling': 'reason.no-ruling',
   'not-planned': 'reason.not-planned',
   'no-license': 'reason.no-license',
@@ -250,6 +274,8 @@ const ofFiles = {
   'no-number': 'reason.no-number',
   'not-an-image': 'reason.not-an-image',
   'wrong-size': 'reason.wrong-size',
+  'no-image': 'reason.no-image',
+  'not-seen-image': 'reason.not-seen-image',
   'not-committed': 'reason.not-committed',
 } as const satisfies Partial<Record<Reason, TextKey>>;
 
@@ -297,6 +323,10 @@ function refusedText(proof: Proof, t: Translator): string {
       });
     case 'exit-code':
       return t.text('reason.exit-code', { code: exitCode ?? '?' });
+    case 'not-filled':
+      return t.text('reason.not-filled', proof.filled ?? { done: 0, of: 0 });
+    case 'other-version':
+      return t.text('reason.other-version', { files: files.join(', '), version: proof.version ?? '' });
     case 'no-section':
       return t.text('reason.no-section', {
         files: files.join(', '),
@@ -365,6 +395,8 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'no-number':
     case 'not-an-image':
     case 'wrong-size':
+    case 'no-image':
+    case 'not-seen-image':
       return t.text(ofFiles[reason], { files: files.join(', ') });
     default:
       return t.text(plain[reason]);

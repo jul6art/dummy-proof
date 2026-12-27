@@ -8,3 +8,6 @@ files:
   # A decision that changes, from the breakdown on: a new record, that names the one it replaces and the batches it moves.
   - path: docs/adr/NNNN-change.md
     from: { en: documents/change.en.md, fr: documents/change.fr.md }
+  # The card of the project, at the last stage.
+  - path: docs/showcase.md
+    from: { en: documents/showcase.en.md, fr: documents/showcase.fr.md }

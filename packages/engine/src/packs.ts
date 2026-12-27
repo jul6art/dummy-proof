@@ -7,6 +7,7 @@ import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { read } from './files.ts';
+import { fieldTakes, type IdentityField, isField, usualIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { checkName } from './state.ts';
 import { filesAt, printOf, treeOf } from './tree.ts';
@@ -91,7 +92,14 @@ export async function readPack(asked: string): Promise<Pack> {
     if (!data) return [];
     const boxes = instantiate(data.boxes as BoxTemplate[], `${path} of the pack ${name}`);
     for (const { id, label } of boxes) checkTexts(label, `the box ${id}`);
-    return boxes.map(({ status: _, ...box }) => box);
+    return boxes.map(({ status: _, ...box }, i) => {
+      const { when } = (data.boxes as BoxTemplate[])[i] ?? {};
+      if (when === undefined) return box;
+      const said = Object.entries(Object(when) as object);
+      if (said.length === 0 || !said.every(([name, value]) => isField(name) && fieldTakes(name, value)))
+        throw damaged(`In the pack ${name}, the box ${box.id} is for a project that cannot be`);
+      return { ...box, when };
+    });
   };
   const templatesOf = (kept: unknown = [], where: string): Promise<KitTemplate[]> => {
     if (!Array.isArray(kept)) throw damaged(`In the pack ${name}, ${where} has files`);
@@ -142,6 +150,7 @@ const holdsAll = (now: unknown[] = [], before: unknown[] = []) =>
 
 /** Whether a proof asks for at least all that another one asked for. Two kinds are not compared. */
 function isAsStrong(before: Expected, now: Expected): boolean {
+  if (isDeepStrictEqual(before, now)) return true;
   if (before.type === 'tests' && now.type === 'tests') {
     // What was left to the identity sheet can be said. A floor that is a number only goes up.
     const same = (['command', 'report'] as const).every(
@@ -178,6 +187,8 @@ function isAsStrong(before: Expected, now: Expected): boolean {
       before.path === now.path &&
       (!before.contains || before.contains === now.contains) &&
       (!before.during || before.during === now.during) &&
+      (!before.version || before.version === now.version) &&
+      (!before.images || before.images === now.images) &&
       holdsAll(now.sections, before.sections)
     );
   }
@@ -197,7 +208,15 @@ function isAsStrong(before: Expected, now: Expected): boolean {
     before.type === 'license'
   )
     return before.type === now.type;
-  return before.type === 'signature' && now.type === 'signature' && holdsAll(now.of, before.of);
+  // What was left to each project, a pack can do for all of its own.
+  if (before.type === 'step') return now.type === 'command';
+  if (before.type === 'version') return now.type === 'version';
+  return (
+    before.type === 'signature' &&
+    now.type === 'signature' &&
+    (!before.joined || !!now.joined) &&
+    holdsAll(now.of, before.of)
+  );
 }
 
 /** Without a list, a proof covers the whole project. */
@@ -218,8 +237,11 @@ function add(before: BoxTemplate[], boxes: BoxTemplate[], pack: string): BoxTemp
     const at = all.findIndex(({ id }) => id === box.id);
     const known = all[at];
     if (!known) all.push(box);
-    else if (isAsStrong(known.expects, box.expects)) all[at] = { ...box, label: known.label };
-    else
+    else if (isAsStrong(known.expects, box.expects)) {
+      // Which projects it is for stays what it was: for fewer of them, it would ask for less.
+      const { when: _, ...rest } = box;
+      all[at] = { ...rest, label: known.label, ...(known.when ? { when: known.when } : {}) };
+    } else
       throw new EngineError(
         'weaker',
         `The pack ${pack} asks for less than what is there in the box ${box.id}`,
@@ -267,7 +289,8 @@ export interface Packs extends Checklists {
 
 /** The checklists of a project: the neutral pack, the ones its identity sheet names, then the one it carries. */
 export async function packsOf(project: Project, { core, packs: kept }: PackSources): Promise<Packs> {
-  const { packs: named, gates } = await readSheet(project.root);
+  const sheet = await readSheet(project.root);
+  const { packs: named, gates } = sheet;
   const names = Array.isArray(named)
     ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
     : [];
@@ -286,7 +309,15 @@ export async function packsOf(project: Project, { core, packs: kept }: PackSourc
   const isTaken = own !== undefined && own.print === (await agreementOf(project)).pack;
   if (isTaken) packs.push(own);
   const wanted = Array.isArray(gates) ? gates.map((gate) => checkName(gate)) : [];
-  return { ...compose(packs, wanted), packs, ...(own && !isTaken ? { waiting: own } : {}) };
+  const { stages, batch } = compose(packs, wanted);
+  const isFor = ({ when = {} }: BoxTemplate) =>
+    Object.entries(when).every(([name, value]) => usualIn(sheet, name as IdentityField) === value);
+  return {
+    stages: stages.map((boxes) => boxes.filter(isFor)),
+    batch: batch.filter(isFor),
+    packs,
+    ...(own && !isTaken ? { waiting: own } : {}),
+  };
 }
 
 /** What a project would have run on this machine, and the pack it carries, for as long as the person has not agreed. */

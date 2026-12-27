@@ -47,8 +47,8 @@ const deny = (reason: string) => ({
   },
 });
 
-/** The skills that lead a stage, in the order of the stages. */
-const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch'];
+/** The skills that lead a stage, in the order of the stages. The delivery record is made by the app, and signed. */
+const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch', '', 'go-live', 'showcase'];
 
 /** Its permission is not asked again. The rules of the person that refuse it, or ask for it, still hold. */
 const allow = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } };

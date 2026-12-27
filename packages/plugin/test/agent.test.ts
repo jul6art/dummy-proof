@@ -1,5 +1,6 @@
 // The plugin in the hands of an agent, without the app: the fake one, which loads it as the real one does.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   access,
   appendFile,
@@ -17,6 +18,7 @@ import { join, relative } from 'node:path';
 import {
   ask,
   connectionsOf,
+  fieldsOfOnline,
   fieldsOfStack,
   fieldsToAsk,
   gateOf,
@@ -1457,6 +1459,114 @@ it('has a skill for a change of decision, whose record the engine reads', async 
   expect(ready).toContain(`- their word on a change of decision: ${change}`);
 });
 
+it('has a skill for the go-live, that asks once for what the project has of its own', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/go-live/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'go-live' });
+  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  for (const { id } of stages[6] ?? []) expect(text, id).toContain(`\`${id}\``);
+  for (const name of fieldsOfOnline) expect(text, name).toContain(`- \`${name}\`: `);
+  const project = await start(box('variables', { type: 'step', is: 'variables' }));
+  const { root } = project;
+  await goTo(project, 6);
+  const online = async () => {
+    const [state] = await play(root, [{ call: 'state' }]);
+    return read(state).value.online;
+  };
+  expect(await online()).toEqual({ values: {}, missing: [...fieldsOfOnline] });
+  const asked = { ...question, options: ['node count.mjs', 'none'], recommended: 'none' };
+  const [welcome, told, tools] = await play(root, [
+    { event: 'SessionStart', with: { source: 'startup' } },
+    { call: 'ask', input: { questions: [{ ...asked, field: 'variablesCheck' }] } },
+    { tools: true },
+  ]);
+  expect(welcome).toContain('"dummy-proof:go-live" leads this stage');
+  expect(read(told).isError).toBeFalsy();
+  for (const tool of ['state', 'ask']) expect(tools).toContain(`"name":"${tool}"`);
+  await appendFile(
+    join(root, '.dummy-proof/project.yaml'),
+    'online: { variables: none, check: [node, a.mjs] }\n',
+  );
+  expect(await online()).toEqual({
+    values: { variablesCheck: 'none', siteCheck: ['node', 'a.mjs'] },
+    missing: ['deploymentFiles', 'deployCommand'],
+  });
+  await appendFile(join(root, '.dummy-proof/project.yaml'), 'goesOnline: "no"\n');
+  expect(await online()).toEqual({ goesOnline: 'no' });
+});
+
+it('counts the variables without a word of what the project prints, for the agent too', async () => {
+  const command = [
+    process.execPath,
+    '-e',
+    "console.log('KEY=' + 'v4lue-' + 'that-stays-out'); console.log('1/2')",
+  ];
+  const project = await start(box('variables', { type: 'step', is: 'variables' }));
+  const { root } = project;
+  await appendFile(
+    join(root, '.dummy-proof/project.yaml'),
+    `online: { variables: ${JSON.stringify(command)} }\n`,
+  );
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const [proof = '', state = ''] = await play(
+    root,
+    [{ call: 'prove', input: { box: 'variables' } }, { call: 'state' }],
+    { env: await agreeTo(project, command) },
+  );
+  const said = { proof: { reason: 'not-filled', filled: { done: 1, of: 2 } } };
+  expect(read(proof).value).toMatchObject(said);
+  expect(`${proof}${state}`).not.toContain('v4lue-that-stays-out');
+});
+
+it('has a skill for the showcase, that knows the version and the images that the person saw', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/showcase/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'showcase' });
+  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  for (const { id } of stages[7] ?? []) expect(text, id).toContain(`\`${id}\``);
+  const project = await start(box('tag', { type: 'version' }));
+  const { root } = project;
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.org', ...args], { cwd: root });
+  git('init', '-q');
+  await goTo(project, 7);
+  const png = Buffer.concat([
+    Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001080600000000000000', 'hex'),
+    Buffer.from('0000000049454e44ae426082', 'hex'),
+  ]);
+  const day = '.dummy-proof/batches/base/captures/day-desktop.png';
+  await mkdir(join(root, '.dummy-proof/batches/base/captures'), { recursive: true });
+  await writeFile(join(root, day), png);
+  await writeFile(join(root, '.dummy-proof/batches/base/captures/other.png'), Buffer.from('another one'));
+  const images = { [day]: createHash('sha256').update(png).digest('hex') };
+  const look = { at: new Date().toISOString(), by: 'the person', act: 'look', images, remarks: {} };
+  await appendFile(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify(look)}\n`);
+  await appendFile(
+    join(root, '.dummy-proof/project.yaml'),
+    'commit: "chore: the version"\npush: never\ntag: never\n',
+  );
+  git('add', '-A');
+  git('commit', '-qm', 'All');
+  const [welcome, before] = await play(root, [
+    { event: 'SessionStart', with: { source: 'startup' } },
+    { call: 'state' },
+  ]);
+  expect(welcome).toContain('"dummy-proof:showcase" leads this stage');
+  expect(read(before).value.showcase).toEqual({
+    version: null,
+    images: [day],
+    commit: 'chore: the version',
+    push: 'never',
+    tag: 'never',
+  });
+  git('tag', 'v1.0.0');
+  const [form] = await play(root, [{ call: 'template', input: { path: 'docs/showcase.md' } }], {
+    env: packs,
+  });
+  expect(read(form).value.text).toContain('## What it does');
+  const [after, proof] = await play(root, [{ call: 'state' }, { call: 'prove', input: { box: 'tag' } }]);
+  expect(read(after).value.showcase).toMatchObject({ version: '1.0.0' });
+  expect(read(proof).value).toMatchObject({ passed: true, proof: { version: '1.0.0' } });
+});
+
 it('has a skill for the kickoff, that speaks of fields and tools that exist', async () => {
   const text = await readFile(join(pluginFolder, 'skills/kickoff/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'kickoff' });
@@ -1468,7 +1578,9 @@ it('has a skill for the kickoff, that speaks of fields and tools that exist', as
     [...(line.split(':')[0]?.matchAll(/`(\w+)`/g) ?? [])].map(([, name]) => String(name)),
   );
   // The app has the agent begin for these ones: it asks for no other.
-  expect(named.sort()).toEqual([...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote'].sort());
+  expect(named.sort()).toEqual(
+    [...fieldsToAsk, 'documents', 'reads', 'url', 'domain', 'remote', 'goesOnline'].sort(),
+  );
   const [tools = ''] = await play(project.root, [{ tools: true }]);
   for (const tool of ['state', 'ask', 'prove', 'kit', 'kit_propose']) {
     expect(text).toContain(`\`${tool}\``);

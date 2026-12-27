@@ -19,6 +19,7 @@ import { summaryOf } from '../text/proofs';
 import { T, Translator } from '../text/translator';
 import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
+import { ShowcaseCard } from './showcase-card';
 import { Workbench } from './workbench';
 
 /** The boxes of the delivery record have a page of their own: what they are about is not read as a list of files. */
@@ -29,7 +30,7 @@ const isOfRecord = (expects: Expected): boolean =>
 /** The eight stages, and the gate of one of them: each box with its proof, and the signature that goes on. */
 @Component({
   selector: 'dp-stages-panel',
-  imports: [Box, Button, Card, Chip, ProofSheet, StageRail, T],
+  imports: [Box, Button, Card, Chip, ProofSheet, ShowcaseCard, StageRail, T],
   host: { class: 'gates' },
   template: `
     <dp-card class="eight gates-stages">
@@ -107,11 +108,11 @@ const isOfRecord = (expects: Expected): boolean =>
           </div>
         } @else {
           <div class="gate-foot">
-            @if (!gate.batch) {
+            @if (!gate.batch && !isOver()) {
               <button
                 dpButton="primary"
                 aria-describedby="gate-why"
-                [disabled]="!gate.open || gate.batchesLeft > 0 || signing() || isOver()"
+                [disabled]="!gate.open || gate.batchesLeft > 0 || signing()"
                 (click)="sign(gate)"
               >
                 @if (gate.stage < 7) {
@@ -126,7 +127,7 @@ const isOfRecord = (expects: Expected): boolean =>
                 <p class="failed" role="alert">{{ why | t }}</p>
               }
               @if (isOver()) {
-                <p>{{ 'stage.signed' | t }}</p>
+                <p>{{ 'stage.over' | t }}</p>
               }
               @if (missing().length === 1) {
                 <p>{{ 'gate.missing.one' | t }} {{ missing()[0] }}</p>
@@ -158,6 +159,9 @@ const isOfRecord = (expects: Expected): boolean =>
         <p>{{ 'checklist.none' | t }}</p>
       }
     </dp-card>
+    @if ((picked() ?? stage()) > 5) {
+      <dp-showcase-card [path]="path()" (read)="read.emit($event)" />
+    }
   `,
 })
 export class StagesPanel {

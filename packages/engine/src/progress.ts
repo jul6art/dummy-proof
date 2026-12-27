@@ -7,6 +7,8 @@ import { findState } from './state.ts';
 export interface Progress {
   stage: number;
   batch?: { position: number; count: number };
+  /** The person signed the last gate. */
+  isDelivered?: true;
 }
 
 /**
@@ -19,7 +21,10 @@ export async function readProgress(project: string): Promise<Progress | undefine
     if (!(await stat(root)).isDirectory()) return undefined;
     const state = await findState(root);
     if (!state) return { stage: 0 };
-    const { stage, batch, batches } = state;
+    const { stage, batch, batches, status } = state;
+    if (stage === 7) return { stage, ...(status === 'signed' ? { isDelivered: true } : {}) };
+    // The last one stays written once the development is behind.
+    if (stage !== 4) return { stage };
     const position = batches.findIndex(({ id }) => id === batch) + 1;
     return position ? { stage, batch: { position, count: batches.length } } : { stage };
   } catch {

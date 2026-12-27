@@ -27,7 +27,7 @@ export {
   setBreakdown,
 } from './breakdown.ts';
 export type { Box, BoxTemplate, Place } from './checklist.ts';
-export { type NoPush, noPushOf } from './commits.ts';
+export { type NoPush, noPushOf, versionOf } from './commits.ts';
 export { type Conversation, conversationOf } from './conversation.ts';
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
@@ -35,6 +35,7 @@ export type { Expected, ProofType, Topic } from './expected.ts';
 export { type Finding, type Findings, findingsOf } from './findings.ts';
 export { type BoxSeen, type Gate, gateOf, lineOf, note, noteStrays, type Proof } from './gate.ts';
 export {
+  fieldsOfOnline,
   fieldsOfStack,
   fieldsToAsk,
   type Identity,
@@ -111,6 +112,7 @@ export {
 export { type Ruling, rulingsOf } from './rulings.ts';
 export {
   type Device,
+  imagesSeen,
   type Look as LookSeen,
   lookOf,
   type Screen,
@@ -118,6 +120,7 @@ export {
   setScreens,
   wantScreens,
 } from './screens.ts';
+export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
 export {
   advance,
   type BatchPlan,

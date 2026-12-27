@@ -28,7 +28,15 @@ import {
   toSign,
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
-import { readImage, sign, signBox, waive, waiveStray } from '@dummy-proof/engine/person';
+import {
+  joinImage,
+  readImage,
+  removeJoined,
+  sign,
+  signBox,
+  waive,
+  waiveStray,
+} from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, file, folder, put, start, text } from './helpers/project.ts';
 import { agreeTo } from './helpers/repository.ts';
@@ -171,6 +179,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       requestWaiver: () => requestWaiver(project, stage, out, 'because'),
       outputOf: () => outputOf(project, stage, out),
       printedFor: () => printedFor(project, stage, out),
+      joinImage: () => joinImage(project, stage, out, Buffer.from('')),
+      removeJoined: () => removeJoined(project, stage, out, 'a.png'),
       waiveStray: () => waiveStray(project, out, 'because'),
       readImage: () => readImage(project, `${out}/a.png`),
       leftBy: () => leftBy(project, out),
@@ -211,6 +221,11 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'identityOf',
       'fieldsToAsk',
       'fieldsOfStack',
+      'fieldsOfOnline',
+      'imagesSeen',
+      'imagesShown',
+      'showcaseOf',
+      'versionOf',
       'isAtRest',
       'doingOf',
       'noPushOf',

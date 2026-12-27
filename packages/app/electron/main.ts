@@ -2,11 +2,22 @@ import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type PackSources, readProgress } from '@dummy-proof/engine';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  protocol,
+  session,
+  shell,
+} from 'electron';
 import { describeAgent, type Installed, locateAgent } from './agent.ts';
 import { changeOf, failureOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
-import { contentOf, piecesOf } from './brief.ts';
+import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { draw } from './drawing.ts';
@@ -159,6 +170,18 @@ function serveProjects(
   answer('project:sign-box', (path, place, box, print) =>
     workspaces.signBox(list.check(path), checkPlace(place), checkText(box), checkText(print)),
   );
+  answer('project:join-image', async (message, place, box) => {
+    const [path, at, name] = [list.check(message), checkPlace(place), checkText(box)];
+    const picked = await pick('openFile');
+    if (!picked) return undefined;
+    // Drawn again: where and when a photo was taken stays in the file of the person.
+    const image = nativeImage.createFromBuffer((await bytesOf(picked)) ?? Buffer.alloc(0));
+    return workspaces.joinImage(path, at, name, image.toPNG());
+  });
+  answer('project:remove-joined', (path, place, box, image) =>
+    workspaces.removeJoined(list.check(path), checkPlace(place), checkText(box), checkText(image)),
+  );
+  answer('project:showcase', (path) => workspaces.showcase(list.check(path)));
   answer('project:delivery', (path) => workspaces.delivery(list.check(path)));
   answer('project:make-delivery', (path, brief) => workspaces.makeDelivery(list.check(path), brief === true));
   answer('project:show-delivery', async (path, part) => {

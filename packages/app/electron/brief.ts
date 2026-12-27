@@ -11,13 +11,22 @@ const typed: Record<Language, string> = {
   fr: "Saisi sur l'écran de lancement",
 };
 
-/** The text of a file, to the last character, or a PDF as it is. Nothing when it is neither. */
-export async function contentOf(path: string): Promise<string | Uint8Array | undefined> {
+/** What a file that the person chose holds. Nothing when it is not one, or when it is too heavy. */
+export async function bytesOf(path: string): Promise<Buffer | undefined> {
   const file = await open(path);
   try {
     const found = await file.stat();
-    if (!found.isFile() || found.size > longest.file) return undefined;
-    const content = await file.readFile();
+    return found.isFile() && found.size <= longest.file ? await file.readFile() : undefined;
+  } finally {
+    await file.close();
+  }
+}
+
+/** The text of a file, to the last character, or a PDF as it is. Nothing when it is neither. */
+export async function contentOf(path: string): Promise<string | Uint8Array | undefined> {
+  const content = await bytesOf(path);
+  if (!content) return undefined;
+  try {
     if (content.subarray(0, 5).toString('latin1') === '%PDF-') return content;
     if (content.length > longest.text) return undefined;
     // The mark at the start of some files is a character of theirs.
@@ -26,8 +35,6 @@ export async function contentOf(path: string): Promise<string | Uint8Array | und
   } catch (error) {
     if (error instanceof TypeError) return undefined;
     throw error;
-  } finally {
-    await file.close();
   }
 }
 

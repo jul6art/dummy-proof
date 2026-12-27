@@ -233,6 +233,24 @@ export async function printToReview(root: string, batch: string): Promise<string
   return code && (said || left ? digest([code, said?.screens ?? null, left ?? null]) : code);
 }
 
+/** The marks of the images that the person saw, and found right, in every batch. */
+export async function seenImages(root: string): Promise<Set<string>> {
+  const right = (await readLines(root, personFile)).filter(
+    ({ act, remarks }) => act === 'look' && Object.keys(Object(remarks)).length === 0,
+  );
+  return new Set(right.flatMap(({ images }) => Object.values(Object(images)).map(String)));
+}
+
+/** The images that they saw and found right, and that are there as they were. */
+export async function imagesSeen({ root }: Pick<Project, 'root'>): Promise<string[]> {
+  const right = await seenImages(root);
+  const paths = (await filesAt(root, ['.dummy-proof/batches'])).filter((path) => path.endsWith('.png'));
+  const marks = await Promise.all(
+    paths.map(async (path) => digestOf(await inside(root, path)).catch(() => '')),
+  );
+  return paths.filter((_, i) => right.has(marks[i] ?? ''));
+}
+
 /** The images of a batch, by their paths, and the mark of them all: what the person looks at. */
 export const marksOf = (images: Shot[]): Record<string, string> =>
   Object.fromEntries(images.map(({ path, print }) => [path, print]));

@@ -16,7 +16,7 @@ import {
 } from './breakdown.ts';
 import { changedNames, whyNotWritten } from './changes.ts';
 import { fileOf } from './checklist.ts';
-import { commitOf } from './commits.ts';
+import { commitOf, notCommitted, saysVersion, versionOf } from './commits.ts';
 import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
@@ -24,6 +24,7 @@ import { inside, isByLink, read } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
 import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
+import { linkedImages, sizeOf } from './images.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
 import { licenseIn } from './licenses.ts';
 import {
@@ -39,7 +40,7 @@ import {
 } from './mockups.ts';
 import { names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
-import { type Failure, failures, lookOf, printToReview } from './screens.ts';
+import { type Failure, failures, lookOf, printToReview, seenImages } from './screens.ts';
 import { sectionsMissing } from './sections.ts';
 import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 import { leftBy, register } from './workarounds.ts';
@@ -66,6 +67,10 @@ const reasons = [
   'fewer-tests',
   'skipped-tests',
   'not-printed',
+  /** It did not say how many are filled in. */
+  'no-count',
+  /** Some of them are missing: `filled` says how many. */
+  'not-filled',
   'no-file',
   'empty-file',
   'not-in-file',
@@ -76,6 +81,14 @@ const reasons = [
   /** The document has not these sections, or nothing is written under them. */
   'no-section',
   'no-number',
+  /** The last commit has no tag of a version. */
+  'no-version',
+  /** The document does not say the number of the version that is tagged. */
+  'other-version',
+  /** The document shows no image, or one that is not there. */
+  'no-image',
+  /** The person has not seen this image, or it is not as they saw it. */
+  'not-seen-image',
   'below',
   'not-an-image',
   'wrong-size',
@@ -184,6 +197,10 @@ export interface Evidence {
   /** The marks of what was read: the report, all that was printed, and the files it depends on. */
   report?: string;
   output?: string;
+  /** What a program counted: this many are filled in, of all of them. */
+  filled?: { done: number; of: number };
+  /** The number of the version that is tagged. */
+  version?: string;
   tree?: string;
 }
 
@@ -219,6 +236,11 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   redAt: isText,
   report: isText,
   output: isText,
+  filled: (value) => {
+    const { done, of } = Object(value) as Record<string, unknown>;
+    return [done, of].every(isNumber);
+  },
+  version: isText,
   tree: isText,
 };
 
@@ -260,12 +282,14 @@ interface Runnable {
   covers?: string[];
   minutes?: number;
   report?: string;
+  /** What it prints is not to be kept: neither the text, nor its mark. */
+  isUnkept?: true;
 }
 
 /** What a run says, or why it says nothing. The files have to be the same before and after: which ones ran, otherwise? */
 async function runFor(
   root: string,
-  { command, covers, minutes = longestRun, report }: Runnable,
+  { command, covers, minutes = longestRun, report, isUnkept }: Runnable,
   { env, output, signal }: Context,
 ): Promise<{ evidence: Evidence; run?: Run }> {
   const written = report ? [report] : [];
@@ -277,13 +301,18 @@ async function runFor(
   if (!before) return { evidence: { reason: 'no-repository' } };
   // It would never be out of date.
   if (covers && before.size === 0) return { evidence: { reason: 'covers-nothing', files: covers } };
-  const done = await run(root, command, { env, minutes, output, ...(signal ? { signal } : {}) });
+  const done = await run(root, command, {
+    env,
+    minutes,
+    output: isUnkept ? undefined : output,
+    ...(signal ? { signal } : {}),
+  });
   const evidence: Evidence = {
     command,
     seconds: done.seconds,
     ...(done.exitCode === undefined ? {} : { exitCode: done.exitCode }),
     ...(report ? { reports: written } : {}),
-    output: done.output,
+    ...(isUnkept ? {} : { output: done.output }),
     tree: printOf(before),
   };
   if (done.stopped) return { evidence: { ...evidence, reason: done.stopped } };
@@ -455,9 +484,59 @@ const command: Read<'command'> = async (root, expected, context) => {
   const { evidence, run: done } = await runFor(root, expected, context);
   if (!done) return evidence;
   if (done.exitCode !== 0) return { ...evidence, reason: 'exit-code' };
+  if (expected.prints === undefined) return evidence;
   const printed = stripVTControlCharacters((await content(root, context.output))?.toString('utf8') ?? '');
   return holds(expected.prints, printed) ? evidence : { ...evidence, reason: 'not-printed' };
 };
+
+/** What a program counted, on a line that says nothing else: the last one. */
+function countIn(printed: string): { done: number; of: number } | undefined {
+  const [, done, of] =
+    [...printed.matchAll(/^[ \t]*(\d{1,5})[ \t]*\/[ \t]*(\d{1,5})[ \t]*\r?$/gm)].at(-1) ?? [];
+  const count = { done: Number(done), of: Number(of) };
+  return count.of > 0 && count.done <= count.of ? count : undefined;
+}
+
+/** What it prints can hold what the project keeps to itself: the count comes out of here, and nothing else. */
+const filled: Read<'filled'> = async (root, { command, covers }, context) => {
+  if (!(await context.isAgreed(command))) return { reason: 'not-agreed', command };
+  const { evidence, run: done } = await runFor(
+    root,
+    { command, ...(covers ? { covers } : {}), isUnkept: true },
+    context,
+  );
+  if (!done) return evidence;
+  const count = countIn(stripVTControlCharacters(done.printed ?? ''));
+  if (count && count.done < count.of) return { ...evidence, filled: count, reason: 'not-filled' };
+  if (done.exitCode !== 0) return { ...evidence, reason: 'exit-code' };
+  return count ? { ...evidence, filled: count } : { ...evidence, reason: 'no-count' };
+};
+
+/** A step is read as what the project has for it: see online.ts. */
+const step: Read<'step'> = async () => ({ reason: 'not-signed' });
+
+const version: Read<'version'> = async (root) => {
+  const left = await notCommitted(root);
+  if (!left) return { reason: 'no-repository' };
+  if (left.length > 0) return { reason: 'not-committed', files: left.slice(0, 5) };
+  const tagged = await versionOf(root);
+  return tagged ? { version: tagged } : { reason: 'no-version' };
+};
+
+/**
+ * Why the images of a document are not the ones that the person has seen. A product without a screen has none to show,
+ * and what is on another site, like a badge, is not one of them.
+ */
+async function whyNotSeen(root: string, path: string, text: string): Promise<Evidence | undefined> {
+  const [seen, shown] = [await seenImages(root), await linkedImages(root, path, text)];
+  if (shown.length === 0) return seen.size > 0 ? { reason: 'no-image', files: [path] } : undefined;
+  for (const { link, name } of shown) {
+    const image = name === undefined ? undefined : await content(root, name).catch(unlessOutside);
+    if (!image || !sizeOf(image)) return { reason: 'no-image', files: [name ?? link] };
+    if (!seen.has(digest(image))) return { reason: 'not-seen-image', files: [name ?? link] };
+  }
+  return undefined;
+}
 
 const score: Read<'score'> = async (root, { file, value, atLeast }) => {
   const written = await content(root, file);
@@ -475,7 +554,8 @@ const score: Read<'score'> = async (root, { file, value, atLeast }) => {
   return { score: found, report: digest(written), ...(found >= atLeast ? {} : { reason: 'below' as const }) };
 };
 
-const file: Read<'file'> = async (root, { path, contains, sections = [], during }, { batch }) => {
+const file: Read<'file'> = async (root, expected, { batch }) => {
+  const { path, contains, sections = [], during, version: isTagged, images } = expected;
   const written = await content(root, path);
   if (!written) return { reason: 'no-file', files: [path] };
   const text = written.toString('utf8');
@@ -486,16 +566,19 @@ const file: Read<'file'> = async (root, { path, contains, sections = [], during 
   if (during && !batch) return { reason: 'not-planned' };
   const why = during && batch ? await whyNotWritten(root, batch, path) : undefined;
   if (why) return { reason: why, files: [path], ...(batch ? { batches: [batch] } : {}) };
-  return { files: [path], report: digest(written), ...(during && batch ? { batches: [batch] } : {}) };
+  const tagged = isTagged ? await versionOf(root) : undefined;
+  if (isTagged && !tagged) return { reason: 'no-version', files: [path] };
+  if (tagged && !saysVersion(text, tagged))
+    return { reason: 'other-version', files: [path], version: tagged };
+  const unseen = images ? await whyNotSeen(root, path, text) : undefined;
+  if (unseen) return unseen;
+  return {
+    files: [path],
+    report: digest(written),
+    ...(during && batch ? { batches: [batch] } : {}),
+    ...(tagged ? { version: tagged } : {}),
+  };
 };
-
-/** The size a PNG says, when it is whole. */
-function sizeOf(image: Buffer): { width: number; height: number } | undefined {
-  const starts = image.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  if (!starts || image.length < 45 || image.toString('latin1', 12, 16) !== 'IHDR') return undefined;
-  if (image.toString('latin1', image.length - 8, image.length - 4) !== 'IEND') return undefined;
-  return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
-}
 
 const capture: Read<'capture'> = async (root, { images }) => {
   const found = await Promise.all(
@@ -822,6 +905,9 @@ const delivery: Read<'delivery'> = async (root) => {
 const readers = {
   tests,
   command,
+  filled,
+  step,
+  version,
   score,
   file,
   capture,
@@ -855,7 +941,16 @@ export async function isStale(root: string, expected: Expected, evidence: Eviden
 async function hasChanged(
   root: string,
   expected: Expected,
-  { tree, reports, files: named = [], batches = [], rulings: ruled, elements, workarounds: left }: Evidence,
+  {
+    tree,
+    reports,
+    files: named = [],
+    batches = [],
+    rulings: ruled,
+    elements,
+    workarounds: left,
+    version: tagged,
+  }: Evidence,
 ): Promise<boolean> {
   if (expected.type === 'signature') {
     if (await hasNoMockup(root, expected.of ?? [])) return false;
@@ -909,10 +1004,15 @@ async function hasChanged(
     const [batch = ''] = batches;
     return (await whyNotWritten(root, batch, expected.path)) !== undefined;
   }
+  if (expected.type === 'version') return (await version(root, expected, {} as Context)).version !== tagged;
+  if (expected.type === 'file' && (expected.version || expected.images)) {
+    const now = await file(root, expected, {} as Context);
+    return 'reason' in now || now.version !== tagged;
+  }
   if (expected.type === 'kit') return tree !== printOf(await treeOf(root, named));
   if (expected.type === 'license') return 'reason' in (await licenseIn(root));
-  if (expected.type !== 'tests' && expected.type !== 'command' && expected.type !== 'acceptance')
-    return false;
+  const isRun = ['tests', 'command', 'filled', 'acceptance'].includes(expected.type);
+  if (!isRun) return false;
   const files = await filesCovered(root, 'covers' in expected ? expected.covers : undefined, reports);
   return !files || tree !== printOf(await treeOf(root, files));
 }

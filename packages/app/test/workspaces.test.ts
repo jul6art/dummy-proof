@@ -83,6 +83,19 @@ afterEach(() => {
   rmSync(work, { recursive: true, force: true });
 });
 
+/** Puts the project at a stage, with the checklist that comes with the app, without the ones before. */
+async function openStage(stage: number): Promise<void> {
+  const { stages } = await readPack(core);
+  const other = join(work, `stage-${stage}`);
+  mkdirSync(other);
+  await createProject(other, { documents: 'repository', checklist: stages[stage] ?? [] });
+  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
+  const gate = readFileSync(at(other, 'stages/0.yaml'), 'utf8').replace('stage: 0', `stage: ${stage}`);
+  writeFileSync(at(root, `stages/${stage}.yaml`), gate);
+  const state = readFileSync(at(root, 'state.json'), 'utf8');
+  writeFileSync(at(root, 'state.json'), state.replace(/"stage": \d/, `"stage": ${stage}`));
+}
+
 async function proveBrief(): Promise<void> {
   mkdirSync(join(root, 'docs'), { recursive: true });
   writeFileSync(join(root, 'docs/history.md'), 'A clinic');
@@ -815,15 +828,7 @@ it('takes a stage and a place for what they are, and nothing else', () => {
 
 /** The project at its mockups: a list of the person, and three proposals for each. */
 async function mocked(): Promise<void> {
-  const { stages } = await readPack(core);
-  const second = join(work, 'second');
-  mkdirSync(second);
-  await createProject(second, { documents: 'repository', checklist: stages[2] ?? [] });
-  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
-  const gate = readFileSync(at(second, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 2');
-  writeFileSync(at(root, 'stages/2.yaml'), gate);
-  const state = readFileSync(at(root, 'state.json'), 'utf8');
-  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 2'));
+  await openStage(2);
   await fillIdentity(project, { themes: ['light', 'dark'] });
   const list = {
     text: 'What is drawn?',
@@ -1077,15 +1082,7 @@ it('takes a choice from the interface only in its form', () => {
 });
 
 it('shows the decision records, and accepts the ones the person had in front of them', async () => {
-  const { stages } = await readPack(core);
-  const second = join(work, 'second');
-  mkdirSync(second);
-  await createProject(second, { documents: 'repository', checklist: stages[3] ?? [] });
-  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
-  const gate = readFileSync(at(second, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 3');
-  writeFileSync(at(root, 'stages/3.yaml'), gate);
-  const state = readFileSync(at(root, 'state.json'), 'utf8');
-  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 3'));
+  await openStage(3);
   await fillIdentity(project, { acceptance: 'tests/acceptance/{batch}/' });
   mkdirSync(join(root, 'docs/adr'), { recursive: true });
   const batches = ['base', 'slots', 'booking'].map((id, i, all) => ({
@@ -1118,15 +1115,7 @@ it('shows the decision records, and accepts the ones the person had in front of 
 });
 
 it('makes the delivery record, says when it is not the one of the project any more, and has it signed', async () => {
-  const { stages } = await readPack(core);
-  const second = join(work, 'second');
-  mkdirSync(second);
-  await createProject(second, { documents: 'repository', checklist: stages[5] ?? [] });
-  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
-  const gate = readFileSync(at(second, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 5');
-  writeFileSync(at(root, 'stages/5.yaml'), gate);
-  const state = readFileSync(at(root, 'state.json'), 'utf8');
-  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 5'));
+  await openStage(5);
   mkdirSync(join(root, 'docs'), { recursive: true });
   writeFileSync(join(root, 'docs/history.md'), 'A clinic, for my brother');
   const print = vi.fn(async (_folder: string, page: string) => Buffer.from(`%PDF- of ${readFileSync(page)}`));
@@ -1178,7 +1167,8 @@ it('makes the delivery record, says when it is not the one of the project any mo
   expect(readFileSync(page, 'utf8')).toBe(before);
   // Once the stage is behind, it is the record of its day.
   writeFileSync(join(root, 'docs/history.md'), 'A clinic, for my sister');
-  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 6'));
+  const state = join(root, '.dummy-proof/state.json');
+  writeFileSync(state, readFileSync(state, 'utf8').replace('"stage": 5', '"stage": 6'));
   expect(await workspaces.delivery(root)).toMatchObject({ state: 'ready', isAtWork: false });
   expect(await workspaces.makeDelivery(root, true)).not.toBe('kept');
   expect(readFileSync(page, 'utf8')).toBe(before);
@@ -1187,4 +1177,52 @@ it('makes the delivery record, says when it is not the one of the project any mo
 it('takes a part of the record for what it is, and nothing else', () => {
   expect(checkPart('batches')).toBe('batches');
   for (const wrong of ['../batches', '', undefined, 1]) expect(() => checkPart(wrong)).toThrow();
+});
+
+it('shows the card of the project, and joins what the person saw once it is online', async () => {
+  await openStage(6);
+  const place = { stage: 6 };
+  const box = 'after-deployment';
+  const image = readFileSync(join(core, '../../assets/brand/png/logo-1024.png'));
+
+  expect(await workspaces.toSign(root, place, box)).toMatchObject({ files: [], isToJoin: true });
+  expect(await workspaces.joinImage(root, place, box, Buffer.alloc(0))).toBe('damaged');
+  expect(await workspaces.joinImage(root, place, box, image)).toBe('kept');
+  const seen = await workspaces.toSign(root, place, box);
+  const [{ path: name } = { path: '' }] = seen?.files ?? [];
+  expect(name).toMatch(/^\.dummy-proof\/joined\/stages\/6\/after-deployment\/\w+\.png$/);
+  expect(Object.keys(seen?.images ?? {})).toEqual([name]);
+  await expect(workspaces.removeJoined(root, place, box, 'README.md')).rejects.toMatchObject({
+    code: 'unknown',
+  });
+  expect(await workspaces.removeJoined(root, place, box, name)).toBe('kept');
+  expect(await workspaces.toSign(root, place, box)).toMatchObject({ files: [] });
+
+  expect(await workspaces.showcase(root)).toBeUndefined();
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'docs/day.png'), image);
+  writeFileSync(join(root, 'docs/showcase.md'), '# Clinic\n\nBookings.\n\n- One\n- Two\n\n![](day.png)\n');
+  const early = await workspaces.showcase(root);
+  expect(early).toMatchObject({
+    title: 'Clinic',
+    lead: 'Bookings.',
+    features: 2,
+    images: [{ path: 'docs/day.png' }],
+  });
+  expect(early?.box).toBeUndefined();
+
+  await openStage(7);
+  expect((await workspaces.showcase(root))?.box).toEqual({
+    place: { stage: 7 },
+    box: 'showcase-read',
+    isToSign: true,
+  });
+  const card = await workspaces.toSign(root, { stage: 7 }, 'showcase-read');
+  expect(card?.shown).toMatchObject([{ path: 'docs/day.png' }]);
+  // Another image under the same name has another address.
+  writeFileSync(join(root, 'docs/day.png'), await drawn({ width: 8, height: 8, density: 1 }));
+  const again = await workspaces.showcase(root);
+  expect(again?.images[0]?.image).not.toBe(card?.shown?.[0]?.image);
+  expect(await workspaces.signBox(root, { stage: 7 }, 'showcase-read', card?.print ?? '')).toBe('kept');
+  expect((await workspaces.showcase(root))?.box).toMatchObject({ isToSign: false });
 });

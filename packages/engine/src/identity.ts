@@ -34,7 +34,12 @@ export type IdentityField =
   | 'localAddress'
   | 'themes'
   | 'acceptance'
-  | 'testFiles';
+  | 'testFiles'
+  | 'goesOnline'
+  | 'siteCheck'
+  | 'deploymentFiles'
+  | 'variablesCheck'
+  | 'deployCommand';
 export type Identity = Partial<Record<IdentityField, unknown>>;
 
 type Check = (value: unknown) => boolean;
@@ -53,6 +58,10 @@ const listOf =
     value.length >= least &&
     value.every(check) &&
     new Set(value).size === value.length;
+const orNone =
+  (check: Check): Check =>
+  (value) =>
+    value === 'none' || check(value);
 /** A folder of the project, by its path from there. */
 const isFolder: Check = (value) =>
   isLine(value) && !/^([\\/]|[a-z]:)|(^|[\\/])\.\.([\\/]|$)/i.test(value as string);
@@ -164,6 +173,13 @@ const fields: Record<IdentityField, Field> = {
   themes: { holds: listOf(oneOf('light', 'dark'), 1), later: true },
   acceptance: { holds: isByBatch, later: true, at: ['tests', 'acceptance'] },
   testFiles: { holds: listOf(isOfTests, 1), later: true, at: ['tests', 'files'] },
+  // A library, or a tool that people run on their computer, does not go online.
+  goesOnline: { holds: oneOf('yes', 'no'), usual: 'yes', optional: true },
+  // `none`: the person signs that step. They have said it, and are not asked again.
+  siteCheck: { holds: orNone(isCommand), later: true, at: ['online', 'check'] },
+  deploymentFiles: { holds: orNone(listOf(isOfCode, 1)), later: true, at: ['writes', 'deployment'] },
+  variablesCheck: { holds: orNone(isCommand), later: true, at: ['online', 'variables'] },
+  deployCommand: { holds: orNone(isCommand), later: true, at: ['online', 'deploy'] },
 };
 
 /** What the agent asks at the kickoff, as long as it is missing. The rest is for the person, beside the session. */
@@ -187,6 +203,18 @@ export const fieldsOfStack: readonly IdentityField[] = [
   'localAddress',
 ];
 
+/** What the project has of its own to go online. Each one can stay empty: the person signs that step. */
+export const fieldsOfOnline: readonly IdentityField[] = [
+  'deploymentFiles',
+  'variablesCheck',
+  'deployCommand',
+  'siteCheck',
+];
+
+/** The fields that hold a command. The person who chooses one agrees that it runs. */
+export const isCommandField = (name: string): boolean =>
+  ['testCommand', 'localStack', 'siteCheck', 'variablesCheck', 'deployCommand'].includes(name);
+
 export const all: [IdentityField, Field][] = Object.entries(fields) as [IdentityField, Field][];
 
 export const isField = (name: string): name is IdentityField => Object.hasOwn(fields, name);
@@ -196,6 +224,19 @@ export const placeOf = (name: IdentityField): string[] => fields[name].at ?? [na
 
 const saidIn = (sheet: unknown, name: IdentityField): unknown =>
   placeOf(name).reduce((found, key) => Object(found)[key], sheet);
+
+/** What the sheet says of a field, or nothing when it has no value, or not one that it can have. */
+export function fieldIn(sheet: Record<string, unknown>, name: IdentityField): unknown {
+  const said = saidIn(sheet, name);
+  return fields[name].holds(said) ? said : undefined;
+}
+
+/** Whether a field can have this value. */
+export const fieldTakes = (name: IdentityField, value: unknown): boolean => fields[name].holds(value);
+
+/** The same, and what is usual as long as nobody said anything. */
+export const usualIn = (sheet: Record<string, unknown>, name: IdentityField): unknown =>
+  fieldIn(sheet, name) ?? fields[name].usual;
 
 export interface Sheet {
   values: Identity;
@@ -225,7 +266,9 @@ export async function identityOf({ root }: Pick<Project, 'root'>): Promise<Sheet
 
 /** Whether a field holds a list, that a person writes with commas. */
 const isList = (name: string): boolean =>
-  ['interfaceLanguages', 'packs', 'code', 'testFiles', 'themes', 'localAddress'].includes(name);
+  ['interfaceLanguages', 'packs', 'code', 'testFiles', 'themes', 'localAddress', 'deploymentFiles'].includes(
+    name,
+  );
 
 /**
  * The patterns of the files of tests. None when they take all that the code has: every file would be a test, and none
@@ -256,14 +299,20 @@ export function acceptanceFolder(sheet: Record<string, unknown>): string | undef
 
 /** The value of a field, from the words of an option or of the person. What they read is what is written. */
 export function valueFrom(name: string, words: string): unknown {
-  const isRun = name === 'testCommand' || name === 'localStack';
   const parts = () =>
     words
       // A pattern has its own, between braces.
       .split(/,(?![^{}]*\})/)
       .map((one) => one.trim())
       .filter(Boolean);
-  const value = isRun ? commandFrom(words) : isList(name) ? parts() : words.trim();
+  const isNone = words.trim() === 'none' && (fieldsOfOnline as readonly string[]).includes(name);
+  const value = isNone
+    ? 'none'
+    : isCommandField(name)
+      ? commandFrom(words)
+      : isList(name)
+        ? parts()
+        : words.trim();
   check(name, value);
   return value;
 }

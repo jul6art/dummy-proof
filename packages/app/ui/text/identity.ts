@@ -31,6 +31,11 @@ const labels: Record<IdentityField, PlainKey> = {
   themes: 'field.themes',
   acceptance: 'field.acceptance',
   testFiles: 'field.testFiles',
+  goesOnline: 'field.goesOnline',
+  siteCheck: 'field.siteCheck',
+  deploymentFiles: 'field.deploymentFiles',
+  variablesCheck: 'field.variablesCheck',
+  deployCommand: 'field.deployCommand',
 };
 /** What has its own place, or waits for the stack. */
 const elsewhere: IdentityField[] = [
@@ -43,6 +48,20 @@ const elsewhere: IdentityField[] = [
   'themes',
   'acceptance',
   'testFiles',
+  'siteCheck',
+  'deploymentFiles',
+  'variablesCheck',
+  'deployCommand',
+];
+/** The steps of the go-live. `none`: the person does it, and signs. */
+const online: IdentityField[] = ['siteCheck', 'deploymentFiles', 'variablesCheck', 'deployCommand'];
+/** Choosing one is agreeing that it runs. */
+const commands: IdentityField[] = [
+  'testCommand',
+  'localStack',
+  'siteCheck',
+  'variablesCheck',
+  'deployCommand',
 ];
 export const isField = (name: string): name is IdentityField => Object.hasOwn(labels, name);
 /** The fields of the identity sheet that the kickoff fills, in the order they are shown. */
@@ -68,6 +87,7 @@ const known: Partial<Record<IdentityField, Record<string, PlainKey | undefined>>
     'all-rights-reserved': 'value.all-rights-reserved',
     own: 'value.own',
   },
+  goesOnline: { yes: 'value.online.yes', no: 'value.online.no' },
   push: often,
   tag: often,
   work: { 'sub-agents': 'value.sub-agents', 'in-series': 'value.in-series' },
@@ -85,6 +105,7 @@ const abouts: Partial<Record<IdentityField, Record<string, PlainKey>>> = {
     'all-rights-reserved': 'about.all-rights-reserved',
     own: 'about.own',
   },
+  goesOnline: { no: 'about.online.no' },
   work: { 'sub-agents': 'about.sub-agents', 'in-series': 'about.in-series' },
   reads: { none: 'about.reads.none', rules: 'about.reads.rules', model: 'about.reads.model' },
 };
@@ -132,9 +153,8 @@ export function valueText(field: IdentityField, value: unknown, t: Translator): 
   if (read) return t.text(read);
   // A letter that looks like another one leads elsewhere.
   if (words && ['remote', 'url', 'domain'].includes(field)) return commandLine([words]);
-  // Choosing it is agreeing that it runs.
-  if (field === 'testCommand' || field === 'localStack')
-    return Array.isArray(value) ? commandLine(value.map(String)) : spelled(words);
+  if (words === 'none' && online.includes(field)) return t.text('value.by-hand');
+  if (commands.includes(field)) return Array.isArray(value) ? commandLine(value.map(String)) : spelled(words);
   if (!languages.includes(field)) return drawn(words);
   return words
     .split(',')

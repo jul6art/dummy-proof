@@ -12,8 +12,8 @@ const gates = [
   ['batches', 'records', 'acceptance-tests', 'no-open-question', 'rulings', 'decisions'],
   ['batches', 'full-suite'],
   ['delivery-record', 'delivery-read'],
-  ['domain', 'server', 'variables', 'deployment', 'after-deployment', 'workarounds'],
-  ['showcase', 'showcase-read', 'tag', 'changelog', 'readme'],
+  ['nothing-online', 'workarounds', 'server', 'variables', 'deployment', 'domain', 'after-deployment'],
+  ['showcase', 'showcase-images', 'showcase-read', 'changelog', 'readme', 'tag'],
 ];
 
 it('has the gate of every stage, and of a batch', () => {
@@ -55,5 +55,5 @@ it('knows no command of a stack', () => {
   const programs = [...core.stages.flat(), ...core.batch].flatMap(({ expects }) =>
     'command' in expects && expects.command ? [expects.command[0]] : [],
   );
-  expect(new Set(programs)).toEqual(new Set(['git']));
+  expect(programs).toEqual([]);
 });

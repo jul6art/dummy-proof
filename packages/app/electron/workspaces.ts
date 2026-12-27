@@ -20,6 +20,7 @@ import {
   findingsOf,
   gateOf,
   identityOf,
+  imagesShown,
   isCopy,
   isLeft,
   type Kit,
@@ -47,7 +48,9 @@ import {
   readState,
   recordsOf,
   repositoryOf,
+  type Shown,
   type State,
+  showcaseOf,
   type Turn,
   turnOf,
   untold,
@@ -77,6 +80,7 @@ import {
   imagesLeft,
   initRepository,
   isToGoOn,
+  joinImage,
   keepBrief,
   keepImages,
   keepLicense,
@@ -93,6 +97,7 @@ import {
   pageOf,
   printOfShots,
   readImage,
+  removeJoined,
   returnsOf,
   returnTo,
   rule,
@@ -123,6 +128,7 @@ import type {
   Outcome,
   Quick,
   Request,
+  ShowcaseSeen,
   ToChoose,
   ToSee,
   ToSign,
@@ -276,8 +282,10 @@ type Message =
   | { returned: Returned }
   | { notTaken: NotTakenYet };
 
-/** The skills that lead the stages, in their order. */
-const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch'];
+const cardFile = 'docs/showcase.md';
+
+/** The skills that lead the stages, in their order. The agent has no part in the delivery record. */
+const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch', '', 'go-live', 'showcase'];
 
 /** The skill that leads what is at work. Between two batches, it is for the person to start the next one. */
 const leadOf = (state: State): string | undefined =>
@@ -505,11 +513,51 @@ export class Workspaces {
         ? [[file, this.images.add([path, file, files.print], () => readImage(project, file))]]
         : [],
     );
+    const documents = files.files.filter((one) => one.text !== undefined && /\.md$/i.test(one.path));
+    const shown = (await Promise.all(documents.map((one) => imagesShown(project, one.path)))).flat();
+    const isToJoin = seen?.expects.type === 'signature' && seen.expects.joined;
     return {
       ...files,
       isToSign: isAtWork && !signed,
       images: Object.fromEntries(images),
+      ...(shown.length > 0 ? { shown: this.addressesOf(path, project, shown) } : {}),
+      ...(isToJoin ? { isToJoin } : {}),
       ...(signed ? { signed } : {}),
+    };
+  }
+
+  joinImage(path: string, place: Place, box: string, image: Buffer): Promise<Outcome> {
+    return this.act(path, async (project) => {
+      await joinImage(project, place, box, image);
+    });
+  }
+
+  removeJoined(path: string, place: Place, box: string, image: string): Promise<Outcome> {
+    return this.act(path, (project) => removeJoined(project, place, box, image));
+  }
+
+  /** The addresses of the images that a document shows: a new one when the image is another one. */
+  private addressesOf(path: string, project: Project, shown: Shown[]): ShowcaseSeen['images'] {
+    return shown.map(({ path: name, print }) => ({
+      path: name,
+      image: this.images.add([path, name, print], () => readImage(project, name)),
+    }));
+  }
+
+  /** The card of the project, and the box that has them read it. */
+  async showcase(path: string): Promise<ShowcaseSeen | undefined> {
+    const project = await this.open(path);
+    const card = project && (await showcaseOf(project));
+    if (!project || !card) return undefined;
+    const { images, ...said } = card;
+    const place: Place = { stage: 7 };
+    const { stage } = await readState(project);
+    const boxes = stage === 7 ? (await gateOf(project, place)).boxes : [];
+    const box = boxes.find(({ expects }) => expects.type === 'signature' && expects.of?.includes(cardFile));
+    return {
+      ...said,
+      images: this.addressesOf(path, project, images),
+      ...(box ? { box: { place, box: box.id, isToSign: box.status === 'empty' } } : {}),
     };
   }
 

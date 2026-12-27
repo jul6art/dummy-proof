@@ -104,6 +104,16 @@ describe('the gate of a stage', () => {
     expect(page.querySelector('.gate-way')).toBeNull();
   });
 
+  it('has the card of the project beside it, at the last two stages', async () => {
+    const showcase = vi.fn(async () => undefined);
+    const { fixture, page } = await panel(gate(), { showcase });
+    expect(page.querySelector('dp-showcase-card')).toBeNull();
+    fixture.componentRef.setInput('stage', 6);
+    await fixture.whenStable();
+    expect(page.querySelector('dp-showcase-card')).not.toBeNull();
+    expect(showcase).toHaveBeenCalledWith('/work/clinic');
+  });
+
   it('counts a box that was let go apart from the proven ones', async () => {
     const waiver = { at, by: 'the person', reason: 'Later' };
     const [suite, plan] = gate().boxes;

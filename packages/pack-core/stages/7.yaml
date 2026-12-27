@@ -3,24 +3,38 @@ boxes:
     label:
       en: The project card is written
       fr: La fiche du projet est produite
-    expects: { type: file, path: docs/showcase.md }
+    expects:
+      type: file
+      path: docs/showcase.md
+      sections:
+        - { en: What it is, fr: Ce que c'est }
+        - { en: What it does, fr: Ce qu'il fait }
+  - id: showcase-images
+    label:
+      en: Its images are the ones you saw
+      fr: Ses images sont celles que vous avez vues
+    expects: { type: file, path: docs/showcase.md, images: seen }
   - id: showcase-read
     label:
       en: You read the project card
       fr: Vous avez relu la fiche du projet
     expects: { type: signature, of: [docs/showcase.md] }
-  - id: tag
-    label:
-      en: The version is tagged
-      fr: La version est taguée
-    expects: { type: command, command: [git, tag, --points-at, HEAD], prints: '^v?\d+\.\d+' }
   - id: changelog
     label:
       en: The changelog says what is in this version
       fr: Le journal des versions dit ce que contient cette version
-    expects: { type: file, path: CHANGELOG.md, contains: '^#+ .*\d+\.\d+' }
+    expects: { type: file, path: CHANGELOG.md, version: tagged }
   - id: readme
     label:
       en: The README has its badges, and says the version
       fr: Le README porte ses badges, et dit la version
-    expects: { type: file, path: README.md, contains: '([Bb]adge|[Vv]ersion|[Rr]elease)\S*[^\n]*\d+\.\d+' }
+    expects:
+      type: file
+      path: README.md
+      contains: '([Bb]adge|[Vv]ersion|[Rr]elease)\S*[^\n]*\d+\.\d+'
+      version: tagged
+  - id: tag
+    label:
+      en: The version is tagged, with all of the project in it
+      fr: La version est taguée, avec tout le projet dedans
+    expects: { type: version }

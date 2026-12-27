@@ -28,7 +28,7 @@ const table: string[][] = [
   ['docs/handoff.md'],
   [],
   [],
-  ['README.md', 'CHANGELOG.md'],
+  ['docs/showcase.md', 'README.md', 'CHANGELOG.md'],
 ];
 
 /** What depends on the project, and the name it has under `writes` in the identity sheet. */

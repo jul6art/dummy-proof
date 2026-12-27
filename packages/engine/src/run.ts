@@ -13,10 +13,14 @@ export interface Run {
   seconds: number;
   /** The mark of all that it printed. */
   output: string;
+  /** All that it printed, when nothing of it was to be kept. */
+  printed?: string;
 }
 
 /** Enough for the longest suites. Past it, a program prints in a loop and would fill the disk. */
 const most = 64 * 1024 * 1024;
+/** And enough to say one count. */
+const mostUnkept = 1024 * 1024;
 
 /** At work now. The program that asked for them can leave before they do. */
 const running = new Set<ChildProcess>();
@@ -39,19 +43,23 @@ function stop(child: ChildProcess): void {
 /** Longer than it takes to read what a program printed before it left. */
 const last = 1_000;
 
-/** Runs a program in the project: a file and its arguments, never a line for a shell to read. */
+/**
+ * Runs a program in the project: a file and its arguments, never a line for a shell to read. Without a place for what it
+ * prints, nothing of it is written anywhere.
+ */
 export async function run(
   root: string,
   [file = '', ...args]: string[],
-  options: { env: NodeJS.ProcessEnv; minutes: number; output: string; signal?: AbortSignal },
+  options: { env: NodeJS.ProcessEnv; minutes: number; output?: string | undefined; signal?: AbortSignal },
 ): Promise<Run> {
-  const path = await inside(root, options.output);
-  await mkdir(dirname(path), { recursive: true });
-  const output = openSync(path, 'w');
+  const path = options.output === undefined ? undefined : await inside(root, options.output);
+  if (path) await mkdir(dirname(path), { recursive: true });
+  const output = path ? openSync(path, 'w') : undefined;
+  const unkept: Buffer[] = [];
   const hash = createHash('sha256');
   const start = performance.now();
   let stopped: Run['stopped'];
-  let left = most;
+  let left = output === undefined ? mostUnkept : most;
   try {
     const exitCode = await new Promise<number | undefined>((done, fail) => {
       const child = spawn(file, args, {
@@ -84,7 +92,8 @@ export async function run(
       const write = (...parts: Buffer[]) => {
         try {
           for (const part of parts) {
-            for (let at = 0; at < part.length; ) at += writeSync(output, part, at);
+            if (output === undefined) unkept.push(part);
+            else for (let at = 0; at < part.length; ) at += writeSync(output, part, at);
             hash.update(part);
           }
         } catch (error) {
@@ -127,8 +136,9 @@ export async function run(
       ...(stopped ? { stopped } : {}),
       seconds: Math.round((performance.now() - start) / 100) / 10,
       output: hash.digest('hex'),
+      ...(output === undefined ? { printed: Buffer.concat(unkept).toString('utf8') } : {}),
     };
   } finally {
-    closeSync(output);
+    if (output !== undefined) closeSync(output);
   }
 }

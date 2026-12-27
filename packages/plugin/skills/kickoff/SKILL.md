@@ -34,6 +34,8 @@ ask about `documents` and `reads` too.
   folder or the file themselves, in the app, with their answer. Do not ask it when `readings` names something already, nor when
   this skill was started with the word "$ARGUMENTS" and that word is `rules` or `model`: they are choosing it.
 - `url`, `domain` and `remote`: they are never missing. Ask only when the brief speaks of one.
+- `goesOnline`: never missing either, `yes` is the usual one. Ask it, with `yes` and `no`, when the brief is about something that
+  people install or that other code uses: with `no`, the go-live is one box to sign.
 
 Each option is a value, as the sheet keeps it, and the text of the question says what it means. Recommend what the brief
 asks for; where it says nothing, recommend what `identitySheet.usual` says, and that it is the usual one is your why.

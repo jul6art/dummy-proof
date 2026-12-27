@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { Place, ToSign } from '../../electron/api';
+import type { Outcome, Place, ToSign } from '../../electron/api';
 import { Button } from '../kit/button';
 import { DocumentText } from '../kit/document';
 import { Card } from '../kit/surfaces';
@@ -35,10 +35,22 @@ import { Workbench } from './workbench';
           <p class="signing-name"><code>{{ drawn(file.path) }}</code></p>
           @if (about()?.images?.[file.path]; as image) {
             <img class="signing-image" [src]="image" [alt]="drawn(file.path)" />
+            @if (about()?.isToJoin && about()?.isToSign) {
+              <p><button dpButton [disabled]="signing()" (click)="remove(file.path)">{{ 'sign.join.remove' | t }}</button></p>
+            }
           } @else if (file.text === undefined) {
             <p>{{ 'sign.no-text' | t }}</p>
           } @else if (isMarkdown(file.path)) {
             <dp-document [text]="file.text" />
+            @if (about()?.shown; as shown) {
+              <h3 class="overline">{{ 'sign.shown' | t }}</h3>
+              @for (one of shown; track one.path) {
+                <figure class="signing-shown">
+                  <img class="signing-image" [src]="one.image" [alt]="drawn(one.path)" />
+                  <figcaption><code>{{ drawn(one.path) }}</code></figcaption>
+                </figure>
+              }
+            }
           } @else {
             <pre>{{ drawn(file.text) }}</pre>
           }
@@ -73,8 +85,14 @@ import { Workbench } from './workbench';
           @if (about.signed; as at) {
             <p role="status">{{ 'sign.done' | t: { when: translator.date(at) } }}</p>
           } @else if (about.isToSign) {
-            <p class="hint">{{ hint() | t }}</p>
-            <button dpButton="primary" [disabled]="signing()" (click)="sign(about)">{{ (isImages() ? 'sign.act.images' : 'sign.act') | t }}</button>
+            @if (about.isToJoin) {
+              <p class="hint">{{ 'sign.join.hint' | t }}</p>
+              <button dpButton [disabled]="signing()" (click)="join()">{{ 'sign.join' | t }}</button>
+            }
+            @if (!about.isToJoin || about.files.length > 0) {
+              <p class="hint">{{ hint() | t }}</p>
+            }
+            <button dpButton="primary" [disabled]="signing() || (about.isToJoin && about.files.length === 0)" (click)="sign(about)">{{ (isImages() ? 'sign.act.images' : 'sign.act') | t }}</button>
           }
           @if (refusal(); as refusal) {
             <p class="failed" role="alert">{{ refusal | t }}</p>
@@ -158,6 +176,33 @@ export class SignPage {
     } else {
       this.signed.emit();
     }
+  }
+
+  /** An image of what they saw once the project is online. */
+  protected join(): Promise<void> {
+    return this.change((path, place, box) => this.bridge.joinImage(path, place, box));
+  }
+
+  protected remove(image: string): Promise<void> {
+    return this.change((path, place, box) => this.bridge.removeJoined(path, place, box, image));
+  }
+
+  private async change(
+    act: (path: string, place: Place, box: string) => Promise<Outcome | undefined>,
+  ): Promise<void> {
+    const [path, place, box] = [this.path(), this.place(), this.box()];
+    this.signing.set(true);
+    this.refusal.set(undefined);
+    const why = await act(path, place, box).then(
+      (outcome): PlainKey | undefined => {
+        if (!outcome || outcome === 'kept') return undefined;
+        return outcome === 'damaged' ? 'sign.join.refused' : refusalOf(outcome);
+      },
+      (): PlainKey => 'ask.broken',
+    );
+    this.signing.set(false);
+    this.refusal.set(why);
+    await this.read(path, place, box);
   }
 
   private async read(path: string, place: Place, box: string): Promise<void> {

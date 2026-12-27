@@ -2770,3 +2770,191 @@ for (const [theme, language] of [
     await quit(app);
   });
 }
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the project goes online, has its card, and is delivered: ${theme}`, async () => {
+    test.slow();
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    const { git, made } = await delivering(root, 'The first page,The slots,Booking an appointment');
+    const { stages } = await readPack(join(appFolder, '../pack-core'));
+    const state = join(root, '.dummy-proof/state.json');
+    const at = async (stage: number) => {
+      const other = `${root}-${stage}`;
+      await mkdir(other);
+      await createProject(other, { documents: 'repository', checklist: stages[stage] ?? [] });
+      const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
+      await writeFile(
+        join(root, `.dummy-proof/stages/${stage}.yaml`),
+        gate.replace('stage: 0', `stage: ${stage}`),
+      );
+      await writeFile(state, (await readFile(state, 'utf8')).replace(/"stage": \d/, `"stage": ${stage}`));
+    };
+    // The pack that comes with the app: its boxes for a project that goes online, and no other.
+    stages[6] = stages[6]?.filter(({ id }) => id !== 'nothing-online') ?? [];
+    await at(6);
+    await mkdir(join(root, 'deploy'));
+    await writeFile(join(root, 'deploy/server.conf'), 'listen 443;\n');
+    await writeFile(
+      join(root, 'deploy/variables.mjs'),
+      "import{existsSync}from'node:fs';console.log((existsSync('deploy/.env')?12:11)+'/12')",
+    );
+    await writeFile(join(root, '.gitignore'), 'report.xml\ndeploy/.env\n');
+    const count = [process.execPath, 'deploy/variables.mjs'];
+    await fillIdentity(made, {
+      goesOnline: 'yes',
+      deploymentFiles: ['deploy/server.conf'],
+      variablesCheck: count,
+      siteCheck: 'none',
+    });
+    git('add', '-A');
+    git('commit', '-qm', 'chore: the deployment');
+    await writeFile(
+      join(data(), 'agreements.json'),
+      JSON.stringify({ [await realpath(root)]: { commands: [count] } }),
+    );
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const act = async (step: object) => {
+      await window.getByRole('tab', { name: 'Session' }).click();
+      await keys(window).focus();
+      await tell(window, JSON.stringify(step));
+    };
+    const seen = () => window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    const line = (label: string) => window.locator('.gate-boxes > li', { hasText: label });
+    const picture = (name: string) =>
+      window.screenshot({ path: test.info().outputPath(`online-${name}-${theme}.png`), scale: 'css' });
+    const page = window.locator('dp-sign-page');
+    const card = window.locator('dp-showcase-card');
+    const back = page.getByRole('button', { name: said('Back', 'Retour') });
+
+    await act({ event: 'SessionStart', with: { source: 'startup' } });
+    await act({ call: 'prove', input: { box: 'variables' } });
+    await expect(screen(window)).toContainText('not-filled');
+    await seen();
+    const variables = line(
+      said('The environment variables are filled in', "Les variables d'environnement sont renseignées"),
+    );
+    await expect(variables).toContainText(said('11 of 12 filled in', '11 sur 12 renseignées'));
+    await expect(card).toContainText(
+      said('It is written at the last stage', "Elle s'écrit à la dernière étape"),
+    );
+    await writeFile(join(root, 'deploy/.env'), 'KEY=\n');
+    await act({ call: 'prove', input: { box: 'variables' } });
+    await seen();
+    await expect(variables).toContainText(said('12 of 12 filled in', '12 sur 12 renseignées'));
+
+    // What nobody but the person can say: each step they do by hand, and the files they read.
+    const read = async (label: string) => {
+      await line(label).locator('.gate-box').click();
+      await line(label)
+        .getByRole('button', { name: said('Read and sign', 'Lire et signer') })
+        .click();
+    };
+    const sign = async (label: string, button: string) => {
+      await read(label);
+      await page.getByRole('button', { name: button }).click();
+      if (await page.isVisible()) await back.click();
+      await seen();
+      await expect(line(label)).toContainText(said('signed by you', 'signée par vous'));
+    };
+    const word = said('I have read it, and I sign', "J'ai lu, et je signe");
+    await sign(
+      said('You read the workarounds still in place', 'Vous avez relu les contournements encore en place'),
+      word,
+    );
+    await sign(said('The configuration of the server', 'La configuration du serveur'), word);
+    await sign(said('The project is deployed', 'Le projet est déployé'), word);
+    await sign(said('The domain answers', 'Le domaine répond'), word);
+
+    const after = said(
+      'You looked at the project once online',
+      'Vous avez regardé le projet une fois en ligne',
+    );
+    await read(after);
+    await expect(page.getByRole('button', { name: word })).toBeDisabled();
+    await picture('join');
+    const choose = page.getByRole('button', { name: said('Join an image…', 'Joindre une image…') });
+    const image = join(appFolder, '../../assets/brand/png/logo-1024.png');
+    await pick(app, join(root, 'run-tests.mjs'), image);
+    await choose.click();
+    await expect(page.getByRole('alert')).toContainText(said('not an image', "n'est pas une image"));
+    await choose.click();
+    await expect(page.locator('.signing-file img')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await picture('joined');
+    await page
+      .getByRole('button', { name: said('I have seen them, and I sign', 'Je les ai vues, et je signe') })
+      .click();
+    if (await page.isVisible()) await back.click();
+    await seen();
+    await expect(line(after)).toContainText(said('with your image', 'avec votre image'));
+    await picture('gate');
+    await window
+      .getByRole('button', { name: said('Sign and move to stage 7', "Signer et passer à l'étape 7") })
+      .click();
+    await expect(window.locator('.project-line')).toContainText(said('Stage 7', 'Étape 7'));
+
+    // The card, with the image that they saw in the batch.
+    const [shot = ''] = git('ls-files', '.dummy-proof/batches/booking/captures/*.png').split('\n');
+    const write = (path: string, content: string) =>
+      act({ use: 'Write', input: { file_path: join(root, path), content } });
+    const [what, does] = [said('What it is', "Ce que c'est"), said('What it does', "Ce qu'il fait")];
+    await write(
+      'docs/showcase.md',
+      `# Clinic bookings\n\nPatients book online, and the clinic sees its day.\n\n## ${what}\n\nA booking tool.\n\n## ${does}\n\n- Book a slot\n- See the day\n\n![](../${shot})\n`,
+    );
+    await expect.poll(() => existsSync(join(root, 'docs/showcase.md'))).toBe(true);
+    for (const box of ['showcase', 'showcase-images']) await act({ call: 'prove', input: { box } });
+    await seen();
+    await expect(card).toContainText('Patients book online, and the clinic sees its day.');
+    await expect(card.locator('dp-chip')).toHaveText([
+      said('2 things it does', '2 choses à faire avec'),
+      '1 image',
+    ]);
+    await expect(line(said('Its images', 'Ses images'))).toContainText(
+      said('are the ones you saw', 'sont celles que vous avez vues'),
+    );
+    await picture('card');
+    await card
+      .getByRole('button', {
+        name: said('Read the card, and mark it as final', 'Lire la fiche, et la marquer'),
+      })
+      .click();
+    await expect(page.locator('.signing-shown img')).toBeVisible();
+    await picture('read');
+    await page.getByRole('button', { name: word }).click();
+    if (await page.isVisible()) await back.click();
+    await seen();
+    await expect(card).toContainText(said('You marked it as final.', "Vous l'avez marquée définitive."));
+
+    await write('CHANGELOG.md', '# Changelog\n\n## 1.0.0\n\nThe first one.\n');
+    await write('README.md', '# Clinic\n\n![version](https://img.shields.io/badge/version-1.0.0-blue)\n');
+    await expect.poll(() => existsSync(join(root, 'README.md'))).toBe(true);
+    git('add', '-A');
+    git('commit', '-qm', 'docs: the card of the project');
+    git('tag', 'v1.0.0');
+    for (const box of ['changelog', 'readme', 'tag']) await act({ call: 'prove', input: { box } });
+    await seen();
+    await expect(line(said('The version is tagged', 'La version est taguée'))).toContainText('version 1.0.0');
+    await expect(card.locator('dp-chip').first()).toHaveText('1.0.0');
+    await window
+      .getByRole('button', { name: said('Sign and end the project', 'Signer et terminer le projet') })
+      .click();
+    await expect(window.locator('.project-line')).toContainText(said('Delivered', 'Livré'));
+    await expect(project(window, 'clinic')).toContainText(said('Delivered', 'Livré'));
+    await expect(window.locator('.gate')).toContainText(
+      said('the project is delivered. It stays open', 'le projet est livré. Il reste ouvert'),
+    );
+    await expect(window.locator('.gate-foot button')).toHaveCount(0);
+    await picture('delivered');
+    await quit(app);
+  });
+}

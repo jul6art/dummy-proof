@@ -9,11 +9,13 @@ import {
   EngineError,
   type Evidence,
   endReview,
+  fieldsOfOnline,
   fieldsOfStack,
   filesOpened,
   findingsOf,
   gateOf,
   identityOf,
+  imagesSeen,
   isLeft,
   kitOf,
   leftBy,
@@ -43,6 +45,7 @@ import {
   specsOpen,
   startReview,
   templateOf,
+  versionOf,
   wantScreens,
   whereOf,
   workaroundsOf,
@@ -98,6 +101,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 2 ? { mockups: await drawnIn(project) } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
     ...(stage === 4 ? { development: await madeIn(project, place) } : {}),
+    ...(stage === 6 ? { online: await onlineIn(project) } : {}),
+    ...(stage === 7 ? { showcase: await showcaseIn(project) } : {}),
     ...(stage > 2 ? { changes: await changesIn(project) } : {}),
     // What the review found in the batch at work, and that is not closed.
     ...('batch' in place
@@ -176,6 +181,28 @@ async function stackIn(project: Project): Promise<Record<string, unknown>> {
       fieldsOfStack.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
     ),
     missing: fieldsOfStack.filter((name) => values[name] === undefined),
+  };
+}
+
+/** What the project has of its own to go online, and what nobody has said yet. The commands are the ones the person chose. */
+async function onlineIn(project: Project): Promise<Record<string, unknown>> {
+  const { values } = await identityOf(project);
+  const said = Object.fromEntries(
+    fieldsOfOnline.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
+  );
+  if (values.goesOnline === 'no') return { goesOnline: 'no' };
+  return { values: said, missing: fieldsOfOnline.filter((name) => values[name] === undefined) };
+}
+
+/** What the last stage is written from: the version that is tagged, the images that the person saw, what can be pushed. */
+async function showcaseIn(project: Project): Promise<Record<string, unknown>> {
+  const { values } = await identityOf(project);
+  return {
+    version: (await versionOf(project.root)) ?? null,
+    images: await imagesSeen(project),
+    commit: values.commit ?? null,
+    push: values.push ?? null,
+    tag: values.tag ?? null,
   };
 }
 

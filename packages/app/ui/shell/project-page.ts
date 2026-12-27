@@ -60,6 +60,9 @@ import { afterOf, Workbench } from './workbench';
         <h1>{{ project().name }}</h1>
         @if (project().progress; as progress) {
           <dp-chip tone="text">{{ 'project.stage' | t: { n: progress.stage, stage: (stage() | t) } }}</dp-chip>
+          @if (progress.isDelivered) {
+            <dp-chip>{{ 'project.delivered' | t }}</dp-chip>
+          }
           @if (progress.batch; as batch) {
             <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
           }

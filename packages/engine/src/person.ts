@@ -5,8 +5,8 @@ import type { Place } from './checklist.ts';
 import { decide } from './decision.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, readLines } from './files.ts';
-import { changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
-import { type Identity, valueFrom } from './identity.ts';
+import { boxAtWork, changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
+import { type Identity, isCommandField, valueFrom } from './identity.ts';
 import { fillIn } from './kickoff.ts';
 import { elementsFrom } from './mockups.ts';
 import { type PackSources, waitingIn } from './packs.ts';
@@ -47,6 +47,7 @@ export {
   secretIn,
 } from './delivery.ts';
 export { valueFrom } from './identity.ts';
+export { joinImage, removeJoined } from './joined.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
 export {
   type Failure,
@@ -96,6 +97,10 @@ export async function signBox(project: Project, place: Place, box: string, seen:
     if ((await toSign(project, place, box)) !== seen) {
       throw new EngineError('changed', `What the box ${box} is about has changed since it was read`);
     }
+    const { expects } = (await boxAtWork(project, place, box)).box;
+    const isJoined = expects.type === 'signature' && expects.joined;
+    if (isJoined && (await filesToSign(project, place, box)).files.length === 0)
+      throw new EngineError('too-soon', `The person joins an image to the box ${box}, then signs it`);
     await write(project, 'sign', { place, box, files: seen });
     // They have read them: whatever the stage allows, these are known as they are.
     await takeFiles(
@@ -194,7 +199,7 @@ export async function rule(project: Project, answers: { id: string; answer: stri
       if (field === 'reads') isToRead = value !== 'none';
       else if (field) fields[field] = value;
       if (about === 'mockups') elementsFrom(answer);
-      if (field === 'testCommand' || field === 'localStack') commands.push(value as string[]);
+      if (field && isCommandField(field) && Array.isArray(value)) commands.push(value);
       return { question: id, text, answer, ...(about ? { about } : {}) };
     });
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {

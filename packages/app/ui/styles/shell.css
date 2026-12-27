@@ -1785,3 +1785,78 @@ button.project {
 .choice-text .hint {
   display: block;
 }
+
+.gates > dp-showcase-card {
+  flex: 0 1 320px;
+  min-width: 260px;
+}
+
+.showcase-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.showcase-card h2,
+.showcase-card h3,
+.showcase-card p {
+  margin: 0;
+}
+
+.showcase-card h3 {
+  overflow-wrap: anywhere;
+}
+
+.showcase-lead {
+  color: var(--text-quiet);
+  overflow-wrap: anywhere;
+}
+
+.showcase-chips {
+  flex-wrap: wrap;
+  justify-content: start;
+}
+
+.showcase-images {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--ground);
+}
+
+.showcase-images img {
+  width: 100%;
+  height: 56px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: top;
+}
+
+.showcase-images img:first-child {
+  grid-column: 1 / -1;
+  height: 130px;
+}
+
+.signing-shown {
+  margin: 0 0 16px;
+}
+
+@media (width < 1200px) {
+  .gates:has(dp-showcase-card) {
+    flex-wrap: wrap;
+    overflow-y: auto;
+  }
+
+  .gates > dp-showcase-card {
+    flex: 1 1 100%;
+  }
+
+  .showcase-card {
+    height: auto;
+  }
+}

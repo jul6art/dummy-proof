@@ -116,9 +116,14 @@ export async function prove(
     if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));
     return proof;
   };
+  if (expected.type === 'command' && expected.once) {
+    const seen = (await gateOf(project, place)).boxes.find((one) => one.id === id);
+    if (seen?.status === 'ticked' && seen.last) return seen.last;
+  }
   const isRun =
     expected.type === 'tests' ||
     expected.type === 'command' ||
+    expected.type === 'filled' ||
     expected.type === 'acceptance' ||
     (expected.type === 'breakdown' && expected.holds === 'tests');
   if (!isRun) return work();

@@ -91,7 +91,8 @@ export class Column {
   protected where({ progress }: Project): string {
     const name = progress && stages[progress.stage];
     if (!name) return '';
-    const { stage, batch } = progress;
+    const { stage, batch, isDelivered } = progress;
+    if (isDelivered) return this.translator.text('project.delivered');
     return batch
       ? this.translator.text('project.where.batch', { n: stage, ...batch })
       : this.translator.text('project.where', {

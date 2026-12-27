@@ -24,6 +24,12 @@ it('reads the stage and the batch of a project', async () => {
   expect(await readProgress(project)).toEqual({ stage: 4, batch: { position: 3, count: 7 } });
   await state(at(6));
   expect(await readProgress(project)).toEqual({ stage: 6 });
+  await state(at(6, { batch: 'b3', batches }));
+  expect(await readProgress(project)).toEqual({ stage: 6 });
+  await state(at(7, { batch: 'b3', batches }));
+  expect(await readProgress(project)).toEqual({ stage: 7 });
+  await state(at(7, { batches, status: 'signed' }));
+  expect(await readProgress(project)).toEqual({ stage: 7, isDelivered: true });
   await state(at(4, { batches }));
   expect(await readProgress(project)).toEqual({ stage: 4 });
 });

@@ -1,0 +1,84 @@
+import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import type { Place, ShowcaseSeen } from '../../electron/api';
+import { Button } from '../kit/button';
+import { Card, Chip } from '../kit/surfaces';
+import { T } from '../text/translator';
+import { drawn } from '../text/written';
+import { BRIDGE } from './preferences';
+import { Workbench } from './workbench';
+
+/** The card of the project, as somebody who has never heard of it would see it, beside the gates that lead to it. */
+@Component({
+  selector: 'dp-showcase-card',
+  imports: [Button, Card, Chip, T],
+  host: { class: 'showcase' },
+  template: `
+    <dp-card class="showcase-card">
+      <h2 class="overline">{{ 'showcase.title' | t }}</h2>
+      @if (card(); as card) {
+        @if (card.images.length > 0) {
+          <div class="showcase-images">
+            @for (one of card.images.slice(0, 4); track one.path) {
+              <img [src]="one.image" [alt]="drawn(one.path)" />
+            }
+          </div>
+        }
+        <h3>{{ drawn(card.title) }}</h3>
+        <p class="showcase-lead">{{ drawn(card.lead) }}</p>
+        <div class="gate-chips showcase-chips">
+          @if (card.version; as version) {
+            <dp-chip>{{ drawn(version) }}</dp-chip>
+          }
+          @if (card.features === 1) {
+            <dp-chip>{{ 'showcase.features.one' | t }}</dp-chip>
+          } @else if (card.features > 1) {
+            <dp-chip>{{ 'showcase.features' | t: { count: card.features } }}</dp-chip>
+          }
+          @if (card.images.length === 1) {
+            <dp-chip>{{ 'proof.images.one' | t }}</dp-chip>
+          } @else if (card.images.length > 1) {
+            <dp-chip>{{ 'proof.images' | t: { count: card.images.length } }}</dp-chip>
+          }
+        </div>
+        @if (card.box; as box) {
+          @if (box.isToSign) {
+            <button dpButton="primary" (click)="read.emit(box)">{{ 'showcase.sign' | t }}</button>
+          } @else {
+            <p class="hint">{{ 'showcase.final' | t }}</p>
+            <button dpButton (click)="read.emit(box)">{{ 'showcase.read' | t }}</button>
+          }
+        }
+      } @else {
+        <p class="hint">{{ 'showcase.none' | t }}</p>
+      }
+    </dp-card>
+  `,
+})
+export class ShowcaseCard {
+  readonly path = input.required<string>();
+  /** They want to read it whole, and sign it. */
+  readonly read = output<{ place: Place; box: string }>();
+  protected readonly card = signal<ShowcaseSeen | undefined>(undefined);
+  protected readonly drawn = drawn;
+  private readonly bridge = inject(BRIDGE);
+  private readonly workbench = inject(Workbench);
+  private reads = 0;
+
+  constructor() {
+    effect(() => {
+      this.path();
+      this.card.set(undefined);
+    });
+    effect(() => {
+      const path = this.path();
+      this.workbench.changesOf(path);
+      untracked(() => this.load(path));
+    });
+  }
+
+  private async load(path: string): Promise<void> {
+    const read = ++this.reads;
+    const card = await this.bridge.showcase(path).catch(() => undefined);
+    if (read === this.reads) this.card.set(card);
+  }
+}

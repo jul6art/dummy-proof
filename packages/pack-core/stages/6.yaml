@@ -1,31 +1,45 @@
+# What a project has of its own for a step is in its identity sheet: the files it is deployed with, the command that deploys
+# it, the ones that look at it. Without it, the person signs the step.
 boxes:
-  - id: domain
+  - id: nothing-online
     label:
-      en: The domain answers
-      fr: Le domaine répond
+      en: There is nothing to put online
+      fr: Il n'y a rien à mettre en ligne
     expects: { type: signature }
-  - id: server
-    label:
-      en: The server is configured
-      fr: Le serveur est configuré
-    expects: { type: signature }
-  - id: variables
-    label:
-      en: The environment variables are filled in
-      fr: Les variables d'environnement sont renseignées
-    expects: { type: signature }
-  - id: deployment
-    label:
-      en: The project is deployed
-      fr: Le projet est déployé
-    expects: { type: signature }
-  - id: after-deployment
-    label:
-      en: You checked the project once online
-      fr: Vous avez contrôlé le projet une fois en ligne
-    expects: { type: signature }
+    when: { goesOnline: "no" }
   - id: workarounds
     label:
       en: You read the workarounds still in place
       fr: Vous avez relu les contournements encore en place
     expects: { type: signature }
+    when: { goesOnline: "yes" }
+  - id: server
+    label:
+      en: The configuration of the server is there, and you read it
+      fr: La configuration du serveur est là, et vous l'avez relue
+    expects: { type: step, is: files }
+    when: { goesOnline: "yes" }
+  - id: variables
+    label:
+      en: The environment variables are filled in
+      fr: Les variables d'environnement sont renseignées
+    expects: { type: step, is: variables }
+    when: { goesOnline: "yes" }
+  - id: deployment
+    label:
+      en: The project is deployed
+      fr: Le projet est déployé
+    expects: { type: step, is: deployment }
+    when: { goesOnline: "yes" }
+  - id: domain
+    label:
+      en: The domain answers
+      fr: Le domaine répond
+    expects: { type: step, is: site }
+    when: { goesOnline: "yes" }
+  - id: after-deployment
+    label:
+      en: You looked at the project once online, and joined an image of it
+      fr: Vous avez regardé le projet une fois en ligne, et joint une image
+    expects: { type: signature, joined: true }
+    when: { goesOnline: "yes" }

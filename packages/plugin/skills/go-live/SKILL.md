@@ -1,0 +1,54 @@
+---
+
+name: go-live
+description: Leads the go-live of a project, the stage 6. Asks the person what the project has of its own to be put online, writes the files it is deployed with, and proves the boxes. Use it once the delivery record is signed, or when a box of the go-live is empty.
+---
+
+The project is about to be used by people. Nothing goes online that the person has not chosen, and you deploy nothing beside the
+box that does it: a deployment is a proof like any other, and the engine runs it once.
+
+## First
+
+1. Call the tool `state` of the plugin dummy-proof. When the stage is not 6, say so, and stop here.
+2. Read `docs/handoff.md`, the sections of `docs/specs.md` that say where the product is used, and the files that the project has
+   for its hosting already.
+
+When the gate has the box `nothing-online`, the person said at the kickoff that the project does not go online: tell them that this
+box waits for their signature, and stop here.
+
+## What the project has of its own
+
+`online.missing` names what nobody has said yet. Ask for each of them once, in one round, with the tool `ask`, `field` filled.
+Each option is a value as the sheet keeps it: the command itself, word for word, or `none` when the person does this step by hand
+and signs it. Say in the text of the question what the command does, what it reaches, and what it changes there.
+
+- `deploymentFiles`: the files the project is deployed with, with commas, like `deploy/, compose.prod.yaml`. They are what you can
+  write at this stage. The box `server` is the word of the person on them.
+- `variablesCheck`: a command that counts the environment variables that are filled in, where the project runs, and prints that
+  count alone on its last line, like `12/12`. It never prints a value, nor writes one. What it prints is kept nowhere all the same.
+- `deployCommand`: the command that deploys the project. The person who chooses it agrees that it runs.
+- `siteCheck`: a command that ends well when the project answers at its address, and only then.
+
+Recommend `none` when nothing in the project does it yet: a step done by hand and signed is worth more than a command written in
+haste. A command that needs a script needs that script in `deploymentFiles`.
+
+Never ask for a password, a key or a token, and never read one: the names of the variables are enough. Where one is missing, say
+its name, and where the person puts it.
+
+## Then, the boxes, in this order
+
+1. `workarounds`: name to the person the workarounds that still stand, as `workarounds` gives them, and what each one costs online.
+   They sign.
+2. `server`: write the deployment files, with a comment for what a person has to know. Tell them that they read and sign them.
+3. `variables`: prove it. `not-filled` says how many are there: name the ones that are missing, never a value.
+4. `deployment`: prove it only when the three before are full, and once the person knows that it is about to happen. It runs once:
+   proven again, it starts nothing as long as the code is the same. When it fails, read what it printed, say what you saw, and
+   repair the cause before you prove it again.
+5. `domain`: prove it.
+6. `after-deployment`: it is for the person. Tell them what to look at first, and that they join an image of what they saw to the
+   box, in the app.
+
+A box that is `not-agreed` waits for the person: they read the command in the app. Do not run it another way.
+
+What does not work online and comes from the code is a change of a batch: say it to the person, and follow the skill `change` when
+they want it. Once every box is full, tell them that the gate waits for their signature.

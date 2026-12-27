@@ -98,6 +98,49 @@ describe('what the person signs', () => {
     );
   });
 
+  it('is read with the images that it shows', async () => {
+    const card = { path: 'docs/showcase.md', text: '# Clinic\n\n![](day.png)\n' };
+    const shown = [{ path: 'docs/day.png', image: 'drawn/day.png' }];
+    const { page } = await show(about({ files: [card], shown }));
+    const [image, ...others] = page.querySelectorAll('.signing-file img');
+    expect([image?.getAttribute('src'), image?.getAttribute('alt')]).toEqual([
+      'drawn/day.png',
+      'docs/day.png',
+    ]);
+    expect(others).toHaveLength(0);
+    // The words of a file, not the ones of an image.
+    expect(page.textContent).toContain('You sign the text as it is on screen');
+  });
+
+  it('is an image that they join first, and can take back', async () => {
+    const joinImage = vi.fn(async (..._: unknown[]): Promise<Outcome | undefined> => 'kept');
+    const removeJoined = vi.fn(async (..._: unknown[]): Promise<Outcome> => 'kept');
+    const seen = 'I have seen them, and I sign';
+    const first = about({ files: [], isToJoin: true });
+    const { bridge, button, change, page, press } = await show(first, { joinImage, removeJoined });
+    expect(button(act)?.disabled).toBe(true);
+    expect(page.textContent).not.toContain('you give your word');
+    expect(page.textContent).toContain('without the place or the time it was taken');
+
+    joinImage.mockResolvedValueOnce('damaged');
+    await press('Join an image…');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('not an image that can be read here');
+    // They closed the picker.
+    joinImage.mockResolvedValueOnce(undefined);
+    await press('Join an image…');
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    expect(joinImage).toHaveBeenLastCalledWith('/work/clinic', { stage: 1 }, 'inventory');
+
+    const path = '.dummy-proof/joined/stages/6/after-deployment/a1.png';
+    await change(about({ files: [{ path }], images: { [path]: 'drawn/a1.png' }, isToJoin: true }));
+    expect(page.querySelector('.signing-file img')?.getAttribute('src')).toBe('drawn/a1.png');
+    expect(button(seen)?.disabled).toBe(false);
+    await press('Remove this image');
+    expect(removeJoined).toHaveBeenCalledExactlyOnceWith('/work/clinic', { stage: 1 }, 'inventory', path);
+    await press(seen);
+    expect(bridge.signBox).toHaveBeenCalledOnce();
+  });
+
   it('is signed as it is on screen, and is read again when it has changed', async () => {
     const signBox = vi.fn(async (..._: unknown[]): Promise<Outcome> => 'changed');
     const { change, page, press, signed } = await show(about(), { signBox });

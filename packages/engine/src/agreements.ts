@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import type { Expected } from './expected.ts';
 import { alone, follow, isIn, read, write } from './files.ts';
 import { isCommand } from './forms.ts';
+import { fieldIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { filesAt } from './tree.ts';
 
@@ -93,7 +94,11 @@ export function commandFor(expected: Expected, sheet: Record<string, unknown>): 
 export async function commandsToAgree(project: Project): Promise<string[][]> {
   const { root } = project;
   const { commands: agreed } = await agreementOf(project);
-  const found: unknown[] = [Object((await readSheet(root)).tests).command];
+  const sheet = await readSheet(root);
+  const online = (['siteCheck', 'variablesCheck', 'deployCommand'] as const).map((one) =>
+    fieldIn(sheet, one),
+  );
+  const found: unknown[] = [Object(sheet.tests).command, ...online];
   for (const path of await filesAt(root, ['.dummy-proof/stages', '.dummy-proof/batches'])) {
     if (!path.endsWith('.yaml')) continue;
     try {
