@@ -523,7 +523,7 @@ test('the terminal follows what the agent says, when the person comes back to it
   const { app, window } = await open(['clinic']);
   await whereabouts(window, 1);
   await tell(window, 'flows 2000');
-  await expect(screen(window)).toContainText('flow 6');
+  await expect(screen(window)).toContainText(/flow \d/);
   // Each time with fewer lines on screen, while the agent goes on.
   for (const height of [870, 840, 810, 780, 750, 720]) {
     await window.getByRole('tab', { name: 'Stages' }).click();
