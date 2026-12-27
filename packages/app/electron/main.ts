@@ -53,6 +53,7 @@ import { actOnDemo, checkDemoAct, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
 import { writeJson } from './files.ts';
 import { Gauges } from './gauges.ts';
+import { Hearing } from './hearing.ts';
 import type { Images } from './images.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
@@ -458,9 +459,6 @@ const packSources = (): PackSources => ({
   guard: [process.execPath, join(pluginFolder(), 'dist/guard.mjs')],
 });
 
-/** Longer than an agent takes to start, with what it runs first. */
-const silence = 10_000;
-
 const pluginFolder = (): string =>
   app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
 
@@ -558,19 +556,13 @@ function serveSessions(
     else agents.waiting.delete(path);
     windows.tell('all', 'project:changed', path);
   };
-  const listening = new Map<string, NodeJS.Timeout>();
-  /**
-   * An agent whose hooks do not run works without anything that holds it. It says nothing of it to the app: when nothing is
-   * heard of them after it was given something to do, it is interrupted, and the person is told.
-   */
+  const hearing = new Hearing(
+    (path) => workspaces.connections(path),
+    (path) => holdBack(path),
+  );
+  /** Only for the agent whose hooks wait for the person: any other one says that they are there as it starts. */
   const listen = (path: string) => {
-    clearTimeout(listening.get(path));
-    const id = agents.of(path);
-    if (!adapters[id].toApprove) return;
-    const late = async () => {
-      if (!(await workspaces.connections(path)).hooks) holdBack(path);
-    };
-    listening.set(path, setTimeout(() => void late().catch(console.error), silence).unref());
+    if (adapters[agents.of(path)].toApprove) hearing.listen(path);
   };
   const holdBack = (path: string) => {
     if (!sessions.open.includes(path) || agents.waiting.has(path)) return;
@@ -584,6 +576,7 @@ function serveSessions(
     ofIts(adapters[agents.of(path)], choiceAt(models.of(path), stage));
   /** What an agent starts with. Nothing to do, as long as the person has to approve what holds it. */
   const beginningOf = async (path: string, leads: boolean): Promise<Beginning> => {
+    hearing.forget(path);
     const isWaiting = agents.isToApprove(agents.of(path), files);
     const lead = leads && !isWaiting ? await workspaces.firstLead(path) : undefined;
     const chosen = choiceFor(path, await workspaces.stage(path));

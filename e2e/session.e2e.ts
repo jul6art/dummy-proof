@@ -4052,7 +4052,7 @@ test('another agent whose hooks do not run is stopped, and the person is told on
   await expect(hooks).toBeHidden();
   await tell(window, 'work');
   await expect(screen(window)).toContainText('working');
-  await expect(hooks).toBeVisible({ timeout: 20_000 });
+  await expect(hooks).toBeVisible({ timeout: 30_000 });
   await expect(screen(window)).toContainText('interrupted');
   // Done this time, it is held from its first turn.
   await tell(window, '/hooks');

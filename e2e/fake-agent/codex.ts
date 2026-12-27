@@ -140,6 +140,8 @@ if (process.argv.includes('--version')) {
   const chosen = [...(words.includes('--model') ? [model] : []), ...(effort ? [effort] : [])];
   const what = chosen.length > 0 ? ` with ${chosen.join(', ')}` : '';
   const resumed = words[0] === 'resume' ? `${conversation}${what}` : undefined;
+  // It starts its servers before anything else.
+  if (settings.has('mcp_servers.dummy_proof.command')) server();
   talk({ act, prompt, resumed, commands, close: () => client?.close() });
 } else {
   const steps = JSON.parse(
