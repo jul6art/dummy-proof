@@ -55,6 +55,8 @@ async function developed(): Promise<Project> {
   await write(project, 'src/gone.js', 'gone\n');
   await write(project, handoff, '# Handoff\n\nBefore any batch.\n');
   await write(project, '.env', 'KEY=of-before\n');
+  await write(project, 'src/secrets.js', "export const from = 'the environment';\n");
+  await write(project, '.npmrc', 'registry=https://registry.npmjs.org/\n');
   git(project, 'add', '-A');
   git(project, 'commit', '-qm', 'Before');
   await fillIdentity(project, { acceptance: 'tests/acceptance/{batch}/' });
@@ -123,13 +125,28 @@ describe('the review of a batch', () => {
     await expect(startReview(project)).rejects.toMatchObject({ code: 'too-soon' });
     await expect(openFinding(project, past)).rejects.toMatchObject({ code: 'too-soon' });
     await write(project, '.env', 'KEY=of-somebody\n');
+    await write(project, 'src/secrets.js', "export const from = 'a file of the server';\n");
+    await write(
+      project,
+      '.npmrc',
+      `//registry.npmjs.org/:_authToken=npm_${'aB3dE6gH9k'.repeat(4).slice(0, 36)}\n`,
+    );
     await waive(project, place, 'acceptance-tests', 'Not what is tried here');
     const given = await startReview(project);
     expect(given).toMatchObject({ batch: 'slots', record, depth: 'standard', toConfirm: [], open: [] });
-    expect(given.changed).toEqual(['.env', 'src/gone.js', 'src/old.js', 'src/slots.js']);
+    expect(given.changed).toEqual([
+      '.env',
+      '.npmrc',
+      'src/gone.js',
+      'src/old.js',
+      'src/secrets.js',
+      'src/slots.js',
+    ]);
     expect(given.diff).toContain('-two\n+three');
     expect(given.diff).toContain('-gone');
-    expect(given.diff).not.toContain('KEY');
+    // Code that is only named like a file of keys is seen, and what holds one is not.
+    expect(given.diff).toContain("+export const from = 'a file of the server'");
+    expect(given.diff).not.toMatch(/KEY|_authToken/);
   });
 
   it('reads the handoff with what the batch changed: the one of this batch, that names it', async () => {

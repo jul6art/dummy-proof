@@ -2,7 +2,7 @@ import type { BoxTemplate } from './checklist.ts';
 import { changedSince, isAsIn, isNamedIn, startedFrom } from './commits.ts';
 import { inside, read, write } from './files.ts';
 import type { Project } from './project.ts';
-import { isSecretFile } from './secrets.ts';
+import { isNeverThere, isSecretFile, looksSecret } from './secrets.ts';
 import { checkName } from './state.ts';
 import { digestOf, filesCovered, git, isCovered, treeOf } from './tree.ts';
 
@@ -78,11 +78,17 @@ export async function changedBy(root: string, batch: string): Promise<Changes> {
   const from = await startedFrom(root, batch);
   const changed = await namesOf(root, batch, from);
   if (!changed) return { changed: null };
-  const shown = changed.filter((path) => !isSecretFile(path)).map((path) => `:(literal)${path}`);
-  if (!from || shown.length === 0) return { changed };
+  if (!from) return { changed };
   // No program that the repository names runs here.
-  const given = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', from, '--', ...shown];
-  const diff = (await git(root, ...given)) ?? '';
+  const how = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', from, '--'];
+  const linesOf = async (paths: string[]) =>
+    paths.length > 0 ? ((await git(root, ...how, ...paths.map((path) => `:(literal)${path}`))) ?? '') : '';
+  let diff = await linesOf(changed.filter((path) => !isSecretFile(path)));
+  // Some are only named like a file of keys, as `secrets.ts`: their lines say it.
+  for (const path of changed.filter((path) => isSecretFile(path) && !isNeverThere(path))) {
+    const lines = await linesOf([path]);
+    if (!looksSecret(lines)) diff += lines;
+  }
   return {
     changed,
     ...(diff.length > longestDiff
