@@ -377,11 +377,12 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return { hookSpecificOutput: { hookEventName: event, additionalContext: all } };
     }
     case 'Stop': {
-      // True of one that is sent back to its boxes too.
-      if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       // It answered where the project is: it is not sent back to its boxes for that.
       const isAnswered = (await turnOf(project))?.isQuestion;
       const reason = isAnswered ? undefined : await refusalToStop(project);
+      // True of one that is sent back to its boxes too. It is for the eyes of the person: it holds nothing back.
+      if (Array.isArray(input.background_tasks))
+        await noteBeside(project, input.background_tasks).catch(() => {});
       if (reason) return { decision: 'block', reason };
       await note(project, event, besideIn(input));
       return undefined;
@@ -416,8 +417,8 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       return undefined;
     case 'SubagentStart':
     case 'SubagentStop':
-      if (event === 'SubagentStop') await noteWords(project, input.agent_id, input.last_assistant_message);
       await note(project, event, { agent: input.agent_type, id: input.agent_id });
+      if (event === 'SubagentStop') await noteWords(project, input.agent_id, input.last_assistant_message);
       if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       return undefined;
     case 'Notification':

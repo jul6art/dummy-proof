@@ -26,6 +26,7 @@ import {
   note,
   noteStrays,
   noteTold,
+  noteWords,
   type Project,
   planBatches,
   proposeMessage,
@@ -126,6 +127,19 @@ it('reads the gate at work, and has nothing to say of a folder without a state',
   expect(await workspaces.checklist(bare)).toBeUndefined();
   expect(await workspaces.connections(bare)).toEqual({ hooks: false, server: false });
   await workspaces.starting(bare);
+});
+
+it('reads the logs of the list, and no other file by its name', async () => {
+  await proveBrief();
+  await note(project, 'start');
+  await note(project, 'SubagentStart', { agent: 'Explore', id: 'a-1' });
+  await noteWords(project, 'a-1', 'Three files');
+  const id = 'agent:a-1';
+  expect(await workspaces.logs(root, id)).toMatchObject({ all: [{ id }], text: 'Three files' });
+  // The words of one that this session did not start are there, and are not of its list.
+  await noteWords(project, 'a-2', 'Other words');
+  for (const other of ['agent:a-2', 'agent:../../../docs/history', 'docs/history.md', ''])
+    expect(await workspaces.logs(root, other)).toEqual({ all: [expect.objectContaining({ id })] });
 });
 
 it('signs what the person was shown, and opens the next stage with its own checklist', async () => {

@@ -1,4 +1,5 @@
-import { access } from 'node:fs/promises';
+import { access, readdir, rm, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { type Place, placeName, readChecklist } from './checklist.ts';
 import { alone, endOf, inside, read, readLines, write } from './files.ts';
 import { type BoxSeen, lastRunOf, proofIn } from './gate.ts';
@@ -48,13 +49,25 @@ interface Beside {
   programs: Program[];
 }
 
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+/** The file is on the disk of the project, where anybody can write in it. */
+function isProgram(value: unknown): value is Program {
+  const { id, name, command, at, ended } = Object(value) as Record<string, unknown>;
+  return (
+    isId(id) &&
+    isText(name) &&
+    isText(at) &&
+    [command, ended].every((one) => one === undefined || isText(one))
+  );
+}
+
 /** Said by the agent that was there before, it is nothing any more. */
-async function besideNow({ root }: Project): Promise<Beside | undefined> {
-  const { start } = await lastSession({ root });
+async function besideNow({ root }: Project, start: string): Promise<Beside | undefined> {
   try {
     const { at, hasAgents, programs } = JSON.parse((await read(root, beside)) ?? '');
-    const isNow = typeof at === 'string' && at >= start && Array.isArray(programs);
-    return isNow ? { at, hasAgents, programs } : undefined;
+    const isNow = isText(at) && at >= start && Array.isArray(programs);
+    return isNow ? { at, hasAgents: hasAgents === true, programs: programs.filter(isProgram) } : undefined;
   } catch {
     return undefined;
   }
@@ -66,7 +79,7 @@ export async function noteBeside(project: Project, tasks: unknown[]): Promise<vo
   const all = tasks.map((task) => Object(task) as Record<string, unknown>).filter(({ id }) => isId(id));
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
   await alone(project.root, async () => {
-    const known = (await besideNow(project))?.programs ?? [];
+    const known = (await besideNow(project, (await lastSession(project)).start))?.programs ?? [];
     const now = all
       .filter(({ type }) => type !== 'subagent')
       .map(({ id, type, description, command }): Program => {
@@ -91,10 +104,16 @@ export async function noteBeside(project: Project, tasks: unknown[]): Promise<vo
   });
 }
 
-/** Keeps the last words of an agent of the agent, out of the journal and out of git. */
+/** Keeps the last words of an agent of the agent, out of the journal and out of git. The ones of before the session go. */
 export async function noteWords({ root }: Project, id: unknown, words: unknown): Promise<void> {
-  if (isId(id) && typeof words === 'string' && words)
-    await write(root, wordsOf(id), words.slice(0, longestWords));
+  if (!isId(id) || typeof words !== 'string' || !words) return;
+  await write(root, wordsOf(id), words.slice(0, longestWords));
+  const start = Date.parse((await lastSession({ root })).start);
+  const folder = await inside(root, dirname(wordsOf(id)));
+  for (const name of await readdir(folder)) {
+    const file = join(folder, name);
+    if ((await stat(file)).mtimeMs < start) await rm(file, { force: true });
+  }
 }
 
 const proofId = (place: Place, box: string): string => `proof:${placeName(place)}/${box}`;
@@ -155,9 +174,9 @@ async function proofsOf(project: Project): Promise<Log[]> {
   return found;
 }
 
-async function agentsOf(project: Project, said: Beside | undefined, hasAgent: boolean): Promise<Log[]> {
+function agentsOf(events: Record<string, unknown>[], said: Beside | undefined, hasAgent: boolean): Log[] {
   const all = new Map<string, Log>();
-  for (const { event, agent, id, at } of (await lastSession(project)).events) {
+  for (const { event, agent, id, at } of events) {
     if (!isId(id)) continue;
     const before = all.get(id);
     if (event === 'session/SubagentStart') {
@@ -175,7 +194,8 @@ async function agentsOf(project: Project, said: Beside | undefined, hasAgent: bo
 
 /** What runs and what ran, the proofs first, and what the agent that is there has beside it. */
 export async function logsOf(project: Project, { hasAgent }: { hasAgent: boolean }): Promise<Log[]> {
-  const said = await besideNow(project);
+  const { start, events } = await lastSession(project);
+  const said = await besideNow(project, start);
   const programs = (said?.programs ?? []).map(
     ({ id, name, command, at, ended }): Log => ({
       id: `program:${id}`,
@@ -187,7 +207,7 @@ export async function logsOf(project: Project, { hasAgent }: { hasAgent: boolean
       ...(ended ? { ended } : {}),
     }),
   );
-  return [...(await proofsOf(project)), ...(await agentsOf(project, said, hasAgent)), ...programs];
+  return [...(await proofsOf(project)), ...agentsOf(events, said, hasAgent), ...programs];
 }
 
 /** What one of them says, up to now. Nothing when nobody kept it. */

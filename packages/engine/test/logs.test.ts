@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   type Log,
@@ -123,12 +123,55 @@ it('has the programs that the agent left at work, as it says them at the end of 
 it('keeps no file for a name that is a path, and cuts what is long', async () => {
   const project = await start();
   await note(project, 'start');
-  for (const id of ['../../../out', 'a/b', '', '..', 'x'.repeat(200)]) await noteWords(project, id, 'words');
-  await expect(readFile(join(project.root, 'out.txt'))).rejects.toThrow();
+  const files = async () => (await readdir(project.root, { recursive: true })).toSorted();
+  const before = await files();
+  for (const id of ['../../out', '../../../out', '../../../../out', 'a/b', '', '..', 'x'.repeat(200), 3]) {
+    await noteWords(project, id, 'words');
+    await note(project, 'SubagentStart', { agent: 'Explore', id });
+    await noteBeside(project, [{ id, type: 'shell', description: 'Out' }]);
+  }
+  expect(await seen(project)).toEqual([]);
+  expect((await files()).filter((one) => !before.includes(one))).toEqual([
+    '.dummy-proof/proofs/raw/beside.json',
+  ]);
   // Long words are cut: a log is not the memory of a model.
   await note(project, 'SubagentStart', { agent: 'Explore', id: 'a-1' });
   await noteWords(project, 'a-1', 'a'.repeat(300_000));
   expect((await textOf(project, (await seen(project))[0]))?.length).toBe(64 * 1024);
+});
+
+it('keeps the last words of this session only', async () => {
+  const project = await start();
+  await note(project, 'start');
+  for (const id of ['a-1', 'a-2']) await noteWords(project, id, 'words');
+  const folder = join(project.root, '.dummy-proof/proofs/raw/agents');
+  expect((await readdir(folder)).toSorted()).toEqual(['a-1.txt', 'a-2.txt']);
+  await utimes(join(folder, 'a-1.txt'), new Date(0), new Date(0));
+  await noteWords(project, 'a-3', 'words');
+  expect((await readdir(folder)).toSorted()).toEqual(['a-2.txt', 'a-3.txt']);
+});
+
+it('takes from a file that somebody wrote what is a program, and nothing else', async () => {
+  const project = await start();
+  await note(project, 'start');
+  const file = join(project.root, '.dummy-proof/proofs/raw/beside.json');
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const site = { id: 't-1', name: 'The site', at: later };
+  const others = [
+    null,
+    3,
+    'x',
+    [],
+    {},
+    { ...site, id: '../x' },
+    { ...site, name: {} },
+    { ...site, command: 3 },
+  ];
+  await noteBeside(project, []);
+  await writeFile(file, JSON.stringify({ at: later, hasAgents: 'no', programs: [...others, site] }));
+  expect(inShort(await seen(project))).toEqual([['program', 'The site', 'running']]);
+  await noteBeside(project, []);
+  expect(inShort(await seen(project))).toEqual([['program', 'The site', 'over']]);
 });
 
 it('goes on when a file of it is damaged, or gone', async () => {

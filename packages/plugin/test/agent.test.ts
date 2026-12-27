@@ -14,7 +14,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
   ask,
   connectionsOf,
@@ -477,6 +477,21 @@ describe('the hooks', () => {
     expect(journal).not.toMatch(/Three files|npm run dev/);
     await play(project.root, [{ stop: true, with: { background_tasks: [] } }]);
     expect((await logsOf(project, { hasAgent: true })).at(-1)).toMatchObject({ state: 'over' });
+  });
+
+  it('send it back to its boxes whatever became of what is kept beside it', async () => {
+    const project = await start();
+    await note(project, 'start');
+    const file = join(project.root, '.dummy-proof/proofs/raw/beside.json');
+    await mkdir(dirname(file), { recursive: true });
+    const later = new Date(Date.now() + 60_000).toISOString();
+    await writeFile(file, JSON.stringify({ at: later, hasAgents: false, programs: [null] }));
+    const stop = { stop: true, with: { background_tasks: [] } };
+    expect((await play(project.root, [stop]))[0]).toMatch(/^refused: The gate is closed/);
+    // Nothing can be written there.
+    await rm(file);
+    await mkdir(file);
+    expect((await play(project.root, [stop]))[0]).toMatch(/^refused: The gate is closed/);
   });
 
   it('say where the agent is in its turn, and not a word of what is said', async () => {
