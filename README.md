@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-in%20design-FFC400" alt="Status: in design">
+  <img src="https://img.shields.io/badge/status-in%20development-FFC400" alt="Status: in development">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%20%2B%20permissions-101418" alt="License: PolyForm Strict 1.0.0 with additional permissions"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-101418" alt="macOS, Windows and Linux">
 </p>
@@ -36,12 +36,12 @@ whoever uses it.
 
 ## Status
 
-**In design — nothing to install yet.** The specifications, the stack and the screens are settled. The
-code starts with the foundation: the desktop shell, the embedded terminal, and the engine that holds
-the stages, the gates and the proof.
+**In development — nothing to install yet.** The eight stages, their gates and their proof are written, and
+tested with a fake agent. What comes next is a whole project, led from the first stage to the last with
+the real one; what it teaches is corrected before anything is released.
 
-This README describes what the first release is being built to do. It will say so when it does it,
-and there will be a release to download on that day, not before.
+This README describes what the first release is built to do. There will be a release to download on the
+day it has proved it, not before.
 
 ## The eight stages
 

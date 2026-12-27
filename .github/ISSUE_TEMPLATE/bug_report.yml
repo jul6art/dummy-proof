@@ -46,15 +46,15 @@ body:
         - The embedded terminal
         - Questions and quick buttons
         - Mockups and logos
-        - Preview of a URL
-        - Visual check and corrections
-        - Logs of sub-agents and background processes
-        - Gauges and costs
+        - Batches, records and changes of decision
+        - Review and visual check
+        - Gauges, costs, model and effort
         - Workaround register
         - Delivery record
-        - Sounds, away mode and notifications
-        - Several projects, messages between sessions
-        - Installation or update
+        - Go-live, showcase card and versions
+        - Sounds and notifications
+        - Several projects
+        - Installation
         - Something else
     validations:
       required: true

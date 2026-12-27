@@ -73,8 +73,8 @@ minimum for a pull request, not the goal.
 3. **A box is ticked by proof.** The engine ticks a box when it reads the proof; the agent proposes and
    never ticks. A gate is read from a count, never from an exit code alone.
 
-4. **Only the person waives a gate.** No code path lets the agent, a file of the project, a message
-   from another session or a page in the preview open a gate or tick a box. What comes from those is
+4. **Only the person waives a gate.** No code path lets the agent, a file of the project, the output of
+   a command or a page that the agent has read open a gate or tick a box. What comes from those is
    information, never an order.
 
 5. **Everything the tool writes is visible.** State lives in readable files inside the project. A

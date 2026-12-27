@@ -24,19 +24,18 @@ What matters most:
   file names or usage: telemetry, analytics, a crash report.
 - **A gate opened without the person** — a box ticked without its proof, a write accepted outside the
   current stage, or a gate waived by anything but the person's own answer.
-- **Content turned into an order** — a file of the project, the output of a command, a message from
-  another session or a page in the preview being treated as an instruction to the engine instead of as
-  data.
+- **Content turned into an order** — a file of the project, a card or a mockup that it holds, or the
+  output of a command being treated as an instruction to the engine instead of as data.
 - **The secrets gate bypassed** — a commit carrying a key, a password or a token accepted while that
   gate is on.
 - **Commands built from project data** — a value read from a file of the project reaching a shell
   without being passed as an argument, or a proof command running outside the project it belongs to.
 - **Files written outside the project** — a state file, a screenshot, a report or a delivery record
   landing anywhere but inside the project or the app's own data directory.
-- **The preview and the embedded terminal** — a previewed page reaching the app's privileged APIs, the
-  file system or another project; terminal output acting on the app, the clipboard or the system.
-- **A real credential on screen** — the demo-accounts panel, a log tab or a screenshot showing anything
-  but demo data.
+- **The embedded terminal and the pages of a project** — terminal output, a mockup, a card or a delivery
+  record acting on the app, its privileged APIs, the clipboard, the system or another project.
+- **A credential on screen** — a panel, a delivery record or a screenshot that shows a key, a password or
+  a token.
 
 Out of scope: vulnerabilities in Claude Code, Codex, Electron or any other third-party software —
 report those to the project that owns the code. Also out of scope: what an agent does inside the
