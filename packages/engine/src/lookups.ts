@@ -1,5 +1,6 @@
 // Whether what a workaround waits for has come: a version that is out, a ticket that is closed. The packs bring the programs
 // that can say it. They read, and write nothing: no other one is run for a workaround.
+import { isDeepStrictEqual } from 'node:util';
 import { agreementOf, holds } from './agreements.ts';
 import { EngineError } from './errors.ts';
 import { read, readYaml } from './files.ts';
@@ -30,6 +31,8 @@ export type Lookups = Record<string, LookupTemplate>;
 export interface Looked {
   at: string;
   state: 'in-place' | 'ready' | 'failed';
+  /** What was looked up. The register can say something else since then. */
+  lookup: Lookup;
   command: string[];
   /** Why nobody knows. */
   why?: 'not-agreed' | 'not-started' | 'too-long' | 'exit-code' | 'unreadable' | 'no-lookup';
@@ -66,6 +69,9 @@ function versionIn(text: string): Version | undefined {
     ...(early ? { early } : {}),
   };
 }
+
+/** The year of a date, or a date in one number. A version that is counted never goes that far. */
+const isDated = ({ numbers }: Version): boolean => (numbers[0] ?? 0) >= 1000;
 
 const order = (one: Version, other: Version): number => {
   for (let i = 0; i < Math.max(one.numbers.length, other.numbers.length); i++) {
@@ -138,7 +144,13 @@ export function readLook(
   const out = words
     .map((word) => ({ word, version: versionIn(word) }))
     .flatMap(({ word, version }) => (version ? [{ word, version }] : []))
-    .filter(({ version }) => version.before === wanted?.before && (!version.early || !!wanted.early))
+    .filter(
+      ({ version }) =>
+        wanted &&
+        version.before === wanted.before &&
+        isDated(version) === isDated(wanted) &&
+        (!version.early || !!wanted.early),
+    )
     .sort((one, other) => order(other.version, one.version));
   const [newest] = out;
   // A repository without a version, or one that names them in another way: nobody can say.
@@ -153,7 +165,9 @@ async function lookedIn(root: string): Promise<Record<string, Looked>> {
   return Object.fromEntries(
     Object.entries(all).filter(([, one]) => {
       const { at, state, command } = Object(one) as Record<string, unknown>;
-      return typeof at === 'string' && states.includes(String(state)) && Array.isArray(command);
+      return (
+        !Number.isNaN(Date.parse(String(at))) && states.includes(String(state)) && Array.isArray(command)
+      );
     }),
   ) as Record<string, Looked>;
 }
@@ -175,8 +189,9 @@ export async function standingOf({ root }: Pick<Project, 'root'>): Promise<Stand
   const [all, looks] = [await workaroundsOf({ root }), await lookedIn(root)];
   return Promise.all(
     all.map(async (one): Promise<Standing> => {
-      const [looked, gone] = [one.lookup && looks[one.id], await goneFrom(root, one)];
-      return { ...one, ...(looked ? { looked } : {}), ...(gone.length > 0 ? { gone } : {}) };
+      const [looked, gone] = [looks[one.id], await goneFrom(root, one)];
+      const isOfIt = one.lookup && isDeepStrictEqual(looked?.lookup, one.lookup);
+      return { ...one, ...(looked && isOfIt ? { looked } : {}), ...(gone.length > 0 ? { gone } : {}) };
     }),
   );
 }

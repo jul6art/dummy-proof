@@ -128,7 +128,13 @@ it('asks whether the check of a workaround holds, in the words of the register',
     /^Regarde si le contrôle du contournement W-2 .*\n\nRéponds en français\.$/s,
   );
   // It has come: what is asked for is a batch, that the person accepts.
-  const looked = { at: '2026-01-10T10:00:00Z', state: 'ready', command: ['git'], said: '2.4.0' } as const;
+  const looked = {
+    at: '2026-01-10T10:00:00Z',
+    lookup: { by: 'version', what: 'cache', until: '2.4.0' },
+    state: 'ready',
+    command: ['git'],
+    said: '2.4.0',
+  } as const;
   const ready = { ...workaround, looked: { ...looked, command: ['git'] } };
   expect(lookOf(en, ready)).toContain('(2.4.0).');
   expect(lookOf(en, ready)).toContain(

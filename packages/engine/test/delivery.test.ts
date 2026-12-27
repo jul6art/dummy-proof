@@ -28,6 +28,7 @@ import {
   startReview,
   toSign,
   untold,
+  workaroundsOf,
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
@@ -271,7 +272,8 @@ describe('the delivery record', () => {
       '- **Looked up by**: `version`, `https://example.org/a`, `2.0`\n- **Since**',
     );
     await says(lookedUp, one(2, 'A rule is off'));
-    const look = { at: at0.at, state: 'ready', command: ['a'], said: '<b>2.1</b>' };
+    const lookup = (await workaroundsOf(project))[0]?.lookup;
+    const look = { at: at0.at, lookup, state: 'ready', command: ['a'], said: '<b>2.1</b>' };
     await write(project, '.dummy-proof/lookups.yaml', JSON.stringify({ 'W-1': look }));
     const check = 'Version 2 is published';
     expect((await deliveryOf(project, at0)).workarounds).toMatchObject([

@@ -630,9 +630,10 @@ it('has the agent look at a workaround, marked until somebody has, and says wher
 });
 
 describe('what the workarounds wait for', () => {
-  const says = 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]+".txt","utf8"))';
+  let says = '';
   /** A pack of the person that can look a file up, and a workaround that waits for what it says. */
   const waits = async () => {
+    says = `process.stdout.write(require("node:fs").readFileSync(${JSON.stringify(`${root}/`)}+process.argv[1]+".txt","utf8"))`;
     const packs = join(work, 'core');
     cpSync(core, packs, { recursive: true });
     const label = { en: 'A file', fr: 'Un fichier' };

@@ -1,4 +1,5 @@
 // Looks the workarounds up: when a batch starts, before the project goes online, and when the person asks.
+import { homedir } from 'node:os';
 import { stringify } from 'yaml';
 import { agreementOf, holds } from './agreements.ts';
 import { format, readChecklist } from './checklist.ts';
@@ -49,13 +50,17 @@ export async function isLookDue(project: Project): Promise<boolean> {
 export async function lookUp(
   project: Project,
   lookups: Lookups,
-  { env = process.env, signal }: { env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
+  {
+    env = process.env,
+    minutes = longestLook,
+    signal,
+  }: { env?: NodeJS.ProcessEnv; minutes?: number; signal?: AbortSignal } = {},
 ): Promise<Standing[]> {
   const { root } = project;
   const left = (await workaroundsOf(project)).flatMap(({ id, lookup }) => (lookup ? [{ id, lookup }] : []));
   const { commands } = await agreementOf(project);
   const looks: Record<string, Looked> = {};
-  const look = async (lookup: Lookup): Promise<Omit<Looked, 'at'>> => {
+  const look = async (lookup: Lookup): Promise<Omit<Looked, 'at' | 'lookup'>> => {
     const template = Object.hasOwn(lookups, lookup.by) ? lookups[lookup.by] : undefined;
     let command: string[];
     try {
@@ -64,10 +69,11 @@ export async function lookUp(
       return { state: 'failed', why: 'no-lookup', command: [] };
     }
     if (!template || !holds(commands, command)) return { state: 'failed', why: 'not-agreed', command };
-    const done = await run(root, command, {
+    // Out of the project: its own settings could send a program to another server, or have it start another one.
+    const done = await run(homedir(), command, {
       // Nobody is there to type a password.
       env: { ...env, GIT_TERMINAL_PROMPT: '0' },
-      minutes: longestLook,
+      minutes,
       isQuiet: true,
       ...(signal ? { signal } : {}),
     });
@@ -75,7 +81,7 @@ export async function lookUp(
   };
   const next = async (): Promise<void> => {
     for (let one = left.shift(); one; one = left.shift())
-      looks[one.id] = { at: new Date().toISOString(), ...(await look(one.lookup)) };
+      looks[one.id] = { at: new Date().toISOString(), lookup: one.lookup, ...(await look(one.lookup)) };
   };
   await Promise.all(Array.from({ length: atOnce }, next));
   await alone(root, async () => {

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   addWorkaround,
@@ -6,6 +6,7 @@ import {
   isLookDue,
   type Lookup,
   type Lookups,
+  leftForAgent,
   lookUp,
   lookupCommand,
   noteStrays,
@@ -25,8 +26,9 @@ import { box, folder, put, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
 const core = join(import.meta.dirname, '../../pack-core');
-/** What the program says is in a file: the test writes it, and the program only reads. */
-const says = 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]+".txt","utf8"))';
+/** What the program says is in a file: the test writes it, and the program only reads. It is told where the project is. */
+const says =
+  'process.stdout.write(require("node:fs").readFileSync(process.env.LOOKED+"/"+process.argv[1]+".txt","utf8"))';
 const label = { en: 'What a file says', fr: 'Ce que dit un fichier' };
 const lookups: Lookups = {
   version: { label, command: [process.execPath, '-e', says, '{what}'], what: '[a-z]+', until: 'version' },
@@ -44,6 +46,26 @@ const lookups: Lookups = {
     until: 'version',
   },
   missing: { label, command: ['no-such-program-here', '{what}'], what: '[a-z]+', until: 'version' },
+  slow: {
+    label,
+    command: [process.execPath, '-e', 'setInterval(()=>{},9)', '{what}'],
+    what: '[a-z]+',
+    until: 'version',
+  },
+  // A pack that says nothing of what it can be asked.
+  open: { label, command: [process.execPath, '-e', says, '{what}'], what: '.+', until: 'version' },
+  // Where it is run, as the number of a version.
+  where: {
+    label,
+    command: [
+      process.execPath,
+      '-e',
+      'process.stdout.write(process.cwd().startsWith(process.env.LOOKED)?"1.0":"2.0")',
+      '{what}',
+    ],
+    what: '[a-z]+',
+    until: 'version',
+  },
 };
 const register = 'docs/workarounds.md';
 const pinned = {
@@ -94,8 +116,10 @@ async function agreed(project: Project): Promise<void> {
   expect(await agree(project, sources, waiting?.print ?? '')).toBe(true);
   expect(await waitingIn(project, sources)).toBeUndefined();
 }
-const look = async (project: Project) =>
-  Object.fromEntries((await lookUp(project, lookups)).map(({ id, looked }) => [id, looked]));
+const look = async (project: Project) => {
+  const env = { ...process.env, LOOKED: await realpath(project.root) };
+  return Object.fromEntries((await lookUp(project, lookups, { env })).map(({ id, looked }) => [id, looked]));
+};
 
 describe('what a workaround waits for', () => {
   it('is ready to go once a version as new is out, and in place before that', async () => {
@@ -110,10 +134,51 @@ describe('what a workaround waits for', () => {
       ['2.3.9 core-9.0.0', 'in-place', '2.3.9'],
       ['v2.3.9\nv2.4.0', 'ready', 'v2.4.0'],
       ['"2.4", "2.10.1", "2.9.0"', 'ready', '2.10.1'],
+      // The date of a build is not a version, however big it is.
+      ['2.3.9 20231115 v2024.01', 'in-place', '2.3.9'],
     ]) {
       await write(project, 'cache.txt', String(out));
       expect((await look(project))['W-1'], out).toMatchObject({ state, said });
     }
+  });
+
+  it('is waited for by its date when the versions are dates', async () => {
+    const project = await atWork();
+    await add(project, { lookup: { by: 'version', what: 'cache', until: '2024.06' } });
+    await agreed(project);
+    await write(project, 'cache.txt', '2024.01 9.9.9');
+    expect((await look(project))['W-1']).toMatchObject({ state: 'in-place', said: '2024.01' });
+    await write(project, 'cache.txt', '2024.10 9.9.9');
+    expect((await look(project))['W-1']).toMatchObject({ state: 'ready', said: '2024.10' });
+  });
+
+  it('is looked up out of the project, whose own settings change nothing in what a program asks', async () => {
+    const project = await atWork();
+    await add(project, { lookup: { by: 'where', what: 'cache', until: '2.0' } });
+    await agreed(project);
+    expect((await look(project))['W-1']).toMatchObject({ state: 'ready', said: '2.0' });
+  });
+
+  it('is not known any more once it waits for something else, or when somebody wrote that it was', async () => {
+    const project = await atWork();
+    await add(project, { lookup: { by: 'version', what: 'cache', until: '2.0' } });
+    await agreed(project);
+    await write(project, 'cache.txt', '2.0');
+    expect((await look(project))['W-1']).toMatchObject({ state: 'ready' });
+    const words = await readFile(join(project.root, register), 'utf8');
+    for (const [before, after] of [
+      ['`2.0`', '`3.0`'],
+      ['`cache`', '`other`'],
+    ] as const) {
+      await write(project, register, words.replace(before, after));
+      expect((await standingOf(project))[0]?.looked).toBeUndefined();
+      expect(await isLookDue(project)).toBe(true);
+    }
+    await write(project, register, words);
+    expect((await standingOf(project))[0]?.looked).toMatchObject({ state: 'ready' });
+    const seen = await text(project, 'lookups.yaml');
+    await put(project, 'lookups.yaml', seen.replace(/at: .*/, 'at: someday'));
+    expect((await standingOf(project))[0]?.looked).toBeUndefined();
   });
 
   it('is ready to go once a ticket is closed', async () => {
@@ -149,12 +214,22 @@ describe('what a workaround waits for', () => {
     ]);
   });
 
+  it('is not waited for without an end', async () => {
+    const project = await atWork();
+    await add(project, { lookup: { by: 'slow', what: 'cache', until: '2.0' } });
+    await agreed(project);
+    const [one] = await lookUp(project, lookups, { minutes: 0.005 });
+    expect(one?.looked).toMatchObject({ state: 'failed', why: 'too-long' });
+  });
+
   it('is asked of a program that the packs bring, and of no other', async () => {
     const project = await atWork();
     const wrong = [
       { by: 'rm', what: 'cache' },
       { by: 'constructor', what: 'cache' },
       { by: 'version', what: '--upload-pack=touch', until: '1.0' },
+      { by: 'open', what: '--upload-pack=touch', until: '1.0' },
+      { by: 'open', what: 'ca`che', until: '1.0' },
       { by: 'version', what: 'cache; touch a', until: '1.0' },
       { by: 'version', what: 'cache' },
       { by: 'version', what: 'cache', until: 'soon' },
@@ -280,6 +355,8 @@ describe('the box of what was looked up', () => {
       JSON.stringify({ stage: 6, since, boxes: [{ ...checked, status: 'empty' }] }),
     );
     expect(await isLookDue(project)).toBe(true);
+    // The app does it: an agent that stops before is not sent back for it.
+    expect(await leftForAgent(project)).toEqual([]);
     await look(project);
     expect((await gateOf(project, online)).boxes[0]?.status).toBe('ticked');
     expect(await isLookDue(project)).toBe(false);

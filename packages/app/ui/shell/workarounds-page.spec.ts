@@ -14,6 +14,7 @@ const pinned: Standing = {
   batch: '0001-slots',
   status: 'in-place',
 };
+const lookup = { by: 'version', what: 'https://example.org/a', until: '2.4.0' };
 const ignored: Standing = { ...pinned, id: 'W-3', what: 'Warning ignored', status: 'to-check' };
 
 async function show(
@@ -37,7 +38,13 @@ async function show(
           one.lookup
             ? {
                 ...one,
-                looked: { at: '2026-01-12T09:30:00', state: 'ready', command: ['git', 'a b'], said: '2.4.0' },
+                looked: {
+                  at: '2026-01-12T09:30:00',
+                  lookup,
+                  state: 'ready',
+                  command: ['git', 'a b'],
+                  said: '2.4.0',
+                },
               }
             : one,
         );
@@ -121,7 +128,6 @@ describe('the register of the workarounds', () => {
     expect(other.cards()[0]).toMatch(/^in place/);
   });
 
-  const lookup = { by: 'version', what: 'https://example.org/a', until: '2.4.0' };
   const button = (page: HTMLElement, name: string) =>
     [...page.querySelectorAll('button')].find((one) => one.textContent?.trim() === name);
 
@@ -143,7 +149,7 @@ describe('the register of the workarounds', () => {
 
   it('never says that one is in place when its check failed, and says which file does not carry it', async () => {
     const at = '2026-01-12T09:30:00';
-    const looked: Standing['looked'] = { at, state: 'failed', command: ['git'], why: 'exit-code' };
+    const looked: Standing['looked'] = { at, lookup, state: 'failed', command: ['git'], why: 'exit-code' };
     const { page, cards } = await show([
       pinned,
       { ...ignored, status: 'in-place', lookup, looked, gone: ['composer.json'] },
