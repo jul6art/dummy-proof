@@ -23,6 +23,7 @@ export class Workbench {
   private readonly path = signal<string | undefined>(undefined);
   private readonly starts = signal<Readonly<Record<string, Start>>>({});
   private readonly changes = signal<Readonly<Record<string, number>>>({});
+  private search: Promise<void> | undefined;
 
   /** Not read yet when undefined. */
   readonly projects = signal<readonly Project[] | undefined>(undefined);
@@ -47,11 +48,20 @@ export class Workbench {
     return this.changes()[path] ?? 0;
   }
 
+  /** Looking for the agent runs the shell of the person, and the agent: once at a time, however often they come back. */
+  private findAgent(): Promise<void> {
+    this.search ??= this.bridge
+      .detectAgent()
+      .then((found) => this.agent.set(found))
+      .finally(() => {
+        this.search = undefined;
+      });
+    return this.search;
+  }
+
   async refresh(): Promise<void> {
     const projects = this.bridge.listProjects().then((list) => this.projects.set(list));
-    const agent = this.agent()?.found
-      ? undefined
-      : this.bridge.detectAgent().then((found) => this.agent.set(found));
+    const agent = this.agent()?.found ? undefined : this.findAgent();
     await Promise.all([projects, agent]).catch(console.error);
   }
 

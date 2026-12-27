@@ -120,6 +120,23 @@ describe('the projects', () => {
   const settings: Settings = { theme: 'dark', language: 'en' };
   const listProjects = async () => [clinic, gone];
 
+  it('look for the agent once at a time, and again when they come back without one', async () => {
+    let found: (agent: Agent) => void = () => {};
+    const detectAgent = vi.fn(() => new Promise<Agent>((done) => (found = done)));
+    await open({ theme: 'dark', language: 'en' }, undefined, { detectAgent });
+    // They come back to the window before the answer.
+    dispatchEvent(new Event('focus'));
+    dispatchEvent(new Event('focus'));
+    expect(detectAgent).toHaveBeenCalledTimes(1);
+    for (const isThere of [false, true]) {
+      found({ found: isThere });
+      await new Promise((done) => setTimeout(done));
+      dispatchEvent(new Event('focus'));
+    }
+    // It was missing, then it was there.
+    expect(detectAgent).toHaveBeenCalledTimes(2);
+  });
+
   it('leave the focus where the person put it when the launch screen comes back', async () => {
     const { page, press } = await open(settings, undefined, {
       listProjects,
