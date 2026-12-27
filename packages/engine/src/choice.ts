@@ -52,10 +52,11 @@ export async function chooseMockups(project: Project, choices: Choice[]): Promis
       return { element, kept: Object.fromEntries(marks), ...(remark ? { remark } : {}) };
     });
     const at = new Date().toISOString();
-    for (const line of lines) {
+    const chosen = lines.map((line) => {
       const request = `m-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
-      await append(root, personFile, { at, by: 'the person', act: 'choose', place, request, ...line });
-    }
+      return { at, by: 'the person', act: 'choose', place, request, ...line };
+    });
+    await append(root, personFile, ...chosen);
     if (blocked) await writeState(root, state);
     await log(project, 'chosen', { elements: lines.map(({ element }) => element) });
   });

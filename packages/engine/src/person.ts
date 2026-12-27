@@ -256,7 +256,7 @@ export async function rule(
     const last = Math.max(0, ...(await rulingsOf(project)).map(({ id }) => Number(id.slice(2))));
     const at = new Date().toISOString();
     const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));
-    for (const ruling of rulings) await append(project.root, rulingsFile, ruling);
+    await append(project.root, rulingsFile, ...rulings);
     await unblock(project);
     await log(project, 'ruled', { rulings: rulings.map(({ id }) => id) });
     return rulings;

@@ -169,8 +169,8 @@ async function put(root: string, path: string, content: string | Uint8Array): Pr
   }
 }
 
-/** Adds a line to a file that only grows. */
-export async function append(root: string, path: string, line: object): Promise<void> {
+/** Adds lines to a file that only grows: all of them at once, who reads it meanwhile never has a part of them. */
+export async function append(root: string, path: string, ...lines: object[]): Promise<void> {
   await stillAlone();
   await remember(root, path, true);
   const flags = constants.O_RDWR | constants.O_APPEND | constants.O_CREAT;
@@ -179,7 +179,7 @@ export async function append(root: string, path: string, line: object): Promise<
     if (size > 0) await file.read(last, 0, 1, size - 1);
     // A program killed in the middle of a line left it without its end: only that line is lost.
     const start = size > 0 && last.toString() !== '\n' ? '\n' : '';
-    await file.appendFile(`${start}${JSON.stringify(line)}\n`);
+    await file.appendFile(start + lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
   });
 }
 

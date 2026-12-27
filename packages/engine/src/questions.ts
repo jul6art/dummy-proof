@@ -129,12 +129,13 @@ export function checkQuestion(value: unknown): Question {
 
 export async function addQuestions(project: Project, entries: object[]): Promise<string[]> {
   const at = new Date().toISOString();
-  const ids: string[] = [];
-  for (const entry of entries) {
-    const id = `q-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
-    await append(project.root, askedFile, { id, at, ...entry });
-    ids.push(id);
-  }
+  const asked = entries.map((entry) => ({
+    id: `q-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`,
+    at,
+    ...entry,
+  }));
+  const ids = asked.map(({ id }) => id);
+  await append(project.root, askedFile, ...asked);
   await log(project, 'asked', { questions: ids });
   return ids;
 }

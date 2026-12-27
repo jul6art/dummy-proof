@@ -90,6 +90,36 @@ describe('what the person answers', () => {
     expect(await refusalToStop(project)).toContain('one');
   });
 
+  it('is there whole or not at all, as the questions are, whenever somebody reads', async () => {
+    const project = await start();
+    const all = Array.from({ length: 20 }, (_, i) => question(`Is it number ${i}?`));
+    /** How many of them there are, each time that it is read while it is written. */
+    const during = async (count: () => Promise<number>, act: () => Promise<unknown>) => {
+      const seen = new Set<number>();
+      let isOver = false;
+      const read = async () => {
+        while (!isOver) seen.add(await count());
+      };
+      const readers = Array.from({ length: 6 }, read);
+      await act();
+      isOver = true;
+      await Promise.all(readers);
+      return [...seen].filter((one) => one > 0 && one < 20);
+    };
+    let ids: string[] = [];
+    const asks = async () => {
+      ids = await ask(project, all);
+    };
+    expect(await during(async () => (await pendingOf(project)).length, asks)).toEqual([]);
+    const answers = () => ids.map((id) => ({ id, answer: 'Yes' }));
+    expect(
+      await during(
+        async () => (await untold(project)).length,
+        () => rule(project, answers()),
+      ),
+    ).toEqual([]);
+  });
+
   it('is told once, the oldest first, with what they decided of a waiver', async () => {
     const project = await start();
     const [id = ''] = await ask(project, [question('Without an account?')]);
