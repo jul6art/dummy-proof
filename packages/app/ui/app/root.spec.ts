@@ -491,12 +491,15 @@ describe('the card of the agent', () => {
     const pressed = () => page.querySelector('.agent[aria-pressed=true]')?.textContent;
     expect(cards(page)[1]).toBe('Codex0.150.1 · Your own sign-in');
     expect(pressed()).toContain('Claude Code');
+    expect(page.querySelector('.launch-line')?.textContent).toContain('the status line of the agent');
     await press('Choose the repository');
     expect(openProject).toHaveBeenLastCalledWith('/work/clinic');
     await press('New project');
     await press('Codex');
     expect(pressed()).toContain('Codex');
     expect(page.querySelectorAll('.agent-check')).toHaveLength(1);
+    // What holds the usual one only asks this one.
+    expect(page.querySelector('.launch-line')?.textContent).toContain('one rule is asked and not held');
     await press('Choose the repository');
     expect(openProject).toHaveBeenLastCalledWith('/work/clinic', 'codex');
   });

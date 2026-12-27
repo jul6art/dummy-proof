@@ -36,16 +36,15 @@ it('are chosen once for each project, and found again when the app starts again'
   }
   agents.forget(one);
   for (const each of [agents, new Agents(file)]) expect(each.of(one)).toBe('claude-code');
-  expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual([two]);
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+    projects: { [two]: 'claude-code' },
+    approved: {},
+  });
 });
 
 it('are the usual one when what was written is none of them', () => {
-  for (const said of [
-    '{',
-    '[]',
-    JSON.stringify({ [folder]: 'gemini' }),
-    JSON.stringify({ [folder]: 'toString' }),
-  ]) {
+  const written = ['gemini', 'toString', 7].map((agent) => JSON.stringify({ projects: { [folder]: agent } }));
+  for (const said of ['{', '[]', '{"projects":7}', ...written]) {
     writeFileSync(file, said);
     expect(new Agents(file).of(folder), said).toBe('claude-code');
   }
@@ -67,4 +66,19 @@ it('are offered once their contract was played with the real one, and no other i
   ] as const) {
     expect(() => checkAgent(said, among), String(said)).toThrow('Not an agent');
   }
+});
+
+it('are held by what the person approves in them, once for each text of it', () => {
+  const [now, later] = [{ plugin: '/app/plugin' }, { plugin: '/app 2/plugin' }];
+  const agents = new Agents(file);
+  // The usual one runs them without asking.
+  expect(agents.isToApprove('claude-code', now)).toBe(false);
+  expect(agents.isToApprove('codex', now)).toBe(true);
+  agents.approve('codex', now);
+  for (const each of [agents, new Agents(file)]) {
+    expect([now, later].map((files) => each.isToApprove('codex', files))).toEqual([false, true]);
+  }
+  // Nothing was heard of them.
+  agents.approve('codex', now, false);
+  for (const each of [agents, new Agents(file)]) expect(each.isToApprove('codex', now)).toBe(true);
 });

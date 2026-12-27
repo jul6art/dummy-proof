@@ -23,6 +23,7 @@ import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
+import { agentNames } from '../text/agents';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { AwayPage } from './away-page';
@@ -135,7 +136,12 @@ import { afterOf, Workbench } from './workbench';
               <summary class="chip" [class.chip-ok]="count.answered === 2">
                 {{ 'project.connections' | t: { count: count.answered } }}
               </summary>
-              <p class="card">{{ 'project.connections.hint' | t }}</p>
+              <div class="card">
+                <p>{{ 'project.connections.hint' | t }}</p>
+                @if (limits(); as limits) {
+                  <p>{{ limits | t }}</p>
+                }
+              </div>
             </details>
           }
         }
@@ -500,6 +506,8 @@ export class ProjectPage {
     if (!parts || this.terminals.of(this.project().path).state() !== 'running') return undefined;
     return { answered: Object.values(parts).filter(Boolean).length };
   });
+  /** What its agent is only asked, when it is not the usual one. */
+  protected readonly limits = computed(() => agentNames[this.project().agent ?? 'claude-code'].limits);
   private readonly terminals = inject(Terminals);
 
   /** They clicked an address in the terminal: the page opens here, when it is one. */

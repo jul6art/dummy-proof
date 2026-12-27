@@ -1390,6 +1390,12 @@ export class Workspaces {
     });
   }
 
+  /** How the agent goes on once it is started again: a conversation where nothing was said has nothing to go on with. */
+  async howAgain(path: string): Promise<'resume' | 'new'> {
+    const project = await this.open(path).catch(() => undefined);
+    return project && (await hasTalked(project)) ? 'resume' : 'new';
+  }
+
   async work(path: string): Promise<Work> {
     const project = await this.open(path).catch(() => undefined);
     return project ? workOf(project) : 'sub-agents';

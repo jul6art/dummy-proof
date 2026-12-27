@@ -43,6 +43,14 @@ export const fr: Catalogue = {
   'agent.missing': 'Introuvable sur cet ordinateur',
   'agent.install': "Comment l'installer",
   'agent.later': 'Bientôt',
+  'hooks.title': "{agent} vous demande d'abord d'approuver les hooks",
+  'hooks.why':
+    "Ce sont les portes de Dummy-Proof. {agent} s'en passe tant que vous ne les avez pas approuvés, et rien de ce qu'il fait ne serait refusé : c'est pourquoi il n'a encore rien à faire.",
+  'hooks.how':
+    "Dans son terminal, tapez /hooks, lisez ceux de Dummy-Proof et approuvez-les. Une mise à jour de l'application peut le redemander.",
+  'hooks.done': 'Ils sont approuvés : démarrer',
+  'limits.codex':
+    "Avec Codex, une règle est demandée et non tenue : ne rien lire hors du projet. Il lit les fichiers par le shell, où aucun hook ne peut dire ce qu'une commande lit.",
   'session.starting': "Démarrage de l'agent…",
   'session.stop': 'Arrêter',
   'quick.title': 'Boutons rapides',

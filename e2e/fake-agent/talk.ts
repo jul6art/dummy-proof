@@ -12,6 +12,8 @@ interface Talker {
   /** The conversation that it was told to go on with, for the one that names them by itself. */
   resumed?: string | undefined;
   close: () => void;
+  /** What it does of its own commands, like "/hooks". */
+  commands?: Record<string, () => string>;
 }
 
 /**
@@ -31,7 +33,7 @@ interface Talker {
  * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by how the message that has it do so begins, and at its
  * "start". A step {"wait":true} has it stay there until it is started again, and do the rest then. A list of lists: the first time, the second time…
  */
-export function talk({ act, prompt, resumed, close }: Talker): void {
+export function talk({ act, prompt, resumed, close, commands = {} }: Talker): void {
   const { stdin, stdout } = process;
   const print = (text: string) => stdout.write(`${text}\r\n`);
   let keys = '';
@@ -100,7 +102,10 @@ export function talk({ act, prompt, resumed, close }: Talker): void {
   const answer = (): void => {
     const [word, rest] = [message.split(' ', 1)[0], message.slice(message.indexOf(' ') + 1)];
     print('');
-    if (message === 'where') {
+    const command = commands[message];
+    if (command) {
+      print(command());
+    } else if (message === 'where') {
       const { TERM_PROGRAM, TERM_PROGRAM_VERSION, COLORTERM, TMUX } = process.env;
       const terminal = [TERM_PROGRAM, TERM_PROGRAM_VERSION, COLORTERM, TMUX];
       print(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), terminal, pid: process.pid }));

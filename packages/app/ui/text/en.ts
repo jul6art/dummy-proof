@@ -41,6 +41,14 @@ export const en = {
   'agent.missing': 'Not found on this computer',
   'agent.install': 'How to install it',
   'agent.later': 'Coming next',
+  'hooks.title': '{agent} asks you to approve the hooks first',
+  'hooks.why':
+    'They are the gates of Dummy-Proof. {agent} leaves them out until you approve them, and nothing it does would be refused: that is why it has nothing to do yet.',
+  'hooks.how':
+    'In its terminal, type /hooks, read the ones of Dummy-Proof and trust them. An update of the app can ask for it again.',
+  'hooks.done': 'They are approved: start',
+  'limits.codex':
+    'With Codex, one rule is asked and not held: to read nothing out of the project. It reads files with the shell, where no hook can say what a command reads.',
   'session.starting': 'Starting the agent…',
   'session.stop': 'Stop',
   'quick.title': 'Quick buttons',

@@ -48,6 +48,8 @@ export interface Adapter {
   models: readonly string[];
   efforts: readonly string[];
   argumentsOf(files: Files, id: string, isResumed: boolean, beginning?: Beginning): string[];
+  /** What the person approves in it before it runs it: another text is another approval. Missing when it asks for none. */
+  toApprove?(files: Pick<Files, 'plugin'>): string;
   /** The message that has it lead something. */
   wordsOf(lead: Lead, plugin: string): string;
 }
@@ -115,6 +117,16 @@ const events: Record<string, number> = {
   SessionEnd: 3,
 };
 
+/** The hooks of the plugin, in its settings. */
+function hooksOf({ plugin }: Pick<Files, 'plugin'>): [name: string, value: unknown][] {
+  const command = `${quoted(join(plugin, 'launcher/run'))} ${quoted(join(plugin, 'dist/hook.mjs'))}`;
+  return Object.entries(events).map(([event, timeout]) => {
+    // It would keep the half of a long text otherwise, and show its beginning.
+    const more = event === 'SessionStart' ? { additionalContextLimit: 10_000 } : {};
+    return [`hooks.${event}`, [{ hooks: [{ type: 'command', command, timeout, ...more }] }]];
+  });
+}
+
 /**
  * Codex, after its documentation (hooks, configuration and command line, read on 2026-12-27). It loads no plugin for one
  * session: each of its settings is given on its command line instead, and nothing is written in the ones of the person. It
@@ -135,15 +147,8 @@ export const codex: Adapter = {
       ...(model ? ['--model', model] : []),
       ...(effort ? ['-c', `model_reasoning_effort=${toml(effort)}`] : []),
     ];
-    const launcher = join(plugin, 'launcher/run');
-    const command = `${quoted(launcher)} ${quoted(join(plugin, 'dist/hook.mjs'))}`;
-    const hooks = Object.entries(events).map(([event, timeout]) => {
-      // It would keep the half of a long text otherwise, and show its beginning.
-      const more = event === 'SessionStart' ? { additionalContextLimit: 10_000 } : {};
-      return [`hooks.${event}`, [{ hooks: [{ type: 'command', command, timeout, ...more }] }]];
-    });
     const server = {
-      command: launcher,
+      command: join(plugin, 'launcher/run'),
       args: [join(plugin, 'dist/server.mjs')],
       // A server is given the variables that its settings name, and no other.
       env_vars: [...Object.keys(env), 'DUMMY_PROOF_AGENT'],
@@ -153,11 +158,12 @@ export const codex: Adapter = {
     };
     const settings = [
       ...Object.entries(server).map(([name, value]) => [`mcp_servers.dummy_proof.${name}`, value]),
-      ...hooks,
+      ...hooksOf({ plugin }),
     ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
     // It names its conversations by itself: without the name of the last one, another begins.
     const start = isResumed && isConversation(current) ? ['resume', current] : [];
     return [...start, ...chosen, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
   },
+  toApprove: (files) => JSON.stringify(hooksOf(files)),
   wordsOf: fileOf,
 };

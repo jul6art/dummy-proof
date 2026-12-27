@@ -166,6 +166,8 @@ export interface Project {
   isApart?: true;
   /** The agent that works on it, when it is not the usual one. */
   agent?: AgentId;
+  /** Its agent runs, and has nothing to do before the person has approved the hooks in it: they would not hold it. */
+  isToApprove?: true;
 }
 
 /** What came with a project, and that waits for the person: the pack it carries, and what it would have run here. */
@@ -618,6 +620,8 @@ export interface Bridge {
   saveModels(path: string, chosen: ModelsChosen): Promise<void>;
   /** Has the agent start again with what is chosen, and go on with its conversation. Says no when it is at work. */
   changeSession(path: string): Promise<boolean>;
+  /** They approved the hooks in the agent of this project: it starts again, and works from now on. */
+  approveHooks(path: string): Promise<void>;
   /** The gauges of a project say something else. */
   onGauges(listener: (path: string) => void): void;
   /** Something happened in a project that was opened since the app started. */

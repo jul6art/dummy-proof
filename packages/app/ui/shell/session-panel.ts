@@ -17,6 +17,7 @@ import { Icon } from '../kit/icon';
 import { agentNames } from '../text/agents';
 import { T, Translator } from '../text/translator';
 import { MessageCards } from './message-cards';
+import { BRIDGE } from './preferences';
 import { QuickBar } from './quick-bar';
 import type { Step } from './session-terminal';
 import { Terminals } from './terminals';
@@ -29,6 +30,14 @@ import { Workbench } from './workbench';
   host: { class: 'session' },
   template: `
     <dp-message-cards [path]="path()" (reply)="write.emit($event)" />
+    @if (project()?.isToApprove && session().state() === 'running') {
+      <section class="card session-hooks" role="status">
+        <h2>{{ 'hooks.title' | t: agent() }}</h2>
+        <p>{{ 'hooks.why' | t: agent() }}</p>
+        <p>{{ 'hooks.how' | t }}</p>
+        <button dpButton="primary" [disabled]="isStarting()" (click)="approve()">{{ 'hooks.done' | t }}</button>
+      </section>
+    }
     <div class="session-screen ring" #frame></div>
     @if (session().state() === 'running') {
       <dp-quick-bar [path]="path()" [canRemember]="canRemember()" (remember)="remember.emit()" (write)="write.emit($event)" />
@@ -95,13 +104,18 @@ export class SessionPanel {
   readonly write = output<Other>();
   /** They clicked the address of a page. */
   readonly follow = output<string>();
+  private readonly bridge = inject(BRIDGE);
   private readonly workbench = inject(Workbench);
+  protected readonly project = computed(() =>
+    this.workbench.projects()?.find(({ path }) => path === this.path()),
+  );
   /** The one that works on this project. */
   protected readonly agent = computed(() => {
-    const its = this.workbench.projects()?.find(({ path }) => path === this.path())?.agent;
-    return agentNames[its ?? 'claude-code'];
+    const { name, install } = agentNames[this.project()?.agent ?? 'claude-code'];
+    return { agent: name, name, install };
   });
   protected readonly session = computed(() => this.terminals.of(this.path()));
+  protected readonly isStarting = signal(false);
   protected readonly searching = signal(false);
   protected readonly result = signal<{ position: number; count: number } | undefined>(undefined);
   private readonly words = viewChild<ElementRef<HTMLInputElement>>('words');
@@ -146,6 +160,14 @@ export class SessionPanel {
     this.searching.set(false);
     this.result.set(undefined);
     this.session().clear();
+    this.session().focus();
+  }
+
+  /** Their word that they did it in the agent: nobody here can do it for them. */
+  protected async approve(): Promise<void> {
+    this.isStarting.set(true);
+    await this.bridge.approveHooks(this.path()).catch(console.error);
+    this.isStarting.set(false);
     this.session().focus();
   }
 

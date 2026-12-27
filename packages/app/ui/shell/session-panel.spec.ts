@@ -6,7 +6,7 @@ import type { SessionState } from './session-terminal';
 import { Terminals } from './terminals';
 import { Workbench } from './workbench';
 
-async function panel(state: SessionState, agent?: 'codex') {
+async function panel(state: SessionState, agent?: 'codex', isToApprove?: true) {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -27,6 +27,7 @@ async function panel(state: SessionState, agent?: 'codex') {
     clear: vi.fn(),
     search: () => {},
   };
+  const approveHooks = vi.fn(async (_path: string) => {});
   TestBed.configureTestingModule({
     providers: [
       {
@@ -34,9 +35,17 @@ async function panel(state: SessionState, agent?: 'codex') {
         useValue: {
           buttons: async () => ({ doing: 'reading' }),
           onProject: () => {},
-          listProjects: async () => [{ path: '/work/clinic', name: 'Clinic', ...(agent ? { agent } : {}) }],
+          listProjects: async () => [
+            {
+              path: '/work/clinic',
+              name: 'Clinic',
+              ...(agent ? { agent } : {}),
+              ...(isToApprove ? { isToApprove } : {}),
+            },
+          ],
           detectAgent: async () => ({ found: false }),
           messages: async () => [],
+          approveHooks,
         },
       },
       { provide: Terminals, useValue: { of: () => session } },
@@ -56,7 +65,7 @@ async function panel(state: SessionState, agent?: 'codex') {
     [...page.querySelectorAll('button')].find((button) => button.textContent.trim() === name)?.click();
     await fixture.whenStable();
   };
-  return { back, session, page, buttons, press, stable: () => fixture.whenStable() };
+  return { approveHooks, back, session, page, buttons, press, stable: () => fixture.whenStable() };
 }
 
 // The next file may run in the same page.
@@ -99,6 +108,22 @@ describe('the panel of a session', () => {
       'Codex · Not found on this computer',
       'https://developers.openai.com/codex/cli/',
     ]);
+  });
+
+  it('says what is to approve in the agent before it is held, and has it start on the word of the person', async () => {
+    const { approveHooks, page, press, session, stable } = await panel('running', 'codex', true);
+    const card = () => page.querySelector('.session-hooks')?.textContent?.replace(/\s+/g, ' ');
+    expect(card()).toBeUndefined();
+    await TestBed.inject(Workbench).refresh();
+    await stable();
+    expect(card()).toContain('Codex asks you to approve the hooks first');
+    expect(card()).toContain('type /hooks');
+    await press('They are approved: start');
+    expect(approveHooks).toHaveBeenCalledExactlyOnceWith('/work/clinic');
+    // Nothing is approved in an agent that has left.
+    session.state.set('ended');
+    await stable();
+    expect(card()).toBeUndefined();
   });
 
   it('starts the way each button says', async () => {

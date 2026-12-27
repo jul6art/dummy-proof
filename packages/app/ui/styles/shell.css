@@ -379,7 +379,7 @@ code {
   cursor: pointer;
 }
 
-.project-connections p {
+.project-connections .card {
   position: absolute;
   z-index: 1;
   top: calc(100% + 6px);
@@ -960,6 +960,21 @@ button.project {
   gap: 10px;
   min-height: 34px;
   font-size: 14px;
+}
+
+/* Before the terminal, that is where it is done. */
+.session-hooks h2,
+.session-hooks p,
+.project-connections .card p {
+  margin: 0;
+}
+
+.session-hooks h2 {
+  font-size: 16px;
+}
+
+.session-hooks button {
+  align-self: flex-start;
 }
 
 /* Nothing waits for the person: its card leaves no room behind it. */

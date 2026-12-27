@@ -54,7 +54,7 @@ import {
   waive,
 } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
-import type { Bridge } from '../packages/app/electron/api.ts';
+import type { Bridge, Settings } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
 
 const closed = {
@@ -4018,6 +4018,51 @@ for (const [theme, language] of [
   });
 }
 
+/** With the other agent offered. A file says that the person trusts its hooks: they are not trusted at first. */
+const launchCodex = (settings: Settings) =>
+  launch(data(), {
+    settings,
+    env: { DUMMY_PROOF_AGENTS: 'codex', DUMMY_PROOF_FAKE_CODEX_TRUST: test.info().outputPath('trusted') },
+  });
+
+async function giveToCodex(app: ElectronApplication, folder: string, idea = 'Your idea'): Promise<Page> {
+  await app.evaluate(({ dialog }, picked) => {
+    Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) });
+  }, folder);
+  const window = await app.firstWindow();
+  const card = window.getByRole('button', { name: /^Codex/ });
+  await card.click();
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await window.getByLabel(idea).fill('A booking tool');
+  await window.keyboard.press('Enter');
+  return window;
+}
+
+test('another agent whose hooks do not run is stopped, and the person is told once more', async () => {
+  test.slow();
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const folder = test.info().outputPath('Clinic');
+  await mkdir(folder);
+  const app = await launchCodex({ theme: 'dark', language: 'en' });
+  const window = await giveToCodex(app, folder);
+  const hooks = window.locator('.session-hooks');
+  // They say that they did it, and they did not.
+  await hooks.getByRole('button').click();
+  await expect(screen(window)).toContainText('begins with "Read the file ');
+  await expect(hooks).toBeHidden();
+  await tell(window, 'work');
+  await expect(screen(window)).toContainText('working');
+  await expect(hooks).toBeVisible({ timeout: 20_000 });
+  await expect(screen(window)).toContainText('interrupted');
+  // Done this time, it is held from its first turn.
+  await tell(window, '/hooks');
+  await expect(screen(window)).toContainText('the hooks are trusted');
+  await hooks.getByRole('button').click();
+  await expect(hooks).toBeHidden();
+  await expect(screen(window)).toContainText('begins with "Read the file ');
+  await quit(app);
+});
+
 for (const [theme, language] of [
   ['dark', 'en'],
   ['light', 'fr'],
@@ -4028,19 +4073,18 @@ for (const [theme, language] of [
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const folder = test.info().outputPath('Clinic');
     await mkdir(folder);
-    const start = () =>
-      launch(data(), { settings: { theme, language }, env: { DUMMY_PROOF_AGENTS: 'codex' } });
-    const app = await start();
-    await app.evaluate(({ dialog }, picked) => {
-      Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) });
-    }, folder);
-    const window = await app.firstWindow();
-    const card = window.getByRole('button', { name: /^Codex/ });
-    await card.click();
-    await expect(card).toHaveAttribute('aria-pressed', 'true');
-    await window.screenshot({ path: test.info().outputPath(`agents-${theme}.png`), scale: 'css' });
-    await window.getByLabel(said('Your idea', 'Votre idée')).fill('A booking tool');
-    await window.keyboard.press('Enter');
+    const app = await launchCodex({ theme, language });
+    const window = await giveToCodex(app, folder, said('Your idea', 'Votre idée'));
+    // It runs without the hooks until the person trusts them in it: it has nothing to do before that.
+    const hooks = window.locator('.session-hooks');
+    await expect(hooks).toContainText('/hooks');
+    await expect(screen(window)).toContainText('ready');
+    await window.screenshot({ path: test.info().outputPath(`hooks-${theme}.png`), scale: 'css' });
+    await expect(screen(window)).not.toContainText('begins with');
+    await tell(window, '/hooks');
+    await expect(screen(window)).toContainText('the hooks are trusted');
+    await hooks.getByRole('button').click();
+    await expect(hooks).toBeHidden();
     // It has no skill of the plugin: it is given the file.
     await expect(screen(window)).toContainText(
       /begins with "Read the file \S+skills\/kickoff\/SKILL\.md and follow it/,
@@ -4062,10 +4106,11 @@ for (const [theme, language] of [
     await expect(screen(window)).toContainText(/goes on with [\da-f-]{36}/);
     await quit(app);
 
-    const again = await start();
+    const again = await launchCodex({ theme, language });
     const other = await again.firstWindow();
     await project(other, 'Clinic').click();
     await expect(screen(other)).toContainText('begins with "Read the file ');
+    await expect(other.locator('.session-hooks')).toHaveCount(0);
     await quit(again);
   });
 }

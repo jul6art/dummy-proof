@@ -28,6 +28,7 @@ import {
   session,
   shell,
 } from 'electron';
+import type { Beginning } from './adapters.ts';
 import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
 import { Agents, adapters, checkAgent, offered } from './agents.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
@@ -190,7 +191,8 @@ function serveProjects(
     const isApart = windows.isApart(path) ? { isApart: true as const } : {};
     const agent = agents.of(path);
     const its = agent === 'claude-code' ? {} : { agent };
-    return { path, name, ...(progress ? { progress } : {}), ...isApart, ...its };
+    const isToApprove = agents.waiting.has(path) ? { isToApprove: true as const } : {};
+    return { path, name, ...(progress ? { progress } : {}), ...isApart, ...its, ...isToApprove };
   };
   const pick = async (property: 'openDirectory' | 'openFile', ...more: 'noResolveAliases'[]) => {
     const { filePaths } = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? windows.main, {
@@ -456,6 +458,9 @@ const packSources = (): PackSources => ({
   guard: [process.execPath, join(pluginFolder(), 'dist/guard.mjs')],
 });
 
+/** Longer than an agent takes to start, with what it runs first. */
+const silence = 10_000;
+
 const pluginFolder = (): string =>
   app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
 
@@ -497,7 +502,8 @@ function serveSessions(
   };
   getReady();
   let known = '';
-  const sessions = new Sessions({ plugin: pluginFolder(), settings, env }, (event) => {
+  const files = { plugin: pluginFolder(), settings, env };
+  const sessions = new Sessions(files, (event) => {
     windows.tell({ where: event.path }, 'session:event', event);
     // Each one has a button for the others.
     const now = sessions.open.join('\n');
@@ -510,7 +516,7 @@ function serveSessions(
   workspaces.hasAgent = (path) => sessions.open.includes(path);
   workspaces.isWriting = (path) => sessions.isWriting(path);
   workspaces.say = (path, message, conversation) => {
-    if (!sessions.open.includes(path)) return false;
+    if (!sessions.open.includes(path) || agents.waiting.has(path)) return false;
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
     if ('skill' in message) return sessions.lead(path, message);
@@ -540,22 +546,55 @@ function serveSessions(
     const [[, usual], ...rest] = await Promise.all([its('claude-code'), ...others.map(its)]);
     return { ...usual, ...(rest.length > 0 ? { others: Object.fromEntries(rest) } : {}) };
   });
+  const wait = (path: string, isWaiting: boolean) => {
+    if (agents.waiting.has(path) === isWaiting) return;
+    if (isWaiting) agents.waiting.add(path);
+    else agents.waiting.delete(path);
+    windows.tell('all', 'project:changed', path);
+  };
+  const listening = new Map<string, NodeJS.Timeout>();
+  /**
+   * An agent whose hooks do not run works without anything that holds it. It says nothing of it to the app: when nothing is
+   * heard of them after it was given something to do, it is interrupted, and the person is told.
+   */
+  const listen = (path: string) => {
+    clearTimeout(listening.get(path));
+    const id = agents.of(path);
+    if (!adapters[id].toApprove) return;
+    const late = async () => {
+      if (!sessions.open.includes(path) || (await workspaces.connections(path)).hooks) return;
+      sessions.stop(path);
+      agents.approve(id, files, false);
+      wait(path, true);
+    };
+    listening.set(path, setTimeout(() => void late().catch(console.error), silence).unref());
+  };
+  /** What an agent starts with. Nothing to do, as long as the person has to approve what holds it. */
+  const beginningOf = async (path: string, leads: boolean): Promise<Beginning> => {
+    const isWaiting = agents.isToApprove(agents.of(path), files);
+    const lead = leads && !isWaiting ? await workspaces.firstLead(path) : undefined;
+    const chosen = choiceAt(models.of(path), await workspaces.stage(path));
+    wait(path, isWaiting);
+    if (lead) listen(path);
+    return { lead, chosen };
+  };
   answer('session:start', async (project, start, box) => {
     const [path, how, size] = [list.check(project), checkStart(start), checkSize(box)];
     const installed = await agentOf(path);
-    if (installed) {
-      if (!sessions.open.includes(path)) await workspaces.starting(path);
+    if (!installed) return false;
+    if (sessions.open.includes(path)) sessions.resize(path, size);
+    else {
+      await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
-      const lead = how === 'open' ? await workspaces.firstLead(path) : undefined;
-      const chosen = choiceAt(models.of(path), await workspaces.stage(path));
+      const beginning = await beginningOf(path, how === 'open');
       const current = gauges.conversationOf(path);
       if (!sessions.open.includes(path)) {
         gauges.start(path);
         getReady();
       }
-      sessions.start(path, how, size, installed, { lead, chosen, current });
+      sessions.start(path, how, size, installed, { ...beginning, current });
     }
-    return installed !== undefined;
+    return true;
   });
   answer('project:models', async (project) => {
     const path = list.check(project);
@@ -577,13 +616,19 @@ function serveSessions(
     await sessions.replace(path, how, installed, async () => {
       await workspaces.starting(path);
       // Nothing was said in it: it begins as a first one does.
-      const lead = leads && how === 'new' ? await workspaces.firstLead(path) : undefined;
-      const chosen = choiceAt(models.of(path), await workspaces.stage(path));
+      const beginning = await beginningOf(path, leads && how === 'new');
       gauges.start(path);
       getReady();
-      return { lead, chosen, current };
+      return { ...beginning, current };
     });
   };
+  answer('session:approve', async (project) => {
+    const path = list.check(project);
+    const installed = await agentOf(path);
+    if (!installed || !agents.waiting.has(path) || !sessions.open.includes(path)) return;
+    agents.approve(agents.of(path), files);
+    await replace(path, await workspaces.howAgain(path), installed, true);
+  });
   answer('session:change', async (project) => {
     const path = list.check(project);
     const installed = await agentOf(path);

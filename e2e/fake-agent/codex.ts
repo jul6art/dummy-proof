@@ -10,6 +10,7 @@
 // Without this file, it holds a conversation in its terminal, see talk.ts.
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { Client, run } from './plugin.ts';
@@ -42,6 +43,16 @@ interface Hook {
   hooks: { type: string; command: string; timeout?: number }[];
 }
 
+/** The person trusts its hooks in "/hooks": until then, it goes on without them and says so. Here, a file says that they did. */
+const trust = process.env.DUMMY_PROOF_FAKE_CODEX_TRUST;
+const isTrusted = () => !trust || existsSync(trust);
+const commands = {
+  '/hooks': () => {
+    if (trust) writeFileSync(trust, '');
+    return 'the hooks are trusted';
+  },
+};
+
 /** Tells its hooks of an event. A refusal says why, and the rest is what they add for the agent. */
 async function tell(event: string, about: Json): Promise<{ refused?: string; context?: string }> {
   const input = {
@@ -53,6 +64,7 @@ async function tell(event: string, about: Json): Promise<{ refused?: string; con
     ...about,
   };
   const outcome: { refused?: string; context?: string } = {};
+  if (!isTrusted()) return outcome;
   for (const { matcher, hooks } of (settings.get(`hooks.${event}`) ?? []) as Hook[]) {
     if (matcher && !new RegExp(matcher).test(String(about.tool_name))) continue;
     for (const { command, timeout = 600 } of hooks) {
@@ -124,7 +136,7 @@ if (process.argv.includes('--version')) {
   console.log('codex-cli 0.0.0');
 } else if (!process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO) {
   const resumed = words[0] === 'resume' ? conversation : undefined;
-  talk({ act, prompt, resumed, close: () => client?.close() });
+  talk({ act, prompt, resumed, commands, close: () => client?.close() });
 } else {
   const steps = JSON.parse(
     await readFile(String(process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO), 'utf8'),

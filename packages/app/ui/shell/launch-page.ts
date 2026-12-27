@@ -149,8 +149,8 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
           <button dpButton (click)="begin(shortcut)">{{ shortcut | t }}</button>
         }
       </div>
-      @if (chosen()) {
-        <p class="launch-line">{{ 'launch.line' | t }}</p>
+      @if (chosen(); as id) {
+        <p class="launch-line">{{ (names[id].limits ?? 'launch.line') | t }}</p>
       }
     </main>
     <footer class="footer footer-launch">
@@ -189,6 +189,7 @@ export class LaunchPage {
       };
     });
   });
+  protected readonly names = agentNames;
   protected readonly picked = signal<AgentId | undefined>(undefined);
   /** The one that they picked, or the first that is on this computer. */
   protected readonly chosen = computed(() => this.picked() ?? this.agents().find(({ found }) => found)?.id);
