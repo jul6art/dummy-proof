@@ -4112,10 +4112,27 @@ for (const [theme, language] of [
     await act({ stop: true });
     await expect(screen(window)).toContainText('refused: The gate is closed');
     expect(existsSync(join(folder, 'app.js'))).toBe(false);
-    // It named its conversation by itself: it is the one that goes on.
+    // Its models have their own names, and it says nothing else of itself.
+    await window.locator('.gauge-model').click();
+    const panel = window.getByRole('group', {
+      name: said('Model and effort of this project', 'Modèle et effort de ce projet'),
+    });
+    await expect(panel).not.toContainText('Opus');
+    await panel.getByRole('radio', { name: 'gpt-6.1-terra' }).check();
+    await panel.getByRole('radio', { name: 'Ultra' }).check();
+    await window.screenshot({ path: test.info().outputPath(`models-${theme}.png`), scale: 'css' });
+    await panel
+      .getByRole('button', { name: said('At the next resumption', 'À la prochaine reprise') })
+      .click();
+    await window.locator('.gauge-line').click();
+    await expect(window.getByRole('note')).toContainText(said('Codex tells the app', 'Codex dit son modèle'));
+    await window.screenshot({ path: test.info().outputPath(`gauges-${theme}.png`), scale: 'css' });
+    await window.locator('.gauge-line').click();
+    // It named its conversation by itself: it is the one that goes on, with what was chosen.
+    await keys(window).focus();
     await tell(window, 'bye');
     await window.getByRole('button', { name: said('Resume', 'Reprendre') }).click();
-    await expect(screen(window)).toContainText(/goes on with [\da-f-]{36}/);
+    await expect(screen(window)).toContainText(/goes on with [\da-f-]{36} with gpt-6\.1-terra, ultra/);
     await quit(app);
 
     const again = await launchCodex({ theme, language });

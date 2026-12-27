@@ -135,7 +135,11 @@ if (process.argv.includes('--version')) {
   // No real version is 0.0.0.
   console.log('codex-cli 0.0.0');
 } else if (!process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO) {
-  const resumed = words[0] === 'resume' ? conversation : undefined;
+  const model = words[words.indexOf('--model') + 1];
+  const effort = settings.get('model_reasoning_effort');
+  const chosen = [...(words.includes('--model') ? [model] : []), ...(effort ? [effort] : [])];
+  const what = chosen.length > 0 ? ` with ${chosen.join(', ')}` : '';
+  const resumed = words[0] === 'resume' ? `${conversation}${what}` : undefined;
   talk({ act, prompt, resumed, commands, close: () => client?.close() });
 } else {
   const steps = JSON.parse(
