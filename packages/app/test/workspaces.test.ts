@@ -810,6 +810,31 @@ it('tells once what happens in a project, by the word that says the most', async
   expect(heard).toHaveBeenLastCalledWith(root, 'blocked');
   await new Promise((done) => setTimeout(done, 900));
   expect(heard).toHaveBeenCalledTimes(2);
+  // The end of a turn, with something that only they can give: it waits for them.
+  await ask(project, [question]);
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(3), soon);
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(4), soon);
+  expect(heard.mock.calls.slice(2)).toEqual([
+    [root, 'waits'],
+    [root, 'waits'],
+  ]);
+});
+
+it('tells nothing of a project that the person has just closed', async () => {
+  const heard = vi.fn();
+  workspaces.ring = heard;
+  await workspaces.asked(root);
+  await new Promise((done) => setTimeout(done, 300));
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  // Heard, and not told yet: several things can happen at once.
+  await new Promise((done) => setTimeout(done, 400));
+  expect(heard).not.toHaveBeenCalled();
+  workspaces.leave(root);
+  await new Promise((done) => setTimeout(done, 900));
+  expect(heard).not.toHaveBeenCalled();
 });
 
 it('has the gates in option of a project, and which ones are on', async () => {

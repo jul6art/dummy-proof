@@ -8,7 +8,11 @@ export const signals = ['blocked', 'waits', 'done', 'turn'] as const;
 /** `done`: a stage or a batch is over. `turn`: the agent finished its turn. `waits`: it waits for the person. */
 export type Signal = (typeof signals)[number];
 
-function signalOf({ event, status, box, place }: Record<string, unknown>): Signal | undefined {
+/** What a line tells. `isWorking`: the agent is in the middle of its turn. */
+function signalOf(
+  { event, status, box, place }: Record<string, unknown>,
+  isWorking: boolean,
+): Signal | undefined {
   switch (event) {
     // Without a box, it is the gate of the stage.
     case 'signed':
@@ -16,6 +20,8 @@ function signalOf({ event, status, box, place }: Record<string, unknown>): Signa
     case 'batch':
       return status === 'done' ? 'done' : undefined;
     case 'asked':
+    // The app took the screens of a batch: the person looks at them.
+    case 'taken':
     case 'session/PermissionRequest':
       return 'waits';
     // Stopped by an error of its service, it goes no further by itself.
@@ -24,6 +30,9 @@ function signalOf({ event, status, box, place }: Record<string, unknown>): Signa
       return 'blocked';
     case 'session/Stop':
       return 'turn';
+    // Over without a word of its end: nobody is at work any more.
+    case 'session/SessionEnd':
+      return isWorking ? 'turn' : undefined;
     default:
       return undefined;
   }
@@ -39,12 +48,17 @@ const moves = [
   'session/start',
 ];
 
+const over = ['Stop', 'StopFailure', 'Interrupt', 'SessionEnd', 'start'].map((one) => `session/${one}`);
+
 /** What the lines of a journal tell from one of them on. The end of a turn says nothing new when it waits, or is stuck. */
 export function signalsIn(events: Record<string, unknown>[], from: number): Signal[] {
-  let isTold = false;
+  let [isTold, isWorking] = [false, false];
   return events.flatMap((line, i) => {
-    if (moves.includes(String(line.event))) isTold = false;
-    const signal = signalOf(line);
+    const event = String(line.event);
+    if (moves.includes(event)) isTold = false;
+    const signal = signalOf(line, isWorking);
+    if (event === 'session/UserPromptSubmit') isWorking = true;
+    else if (over.includes(event)) isWorking = false;
     if (!signal || (signal === 'turn' && isTold)) return [];
     if (signal === 'waits' || signal === 'blocked') isTold = true;
     return i >= from ? [signal] : [];

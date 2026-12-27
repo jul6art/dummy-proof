@@ -35,6 +35,7 @@ import {
   openProject,
   outputOf,
   type PackSources,
+  type Pending,
   type Place,
   type Project,
   packsOf,
@@ -308,6 +309,9 @@ interface Made {
 /** How long what happens in a project is gathered before it is told. */
 const settling = 700;
 
+/** What the person can already look at, in a gate that the agent still fills. */
+const isEarly = (one: Pending): boolean => Object.values(one).some((about) => Object(about).early === true);
+
 /** The projects on screen: their gates, read again each time, and the word that something in them has changed. */
 export class Workspaces {
   private readonly agreements: string;
@@ -404,9 +408,16 @@ export class Workspaces {
         const all = this.toTell.get(path) ?? [];
         this.toTell.delete(path);
         const most = signals.find((one) => all.includes(one));
-        if (most && this.watchers.has(path)) this.ring(path, most);
+        if (most) this.tellOf(path, project, most).catch(console.error);
       }, settling);
     });
+  }
+
+  /** The end of a turn says that the person can come back, and more when something waits for them: a gate, a signature. */
+  private async tellOf(path: string, project: Project, signal: Signal): Promise<void> {
+    const isTheirs = signal === 'turn' && (await pendingOf(project)).some((one) => !isEarly(one));
+    // They may have closed it meanwhile.
+    if (this.watchers.has(path)) this.ring(path, isTheirs ? 'waits' : signal);
   }
 
   /** The ones that a pack of the project has, and the ones its sheet names. */

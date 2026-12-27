@@ -13,6 +13,22 @@ it.each([
   ['the end of a turn', ['session/UserPromptSubmit', 'session/Stop'], ['turn']],
   ['a question', ['asked'], ['waits']],
   ['a permission the agent asks for', ['session/PermissionRequest'], ['waits']],
+  ['screens that the app took', [{ event: 'taken', batch: 'base', images: 4 }], ['waits']],
+  [
+    'a session that ends in the middle of a turn',
+    ['session/UserPromptSubmit', 'session/SessionEnd'],
+    ['turn'],
+  ],
+  [
+    'a session that ends between two turns',
+    ['session/UserPromptSubmit', 'session/Stop', 'session/SessionEnd'],
+    ['turn'],
+  ],
+  [
+    'a session that the person stopped',
+    ['session/UserPromptSubmit', 'session/Interrupt', 'session/SessionEnd'],
+    [],
+  ],
   ['an agent that is stuck', ['blocked'], ['blocked']],
   ['an agent stopped by an error of its service', ['session/StopFailure'], ['blocked']],
   ['what the agent does meanwhile', ['ticked', 'refused', 'sent-back', 'session/PostToolBatch'], []],
