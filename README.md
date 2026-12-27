@@ -45,16 +45,16 @@ day it has proved it, not before.
 
 ## The eight stages
 
-| #   | Stage             | What happens                                                                                                             | The gate                                                                               |
-| --- | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| 0   | Kickoff           | The brief is filed as it is. The project profile is filled in once. The license is chosen. The starter kit is generated. | Brief filed, profile complete, license in the first commit, kit approved from its diff |
-| 1   | Planning          | The specifications are written in the background. The stack is decided.                                                  | Stack decided, specifications signed                                                   |
-| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep.                        | Choices made, kept visuals exported as PNG                                             |
-| 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.   | Each batch has its tests, no open question, records accepted                           |
-| 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.       | Acceptance tests green by their count, every box ticked, no open finding, one commit   |
-| 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.   | Record generated                                                                       |
-| 6   | Go-live           | A checklist: domain, server, environment, deployment, and a check after deployment.                                      | Every box ticked by proof                                                              |
-| 7   | Showcase          | The project card, the release and its tag, the badges of the README.                                                     | Card produced, version tagged                                                          |
+| #   | Stage             | What happens                                                                                                                                                               | The gate                                                                               |
+| --- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 0   | Kickoff           | The brief is filed as it is. The project profile is filled in once. The license is chosen. The starter kit is generated.                                                   | Brief filed, profile complete, license in the first commit, kit approved from its diff |
+| 1   | Planning          | For something to sell or to publish, a frank look first: who does it already, and what can end it. The specifications are written in the background. The stack is decided. | Stack decided, specifications signed                                                   |
+| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep.                                                                          | Choices made, kept visuals exported as PNG                                             |
+| 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.                                                     | Each batch has its tests, no open question, records accepted                           |
+| 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.                                                         | Acceptance tests green by their count, every box ticked, no open finding, one commit   |
+| 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.                                                     | Record generated                                                                       |
+| 6   | Go-live           | A checklist: domain, server, environment, deployment, and a check after deployment.                                                                                        | Every box ticked by proof                                                              |
+| 7   | Showcase          | The project card, the release and its tag, the badges of the README.                                                                                                       | Card produced, version tagged                                                          |
 
 You sign each move from one stage to the next.
 
@@ -106,8 +106,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - the register of workarounds, that says which ones are ready to remove, and the delivery record;
 - gauges: the use of your plan, the model and effort, the context, what each stage has cost. After a few
   projects, the settings say what each choice has cost you, by what was measured on your computer;
-- the model and the effort, chosen per project and per role handed to a sub-agent, without touching
-  your own settings;
+- the model and the effort, chosen by their names for a project, for each of its stages and for each role handed
+  to a sub-agent, without touching your own settings;
 - the logs: what a proof prints while it runs, the sub-agents from their start to their last words, and the
   programs that the agent left at work;
 - several projects side by side, each with its own agent. A button writes from one to the other: your agent
@@ -178,6 +178,8 @@ The license allows a change for one purpose: proposing a fix. Read the
 [contributing guide](.github/CONTRIBUTING.md) before you open anything; it says what that covers.
 Security problems go through [private vulnerability reporting](.github/SECURITY.md), never through an
 issue. Participation is covered by the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+
+An AI that was sent here has [a page of its own](AGENTS.md).
 
 ## License
 
