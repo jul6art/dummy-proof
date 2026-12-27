@@ -27,8 +27,11 @@ describe('the command of a session', () => {
 
   it('has the model and the effort that the person chose, and nothing more than what they chose', () => {
     const added = (chosen: ModelChoice, isResumed = false) => {
-      const all = argumentsOf({ ...files, env: {} }, 'some-id', isResumed, { chosen, prompt: 'Go' });
-      const usual = argumentsOf({ ...files, env: {} }, 'some-id', isResumed, { prompt: 'Go' });
+      const all = argumentsOf({ ...files, env: {} }, 'some-id', isResumed, {
+        chosen,
+        lead: { skill: 'kickoff' },
+      });
+      const usual = argumentsOf({ ...files, env: {} }, 'some-id', isResumed, { lead: { skill: 'kickoff' } });
       expect([...all.slice(0, 4), ...all.slice(-3)]).toEqual(usual);
       return all.slice(4, -3);
     };
@@ -45,9 +48,11 @@ describe('the command of a session', () => {
   });
 
   it('begins with a message, and what the person opened is for the plugin to let it read', () => {
-    const all = argumentsOf({ ...files, env: {} }, 'some-id', false, { prompt: '/dummy-proof:kickoff' });
+    const all = argumentsOf({ ...files, env: {} }, 'some-id', false, {
+      lead: { skill: 'kickoff', about: 'model' },
+    });
     // It is a message, and not the value of an option.
-    expect(all.slice(-3)).toEqual(['--session-id', 'some-id', '/dummy-proof:kickoff']);
+    expect(all.slice(-3)).toEqual(['--session-id', 'some-id', '/dummy-proof:kickoff model']);
     expect(all).toHaveLength(7);
   });
 
@@ -327,7 +332,7 @@ describe('the sessions', () => {
     expect(sessions.chosenFor(path)).toBeUndefined();
     sessions.start(path, 'open', { columns: 71, rows: 19 }, agent, {
       chosen: { effort: 'low' },
-      prompt: 'Go',
+      lead: { skill: 'kickoff' },
     });
     expect(sessions.chosenFor(path)).toEqual({ effort: 'low' });
     const id = (await where(1)).at(-2) ?? '';

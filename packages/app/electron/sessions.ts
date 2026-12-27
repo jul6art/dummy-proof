@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelChoice } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
-import type { Beginning, Files } from './adapters.ts';
+import type { Adapter, Beginning, Files, Lead } from './adapters.ts';
 import type { Installed } from './agent.ts';
 import type { Printed, SessionEvent, Size, Start } from './api.ts';
 
@@ -94,6 +94,7 @@ const pause = (time: number) => new Promise((later) => setTimeout(later, time));
 interface Session {
   /** The conversation, which outlives the process. */
   id: string;
+  adapter: Adapter;
   /** Gone once the agent has left. */
   terminal?: IPty;
   /** The agent asked for its pastes to be marked: it is reading a message. */
@@ -213,6 +214,7 @@ export class Sessions {
     const resumed = how === 'resume' && before !== undefined;
     const session: Session = {
       id: resumed ? (isConversation(beginning.current) ? beginning.current : before.id) : randomUUID(),
+      adapter: agent.adapter,
       marked: false,
       end: '',
       // The person goes on in the same terminal.
@@ -275,6 +277,11 @@ export class Sessions {
     // What the person had begun went with it.
     delete session.writing;
     return true;
+  }
+
+  /** Has the agent lead something, in the words that it knows. */
+  lead(path: string, lead: Lead): boolean {
+    return this.send(path, this.running(path).adapter.wordsOf(lead, this.files.plugin));
   }
 
   /** Interrupts the turn of the agent with its own key. A signal would end the session. */

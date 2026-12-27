@@ -160,6 +160,7 @@ import {
   widths,
   writeCorrections,
 } from '@dummy-proof/engine/person';
+import type { Lead } from './adapters.ts';
 import type { NotTakenYet, Returned } from './answers.ts';
 import type {
   Approval,
@@ -1816,7 +1817,7 @@ export class Workspaces {
   }
 
   /** What a first conversation starts with, when the agent has something to do: the skill of the stage. */
-  async firstWords(path: string): Promise<string | undefined> {
+  async firstLead(path: string): Promise<Lead | undefined> {
     const project = await this.open(path).catch(() => undefined);
     const state = project && (await readState(project));
     const lead = state && leadOf(state);
@@ -1833,7 +1834,7 @@ export class Workspaces {
     if (left.length === 0 && !isToAsk) return undefined;
     // The person said it on the launch screen: they are choosing it, and are not asked.
     const after = state.stage === 0 ? this.after.get(path) : undefined;
-    return `/dummy-proof:${lead}${after ? ` ${after}` : ''}`;
+    return { skill: lead, ...(after ? { about: after } : {}) };
   }
 
   async connections(path: string): Promise<Connections> {

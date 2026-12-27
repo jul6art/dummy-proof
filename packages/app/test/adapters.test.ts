@@ -132,7 +132,12 @@ describe('the command line of Codex', () => {
   it('has the conversation that it says and the message, and no model of the other agent', () => {
     const usual = codex.argumentsOf(files, 'some-id', false);
     const chosen = { model: 'opus', effort: 'high' } as const;
-    expect(codex.argumentsOf(files, 'some-id', false, { chosen, prompt: 'Go' })).toEqual([...usual, 'Go']);
+    const words = 'Read the file /app/plugin/skills/kickoff/SKILL.md and follow it.';
+    const lead = { skill: 'kickoff' };
+    expect(codex.argumentsOf(files, 'some-id', false, { chosen, lead })).toEqual([...usual, words]);
+    expect(codex.wordsOf({ ...lead, about: 'model' }, '/app/plugin')).toBe(
+      `${words} In it, "$ARGUMENTS" is "model".`,
+    );
     // The name that the app gave it is none of its own.
     expect(codex.argumentsOf(files, 'some-id', true)).toEqual(usual);
     expect(codex.argumentsOf(files, 'some-id', true, { current: 'its-own' })).toEqual([

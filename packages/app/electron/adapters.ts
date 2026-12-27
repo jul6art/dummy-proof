@@ -12,10 +12,16 @@ export interface Files {
   env: Record<string, string>;
 }
 
+/** What the agent is asked to lead: a skill of the plugin, and what the person said of it on the launch screen. */
+export interface Lead {
+  skill: string;
+  about?: string | undefined;
+}
+
 /** What a session starts with, beside how it starts. */
 export interface Beginning {
-  /** The message of a new conversation. */
-  prompt?: string | undefined;
+  /** What a new conversation begins with. */
+  lead?: Lead | undefined;
   /** What the person chose for this project. */
   chosen?: ModelChoice;
   /** The conversation to go on with, as the agent said it last: it can have begun another one by itself. */
@@ -32,7 +38,11 @@ export interface Adapter {
   /** What the plugin is told of it. */
   env: Record<string, string>;
   argumentsOf(files: Files, id: string, isResumed: boolean, beginning?: Beginning): string[];
+  /** The message that has it lead something. */
+  wordsOf(lead: Lead, plugin: string): string;
 }
+
+const commandOf = ({ skill, about }: Lead): string => `/dummy-proof:${skill}${about ? ` ${about}` : ''}`;
 
 /**
  * Three options, and the message that a new conversation starts with. The model and the effort come after them when the
@@ -45,12 +55,13 @@ export const claudeCode: Adapter = {
   programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
   version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
   env: {},
-  argumentsOf({ plugin, settings }, id, isResumed, { prompt, chosen: { model, effort } = {} } = {}) {
+  argumentsOf({ plugin, settings }, id, isResumed, { lead, chosen: { model, effort } = {} } = {}) {
     const chosen = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
     const start = [isResumed ? '--resume' : '--session-id', id];
     const own = ['--plugin-dir', plugin, '--settings', settings, ...chosen, ...start];
-    return prompt ? [...own, prompt] : own;
+    return lead ? [...own, commandOf(lead)] : own;
   },
+  wordsOf: commandOf,
 };
 
 /** A value as TOML writes it: what a JSON text is made of, but for the names of a table. */
@@ -64,6 +75,10 @@ const toml = (value: unknown): string => {
 
 /** One word of a line for a shell. */
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+
+/** It has no skill of the plugin: it reads the file, where "$ARGUMENTS" is what comes with the name of a skill. */
+const fileOf = ({ skill, about }: Lead, plugin: string): string =>
+  `Read the file ${join(plugin, 'skills', skill, 'SKILL.md')} and follow it.${about ? ` In it, "$ARGUMENTS" is "${about}".` : ''}`;
 
 /** The events that the plugin has a rule for, and the seconds that each one is given. */
 const events: Record<string, number> = {
@@ -90,7 +105,7 @@ export const codex: Adapter = {
   programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
   version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
   env: { DUMMY_PROOF_AGENT: 'codex' },
-  argumentsOf({ plugin, env }, _id, isResumed, { prompt, current } = {}) {
+  argumentsOf({ plugin, env }, _id, isResumed, { lead, current } = {}) {
     const launcher = join(plugin, 'launcher/run');
     const command = `${quoted(launcher)} ${quoted(join(plugin, 'dist/hook.mjs'))}`;
     const hooks = Object.entries(events).map(([event, timeout]) => {
@@ -113,6 +128,7 @@ export const codex: Adapter = {
     ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
     // It names its conversations by itself: without the name of the last one, another begins.
     const start = isResumed && current ? ['resume', current] : [];
-    return [...start, ...settings, ...(prompt ? [prompt] : [])];
+    return [...start, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
   },
+  wordsOf: fileOf,
 };

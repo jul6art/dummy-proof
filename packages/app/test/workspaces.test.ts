@@ -523,7 +523,7 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.identity(join(work, 'nowhere'))).toBeUndefined();
   expect(await workspaces.identity(root)).toMatchObject({ repository: 'none', values: {} });
   // The agent begins by itself, as long as something is missing and nothing is asked.
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
   expect(await workspaces.fill(root, 'interfaceLanguages', 'en, fr')).toBe('kept');
   expect(await workspaces.fill(root, 'visibility', 'for my friends')).toBe('damaged');
   expect(await workspaces.fill(root, 'constructor', 'x')).toBe('damaged');
@@ -542,9 +542,9 @@ it('fills the identity sheet with what the person says, and says why when it doe
   });
   const asked = { ...question, options: ['MIT', 'own'], recommended: 'MIT', field: 'license' as const };
   const [id = ''] = await ask(project, [asked]);
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
   expect(await workspaces.rule(root, [{ id, answer: 'own' }])).toBe('kept');
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
   expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'own' } });
 });
 
@@ -608,8 +608,8 @@ it('tells the agent what the person is about to choose, for it not to ask', asyn
   const folder = join(work, 'after');
   mkdirSync(folder);
   await workspaces.begin(folder, [], 'model');
-  expect(await workspaces.firstWords(folder)).toBe('/dummy-proof:kickoff model');
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
+  expect(await workspaces.firstLead(folder)).toEqual({ skill: 'kickoff', about: 'model' });
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
   workspaces.leave(folder);
 });
 
@@ -862,24 +862,24 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
   }
   expect(await workspaces.fill(root, 'visibility', 'private')).toBe('kept');
   expect(await workspaces.fill(root, 'push', 'never')).toBe('kept');
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
   const state = join(root, '.dummy-proof/state.json');
   const before = readFileSync(state, 'utf8');
   writeFileSync(state, before.replace('"stage": 0', '"stage": 1'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/1.yaml'));
   // Something is left for it to do there.
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:planning');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'planning' });
   writeFileSync(state, before.replace('"stage": 0', '"stage": 2'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/2.yaml'));
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:mockups');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'mockups' });
   writeFileSync(state, before.replace('"stage": 0', '"stage": 3'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/3.yaml'));
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:breakdown');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'breakdown' });
   writeFileSync(state, before.replace('"stage": 0', '"stage": 4'));
   copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, '.dummy-proof/stages/4.yaml'));
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'batch' });
   writeFileSync(state, before.replace('"stage": 0', '"stage": 5'));
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
   writeFileSync(state, before);
   expect(await workspaces.fill(root, 'license', 'MIT')).toBe('kept');
   // The rest is beside the session, for the person: the agent has nothing to say of it.
@@ -892,11 +892,11 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
     'work',
   ]);
   // But for the brief, that it has read.
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:kickoff');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
   mkdirSync(join(root, 'docs'), { recursive: true });
   writeFileSync(join(root, 'docs/history.md'), '# A clinic\n');
   await prove(project, { stage: 0 }, 'brief');
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
 });
 
 it('says that a proof has started, to a panel that is open', async () => {
@@ -972,7 +972,7 @@ it('has a range of batches follow each other, once the turn of the agent is over
   expect(await workspaces.asked(root)).toMatchObject({ isToStart: true });
   expect((await workspaces.records(root, []))?.course).toEqual({ next: [], again: [], returns: {} });
   // Nothing is at work: the agent has nothing to begin with.
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
   expect(await workspaces.runBatches(root, ['base', 'slots'])).toBe('kept');
   expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
   expect((await workspaces.records(root, []))?.course).toEqual({
@@ -982,7 +982,7 @@ it('has a range of batches follow each other, once the turn of the agent is over
     returns: {},
   });
   expect((await workspaces.asked(root)).isToStart).toBeUndefined();
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'batch' });
   // One at a time.
   expect(await workspaces.runBatches(root, ['booking'])).toBe('changed');
 
@@ -1086,12 +1086,12 @@ it('has a batch wait for the answers that the agent does not know yet, even when
 it('has no agent begin when all that is left waits for the person', async () => {
   await developing(['base']);
   expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'batch' });
   const place = { batch: 'base' };
   const { boxes } = await gateOf(project, place);
   const box = boxes.find(({ status, expects }) => status === 'empty' && expects.type !== 'signature');
   await requestWaiver(project, place, box?.id ?? '', 'There is no such tool here');
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
 });
 
 /** What the plugin writes of an agent that starts, and that reads what they answered. */
@@ -1112,7 +1112,7 @@ it('has the agent begin with the answers that it only read as it started', async
   // The app was closed before the agent was told of the first answer. The second question still waits.
   expect(await workspaces.rule(root, [{ id: before, answer: 'Alpha' }])).toBe('kept');
   await workspaces.starting(root);
-  expect(await workspaces.firstWords(root)).toBeUndefined();
+  expect(await workspaces.firstLead(root)).toBeUndefined();
   expect(await workspaces.rule(root, [{ id: meanwhile, answer: 'Beta' }])).toBe('kept');
   await started();
   await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
@@ -1196,7 +1196,7 @@ it('ends a range where the person says, and has the last batch lead to the end o
   await commitBatch('slots', git);
   await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'done' }), soon);
   // The boxes of the stage are for the agent to prove.
-  expect(await workspaces.firstWords(root)).toBe('/dummy-proof:batch');
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'batch' });
 }, 20_000);
 
 it('starts the batches of the person after the turn of the agent, and not under it', async () => {

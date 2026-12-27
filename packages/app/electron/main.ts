@@ -500,7 +500,7 @@ function serveSessions(
     if (!sessions.open.includes(path)) return false;
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
-    if ('skill' in message) return sessions.send(path, `/dummy-proof:${message.skill}`);
+    if ('skill' in message) return sessions.lead(path, message);
     if ('away' in message) return sessions.send(path, awayOf(speech));
     if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn));
     if ('returned' in message) return sessions.send(path, returnOf(speech, message.returned));
@@ -523,14 +523,14 @@ function serveSessions(
     if (installed) {
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
-      const prompt = how === 'open' ? await workspaces.firstWords(path) : undefined;
+      const lead = how === 'open' ? await workspaces.firstLead(path) : undefined;
       const { session: chosen } = models.of(path);
       const current = gauges.conversationOf(path);
       if (!sessions.open.includes(path)) {
         gauges.start(path);
         getReady();
       }
-      sessions.start(path, how, size, installed, { prompt, chosen, current });
+      sessions.start(path, how, size, installed, { lead, chosen, current });
     }
     return installed !== undefined;
   });
@@ -549,10 +549,10 @@ function serveSessions(
       await sessions.replace(path, how, installed, async () => {
         await workspaces.starting(path);
         // Nothing was said in it: it begins as a first one does.
-        const prompt = how === 'new' ? await workspaces.firstWords(path) : undefined;
+        const lead = how === 'new' ? await workspaces.firstLead(path) : undefined;
         gauges.start(path);
         getReady();
-        return { prompt, chosen: models.of(path).session, current };
+        return { lead, chosen: models.of(path).session, current };
       });
     });
   });

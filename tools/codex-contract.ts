@@ -100,8 +100,8 @@ if (!found) {
   process.exit(1);
 }
 const { file, env: own } = found;
-const argumentsWith = (env: Record<string, string>, prompt?: string) =>
-  codex.argumentsOf({ plugin, settings: '', env }, '', false, { prompt });
+const argumentsWith = (env: Record<string, string>) =>
+  codex.argumentsOf({ plugin, settings: '', env }, '', false);
 
 async function play({ files, steps, check }: Trial): Promise<{ checks: Checks; trace: string }> {
   const { root, env } = await prepare(files);
@@ -117,7 +117,8 @@ async function play({ files, steps, check }: Trial): Promise<{ checks: Checks; t
     '--ephemeral',
     '--sandbox',
     'workspace-write',
-    ...argumentsWith(env, prompt),
+    ...argumentsWith(env),
+    prompt,
   ];
   const child = spawn(file, args, {
     cwd: root,
