@@ -821,14 +821,14 @@ const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], 
   }
   if (what === 'tests') return redIn(root, all, context, minutes);
   const records = await recordsOf({ root });
+  const gone = all.filter(({ record }) => !records.some(({ path }) => path === record));
+  if (gone.length > 0) return { reason: 'no-file', files: gone.map(({ record }) => record) };
   if (what === 'accepted') {
     const left = records.filter(({ status }) => status === 'proposed').map(({ path }) => path);
     return left.length > 0
       ? { reason: 'not-accepted', files: left }
       : { files: records.map(({ path }) => path) };
   }
-  const gone = all.filter(({ record }) => !records.some(({ path }) => path === record));
-  if (gone.length > 0) return { reason: 'no-file', files: gone.map(({ record }) => record) };
   const mute = records.filter(({ text }) => !statusLine.test(text));
   if (mute.length > 0) return { reason: 'not-in-file', files: mute.map(({ path }) => path) };
   // One that was there before the project, for no batch, keeps the form it has.

@@ -302,6 +302,15 @@ describe('a decision record', () => {
     expect(await refusalToWrite(project, path)).toContain('does not change any more');
   });
 
+  it('is not accepted by not being there', async () => {
+    const project = await planned();
+    await cut(project);
+    for (const { record } of four) await rm(join(project.root, record));
+    expect(await prove(project, stage, 'decisions')).toMatchObject({ reason: 'no-file' });
+    expect(await refusalToStop(project)).toContain('- records: ');
+    expect((await gateOf(project, stage)).missing).toContain('decisions');
+  });
+
   it('is not accepted by the word that the agent writes in it', async () => {
     const project = await planned();
     await cut(project);
