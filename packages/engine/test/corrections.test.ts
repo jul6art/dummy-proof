@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import {
   amendmentsOf,
   askAboutPoints,
+  type BoxTemplate,
+  endReview,
   gateOf,
   isOfPoint,
+  lookOf,
   noteTold,
   pendingOf,
   prove,
@@ -14,19 +17,24 @@ import {
   reportsOf,
   setScreens,
   startBatch,
+  startReview,
   untested,
   untold,
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
   fillIdentity,
+  goOn,
+  lookAt,
   type Pictured,
+  printOfShots,
   rule,
+  takeScreens,
   writeCorrections,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
-import { at, boxes, change, developed, marks, said, write } from './helpers/developed.ts';
-import { text } from './helpers/project.ts';
+import { at, boxes, change, developed, marks, next, said, write } from './helpers/developed.ts';
+import { box, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
 const day = () => {
@@ -57,14 +65,15 @@ const batch = () => `corrections-${day()}`;
 const path = () => `docs/corrections/${day()}.md`;
 
 /** The report, its record accepted, its tests written, and its batch at work. */
-async function planned(tests: Record<string, string> = { 'P-1': 'one', 'P-2': 'two', 'P-3': 'three' }) {
+const each = { 'P-1': 'one', 'P-2': 'two', 'P-3': 'three' };
+async function planned(tests: Record<string, string> = each, its = boxes) {
   const project = await developed('base');
   await writeCorrections(project, [booking], three);
   await write(project, change, said({ Adds: `\`${batch()}\`` }));
   for (const [name, words] of Object.entries(tests))
     await write(project, `tests/acceptance/${batch()}/${name}.js`, words);
   await acceptRecords(project, await marks(project, change));
-  await startBatch(project, batch(), boxes);
+  await startBatch(project, batch(), its);
   return project;
 }
 
@@ -253,6 +262,53 @@ describe('a batch of corrections', () => {
     await expect(setScreens(project, [home])).rejects.toMatchObject({ code: 'damaged' });
     // Reached by another way, it is the same one.
     expect(await setScreens(project, [{ ...home, name: 'Booking' }, home])).toEqual(['booking', 'home']);
+  });
+
+  it('ends once the person has signed the new image of each point', async () => {
+    const [red, green, suite, commit] = boxes as [BoxTemplate, BoxTemplate, BoxTemplate, BoxTemplate];
+    const quality = box('quality', { type: 'review' });
+    const project = await planned(each, [
+      red,
+      green,
+      suite,
+      quality,
+      box('screens', { type: 'screens' }),
+      commit,
+    ]);
+    const place = { batch: batch() };
+    const passes = async (id: string) => {
+      const { passed, reason } = await prove(project, place, id);
+      expect([id, passed, reason]).toEqual([id, true, undefined]);
+    };
+    await fillIdentity(project, { localAddress: ['http://localhost:3000'] });
+    await passes('red');
+    await write(project, `src/${batch()}.js`, 'one two three\n');
+    await passes('green');
+    await passes('suite');
+    await setScreens(project, [{ name: 'Booking', address: 'http://localhost:3000/book?day=2', steps: [] }]);
+    await startReview(project);
+    await endReview(project);
+    await passes('quality');
+    expect(await prove(project, place, 'screens')).toMatchObject({ passed: false });
+    await takeScreens(project, async ({ device }) => ({
+      image: Buffer.from(device),
+      height: 900,
+      blocked: [],
+    }));
+    // Taken again is not seen again: the person says it.
+    expect(await prove(project, place, 'screens')).toMatchObject({ passed: false });
+    const look = await lookOf(project, batch());
+    if (!('taken' in look)) throw new Error(look.state);
+    expect(look.taken.images.map(({ screen, device }) => [screen, device])).toEqual([
+      ['booking', 'desktop'],
+      ['booking', 'phone'],
+    ]);
+    await lookAt(project, printOfShots(look.taken.images, look.dropped), []);
+    await passes('screens');
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', `fix: ${batch()}`);
+    await passes('commit');
+    expect(await goOn(project, next)).toMatchObject({ finished: batch() });
   });
 
   it('leaves nothing behind when it is planned: its record adds it, and its report is in the commit', async () => {

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   createProject,
@@ -279,6 +279,41 @@ describe('a rule for all the projects of the person', () => {
       id: expect.any(String),
       rule: { rule, isKept: true, scope: 'all' },
     });
+  });
+
+  it('changes one document, and no other file of the project nor of the folder where theirs is', async () => {
+    const project = await planned();
+    const theirs = await folder();
+    const own = join(theirs, 'rules.md');
+    await writeFile(own, '# Mine\n');
+    for (const one of [project.root, theirs])
+      for (const name of ['settings.json', 'commands.md']) await writeFile(join(one, name), '{}');
+    const all = async () => {
+      const found = new Map<string, string>();
+      for (const root of [project.root, theirs])
+        for (const one of await readdir(root, { recursive: true, withFileTypes: true })) {
+          const path = join(one.parentPath, one.name);
+          // What the engine keeps of the project is its own business.
+          if (one.isFile() && !path.includes('.dummy-proof')) found.set(path, await readFile(path, 'utf8'));
+        }
+      return found;
+    };
+    for (const [scope, document] of [
+      ['project', join(project.root, 'CLAUDE.md')],
+      ['all', own],
+    ] as const) {
+      const before = await all();
+      expect(before.size).toBeGreaterThanOrEqual(6);
+      await keepRemark(project, { ...remark, scope });
+      await proposeRule(project, { remark: await idOf(project), rule }, sources);
+      const { print = '' } = (await ruleToRead(project, own)) ?? {};
+      await answerRule(project, sources, { print, isKept: true, hasBox: false }, own);
+      const after = await all();
+      expect([...after.keys()]).toEqual([...before.keys()]);
+      expect([...after].filter(([path, words]) => before.get(path) !== words).map(([path]) => path)).toEqual([
+        document,
+      ]);
+    }
   });
 
   it('is in a document, and never in what a program keeps for itself', async () => {
