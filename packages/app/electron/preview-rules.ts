@@ -67,6 +67,16 @@ export function refusesToBeShown(headers: Record<string, string[]>): boolean {
   return valuesOf('x-frame-options').some((value) => value === 'deny' || value === 'sameorigin');
 }
 
+/**
+ * Whether a cookie goes with the sites that are taken back. One that a whole domain reads stays as long as another site of
+ * it does: nobody knows which of them left it.
+ */
+export function goesWith(domain: string, gone: readonly string[], stay: readonly string[]): boolean {
+  const isShared = domain.startsWith('.');
+  const reads = (site: string) => site === domain.replace(/^\./, '') || (isShared && site.endsWith(domain));
+  return gone.some(reads) && !(isShared && stay.some(reads));
+}
+
 /** The sites that the person said yes to, for each project. */
 export class Sites {
   private readonly file: string;

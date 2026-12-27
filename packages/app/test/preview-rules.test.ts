@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   answerTo,
+  goesWith,
   isNamedHere,
   isOfWeb,
   mayBeHere,
@@ -140,4 +141,16 @@ it('keeps the sites of each project apart, from one time to the next', () => {
   writeFileSync(file, '{"/a": "shop.example", "/b": [3, "x.example"]}');
   expect(new Sites(file).isAllowed('/a', 'shop.example')).toBe(false);
   expect(new Sites(file).isAllowed('/b', 'x.example')).toBe(true);
+});
+
+it('takes a cookie away with its site, and leaves the one that another site of the domain reads', () => {
+  const [gone, stay] = [['a.site.example'], ['b.site.example', 'localhost']];
+  expect(goesWith('a.site.example', gone, stay)).toBe(true);
+  expect(goesWith('b.site.example', gone, stay)).toBe(false);
+  // Either of them can have left it.
+  expect(goesWith('.site.example', gone, stay)).toBe(false);
+  expect(goesWith('.site.example', gone, ['localhost', 'site.example.org', 'mysite.example'])).toBe(true);
+  expect(goesWith('.site.example', gone, ['site.example'])).toBe(false);
+  expect(goesWith('.a.site.example', gone, stay)).toBe(true);
+  expect(goesWith('.other.example', gone, stay)).toBe(false);
 });

@@ -16,6 +16,7 @@ import {
 import type { Places, PreviewAct, PreviewSeen } from './api.ts';
 import {
   answerTo,
+  goesWith,
   isLoopback,
   isNamedHere,
   isOfWeb,
@@ -188,10 +189,10 @@ class Preview {
       (one) => !needed.has(one) && !this.sites.isAllowed(this.path, hostOf(one)),
     );
     const names = [...new Set([site, ...left.map(hostOf)])];
+    const stay = [...this.sites.of(this.path), ...[...needed].map(hostOf)];
     for (const { name, domain = '', path = '/', secure } of await own.cookies.get({})) {
-      const of = domain.replace(/^\./, '');
-      if (!names.some((one) => one === of || (domain.startsWith('.') && one.endsWith(domain)))) continue;
-      await own.cookies.remove(`${secure ? 'https' : 'http'}://${of}${path}`, name);
+      if (!goesWith(domain, names, stay)) continue;
+      await own.cookies.remove(`${secure ? 'https' : 'http'}://${domain.replace(/^\./, '')}${path}`, name);
     }
     if (left.length === 0) return;
     await own.clearData({
