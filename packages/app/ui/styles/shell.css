@@ -76,6 +76,80 @@ code {
 .gauge-line {
   display: flex;
   justify-content: space-between;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gauge-line:hover {
+  color: var(--text);
+}
+
+/* The page of the gauges: six tiles, three on a line when there is room for them. */
+.tiles-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.tiles-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tiles-head h2 {
+  font-family: var(--title);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(240px, 30%), 1fr));
+  gap: 12px;
+}
+
+.tiles > .card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+}
+
+.tile-value {
+  font-family: var(--title);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.tiles .button {
+  align-self: flex-start;
+}
+
+.tile-costs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.tile-costs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-quiet);
 }
 
 /* Closed, it is the line of text of the column. Its border and its height take no place in it. */

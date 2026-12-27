@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import type { Bridge, CostSettings, GaugesSeen } from '../../electron/api';
+import type { Bridge, CostSettings, GaugesSeen, Measured } from '../../electron/api';
 import { en } from '../text/en';
 import { fr } from '../text/fr';
 import { CostsSettings } from './costs-settings';
 import { GaugesPanel } from './gauges';
+import { GaugesPage } from './gauges-page';
 import { BRIDGE, Preferences } from './preferences';
 import { Workbench } from './workbench';
 
@@ -26,6 +27,7 @@ function set(bridge: Partial<Bridge>) {
           detectAgent: async () => ({ found: false }),
           saveSettings: async () => {},
           models: async () => ({ session: {}, roles: {}, work: 'sub-agents', isFree: false }),
+          measuredCosts: async () => ({ depths: {} }),
           ...bridge,
         },
       },
@@ -112,9 +114,61 @@ describe('the gauges', () => {
   });
 });
 
+describe('the page of the gauges', () => {
+  async function show(gauges: GaugesSeen, answered?: number) {
+    set({ gauges: async () => gauges });
+    await TestBed.inject(Workbench).open(clinic.path);
+    const fixture = TestBed.createComponent(GaugesPage);
+    for (const [name, value] of Object.entries({ path: clinic.path, stage: 4, answered }))
+      fixture.componentRef.setInput(name, value);
+    const tune = vi.fn();
+    fixture.componentInstance.tune.subscribe(tune);
+    await fixture.whenStable();
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const values = () => [...page.querySelectorAll('.tile-value')].map((one) => one.textContent?.trim());
+    return { fixture, page, tune, values };
+  }
+
+  it('has six tiles: the plan, the model, the context, the connections, the stage and the project', async () => {
+    const { fixture, page, tune, values } = await show(
+      {
+        model: 'Opus',
+        effort: 'medium',
+        context: 8.4,
+        plan: { used: 38, resetsAt: Date.now() },
+        week: { used: 41 },
+        stages: { 0: 0.5, 2: 3, 4: 6 },
+      },
+      2,
+    );
+    expect(values()).toEqual(['38%', 'Opus', '8%', '2 of 2', '≈ $6.00', '≈ $9.50']);
+    expect(page.querySelectorAll('[role=meter]')).toHaveLength(2);
+    expect(page.textContent).toContain('This week: 41%.');
+    expect(page.textContent).toContain('medium effort');
+    expect(page.textContent).toContain('at the price of the list. With a plan, you do not pay this.');
+    // A stage that the agent said nothing of is not free. The ones to come have no line.
+    const costs = [...page.querySelectorAll('.tile-costs li')].map((one) => one.lastChild?.textContent);
+    expect(costs).toEqual(['≈ $0.50', '—', '≈ $3.00', '—', '≈ $6.00']);
+    [...page.querySelectorAll('button')]
+      .find((one) => one.textContent?.includes('Open the settings'))
+      ?.click();
+    expect(tune).toHaveBeenCalledOnce();
+    await TestBed.inject(Preferences).change({ language: 'fr' });
+    await fixture.whenStable();
+    expect(page.textContent).toContain('Trois réglages, sans toucher aux portes.');
+  });
+
+  it('has a dash for what the agent does not say', async () => {
+    const { page, values } = await show({ stages: {} });
+    expect(values()).toEqual(['—', '—', '—', '—', '—', '—']);
+    expect(page.querySelector('[role=meter]')).toBeNull();
+  });
+});
+
 describe('what the person lets the agents use', () => {
-  async function show(saveCosts = vi.fn().mockResolvedValue(undefined)) {
-    set({ readCosts: async () => usual, saveCosts });
+  async function show(saveCosts = vi.fn().mockResolvedValue(undefined), measured: Measured = { depths: {} }) {
+    set({ readCosts: async () => usual, saveCosts, measuredCosts: async () => measured });
     const fixture = TestBed.createComponent(CostsSettings);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
@@ -150,6 +204,32 @@ describe('what the person lets the agents use', () => {
       depth: 'light',
       hasDrafters: false,
     });
+  });
+
+  it('is what it has cost on their projects, once there are some, with how many of them', async () => {
+    const { page, settle } = await show(undefined, {
+      proposal: { amount: 0.8, projects: 3 },
+      depths: { deep: { amount: 4.5, projects: 1 } },
+      withDrafters: { amount: 2, projects: 3 },
+      alone: { amount: 1.5, projects: 2 },
+    });
+    const hints = () => [...page.querySelectorAll('.choice .hint')].map((one) => one.textContent);
+    expect(hints()).toMatchObject([
+      'What the gate asks for.',
+      'About $0.80 more on this stage, by what each proposal has cost on average (3 projects).',
+      'About $1.60 more on this stage, by what each proposal has cost on average (3 projects).',
+      en['costs.depth.light.about'],
+      en['costs.depth.standard.about'],
+      expect.stringContaining('a batch with it cost $4.50 on average (1 project).'),
+    ]);
+    const drafters = page.querySelector('.toggle .box-proof')?.textContent;
+    expect(drafters).toContain(
+      'cost $2.00 on average with it (3 projects). Without it, $1.50 on average (2 projects).',
+    );
+    expect(page.textContent).toContain('measured, at the price of the list');
+    await TestBed.inject(Preferences).change({ language: 'fr' });
+    await settle();
+    expect(hints()[1]).toMatch(/^Environ 0,80\s\$US de plus sur cette étape.*\(3 projets\)\.$/);
   });
 
   it('keeps the command of their status line once they are done with it', async () => {

@@ -133,6 +133,16 @@ export const en = {
   'costs.drafters.hint':
     'You go on talking while it writes. About a tenth more on these stages: it reads the same documents again. When the roles are played in series, everything is written in the session.',
   'costs.estimated': 'Orders of magnitude, estimated on {date} and not measured yet.',
+  'costs.measured':
+    'What is said of your projects is measured, at the price of the list. With a plan, you do not pay this.',
+  'costs.measured.proposals':
+    'About {amount} more on this stage, by what each proposal has cost on average ({projects}).',
+  'costs.measured.batch': 'On your projects, a batch with it cost {amount} on average ({projects}).',
+  'costs.measured.drafters':
+    'On your projects, one of these stages cost {amount} on average with it ({projects}).',
+  'costs.measured.alone': 'Without it, {amount} on average ({projects}).',
+  'costs.projects.one': '1 project',
+  'costs.projects': '{count} projects',
   'costs.line': 'The status line of the agent',
   'costs.line.hint':
     'In your sessions here, Dummy-Proof reads its gauges from it, and shows the model and the context. You had one of your own? Give its command: it is run as it is, and shown in its place, from the next session on.',
@@ -143,6 +153,19 @@ export const en = {
   'gauges.used': '{part} used',
   'gauges.again': 'It starts again at {time}.',
   'gauges.week': 'This week: {part}.',
+  'gauges.open': 'Open the gauges.',
+  'gauges.hours': 'Used in the five hours that run now.',
+  'gauges.memory': 'Context',
+  'gauges.memory.about': 'Used of what the agent can hold in one conversation.',
+  'gauges.connections': 'Connections',
+  'gauges.connections.count': '{count} of 2',
+  'gauges.connections.all': 'All running.',
+  'gauges.connections.some': 'The hooks and the tools of Dummy-Proof, once an agent runs.',
+  'gauges.stage': 'Estimated cost of the stage',
+  'gauges.stage.about': 'For stage {n}.',
+  'gauges.tune': 'Three settings, without touching the gates.',
+  'gauges.tune.open': 'Open the settings',
+  'gauges.project': 'Estimated cost of the project',
   'gauges.model': '{model}, {effort} effort',
   'gauges.context': 'Context used: {part}.',
   'gauges.cost': 'Estimated cost of stage {n}: {amount}',

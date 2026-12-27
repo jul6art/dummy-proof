@@ -1,4 +1,14 @@
-import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+  type WritableSignal,
+} from '@angular/core';
 import type {
   AwaySeen,
   Connections,
@@ -18,6 +28,7 @@ import { drawn } from '../text/written';
 import { AwayPage } from './away-page';
 import { DeliveryPage } from './delivery-page';
 import { DemoPage } from './demo-page';
+import { GaugesPage } from './gauges-page';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
 import { LogsPage } from './logs-page';
@@ -53,6 +64,7 @@ import { afterOf, Workbench } from './workbench';
     Chip,
     DeliveryPage,
     DemoPage,
+    GaugesPage,
     IdentityPanel,
     KitPage,
     LogsPage,
@@ -106,7 +118,7 @@ import { afterOf, Workbench } from './workbench';
             [class.button-on]="!!away()?.since"
             [attr.aria-label]="(away()?.since ? 'away.back' : 'away.step') | t"
             [title]="(away()?.since ? 'away.back' : 'away.step') | t"
-            (click)="away()?.since ? comeBack() : isLeaving.set(true)"
+            (click)="away()?.since ? comeBack() : openOver(isLeaving)"
           ></button>
           @if (!workbench.own) {
             <button
@@ -169,6 +181,16 @@ import { afterOf, Workbench } from './workbench';
             [name]="project().name"
             [seen]="seen"
             (over)="isLeaving.set(false)"
+          />
+        } @else if (workbench.isGauges()) {
+          <dp-gauges-page
+            role="tabpanel"
+            [attr.aria-label]="'gauges.title' | t"
+            [path]="project().path"
+            [stage]="progress.stage"
+            [answered]="connections()?.answered"
+            (over)="workbench.isGauges.set(false)"
+            (tune)="tune()"
           />
         } @else if (writingTo(); as other) {
           <dp-message-page
@@ -409,6 +431,7 @@ export class ProjectPage {
     this.isDelivering,
     this.isRemembering,
     this.isLeaving,
+    this.workbench.isGauges,
   ];
   private readonly isElsewhere = computed(
     () => this.pages.some((is) => is()) || this.toSign() !== undefined || this.writingTo() !== undefined,
@@ -484,6 +507,19 @@ export class ProjectPage {
     const { path } = this.project();
     const isOne = await this.previews.open(path, address);
     if (isOne && this.project().path === path) this.active.set('preview');
+  }
+
+  /** From the head of the project, or from the column: whatever they were on, this page takes its place. */
+  protected openOver(page: WritableSignal<boolean>): void {
+    this.active.set('session');
+    for (const one of this.pages) one.set(one === page);
+    this.toSign.set(undefined);
+    this.writingTo.set(undefined);
+  }
+
+  protected tune(): void {
+    this.workbench.isGauges.set(false);
+    this.workbench.openSettings('costs');
   }
 
   /** From another page, it is the panel they want: it opens, or stays. */
@@ -616,6 +652,7 @@ export class ProjectPage {
       this.isDelivering.set(false);
       this.isRemembering.set(false);
       this.isLeaving.set(false);
+      this.workbench.isGauges.set(false);
       this.away.set(undefined);
       this.meanwhile.set(undefined);
       this.toSign.set(undefined);
@@ -627,6 +664,9 @@ export class ProjectPage {
       const asked = path();
       this.workbench.changesOf(asked);
       void this.requests.read(asked);
+    });
+    effect(() => {
+      if (this.workbench.isGauges()) untracked(() => this.openOver(this.workbench.isGauges));
     });
     effect(() => {
       const asked = path();

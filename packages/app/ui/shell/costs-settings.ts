@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import type { CostSettings, Depth } from '../../electron/api';
+import type { CostSettings, Depth, Mean, Measured } from '../../electron/api';
 import { Button } from '../kit/button';
 import { type Choice, Choices, Field, Toggle } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
@@ -9,6 +9,9 @@ import { RolesTable } from './roles-table';
 
 /** The day of the estimates that are written beside each choice. A real project will give better ones. */
 const estimated = Date.UTC(2026, 11, 27);
+
+/** A sentence of what something has cost on average. */
+type MeanKey = `costs.measured.${'proposals' | 'batch' | 'drafters' | 'alone'}`;
 
 /** What the person lets the agents use. None of it takes a box out of a gate. */
 @Component({
@@ -35,11 +38,11 @@ const estimated = Date.UTC(2026, 11, 27);
         />
         <dp-toggle
           [label]="'costs.drafters' | t"
-          [hint]="'costs.drafters.hint' | t"
+          [hint]="('costs.drafters.hint' | t) + drafters()"
           [on]="said.hasDrafters"
           (onChange)="change({ hasDrafters: $event })"
         />
-        <p class="hint">{{ 'costs.estimated' | t: { date: day } }}</p>
+        <p class="hint">{{ 'costs.estimated' | t: { date: day } }}@if (isMeasured()) { {{ 'costs.measured' | t }}}</p>
         <h2 class="overline settings-rule">{{ 'costs.line' | t }}</h2>
         <p class="hint">{{ 'costs.line.hint' | t }}</p>
         <div class="settings-line settings-command">
@@ -64,25 +67,69 @@ export class CostsSettings {
     const { translator } = this;
     return [
       { value: '3', label: '3', about: translator.text('costs.proposals.3'), recommended: true },
-      { value: '4', label: '4', about: translator.text('costs.proposals.4') },
-      { value: '5', label: '5', about: translator.text('costs.proposals.5') },
+      { value: '4', label: '4', about: this.more(1) ?? translator.text('costs.proposals.4') },
+      { value: '5', label: '5', about: this.more(2) ?? translator.text('costs.proposals.5') },
     ];
   });
   protected readonly depths = computed((): Choice[] => {
     const t = this.translator;
     return [
-      { value: 'light', label: t.text('costs.depth.light'), about: t.text('costs.depth.light.about') },
+      {
+        value: 'light',
+        label: t.text('costs.depth.light'),
+        about: t.text('costs.depth.light.about') + this.batch('light'),
+      },
       {
         value: 'standard',
         label: t.text('costs.depth.standard'),
-        about: t.text('costs.depth.standard.about'),
+        about: t.text('costs.depth.standard.about') + this.batch('standard'),
         recommended: true,
       },
-      { value: 'deep', label: t.text('costs.depth.deep'), about: t.text('costs.depth.deep.about') },
+      {
+        value: 'deep',
+        label: t.text('costs.depth.deep'),
+        about: t.text('costs.depth.deep.about') + this.batch('deep'),
+      },
     ];
   });
 
+  /** What it has cost on the projects of the person, by the choices they made. */
+  private readonly measured = signal<Measured | undefined>(undefined);
+  protected readonly isMeasured = computed(() => {
+    const { depths = {}, ...others } = this.measured() ?? {};
+    return Object.keys(depths).length + Object.keys(others).length > 0;
+  });
+  protected readonly drafters = computed(() => {
+    const { withDrafters, alone } = this.measured() ?? {};
+    return this.said('costs.measured.drafters', withDrafters) + this.said('costs.measured.alone', alone);
+  });
+
+  /** As a sentence after another one, or nothing when nobody has measured it. */
+  private said(key: MeanKey, mean: Mean | undefined): string {
+    return mean ? ` ${this.meanOf(key, mean)}` : '';
+  }
+
+  private meanOf(key: MeanKey, { amount, projects }: Mean): string {
+    const { translator } = this;
+    const from =
+      projects === 1
+        ? translator.text('costs.projects.one')
+        : translator.text('costs.projects', { count: projects });
+    return translator.text(key, { amount: translator.dollars(amount), projects: from });
+  }
+
+  private batch(depth: Depth): string {
+    return this.said('costs.measured.batch', this.measured()?.depths[depth]);
+  }
+
+  /** What more proposals cost, by what one of them has cost. */
+  private more(count: number): string | undefined {
+    const one = this.measured()?.proposal;
+    return one && this.meanOf('costs.measured.proposals', { ...one, amount: one.amount * count });
+  }
+
   constructor() {
+    this.bridge.measuredCosts().then((measured) => this.measured.set(measured), console.error);
     this.bridge.readCosts().then((costs) => this.costs.set(costs), console.error);
   }
 

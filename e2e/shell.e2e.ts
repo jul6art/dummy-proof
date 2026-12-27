@@ -118,6 +118,7 @@ test('the interface has no access to the system', async () => {
       'lookUp',
       'makeDelivery',
       'makeRepository',
+      'measuredCosts',
       'messages',
       'mockups',
       'models',

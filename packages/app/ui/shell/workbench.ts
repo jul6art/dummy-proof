@@ -42,6 +42,10 @@ export class Workbench {
   readonly current = computed(() => this.projects()?.find(({ path }) => path === this.path()));
   /** The settings are on screen, over the project or the launch screen. */
   readonly isSettings = signal(false);
+  /** The gauges of the project on screen, in the place of its tabs. */
+  readonly isGauges = signal(false);
+  /** Where the settings open the next time. */
+  private settingsTab = 'appearance';
   readonly start = computed(() => this.starts()[this.path() ?? '']);
 
   constructor() {
@@ -112,6 +116,18 @@ export class Workbench {
   async forget(path: string): Promise<void> {
     await this.attempt('projects.forget.failed', () => this.bridge.forgetProject(path));
     await this.refresh();
+  }
+
+  openSettings(tab: string): void {
+    this.settingsTab = tab;
+    this.isSettings.set(true);
+  }
+
+  /** Once: from the column, they open at their beginning. */
+  takeSettingsTab(): string {
+    const tab = this.settingsTab;
+    this.settingsTab = 'appearance';
+    return tab;
   }
 
   /** Back to the launch screen. */

@@ -1,13 +1,34 @@
 import { realpathSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Gauge, gaugeFile, gaugeIn } from '@dummy-proof/engine';
-import type { GaugesSeen } from './api.ts';
+import { type Costs, depths, type Gauge, gaugeFile, gaugeIn } from '@dummy-proof/engine';
+import type { GaugesSeen, Mean, Measured } from './api.ts';
 import { readJson, writeJson } from './files.ts';
 
-/** What the stages of a project have cost, and what each conversation said last: the next one is counted from there. */
+/** Where a project is while its agent works. */
+export interface Spot {
+  stage: number;
+  batch?: string;
+}
+
+/** What the stages and the batches of a project have cost, and what each conversation said last: the next one is counted from there. */
 interface Spent {
   sessions: Record<string, number>;
   stages: Record<string, number>;
+  batches: Record<string, number>;
+  /** The setting that each of them was made with, or an empty text when it changed in the middle. */
+  asked: Record<string, string>;
+  /** Where the project was the last time: what is behind is over. */
+  last?: Spot;
+}
+
+const stageMark = (stage: number) => `stage ${stage}`;
+const batchMark = (batch: string) => `batch ${batch}`;
+
+/** What the person had chosen, when it changes what this part of the project costs. */
+function askedAt({ stage, batch }: Spot, costs: Costs): [mark: string, asked: string] | undefined {
+  if (stage === 2) return [stageMark(stage), String(costs.proposals)];
+  if (stage === 1 || stage === 3) return [stageMark(stage), String(costs.hasDrafters)];
+  return batch === undefined ? undefined : [batchMark(batch), costs.depth];
 }
 
 /** A gauge follows the agent in less than a second. */
@@ -23,10 +44,30 @@ function amountsIn(value: unknown): Record<string, number> {
 }
 
 /** What the agents say of themselves while they work, that the plugin leaves in the data of the app. */
+function textsIn(value: unknown): Record<string, string> {
+  const texts = Object.entries(Object(value) as Record<string, unknown>);
+  return Object.fromEntries(texts.filter((one): one is [string, string] => typeof one[1] === 'string'));
+}
+
+function spotIn(value: unknown): Spot | undefined {
+  const { stage, batch } = Object(value) as Record<string, unknown>;
+  if (typeof stage !== 'number') return undefined;
+  return { stage, ...(typeof batch === 'string' ? { batch } : {}) };
+}
+
+const meanOf = (amounts: number[]): number => amounts.reduce((sum, one) => sum + one, 0) / amounts.length;
+
+/** Of the projects that have such a part behind them: each one counts once, however long it was. */
+function meanIn(projects: number[][]): Mean | undefined {
+  const known = projects.filter((amounts) => amounts.length > 0).map(meanOf);
+  return known.length > 0 ? { amount: meanOf(known), projects: known.length } : undefined;
+}
+
 export class Gauges {
   private readonly folder: string;
   private readonly file: string;
-  private readonly stageOf: (path: string) => Promise<number | undefined>;
+  private readonly spotOf: (path: string) => Promise<Spot | undefined>;
+  private readonly costs: () => Costs;
   private readonly say: (path: string) => void;
   /** The projects whose agent was started, by the name of their file. */
   private readonly followed = new Map<string, string>();
@@ -39,19 +80,30 @@ export class Gauges {
 
   constructor(
     { folder, file }: { folder: string; file: string },
-    stageOf: (path: string) => Promise<number | undefined>,
+    spotOf: (path: string) => Promise<Spot | undefined>,
+    costs: () => Costs,
     say: (path: string) => void,
   ) {
     this.folder = folder;
     this.file = file;
-    this.stageOf = stageOf;
+    this.spotOf = spotOf;
+    this.costs = costs;
     this.say = say;
     const saved = Object.entries(Object(readJson(file)) as Record<string, Partial<Spent>>);
     this.spent = Object.fromEntries(
-      saved.map(([path, one]) => [
-        path,
-        { sessions: amountsIn(one?.sessions), stages: amountsIn(one?.stages) },
-      ]),
+      saved.map(([path, one]) => {
+        const last = spotIn(one?.last);
+        return [
+          path,
+          {
+            sessions: amountsIn(one?.sessions),
+            stages: amountsIn(one?.stages),
+            batches: amountsIn(one?.batches),
+            asked: textsIn(one?.asked),
+            ...(last ? { last } : {}),
+          },
+        ];
+      }),
     );
   }
 
@@ -68,6 +120,44 @@ export class Gauges {
   of(path: string): GaugesSeen {
     const { session: _, cost: __, ...said } = this.seen.get(path) ?? { session: '' };
     return { ...said, stages: { ...this.spent[path]?.stages } };
+  }
+
+  /**
+   * What each choice of the person has cost on their projects. Only of what is over, and that was made with one choice
+   * from its start to its end.
+   */
+  measured(): Measured {
+    const all = Object.values(this.spent).map(({ stages, batches, asked, last }) => {
+      const isBehind = (stage: number) => last !== undefined && last.stage > stage;
+      const of = (numbers: number[], choice: string) =>
+        numbers.flatMap((one) => {
+          const cost = stages[one];
+          return isBehind(one) && cost !== undefined && asked[stageMark(one)] === choice ? [cost] : [];
+        });
+      return {
+        // The proposals of a stage share what it cost.
+        proposals: isBehind(2) ? [3, 4, 5].flatMap((n) => of([2], String(n)).map((cost) => cost / n)) : [],
+        batches: (depth: string) =>
+          Object.entries(batches).flatMap(([id, cost]) =>
+            asked[batchMark(id)] === depth && (isBehind(4) || last?.batch !== id) ? [cost] : [],
+          ),
+        withDrafters: of([1, 3], 'true'),
+        alone: of([1, 3], 'false'),
+      };
+    });
+    const proposal = meanIn(all.map((one) => one.proposals));
+    const withDrafters = meanIn(all.map((one) => one.withDrafters));
+    const alone = meanIn(all.map((one) => one.alone));
+    const reviews = depths.flatMap((depth) => {
+      const mean = meanIn(all.map((one) => one.batches(depth)));
+      return mean ? [[depth, mean] as const] : [];
+    });
+    return {
+      depths: Object.fromEntries(reviews),
+      ...(proposal ? { proposal } : {}),
+      ...(withDrafters ? { withDrafters } : {}),
+      ...(alone ? { alone } : {}),
+    };
   }
 
   /** The conversation that the agent of a project is in, as it said it last. */
@@ -106,22 +196,54 @@ export class Gauges {
    */
   private async count(path: string, { session, cost }: Gauge): Promise<void> {
     if (cost === undefined) return;
-    const { sessions = {}, stages = {} } = this.spent[path] ?? {};
+    const { sessions = {}, stages = {}, batches = {}, asked = {}, last } = this.spent[path] ?? {};
     const { [session]: before, ...others } = sessions;
     if (cost === before && this.spent[path]) return;
-    const stage = before !== undefined && cost >= before ? await this.stageOf(path) : undefined;
+    const spot = before !== undefined && cost >= before ? await this.spotOf(path) : undefined;
     const kept = Object.entries(others).slice(1 - mostSessions);
+    const more =
+      spot && before !== undefined ? this.counted({ stages, batches, asked }, spot, cost - before) : {};
     this.keep({
       ...this.spent,
       [path]: {
+        stages,
+        batches,
+        asked,
+        ...(last ? { last } : {}),
+        ...more,
         sessions: { ...Object.fromEntries(kept), [session]: cost },
-        stages:
-          stage === undefined || before === undefined
-            ? stages
-            : { ...stages, [stage]: (stages[stage] ?? 0) + cost - before },
       },
     });
     this.say(path);
+  }
+
+  private counted(
+    { stages, batches, asked }: Pick<Spent, 'stages' | 'batches' | 'asked'>,
+    spot: Spot,
+    cost: number,
+  ): Omit<Spent, 'sessions'> {
+    const { stage, batch } = spot;
+    const [mark, choice] = askedAt(spot, this.costs()) ?? [];
+    const before = mark === undefined ? undefined : asked[mark];
+    return {
+      stages: { ...stages, [stage]: (stages[stage] ?? 0) + cost },
+      batches: batch === undefined ? batches : { ...batches, [batch]: (batches[batch] ?? 0) + cost },
+      // Known from its first cost only: what was counted before this was kept has no choice that anybody knows.
+      asked:
+        mark === undefined || choice === undefined
+          ? asked
+          : { ...asked, [mark]: this.isNew(stages, batches, spot) || before === choice ? choice : '' },
+      last: spot,
+    };
+  }
+
+  /** Nothing of it was counted before. */
+  private isNew(
+    stages: Record<string, number>,
+    batches: Record<string, number>,
+    { stage, batch }: Spot,
+  ): boolean {
+    return (batch === undefined ? stages[stage] : batches[batch]) === undefined;
   }
 
   private keep(spent: Record<string, Spent>): void {

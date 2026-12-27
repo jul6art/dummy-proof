@@ -1194,6 +1194,19 @@ for (const [theme, language] of [
     const theirs = join(home, '.agent/settings.json');
     await mkdir(dirname(theirs), { recursive: true });
     await writeFile(theirs, '{ "statusLine": { "type": "command", "command": "echo mine" } }');
+    // What three projects have cost on this computer.
+    const past = (cost: number) => ({
+      sessions: {},
+      stages: { 2: 3 * cost },
+      batches: { base: cost },
+      asked: { 'stage 2': '3', 'batch base': 'deep' },
+      last: { stage: 5 },
+    });
+    await mkdir(data(), { recursive: true });
+    await writeFile(
+      join(data(), 'spent.json'),
+      JSON.stringify({ '/a': past(1), '/b': past(2), '/c': past(6) }),
+    );
     const app = await launch(data(), {
       settings: { theme, language },
       env: { HOME: home },
@@ -1238,9 +1251,28 @@ for (const [theme, language] of [
     );
     await picture('gauges');
 
+    // All of it on one page, and from there what they let the agents use.
+    await gauges.getByRole('button', { name: said('Plan', 'Forfait') }).click();
+    const tiles = window.locator('dp-gauges-page');
+    await expect(tiles.locator('.card')).toHaveCount(6);
+    await expect(tiles.locator('.tile-value')).toHaveText([
+      said('38%', '38\u202f%'),
+      'Opus',
+      said('8%', '8\u202f%'),
+      /^\d (of|sur) 2$/,
+      said('≈ $0.25', '≈ 0,25\u00a0$US'),
+      said('≈ $0.25', '≈ 0,25\u00a0$US'),
+    ]);
+    await picture('tiles');
+    await tiles.getByRole('button', { name: said('Open the settings', 'Ouvrir les réglages') }).click();
+
     // More proposals, and the status line they had.
-    await window.getByRole('button', { name: said('Settings', 'Réglages'), exact: true }).click();
-    await window.getByRole('tab', { name: said('Costs', 'Coûts') }).click();
+    await expect(window.locator('dp-costs-settings')).toContainText(
+      said(
+        'About $3.00 more on this stage, by what each proposal has cost on average (3 projects).',
+        "Environ 3,00\u00a0$US de plus sur cette étape, d'après ce que chaque proposition a coûté en moyenne (3 projets).",
+      ),
+    );
     await window.getByRole('radio', { name: /^4/ }).check();
     await window
       .getByRole('textbox', { name: said('Your command', 'Votre commande') })

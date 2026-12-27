@@ -45,7 +45,7 @@ export class Gauges {
 }
 
 /** From there, the color is another one. */
-const nearlyFull = 80;
+export const nearlyFull = 80;
 
 /** The plan, the model and the effort, at the foot of the column. What the agent does not say is a dash, never a zero. */
 @Component({
@@ -53,11 +53,17 @@ const nearlyFull = 80;
   imports: [Meter, ModelsPanel, T],
   template: `
     <div class="gauges" role="group" [attr.aria-label]="'gauges.title' | t">
-    <p class="gauge-line" [title]="more()">
+    <button
+      type="button"
+      class="gauge-line"
+      [title]="more()"
+      [attr.aria-pressed]="workbench.isGauges()"
+      (click)="workbench.isGauges.set(!workbench.isGauges())"
+    >
       <span>{{ 'gauges.plan' | t }}</span>
       <span class="gauge-value">{{ plan() ?? '—' }}</span>
-      <span class="unseen">{{ more() }}</span>
-    </p>
+      <span class="unseen">{{ more() }} {{ 'gauges.open' | t }}</span>
+    </button>
     @if (gauge()?.plan; as plan) {
       <dp-meter [label]="'gauges.plan' | t" [value]="plan.used" [isHigh]="plan.used >= nearlyFull" />
     } @else {
@@ -93,7 +99,7 @@ const nearlyFull = 80;
 })
 export class GaugesPanel {
   private readonly gauges = inject(Gauges);
-  private readonly workbench = inject(Workbench);
+  protected readonly workbench = inject(Workbench);
   private readonly translator = inject(Translator);
   private readonly models = inject(Models);
   private readonly button = viewChild<ElementRef<HTMLElement>>('button');

@@ -1,9 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Gauge, gaugeFile, keepGauge } from '@dummy-proof/engine';
+import { type Costs, type Gauge, gaugeFile, keepGauge, usualCosts } from '@dummy-proof/engine';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { Gauges } from '../electron/gauges.ts';
+import { Gauges, type Spot } from '../electron/gauges.ts';
 
 const soon = { timeout: 5_000, interval: 20 };
 
@@ -13,10 +21,12 @@ function place() {
   onTestFinished(() => rmSync(data, { recursive: true, force: true }));
   const project = join(data, 'clinic');
   mkdirSync(project);
-  const at = { stage: 2 as number | undefined };
+  const at: { stage: number | undefined; batch?: string; costs: Costs } = { stage: 2, costs: usualCosts };
+  const spot = async (): Promise<Spot | undefined> =>
+    at.stage === undefined ? undefined : { stage: at.stage, ...(at.batch ? { batch: at.batch } : {}) };
   const told = vi.fn();
   const files = { folder: join(data, 'gauges'), file: join(data, 'spent.json') };
-  const open = () => new Gauges(files, async () => at.stage, told);
+  const open = () => new Gauges(files, spot, () => at.costs, told);
   const gauges = open();
   const say = (gauge: Partial<Gauge>) => keepGauge(files.folder, project, { session: 's-1', ...gauge });
   /** Says a cost, and waits until it is counted. */
@@ -94,4 +104,94 @@ it('leaves out a cost whose stage nobody can read, and what is damaged', async (
   // A file that is not a gauge says nothing.
   writeFileSync(join(files.folder, gaugeFile(project)), '{ "session": ');
   expect(gauges.of(project).stages).toEqual({});
+});
+
+it('keeps what each stage and each batch has cost, in the data of the app only', async () => {
+  const { project, gauges, open, cost, at, files } = place();
+  gauges.start(project);
+  await cost(1);
+  await cost(4);
+  at.stage = 4;
+  at.batch = 'slots';
+  await cost(5);
+  at.batch = 'booking';
+  await cost(7);
+  await cost(7.5);
+  await vi.waitFor(() => expect(gauges.of(project).stages).toEqual({ 2: 3, 4: 3.5 }), soon);
+  const kept = JSON.parse(readFileSync(files.file, 'utf8'))[project];
+  expect(kept).toMatchObject({ batches: { slots: 1, booking: 2.5 }, last: { stage: 4, batch: 'booking' } });
+  expect(readdirSync(project)).toEqual([]);
+  // The app starts again: the stage that is over is still there.
+  expect(open().of(project).stages).toEqual({ 2: 3, 4: 3.5 });
+  // Three proposals shared the stage of the mockups. The batch at work is not over.
+  expect(open().measured()).toEqual({
+    proposal: { amount: 1, projects: 1 },
+    depths: { standard: { amount: 1, projects: 1 } },
+  });
+});
+
+it('says nothing of what is not over, or was made with two choices', async () => {
+  const { project, gauges, cost, at } = place();
+  gauges.start(project);
+  await cost(1);
+  await cost(4);
+  await vi.waitFor(() => expect(gauges.of(project).stages).toEqual({ 2: 3 }), soon);
+  expect(gauges.measured()).toEqual({ depths: {} });
+  at.costs = { ...usualCosts, proposals: 5 };
+  await cost(5);
+  at.stage = 3;
+  await cost(6);
+  await vi.waitFor(() => expect(gauges.of(project).stages).toEqual({ 2: 4, 3: 1 }), soon);
+  expect(gauges.measured()).toEqual({ depths: {} });
+});
+
+it('says nothing of what an app of before had counted, that kept no choice', async () => {
+  const { project, open, cost, at, files } = place();
+  at.stage = 3;
+  writeFileSync(
+    files.file,
+    JSON.stringify({ [project]: { sessions: { 's-1': 6 }, stages: { 2: 3, 3: 1 } } }),
+  );
+  const next = open();
+  next.start(project);
+  await cost(7);
+  at.stage = 4;
+  await cost(8);
+  await vi.waitFor(() => expect(next.of(project).stages).toEqual({ 2: 3, 3: 2, 4: 1 }), soon);
+  expect(next.measured()).toEqual({ depths: {} });
+});
+
+it('is the average of the projects, each one counted once', () => {
+  const { open, files } = place();
+  const over = { sessions: {}, last: { stage: 5 } };
+  writeFileSync(
+    files.file,
+    JSON.stringify({
+      a: {
+        ...over,
+        stages: { 1: 2, 2: 6, 3: 4 },
+        batches: { one: 1, two: 3 },
+        asked: {
+          'stage 1': 'true',
+          'stage 2': '3',
+          'stage 3': 'true',
+          'batch one': 'deep',
+          'batch two': 'deep',
+        },
+      },
+      b: {
+        ...over,
+        stages: { 1: 1, 2: 16, 3: 5 },
+        batches: { one: 5 },
+        asked: { 'stage 1': 'false', 'stage 2': '4', 'stage 3': '', 'batch one': 'deep' },
+      },
+      c: { ...over, stages: { 2: 15 }, batches: { one: 9 }, asked: { 'stage 2': '5', 'batch one': 'light' } },
+    }),
+  );
+  expect(open().measured()).toEqual({
+    proposal: { amount: 3, projects: 3 },
+    depths: { light: { amount: 9, projects: 1 }, deep: { amount: 3.5, projects: 2 } },
+    withDrafters: { amount: 3, projects: 1 },
+    alone: { amount: 1, projects: 1 },
+  });
 });

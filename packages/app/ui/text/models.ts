@@ -58,6 +58,13 @@ export function effortName(t: Translator, effort: Effort): string {
   return name.charAt(0).toLocaleUpperCase() + name.slice(1);
 }
 
+/** What the agent says of its effort. A level that is not known here is said as it says it. */
+export function effortText(t: Translator, effort: string | undefined): string {
+  if (effort === undefined) return '—';
+  const known = (effortKeys as Partial<Record<string, PlainKey>>)[effort];
+  return t.text('models.effort.only', { effort: known ? t.text(known) : effort });
+}
+
 /** A choice in a few words. Nothing when nothing is chosen. */
 export function choiceText(t: Translator, { model, effort }: ModelChoice): string | undefined {
   const name = model && modelNames[model];

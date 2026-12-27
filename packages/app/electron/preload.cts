@@ -8,6 +8,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   saveAlerts: (alerts) => ipcRenderer.invoke('alerts:save', alerts),
   readCosts: () => ipcRenderer.invoke('costs:read'),
   saveCosts: (costs) => ipcRenderer.invoke('costs:save', costs),
+  measuredCosts: () => ipcRenderer.invoke('costs:measured'),
   gauges: (path) => ipcRenderer.invoke('project:gauges', path),
   models: (path) => ipcRenderer.invoke('project:models', path),
   saveModels: (path, chosen) => ipcRenderer.invoke('project:save-models', path, chosen),

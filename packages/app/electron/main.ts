@@ -7,7 +7,9 @@ import {
   markOfLine,
   modelsFile,
   type PackSources,
+  placeAtWork,
   readProgress,
+  readState,
   type Signal,
   sessionFile,
 } from '@dummy-proof/engine';
@@ -211,7 +213,12 @@ function serveProjects(
   answer('project:save-models', (project, message) => models.save(list.check(project), checkModels(message)));
   const gauges = new Gauges(
     { folder: join(data, 'gauges'), file: join(data, 'spent.json') },
-    async (path) => (await progresses.of(path))?.stage,
+    async (path) => {
+      // The project may be gone, or half written: what it costs then is of no stage.
+      const state = await readState({ root: path, documents: 'repository' }).catch(() => undefined);
+      return state && { stage: state.stage, ...placeAtWork(state) };
+    },
+    () => readCosts(costsPath()),
     (path) => windows.tell('all', 'project:gauged', path),
   );
   workspaces.ownRules = new OwnRules(join(data, 'rules.json'));
@@ -232,6 +239,7 @@ function serveProjects(
   const previews = new Previews(windows, new Sites(join(data, 'sites.json')), (path, seen) =>
     windows.tell({ where: path }, 'project:previewed', path, seen),
   );
+  answer('costs:measured', () => gauges.measured());
   answer('project:detach', (message) => {
     const path = list.check(message);
     // Its page belongs to the window that it was in.

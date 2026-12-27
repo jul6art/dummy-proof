@@ -112,6 +112,21 @@ export interface ModelsSeen extends ModelsChosen {
 export interface GaugesSeen extends Omit<Gauge, 'session' | 'cost'> {
   stages: Record<string, number>;
 }
+/** A cost in dollars, at the price of the list, and how many projects it is the average of. */
+export interface Mean {
+  amount: number;
+  projects: number;
+}
+/** What the choices of the person have cost on their projects. What nobody has measured yet is missing. */
+export interface Measured {
+  /** One proposal for each mockup. */
+  proposal?: Mean;
+  /** A batch, by how deep its review goes. */
+  depths: Partial<Record<Depth, Mean>>;
+  /** A stage where specs or decision records are written: by an agent beside, or in the session. */
+  withDrafters?: Mean;
+  alone?: Mean;
+}
 /** A gate in option that a pack of the project has, or that its sheet names. */
 export interface GateSeen {
   name: string;
@@ -557,6 +572,8 @@ export interface Bridge {
   readCosts(): Promise<CostSettings>;
   saveCosts(costs: CostSettings): Promise<void>;
   gauges(path: string): Promise<GaugesSeen>;
+  /** What the costs of the projects say of each choice. */
+  measuredCosts(): Promise<Measured>;
   models(path: string): Promise<ModelsSeen>;
   saveModels(path: string, chosen: ModelsChosen): Promise<void>;
   /** Has the agent start again with what is chosen, and go on with its conversation. Says no when it is at work. */

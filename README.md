@@ -103,7 +103,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - the addresses of your product on this computer and its demo accounts, while it answers: open one, copy one, or
   sign in with one click. Only addresses of this computer and accounts of nobody are taken;
 - the register of workarounds, that says which ones are ready to remove, and the delivery record;
-- gauges: the use of your plan, the model and effort, the cost of the stage;
+- gauges: the use of your plan, the model and effort, the context, what each stage has cost. After a few
+  projects, the settings say what each choice has cost you, by what was measured on your computer;
 - the model and the effort, chosen per project and per role handed to a sub-agent, without touching
   your own settings;
 - the logs: what a proof prints while it runs, the sub-agents from their start to their last words, and the
@@ -121,7 +122,6 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 The first release is the smallest product that proves the whole chain on a real project: one agent,
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
-- a page of gauges, with costs measured stage by stage;
 - Codex, then other agents, checked one by one;
 - logos from an image provider of yours, next to the ones the agent draws;
 - packs for a stack, starting with web TypeScript, and more optional gates;

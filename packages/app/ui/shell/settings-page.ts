@@ -151,7 +151,7 @@ export class SettingsPage {
   protected readonly alerts = inject(Alerts);
   private readonly bridge = inject(BRIDGE);
   private readonly translator = inject(Translator);
-  protected readonly active = signal('appearance');
+  protected readonly active = signal(inject(Workbench).takeSettingsTab());
   protected readonly gates = signal<GateSeen[]>([]);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);
   protected readonly version = signal('');

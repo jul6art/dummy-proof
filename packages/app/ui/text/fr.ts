@@ -136,6 +136,16 @@ export const fr: Catalogue = {
   'costs.drafters.hint':
     "Vous continuez à parler pendant qu'il rédige. Environ un dixième de plus sur ces étapes : il relit les mêmes documents. Quand les rôles se jouent en série, tout s'écrit dans la session.",
   'costs.estimated': 'Ordres de grandeur, estimés le {date} et pas encore mesurés.',
+  'costs.measured':
+    'Ce qui est dit de vos projets est mesuré, au prix de liste. Avec un forfait, vous ne payez pas cela.',
+  'costs.measured.proposals':
+    "Environ {amount} de plus sur cette étape, d'après ce que chaque proposition a coûté en moyenne ({projects}).",
+  'costs.measured.batch': 'Sur vos projets, un lot a coûté ainsi {amount} en moyenne ({projects}).',
+  'costs.measured.drafters':
+    'Sur vos projets, une de ces étapes a coûté ainsi {amount} en moyenne ({projects}).',
+  'costs.measured.alone': 'Sans lui, {amount} en moyenne ({projects}).',
+  'costs.projects.one': '1 projet',
+  'costs.projects': '{count} projets',
   'costs.line': "La ligne d'état de l'agent",
   'costs.line.hint':
     'Dans vos sessions ici, Dummy-Proof y lit ses jauges, et affiche le modèle et le contexte. Vous en aviez une à vous ? Donnez sa commande : elle est lancée telle quelle, et affichée à la place, dès la prochaine session.',
@@ -146,6 +156,19 @@ export const fr: Catalogue = {
   'gauges.used': '{part} utilisés',
   'gauges.again': 'Il repart à {time}.',
   'gauges.week': 'Cette semaine : {part}.',
+  'gauges.open': 'Ouvrir les jauges.',
+  'gauges.hours': 'Utilisé dans les cinq heures en cours.',
+  'gauges.memory': 'Contexte',
+  'gauges.memory.about': "Occupé, de ce que l'agent peut tenir dans une conversation.",
+  'gauges.connections': 'Connexions',
+  'gauges.connections.count': '{count} sur 2',
+  'gauges.connections.all': 'Toutes tournent.',
+  'gauges.connections.some': "Les hooks et les outils de Dummy-Proof, dès qu'un agent tourne.",
+  'gauges.stage': "Coût estimé de l'étape",
+  'gauges.stage.about': "Pour l'étape {n}.",
+  'gauges.tune': 'Trois réglages, sans toucher aux portes.',
+  'gauges.tune.open': 'Ouvrir les réglages',
+  'gauges.project': 'Coût estimé du projet',
   'gauges.model': '{model}, effort {effort}',
   'gauges.context': 'Contexte utilisé : {part}.',
   'gauges.cost': "Coût estimé de l'étape {n} : {amount}",
