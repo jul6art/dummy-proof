@@ -142,15 +142,20 @@ export async function restore(root: string, commit: string, stays: string[] = []
 const stashed = async (root: string): Promise<string | undefined> =>
   (await git(root, 'rev-parse', '--verify', '-q', 'refs/stash'))?.trim() || undefined;
 
-/** Puts what is not committed in the stash, and gives its name there: an empty one when there was nothing. */
-export async function stash(root: string, name: string): Promise<string | undefined> {
-  const left = await notCommitted(root);
-  if (!left) return undefined;
-  if (left.length === 0) return '';
+/**
+ * Puts what is not committed in the stash, but what is to stay, and gives its name there: an empty one when there was
+ * nothing. Without a name, git did not do it.
+ */
+export async function stash(root: string, name: string, stays: string[] = []): Promise<string | undefined> {
+  const leaves = (await notCommitted(root))?.filter((path) => !stays.includes(path));
+  if (!leaves) return undefined;
+  if (leaves.length === 0) return '';
   const before = await stashed(root);
-  await git(root, 'stash', 'push', '-q', '--include-untracked', '-m', name, ...others);
+  const left = stays.map((path) => `:(exclude,literal)${path}`);
+  await git(root, 'stash', 'push', '-q', '--include-untracked', '-m', name, ...others, ...left);
   const now = await stashed(root);
-  return now === before ? undefined : now;
+  const isOver = (await notCommitted(root))?.every((path) => stays.includes(path));
+  return now === before || !isOver ? undefined : now;
 }
 
 /** Puts back what was stashed. What does not go back by itself stays in the stash. */

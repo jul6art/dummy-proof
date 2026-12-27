@@ -8,21 +8,35 @@ import {
   noteTold,
   type Project,
   pendingOf,
+  proposeRule,
   prove,
   type Question,
   readState,
   refusalToStop,
+  remarksOf,
   requestWaiver,
   setAside,
   untold,
   whereOf,
 } from '@dummy-proof/engine';
-import { comeBack, goOn, rule, runBatches, stepAway } from '@dummy-proof/engine/person';
+import {
+  answerRule,
+  comeBack,
+  goOn,
+  keepRemark,
+  rule,
+  ruleToRead,
+  runBatches,
+  stepAway,
+  writeCorrections,
+} from '@dummy-proof/engine/person';
 import { expect, it } from 'vitest';
 import { boxes, developed, made, next, read, statusOf, write } from './helpers/developed.ts';
 import { put } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
+const core = join(import.meta.dirname, '../../pack-core');
+const sources = { core, packs: core };
 const question: Question = {
   text: 'How long is a slot?',
   options: ['Half an hour', 'An hour'],
@@ -101,6 +115,53 @@ it('lets a batch that needs no answer take the place of the one that waits, and 
   git(project, 'commit', '-qm', 'feat: the batch slots');
   expect(await prove(project, { batch: 'slots' }, 'commit')).toMatchObject({ passed: true });
   expect(await goOn(project, next)).toEqual({ finished: 'slots', started: 'booking' });
+});
+
+it('leaves in the project what is of the person: a rule that they kept, a report that they sent', async () => {
+  const project = await held();
+  // The engine writes both for the person, and knows them as they are.
+  await keepRemark(project, { text: 'No emoji', scope: 'project', wantsBox: false });
+  const [{ id: remark = '' } = {}] = await remarksOf(project);
+  await proposeRule(project, { remark, rule: 'No emoji in the texts.' }, sources);
+  const { print = '' } = (await ruleToRead(project)) ?? {};
+  await answerRule(project, sources, { print, isKept: true, hasBox: false });
+  const screen = { name: 'Home', address: 'http://localhost:3000/' };
+  const seen = { device: 'phone', width: 390, height: 844, image: Buffer.from('a screen') } as const;
+  const pin = { picture: 0, device: 'phone', x: 0.5, y: 0.5, text: 'Too small' } as const;
+  const { path: report } = await writeCorrections(project, [{ ...screen, shots: [seen] }], [pin]);
+  const theirs = ['CLAUDE.md', report, report.replace(/\.md$/, '/home-phone.png')];
+  const before = await Promise.all(theirs.map((path) => read(project, path)));
+  expect(before).not.toContain(undefined);
+  await setAside(project, next);
+  expect(await Promise.all(theirs.map((path) => read(project, path)))).toEqual(before);
+  expect(await read(project, 'src/half.js')).toBeUndefined();
+  expect(git(project, 'show', '--name-only', '--format=', 'stash@{0}^3').trim()).toBe('src/half.js');
+  // They are committed with the batch that comes next, and the other one comes back beside them.
+  await made(project, 'notes');
+  expect(git(project, 'show', '--name-only', '--format=', 'HEAD')).toContain('CLAUDE.md');
+  await comeBack(project);
+  const [{ id = '' } = {}] = (await pendingOf(project)) as { id?: string }[];
+  await rule(project, [{ id, answer: 'An hour' }]);
+  await noteTold(project, await untold(project));
+  await goOn(project, next);
+  expect((await readState(project)).aside).toBeUndefined();
+  expect(await read(project, 'src/half.js')).toBe('half a slot\n');
+});
+
+it('starts no batch whose need is held, even done once, nor one whose need is only not done', async () => {
+  // The slots are done, and what was asked in them has no answer yet: the booking needs them as they will be.
+  const again = await held();
+  await made(again, 'slots');
+  expect(await readState(again)).toMatchObject({ batch: 'notes', next: ['booking'] });
+  await made(again, 'notes');
+  expect(await readState(again)).toMatchObject({ next: ['booking'] });
+  expect(await statusOf(again)).toMatchObject({ slots: 'done', notes: 'done', booking: 'todo' });
+  // Nothing holds the notes, but the base is to be done again.
+  const undone = await held();
+  const state = await readState(undone);
+  const batches = state.batches.map((one) => (one.id === 'base' ? { ...one, status: 'reopened' } : one));
+  await put(undone, 'state.json', JSON.stringify({ ...state, next: ['notes'], batches }));
+  await expect(setAside(undone, next)).rejects.toThrow('No other batch of the range');
 });
 
 it('leaves in the stash what does not go back by itself, and says it until the batch is over', async () => {

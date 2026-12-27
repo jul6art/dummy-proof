@@ -8,6 +8,7 @@ import type { Project } from './project.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { atWork } from './stages.ts';
 import { placeAtWork, readState, type State, writeState } from './state.ts';
+import { knownAmong } from './strays.ts';
 
 /** On this computer: whoever takes the project elsewhere is there. */
 const file = '.dummy-proof/proofs/raw/away.json';
@@ -116,8 +117,12 @@ export async function putAside(project: Project): Promise<{ aside: string; next:
   const { strays } = await gateOf(project, placeAtWork(state));
   if (strays.length > 0)
     throw new EngineError('too-soon', `The stage does not allow these: ${strays.slice(0, 5).join(', ')}`);
-  const work = await stash(root, `dummy-proof: ${batch}`);
-  if (work === undefined || (await notCommitted(root))?.length !== 0)
+  // A rule that they kept, or a report that they sent, is not of the batch: the next one works with it.
+  const { tests = [] } = (await breakdownOf(project)).find(({ id }) => id === batch) ?? {};
+  const known = await knownAmong(project, (await notCommitted(root)) ?? []);
+  const stays = known.filter((path) => !tests.includes(path));
+  const work = await stash(root, `dummy-proof: ${batch}`, stays);
+  if (work === undefined)
     throw new EngineError('git', 'Git did not put the batch aside: see "git status" and "git stash list"');
   const rest = (state.next ?? []).filter((id) => id !== next);
   const put: State = {

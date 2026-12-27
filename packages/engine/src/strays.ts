@@ -58,6 +58,17 @@ export async function takeFiles({ root }: Pick<Project, 'root'>, names: string[]
   await save(root, { ...reference, files: { ...reference.files, ...seen } });
 }
 
+/**
+ * Among these files, the ones that are as the engine knows them: there since the stage started, or written since for the
+ * person. The batch at work has done nothing in them.
+ */
+export async function knownAmong({ root }: Pick<Project, 'root'>, names: string[]): Promise<string[]> {
+  const reference = await readReference(root);
+  if (!reference) return [];
+  const tree = await treeOf(root, names);
+  return names.filter((name) => tree.has(name) && tree.get(name) === reference.files[name]?.[0]);
+}
+
 async function readReference(root: string): Promise<Reference | undefined> {
   try {
     const { at, files } = JSON.parse((await read(root, path, longestLines)) ?? '') as Reference;
