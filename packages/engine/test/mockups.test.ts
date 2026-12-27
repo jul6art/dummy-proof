@@ -406,6 +406,25 @@ describe('the choice', () => {
     ]);
   });
 
+  it('is told whole, even when the agent is told while they choose the last one', async () => {
+    const project = await mocked();
+    await list(project, 'home page, logo');
+    await draw(project, logo);
+    await draw(project);
+    await choose(project, 'logo', [1]);
+    const last = await choice(project, 'home-page', [1]);
+    const seen: number[] = [];
+    let isOver = false;
+    const read = async () => {
+      while (!isOver) seen.push((await untold(project)).filter((one) => 'mockup' in one).length);
+    };
+    const readers = Array.from({ length: 12 }, read);
+    await chooseMockups(project, [last]);
+    isOver = true;
+    await Promise.all(readers);
+    expect(new Set(seen)).toEqual(new Set([0, 2]));
+  });
+
   it('is of what was on screen, or nothing is kept', async () => {
     const project = await mocked();
     await list(project, 'home page');

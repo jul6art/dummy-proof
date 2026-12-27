@@ -326,7 +326,8 @@ export async function untold(project: Project): Promise<Answer[]> {
   }));
   const others = new Map<string, Answer & { at: string }>();
   const chosen = new Map<string, Answer & { at: string }>();
-  for (const line of await readLines(root, personFile)) {
+  const lines = await readLines(root, personFile);
+  for (const line of lines) {
     const { act, at, request: id, box, file, reason, asked } = line;
     if (typeof id !== 'string') continue;
     if (act === 'accept') {
@@ -360,10 +361,15 @@ export async function untold(project: Project): Promise<Answer[]> {
       waiver: { ...what, ...(act === 'waive' ? { reason: String(reason) } : {}) },
     });
   }
+  const isNew = ({ id, at }: { id: string; at: string }) => events.length > 0 && at >= since && !told.has(id);
   // They choose in one go: the agent is told once, when nothing is left to choose.
-  const isChoosing = chosen.size > 0 && (await toChoose(project)) > 0;
+  const hasChosen = [...chosen.values()].some(isNew);
+  const isChoosing = hasChosen && (await toChoose(project)) > 0;
+  // The last choice may have been made since these lines were read: without it, the agent would be told of a part.
+  if (hasChosen && !isChoosing && (await readLines(root, personFile)).length > lines.length)
+    return untold(project);
   return [...rulings, ...others.values(), ...(isChoosing ? [] : chosen.values())]
-    .filter(({ id, at }) => events.length > 0 && at >= since && !told.has(id))
+    .filter(isNew)
     .sort((one, other) => (one.at < other.at ? -1 : one.at > other.at ? 1 : 0))
     .map(({ at, ...answer }) => answer);
 }
