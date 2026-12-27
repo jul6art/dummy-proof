@@ -210,6 +210,11 @@ describe('the projects', () => {
     const promise = () => page.querySelector('.launch-head p')?.textContent;
     expect(said()).toBe('');
 
+    // The browser sends one without a key, when it fills a field by itself.
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+    field.dispatchEvent(new Event('keydown', { bubbles: true }));
+    expect(failed).not.toHaveBeenCalled();
+    failed.mockRestore();
     await press(...arrows, 'b', 'a');
     expect(page.querySelector('.launch-wall')).not.toBeNull();
     expect(page.querySelector('.mark-crash')).not.toBeNull();
