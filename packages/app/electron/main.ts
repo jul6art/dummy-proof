@@ -515,6 +515,7 @@ function serveSessions(
     sessions.open.filter((one) => one !== path).map((one) => ({ path: one, name: list.nameOf(one) }));
   workspaces.hasAgent = (path) => sessions.open.includes(path);
   workspaces.isWriting = (path) => sessions.isWriting(path);
+  workspaces.isAlone = (path) => adapters[agents.of(path)].isAlone;
   workspaces.say = (path, message, conversation) => {
     if (!sessions.open.includes(path) || agents.waiting.has(path)) return false;
     const speech = speechOf(conversation, language());

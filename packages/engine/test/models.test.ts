@@ -9,7 +9,9 @@ import {
   modelsAt,
   modelsIn,
   note,
+  noteAgent,
   noteModel,
+  otherAgentIn,
   type Project,
   readState,
   startBatch,
@@ -128,6 +130,19 @@ describe('what worked on a batch', () => {
       quality: [{ model: 'claude-haiku-5-5' }],
     });
     expect(await gateOf(project, { batch: '0001-slots' })).toEqual(before);
+  });
+
+  it('is with the agent that made the batch, when it is not the usual one', async () => {
+    const project = await developing();
+    await noteAgent(project, 'codex');
+    await noteModel(project, 'session', { model: 'gpt-6.2-sol' });
+    await noteAgent(project, 'codex');
+    expect(await sheet(project)).toMatchObject({
+      agent: 'codex',
+      work: 'in-series',
+      models: { session: [{ model: 'gpt-6.2-sol' }] },
+    });
+    for (const agent of ['gemini', 7, undefined]) expect(otherAgentIn(agent)).toBeUndefined();
   });
 
   it('is written nowhere when no batch is at work', async () => {

@@ -10,6 +10,7 @@ import {
   isOpened,
   lineOf,
   note,
+  noteAgent,
   noteBeside,
   noteCommits,
   noteModel,
@@ -32,7 +33,7 @@ import {
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
-import { costsNow, findProject, modelsNow, skillOf, workHere } from './project.ts';
+import { costsNow, findProject, isCodex, modelsNow, skillOf, workHere } from './project.ts';
 import { callFor, isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
@@ -134,6 +135,7 @@ async function rolesOf(project: Project): Promise<Roles> {
 async function noteWorker(project: Project, event: HookInput): Promise<void> {
   const tool = String(event.tool_name);
   if (!tool.startsWith(ours)) return;
+  if (isCodex) await noteAgent(project, 'codex').catch(() => {});
   const { model, effort } = event;
   const ran = { model, effort: Object(effort).level };
   if (tool.endsWith('__review_start')) await noteModel(project, 'quality', ran).catch(() => {});

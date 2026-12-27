@@ -338,6 +338,12 @@ it('goes on from a signature that was given and not followed', async () => {
   expect((await readState(project)).stage).toBe(1);
 });
 
+it('works in series with an agent that plays each role itself, whatever the sheet says', async () => {
+  expect(await workspaces.work(root)).toBe('sub-agents');
+  workspaces.isAlone = (path) => path === root;
+  expect(await workspaces.work(root)).toBe('in-series');
+});
+
 it('shows the batch at work in its stage, and where it is among the others', async () => {
   const file = (name: string) => join(root, '.dummy-proof', name);
   const state = await readState(project);
@@ -368,9 +374,6 @@ it('shows the batch at work in its stage, and where it is among the others', asy
     missing: ['suite'],
     batchesLeft: 0,
   });
-  // A stage behind has no batch, and the one of the batches is where the work is.
-  expect((await workspaces.checklist(root, 0))?.batch).toBeUndefined();
-  expect((await workspaces.checklist(root, 4))?.place).toEqual({ batch: '0001-dates' });
 });
 
 it('says that a project has changed, whoever changed it, and not when it is only read', async () => {

@@ -1,8 +1,8 @@
 // The hooks in the hands of Codex: each event has the form that its documentation gives, and each answer the one it reads.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { note, type Project, readState, turnOf } from '@dummy-proof/engine';
+import { note, type Project, planBatches, readState, startBatch, turnOf } from '@dummy-proof/engine';
 import { answerFor, changesIn } from '@dummy-proof/plugin/codex';
 import { describe, expect, it } from 'vitest';
 import { box, goTo, node, pluginFolder, start, write } from './session.ts';
@@ -168,6 +168,19 @@ describe('the other events', () => {
     expect(use(project, 'mcp__dummy_proof__state', {}).said).toBe('');
     expect(whyOf(use(project, 'mcp__dummy_proof__prove', { box: 'brief' }))).toContain('This is a question');
     expect(whyOf(use(project, 'mcp__another__state', {}))).toContain('This is a question');
+  });
+
+  it('note on the batch at work that it made it, with its model, and no other agent beside it', async () => {
+    const project = await start();
+    await goTo(project, 4);
+    await planBatches(project, [
+      { id: '0001-dates', adr: 'docs/adr/0001.md', tests: ['test/dates.test.ts'] },
+    ]);
+    await startBatch(project, '0001-dates', [box('suite')]);
+    const plan = () => readFile(join(project.root, '.dummy-proof/batches/0001-dates/batch.yaml'), 'utf8');
+    expect(await plan()).toContain('work: sub-agents');
+    use(project, 'mcp__dummy_proof__prove', { box: 'suite' });
+    expect(await plan()).toMatch(/work: in-series[\s\S]*agent: codex[\s\S]*model: a-model/);
   });
 
   it('do not let it stop with an empty box, and send it back with its name', async () => {

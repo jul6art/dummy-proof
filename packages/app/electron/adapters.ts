@@ -42,6 +42,8 @@ export interface Adapter {
   programs: { win32: string[]; other: string[] };
   /** The line that says its version. Anything else it prints can hold another number. */
   version: RegExp;
+  /** The plugin gives it no agent for each role: it plays them one after the other. */
+  isAlone: boolean;
   /** What the plugin is told of it. */
   env: Record<string, string>;
   /** Its models and its efforts, as its command line names them. The ones of another agent are nothing to it. */
@@ -72,6 +74,7 @@ const commandOf = ({ skill, about }: Lead): string => `/dummy-proof:${skill}${ab
 export const claudeCode: Adapter = {
   name: 'Claude Code',
   isProven: true,
+  isAlone: false,
   programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
   version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
   env: {},
@@ -135,6 +138,7 @@ function hooksOf({ plugin }: Pick<Files, 'plugin'>): [name: string, value: unkno
 export const codex: Adapter = {
   name: 'Codex',
   isProven: false,
+  isAlone: true,
   programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
   version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
   env: { DUMMY_PROOF_AGENT: 'codex' },

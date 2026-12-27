@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { parseDocument } from 'yaml';
+import { type Document, parseDocument } from 'yaml';
 import { fileOf, format } from './checklist.ts';
 import { alone, read, write } from './files.ts';
 import type { Project } from './project.ts';
@@ -108,6 +108,32 @@ export function ranIn(value: unknown): Ran[] {
   });
 }
 
+/** The agents that are not the usual one, by the name that the app gives them. */
+const otherAgents = ['codex'] as const;
+export type OtherAgent = (typeof otherAgents)[number];
+export const otherAgentIn = (value: unknown): OtherAgent | undefined =>
+  otherAgents.find((one) => one === value);
+
+/** Changes the file of the batch at work, when there is one that can be read. */
+async function noteInBatch(project: Project, change: (document: Document) => boolean): Promise<void> {
+  await alone(project.root, async () => {
+    const place = placeAtWork(await readState(project));
+    if (!('batch' in place)) return;
+    const document = parseDocument((await read(project.root, fileOf(place))) ?? '');
+    if (document.errors.length > 0 || !change(document)) return;
+    await write(project.root, fileOf(place), document.toString(format));
+  });
+}
+
+/** Says of the batch at work that another agent made it, and played each role itself. */
+export const noteAgent = (project: Project, agent: OtherAgent): Promise<void> =>
+  noteInBatch(project, (document) => {
+    if (document.get('agent') === agent) return false;
+    document.set('agent', agent);
+    document.set('work', 'in-series');
+    return true;
+  });
+
 /** Writes in the file of the batch at work what worked on it: it is known, later, who wrote it and who reviewed it. */
 export async function noteModel(
   project: Project,
@@ -116,14 +142,11 @@ export async function noteModel(
 ): Promise<void> {
   const [ran] = ranIn([{ model, effort }]);
   if (!ran) return;
-  await alone(project.root, async () => {
-    const place = placeAtWork(await readState(project));
-    if (!('batch' in place)) return;
-    const document = parseDocument((await read(project.root, fileOf(place))) ?? '');
+  await noteInBatch(project, (document) => {
     const { models: before } = Object(document.toJS()) as { models?: Partial<Record<Worker, unknown>> };
     const known = ranIn(before?.[who]);
-    if (document.errors.length > 0 || known.some((one) => isDeepStrictEqual(one, ran))) return;
+    if (known.some((one) => isDeepStrictEqual(one, ran))) return false;
     document.setIn(['models', who], [...known, ran]);
-    await write(project.root, fileOf(place), document.toString(format));
+    return true;
   });
 }

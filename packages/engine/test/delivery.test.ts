@@ -406,6 +406,22 @@ describe('the delivery record', () => {
     expect(await text(project, 'delivery/delivery-record.pdf')).toBe(`%PDF of ${Buffer.byteLength(words)}`);
   });
 
+  it('says which agent made a batch when it is not the usual one, and what was only asked of it', async () => {
+    const project = await delivered();
+    await make(project);
+    for (const words of ['Codex', 'asked of it and not held'])
+      expect(await page(project)).not.toContain(words);
+    await write(
+      project,
+      '.dummy-proof/batches/base/batch.yaml',
+      `${await text(project, 'batches/base/batch.yaml')}agent: codex\n`,
+    );
+    await make(project);
+    const words = await page(project);
+    expect(words).toContain('<dt>The agent</dt><dd>Codex</dd>');
+    expect(words).toContain('Batches made with Codex: 1. One rule was asked of it and not held');
+  });
+
   it('says what the person decided of the frank look, and nothing of it when there was none', async () => {
     const project = await delivered();
     expect(await deliveryOf(project, at0)).not.toHaveProperty('look');

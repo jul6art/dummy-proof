@@ -49,6 +49,10 @@ const en = {
   work: 'The work',
   'work.sub-agents': 'by agents of their own',
   'work.in-series': 'each role in turn, in one session',
+  agent: 'The agent',
+  'agent.codex': 'Codex',
+  'limits.codex':
+    'Batches made with Codex: {count}. One rule was asked of it and not held: to read nothing out of the project.',
   'ran.session': 'Written with',
   'ran.quality': 'Reviewed with',
   effort: 'effort',
@@ -141,6 +145,10 @@ const fr: Record<Key, string> = {
   work: 'Le travail',
   'work.sub-agents': 'par des agents distincts',
   'work.in-series': 'chaque rôle à son tour, dans une seule session',
+  agent: "L'agent",
+  'agent.codex': 'Codex',
+  'limits.codex':
+    'Lots faits avec Codex : {count}. Une règle lui a été demandée et non tenue : ne rien lire hors du projet.',
   'ran.session': 'Écrit avec',
   'ran.quality': 'Relu avec',
   effort: 'effort',
@@ -353,6 +361,7 @@ export function pageOf(delivery: Delivery): string {
             [t('acceptance'), countOf(one.acceptance)],
             [t('suite'), countOf(one.suite)],
             ...(one.work ? [[t('work'), t(`work.${one.work}`)] as [string, string]] : []),
+            ...(one.agent ? [[t('agent'), t(`agent.${one.agent}`)] as [string, string]] : []),
             ...(['session', 'quality'] as const).flatMap((who): [string, string][] =>
               one.models?.[who] ? [[t(`ran.${who}`), ran(one.models[who])]] : [],
             ),
@@ -366,6 +375,7 @@ export function pageOf(delivery: Delivery): string {
 
   const signed = specs.signed.map(({ at, label }) => `<li>${own(label)}${colon} ${minute(at)}</li>`).join('');
   const decided = look ? `\n<p>${t('look', { answer: look.answer })} (${day(look.at)})</p>` : '';
+  const byCodex = batches.filter(({ agent }) => agent === 'codex').length;
   const shots = batches.filter(({ screens }) => screens.length > 0);
   const sections: [string, string, string][] = [
     [
@@ -452,6 +462,7 @@ export function pageOf(delivery: Delivery): string {
             ])}</div>`,
         ),
         `<p>${t(delivery.isGuarded ? 'guard.on' : 'guard.off')}</p>`,
+        ...(byCodex > 0 ? [`<p>${t('limits.codex', { count: byCodex })}</p>`] : []),
         `<h3>${t('workarounds')}</h3>`,
         workarounds.length === 0 ? `<p>${t('workarounds.none')}</p>` : '',
         ...workarounds.map(

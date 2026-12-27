@@ -466,6 +466,8 @@ export class Workspaces {
   /** For which project the agent was asked to write, and when. */
   private readonly toWrite = new Map<string, { to: string; at: string }>();
   isWriting: (path: string) => boolean = () => false;
+  /** Its agent plays each role itself, whatever the sheet says. */
+  isAlone: (path: string) => boolean = () => false;
   /**
    * Has the agent start again with what the person chose for a stage, when it runs with something else, and says whether it
    * did. It goes on with its conversation, when something was said in it.
@@ -614,7 +616,14 @@ export class Workspaces {
       status: state.status,
       batchesLeft: 'stage' in place && place === now ? leftIn(state) : 0,
       ...(batch
-        ? { batch: { id: batch, position, count: state.batches.length, work: await workOf(project) } }
+        ? {
+            batch: {
+              id: batch,
+              position,
+              count: state.batches.length,
+              work: await this.workIn(path, project),
+            },
+          }
         : {}),
     };
   }
@@ -1398,7 +1407,11 @@ export class Workspaces {
 
   async work(path: string): Promise<Work> {
     const project = await this.open(path).catch(() => undefined);
-    return project ? workOf(project) : 'sub-agents';
+    return project ? this.workIn(path, project) : 'sub-agents';
+  }
+
+  private async workIn(path: string, project: Project): Promise<Work> {
+    return this.isAlone(path) ? 'in-series' : workOf(project);
   }
 
   /**
