@@ -180,6 +180,25 @@ it('knows what goes on beside the agent, that would be lost with its session', a
   expect(await besideOf(project)).toBe(0);
 });
 
+it('does not take the end of an agent of the agent itself for the end of one that works', async () => {
+  const project = await start();
+  await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-1' });
+  // It has its own, that it says nothing of before: to propose the next message, once a turn is over.
+  await note(project, 'SubagentStop', { agent: '', id: 'b-1' });
+  expect(await besideOf(project)).toBe(1);
+  await note(project, 'Stop', { running: 1 });
+  await note(project, 'SubagentStop', { agent: '', id: 'b-2' });
+  expect(await besideOf(project)).toBe(1);
+  await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
+  expect(await besideOf(project)).toBe(0);
+  // Woken up, it works again, under the same name.
+  await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-1' });
+  expect(await besideOf(project)).toBe(1);
+  await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
+  await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
+  expect(await besideOf(project)).toBe(0);
+});
+
 it('knows whether there is a conversation to go on with', async () => {
   const project = await start();
   await note(project, 'UserPromptSubmit');

@@ -421,7 +421,9 @@ export async function answer(input: HookInput, folder: string): Promise<object |
     case 'SubagentStart':
     case 'SubagentStop':
       await note(project, event, { agent: input.agent_type, id: input.agent_id });
-      if (event === 'SubagentStop') await noteWords(project, input.agent_id, input.last_assistant_message);
+      // One without a type is an agent of the agent itself: the message that it proposes to the person is not kept.
+      if (event === 'SubagentStop' && input.agent_type !== '')
+        await noteWords(project, input.agent_id, input.last_assistant_message);
       if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       return undefined;
     case 'Notification':

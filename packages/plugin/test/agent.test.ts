@@ -463,6 +463,15 @@ describe('the hooks', () => {
         event: 'SubagentStop',
         with: { ...helper, last_assistant_message: 'Three files', background_tasks: [server] },
       },
+      {
+        event: 'SubagentStop',
+        with: {
+          agent_id: 'b-1',
+          agent_type: '',
+          last_assistant_message: 'Run the tests',
+          background_tasks: [server],
+        },
+      },
     ]);
     const all = await logsOf(project, { hasAgent: true });
     expect(all.map(({ id, state }) => [id, state])).toEqual([
@@ -471,6 +480,9 @@ describe('the hooks', () => {
       ['program:t-1', 'running'],
     ]);
     expect(all[1] && (await logText(project, all[1]))).toBe('Three files');
+    // What the agent proposes to write next is of nobody that the person can follow.
+    const raw = await readdir(join(project.root, '.dummy-proof/proofs/raw'), { recursive: true });
+    expect(raw.filter((name) => /b-1/.test(name))).toEqual([]);
     expect(all[2]).toMatchObject({ name: 'The site', command: 'npm run dev' });
     // The words are not in what the project keeps of itself.
     const journal = await readFile(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8');

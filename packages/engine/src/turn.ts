@@ -25,14 +25,20 @@ const sinceStart = async (project: Project) => (await lastSession(project)).even
 
 /**
  * How much goes on beside the agent, and would be lost with its session: agents of its own, programs, what it is to wake up
- * for. The end of a turn says all of it. In between, only the agents say when they start and when they end.
+ * for. The end of a turn says all of it. In between, only the agents say when they start and when they end. The agent has
+ * some for itself too, to propose the next message: their end is told, and never their start.
  */
 export async function besideOf(project: Project): Promise<number> {
   let running = 0;
-  for (const { event, running: said } of await sinceStart(project)) {
-    if (event === 'session/SubagentStart') running++;
-    else if (event === 'session/SubagentStop') running = Math.max(0, running - 1);
-    else if (event === 'session/Stop' && typeof said === 'number') running = said;
+  const seen = new Set<unknown>();
+  for (const { event, id, running: said } of await sinceStart(project)) {
+    if (event === 'session/SubagentStart') {
+      // Told again when it is given more to do.
+      if (id === undefined || !seen.has(id)) running++;
+      if (id !== undefined) seen.add(id);
+    } else if (event === 'session/SubagentStop') {
+      if (id === undefined || seen.delete(id)) running = Math.max(0, running - 1);
+    } else if (event === 'session/Stop' && typeof said === 'number') running = said;
   }
   return running;
 }
