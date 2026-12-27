@@ -318,8 +318,10 @@ export class Workspaces {
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
-  /** The projects whose agent was still starting when it was to be led. */
+  /** The projects whose agent was to be led, while it was still starting or while the person wrote to it. */
   private readonly toLead = new Set<string>();
+  /** The batches with a screen that could not be taken, that the agent does not know of yet, for the same reason. */
+  private readonly notTaken = new Map<string, string>();
   /** Tries again what waits for the end of a text of the person. */
   private readonly retries = new Map<string, NodeJS.Timeout>();
   /** What the agent can fill since the person signed or agreed, as long as it was not told. */
@@ -371,10 +373,7 @@ export class Workspaces {
           isTold = false;
           this.changed(path);
           this.listen(path).catch(console.error);
-          // Its turn may be over: what the person answered meanwhile is for it.
-          this.tell(path).catch(console.error);
-          this.wake(path).catch(console.error);
-          if (this.toLead.has(path)) this.lead(path).catch(console.error);
+          this.speak(path);
           this.fetch(path);
         }, 100);
       });
@@ -387,6 +386,15 @@ export class Workspaces {
     } catch {
       // No state yet, or a folder that is gone. It is looked at again when the person comes back to it.
     }
+  }
+
+  /** What the app has to say by itself, once the agent reads a message: its turn may be over, or the person be done writing. */
+  private speak(path: string): void {
+    this.tell(path).catch(console.error);
+    this.wake(path).catch(console.error);
+    if (this.toLead.has(path)) this.lead(path).catch(console.error);
+    const batch = this.notTaken.get(path);
+    if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
   }
 
   /** What the app does by itself: the images that are missing, and the batches that follow each other. */
@@ -436,6 +444,7 @@ export class Workspaces {
     this.heard.delete(path);
     this.freed.delete(path);
     this.toLead.delete(path);
+    this.notTaken.delete(path);
     clearTimeout(this.retries.get(path));
     this.retries.delete(path);
     this.watchers.get(path)?.close();
@@ -817,12 +826,14 @@ export class Workspaces {
    */
   private tellOfFailure(path: string, batch: string): Promise<void> {
     return this.inOrder(path, async () => {
+      this.notTaken.delete(path);
       const project = await this.open(path);
       const look = project && (await lookOf(project, batch));
       if (!project || look?.state !== 'to-take' || !look.failed) return;
       const { screen, why, about } = look.failed;
       const name = look.screens.find(({ id }) => id === screen)?.name ?? screen;
-      await this.type(path, project, { notTaken: { name, why, about: about ?? '' } });
+      const message = { notTaken: { name, why, about: about ?? '' } };
+      await this.typeAlone(path, project, message, () => this.notTaken.set(path, batch));
     });
   }
 
@@ -933,8 +944,9 @@ export class Workspaces {
       const project = await this.open(path);
       const skill = project && leadOf(await readState(project));
       if (!project || !skill) return;
-      if (this.hasAgent(path) && this.doing(path, await turnOf(project)) === 'unknown') this.toLead.add(path);
-      else await this.type(path, project, { skill });
+      const isStarting = this.hasAgent(path) && this.doing(path, await turnOf(project)) === 'unknown';
+      if (isStarting) this.toLead.add(path);
+      else await this.typeAlone(path, project, { skill }, () => this.toLead.add(path));
     });
   }
 
@@ -1164,14 +1176,19 @@ export class Workspaces {
   }
 
   /** Types what nobody asks for right now: never in the middle of what the person writes, but after it. */
-  private typeAlone(path: string, project: Project, message: Message): Promise<boolean> {
+  private typeAlone(
+    path: string,
+    project: Project,
+    message: Message,
+    hold: () => unknown = () => {},
+  ): Promise<boolean> {
     return this.type(path, project, message, () => {
       if (!this.isWriting(path)) return false;
+      hold();
       clearTimeout(this.retries.get(path));
       const retry = setTimeout(() => {
         this.retries.delete(path);
-        this.tell(path).catch(console.error);
-        this.wake(path).catch(console.error);
+        this.speak(path);
       }, 500);
       this.retries.set(path, retry);
       return true;

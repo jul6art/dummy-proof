@@ -775,6 +775,25 @@ it('leads the agent once it has started, when the person was faster than it', as
   expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
 });
 
+it('has the next batch wait until the person is done writing to the agent', async () => {
+  await developing(['base', 'slots']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  let isWriting = true;
+  workspaces.isWriting = () => isWriting;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(await batchesOf()).toMatchObject({ base: 'in-progress' });
+  expect(say).not.toHaveBeenCalled();
+  isWriting = false;
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  await new Promise((done) => setTimeout(done, 700));
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
+});
+
 it('holds a range for the answer of the person, that the agent reads first', async () => {
   const git = await developing(['base', 'slots']);
   const say = vi.fn<Say>(() => true);
@@ -1278,6 +1297,8 @@ it('tries a screen again when the person asks, and not by itself', { timeout: 20
     throw new NotTaken('no-answer', 'http://localhost:3000');
   });
   workspaces.take = take;
+  let isWriting = true;
+  workspaces.isWriting = () => isWriting;
   await setScreens(project, [{ name: 'Agenda', address: 'http://localhost:3000/', steps: [] }]);
   await review();
   // It was all there before the project was opened: it is taken as well.
@@ -1285,6 +1306,10 @@ it('tries a screen again when the person asks, and not by itself', { timeout: 20
   const isFailed = async () => expect(await workspaces.screens(root)).toMatchObject({ failed });
   await vi.waitFor(isFailed, soon);
   expect(take).toHaveBeenCalledOnce();
+  // They are writing to it: it hears of this after them.
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say).not.toHaveBeenCalled();
+  isWriting = false;
   // The agent had stopped for the app to take it: nothing else would wake it.
   await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);
   expect(say).toHaveBeenCalledWith(root, { notTaken: failed }, undefined);
