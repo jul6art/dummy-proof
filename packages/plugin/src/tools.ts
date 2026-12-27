@@ -36,6 +36,7 @@ import {
   placeAtWork,
   printedFor,
   proposeKit,
+  proposeMessage,
   proposeMockup,
   proposeRule,
   prove,
@@ -1009,6 +1010,23 @@ export const tools: Record<string, Tool> = {
       );
       const proposed = await proposeRule(project, { remark, rule, box }, packsHere());
       return { waiting: proposed.id, written: false };
+    },
+  },
+  message_propose: {
+    title: 'Propose a message for another project',
+    description:
+      'Proposes what the person could write to the agent of another of their projects, when they ask for it. Nothing is ' +
+      'sent: they read it in the app, change it, and send it or not.',
+    takes: {
+      text: text(
+        'What changed here and what it means for the other project, in a few sentences, in the language of the person. No key',
+        2_000,
+      ),
+    },
+    isReadOnly: false,
+    run: async (project, { text: words }) => {
+      await proposeMessage(project, words);
+      return { waiting: true, sent: false };
     },
   },
   point_ask: {

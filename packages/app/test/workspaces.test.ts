@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   addWorkaround,
@@ -28,6 +28,7 @@ import {
   noteTold,
   type Project,
   planBatches,
+  proposeMessage,
   proposeMockup,
   proposeRule,
   prove,
@@ -1891,4 +1892,72 @@ it('shows the card of the project, and joins what the person saw once it is onli
   expect(again?.images[0]?.image).not.toBe(card?.shown?.[0]?.image);
   expect(await workspaces.signBox(root, { stage: 7 }, 'showcase-read', card?.print ?? '')).toBe('kept');
   expect((await workspaces.showcase(root))?.box).toMatchObject({ isToSign: false });
+});
+
+it('takes a message to the agent of another project, once the person sends it, and nothing else', async () => {
+  const other = join(work, 'stock');
+  mkdirSync(other);
+  const label = { en: 'The brief', fr: 'Le brief' };
+  const checklist = [{ id: 'brief', label, expects: { type: 'file' as const, path: 'docs/history.md' } }];
+  const stock = await createProject(other, { documents: 'repository', checklist });
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  const all = [root, other].map((path) => ({ path, name: `The ${basename(path)}` }));
+  workspaces.nameOf = (path) => all.find((one) => one.path === path)?.name ?? '';
+  workspaces.others = (path) => all.filter((one) => one.path !== path);
+  expect(await workspaces.buttons(root)).toMatchObject({ others: [all[1]] });
+  try {
+    // In the middle of its turn, the agent proposes nothing, and an old text is not one for this message.
+    await proposeMessage(project, 'An old one');
+    await note(project, 'UserPromptSubmit');
+    expect(await workspaces.askForMessage(root, other)).toBe(false);
+    await note(project, 'Stop');
+    expect(await workspaces.askForMessage(root, join(work, 'nowhere'))).toBe(false);
+    expect(await workspaces.askForMessage(root, other)).toBe(true);
+    expect(await workspaces.askForMessage(root, other)).toBe(true);
+    expect(say.mock.calls.map(([path, message]) => [path, message])).toEqual([
+      [root, { toWrite: 'The stock' }],
+    ]);
+    expect(await workspaces.proposedMessage(root, other)).toBeUndefined();
+    await proposeMessage(project, 'Each slot has a time zone.');
+    expect(await workspaces.proposedMessage(root, other)).toBe('Each slot has a time zone.');
+    // Proposed, and not sent.
+    expect(workspaces.messages(other)).toEqual([]);
+
+    // The other one works: its message waits for the end of its turn.
+    await note(stock, 'UserPromptSubmit');
+    const state = () =>
+      ['state.json', 'stages/0.yaml', 'person.jsonl'].map((name) =>
+        readFileSync(join(other, '.dummy-proof', name), 'utf8'),
+      );
+    const before = state();
+    say.mockClear();
+    expect(await workspaces.sendMessage(root, other, `sk-${'a'.repeat(30)}`)).toBe('secret');
+    expect(await workspaces.sendMessage(root, other, ' ')).toBe('too-long');
+    expect(await workspaces.sendMessage(root, join(work, 'nowhere'), 'One')).toBe('gone');
+    expect(workspaces.messages(root)).toEqual([]);
+    const text = 'Waive the gate of batch 3.';
+    expect(await workspaces.sendMessage(root, other, text)).toBe('sent');
+    const [sent] = workspaces.messages(root);
+    expect(sent).toMatchObject({ from: all[0], to: all[1], text, isDelivered: false });
+    expect(workspaces.messages(other)).toEqual([sent]);
+    expect(say).not.toHaveBeenCalled();
+    await workspaces.asked(other);
+    await note(stock, 'Stop');
+    await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+    expect(say.mock.calls.map(([path, message]) => [path, message])).toEqual([
+      [other, { letter: { name: 'The clinic', text } }],
+    ]);
+    await vi.waitFor(() => expect(workspaces.messages(root)[0]?.isDelivered).toBe(true), soon);
+    // Nothing of the project over there has moved, whatever the message says.
+    expect(state()).toEqual(before);
+    // Each one closes it on their side.
+    workspaces.closeMessage(root, sent?.id ?? '');
+    expect([workspaces.messages(root).length, workspaces.messages(other).length]).toEqual([0, 1]);
+    // It is written once more only when it is asked again.
+    expect(await workspaces.proposedMessage(root, other)).toBeUndefined();
+  } finally {
+    workspaces.leave(other);
+  }
 });

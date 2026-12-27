@@ -2476,3 +2476,87 @@ button.project {
     max-height: 40%;
   }
 }
+
+/* A message to the agent of another project, and the ones that went and came. */
+.messaging {
+  display: block;
+  overflow-y: auto;
+}
+
+.messaging-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 700px;
+  padding: 16px;
+}
+
+.messaging-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.messaging-card textarea {
+  min-height: 126px;
+}
+
+.messaging-card > .button {
+  align-self: flex-start;
+}
+
+.messaging-acts,
+.mail-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mails {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.mails:empty {
+  display: none;
+}
+
+.mail {
+  flex: none;
+  gap: 12px;
+  padding: 16px;
+}
+
+.mail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mail-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.mail-title h2,
+.mail-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mail-text {
+  white-space: pre-wrap;
+}
+
+.quick-other {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

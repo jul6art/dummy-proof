@@ -34,6 +34,7 @@ async function panel(state: SessionState) {
           buttons: async () => ({ doing: 'reading' }),
           onProject: () => {},
           listProjects: async () => [],
+          messages: async () => [],
         },
       },
       { provide: Terminals, useValue: { of: () => session } },

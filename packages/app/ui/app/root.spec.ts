@@ -60,6 +60,7 @@ async function open(
           onPreview: () => {},
           demo: async () => undefined,
           logs: async () => undefined,
+          messages: async () => [],
           where: async () => undefined,
           asked: async () => ({
             waiting: [],

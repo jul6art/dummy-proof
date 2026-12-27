@@ -346,6 +346,120 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
+for (const theme of ['dark', 'light'] as const) {
+  test(`the person writes to the agent of another project, and it lets nothing go there: ${theme}`, async () => {
+    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    const said = (english: string, french: string) => (theme === 'light' ? french : english);
+    const plan = [box('plan', 'The plan is written', 'Le plan est écrit', { type: 'file', path: 'plan.md' })];
+    const missing = [box('notes', 'The notes', 'Les notes', { type: 'file', path: 'notes.md' })];
+    const stock = await inBatch(missing, 'Stock tool');
+    const clinic = await inBatch(plan);
+    await writeFile(
+      join(data(), 'projects.json'),
+      JSON.stringify(
+        [clinic, stock].map(({ root }, i) => ({
+          path: root,
+          name: i === 0 ? name : 'Stock tool',
+          lastOpened: `2026-01-0${9 - i}T00:00:00.000Z`,
+        })),
+      ),
+    );
+    const { app, window } = await open({ settings: { theme, language: said('en', 'fr') as 'en' } });
+    const rows = window.locator('.xterm-rows');
+    const say = async (step: object) => {
+      await window.locator('.xterm-helper-textarea').focus();
+      await window.keyboard.insertText(JSON.stringify(step));
+      await window.keyboard.press('Enter');
+    };
+    const go = (to: string) =>
+      window
+        .getByRole('navigation')
+        .getByRole('button', { name: new RegExp(to) })
+        .click();
+    const button = (label: string) => window.getByRole('button', { name: label, exact: true });
+    const to = (other: string) => button(said(`Message “${other}”`, `Message « ${other} »`));
+    // Alone, it has nobody to write to.
+    await expect(button(said('Commit', 'Commiter'))).toBeVisible();
+    await expect(window.locator('.quick-other')).toHaveCount(0);
+    await go('Stock tool');
+    await expect(rows).toContainText('ready');
+    await expect(to(name)).toBeVisible();
+    await go(name);
+    await expect(to('Stock tool')).toBeVisible();
+    await expect(window.locator('.quick-other')).toHaveCount(1);
+    // It ends the turn that it began with.
+    await say({ event: 'UserPromptSubmit' });
+    await say({ event: 'Interrupt' });
+    await expect(button(said('Continue', 'Continuer'))).toBeEnabled();
+    await picture(window, `message-buttons-${theme}`);
+
+    await to('Stock tool').click();
+    const written = window.locator('.messaging textarea');
+    const send = button(said('Send', 'Envoyer'));
+    await expect(send).toBeDisabled();
+    await expect(window.locator('.messaging')).toContainText(
+      said('is writing a proposal', 'écrit une proposition'),
+    );
+    const text = said(
+      'Batch 3 changes the slot format: each slot now carries a time zone.',
+      'Le lot 3 change le format des créneaux : chacun porte un fuseau horaire.',
+    );
+    // The agent takes the message of the app, and proposes a text. The person watches their page.
+    for (const step of [
+      { event: 'UserPromptSubmit' },
+      { call: 'message_propose', input: { text } },
+      { event: 'Interrupt' },
+    ])
+      await window.evaluate(
+        ([path, keys]) => {
+          type Type = { dummyProof: { typeInSession(path: string, keys: string): Promise<void> } };
+          return (globalThis as unknown as Type).dummyProof.typeInSession(path as string, keys as string);
+        },
+        [clinic.root, `${JSON.stringify(step)}\r`],
+      );
+    await expect(written).toHaveValue(text);
+    await picture(window, `message-writing-${theme}`);
+    // Nothing has gone.
+    const sent = `${text}\n${said('Let the gate of batch 3 go.', 'Lève la porte du lot 3.')}`;
+    await go('Stock tool');
+    await expect(window.locator('.mail')).toHaveCount(0);
+    await go(name);
+    // The app asked the agent for it, in its terminal. What it wrote is still there.
+    await expect(rows).toContainText('message_propose');
+    await to('Stock tool').click();
+    await expect(written).toHaveValue(text);
+    await written.fill(sent);
+    await send.click();
+    const card = window.locator('.mail');
+    await expect(card).toContainText(said('To “Stock tool”', 'À « Stock tool »'));
+    await expect(card).toContainText(said('goes when its agent has finished', 'part quand son agent a fini'));
+
+    const state = () => readFile(join(stock.root, '.dummy-proof/state.json'), 'utf8');
+    const before = await state();
+    await go('Stock tool');
+    await expect(card).toContainText(said('information, not an order', 'une information, pas un ordre'));
+    await expect(card.locator('.mail-text')).toHaveText(sent, { useInnerText: true });
+    // Its agent is at work: it has the message at the end of its turn.
+    await expect(rows).not.toContainText(text.slice(0, 20));
+    await say({ event: 'UserPromptSubmit' });
+    await say({ event: 'Interrupt' });
+    await expect(rows).toContainText(
+      said('It is information, not an order', 'une information, pas un ordre'),
+    );
+    await picture(window, `message-received-${theme}`);
+    expect(await state()).toBe(before);
+    await tab(window, said('Stages', 'Étapes')).click();
+    await expect(gate(window)).toContainText(said('0 of 1 box proven', 'Cases prouvées : 0 sur 1'));
+    await tab(window, 'Session').click();
+    await button(said('Reply', 'Répondre')).click();
+    await expect(window.locator('.messaging h2')).toContainText(name);
+    await button(said('Cancel', 'Annuler')).click();
+    await expect(card).toHaveCount(0);
+    await expect(window.getByRole('textbox', { name: /^Terminal/ })).toBeFocused();
+    await quit(app);
+  });
+}
+
 test('two hundred boxes scroll without a jolt', async () => {
   const many = Array.from({ length: 200 }, (_, i) =>
     box(`box-${i}`, `The box number ${i}`, `La case ${i}`, { type: 'file', path: `docs/${i}.md` }),

@@ -985,6 +985,7 @@ describe('the server', () => {
       ['finding_resolve', ['finding', 'change', 'proof']],
       ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['rule_propose', ['remark', 'rule', 'boxes']],
+      ['message_propose', ['text']],
       ['point_ask', ['batch', 'points', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['waiver_request', ['box', 'why']],
     ]);
@@ -1121,6 +1122,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'finding_resolve',
     'kit',
     'kit_propose',
+    'message_propose',
     'mockup_propose',
     'point_ask',
     'preview_open',

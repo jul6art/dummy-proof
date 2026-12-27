@@ -27,7 +27,7 @@ import {
 } from 'electron';
 import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
-import { changeOf, failureOf, goOnOf, lookOf, messageOf, returnOf } from './answers.ts';
+import { askOf, changeOf, failureOf, goOnOf, letterOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -379,6 +379,15 @@ function serveProjects(
     ),
   );
   answer('project:buttons', (path) => workspaces.buttons(list.check(path)));
+  answer('project:ask-for-message', (path, to) => workspaces.askForMessage(list.check(path), list.check(to)));
+  answer('project:proposed-message', (path, to) =>
+    workspaces.proposedMessage(list.check(path), list.check(to)),
+  );
+  answer('project:send-message', (path, to, text) =>
+    workspaces.sendMessage(list.check(path), list.check(to), checkWords(text)),
+  );
+  answer('project:messages', (path) => workspaces.messages(list.check(path)));
+  answer('project:close-message', (path, id) => workspaces.closeMessage(list.check(path), checkText(id)));
   answer('project:gates', (path) => workspaces.gates(list.check(path)));
   answer('app:version', () => app.getVersion());
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
@@ -432,9 +441,18 @@ function serveSessions(
     writeJson(settings, { disableAllHooks: false, env, statusLine });
   };
   getReady();
+  let known = '';
   const sessions = new Sessions({ plugin: pluginFolder(), settings, env }, (event) => {
-    if (!window.isDestroyed()) window.webContents.send('session:event', event);
+    if (window.isDestroyed()) return;
+    window.webContents.send('session:event', event);
+    // Each one has a button for the others.
+    const now = sessions.open.join('\n');
+    if (now !== known) for (const path of sessions.open) window.webContents.send('project:changed', path);
+    known = now;
   });
+  workspaces.nameOf = (path) => list.nameOf(path);
+  workspaces.others = (path) =>
+    sessions.open.filter((one) => one !== path).map((one) => ({ path: one, name: list.nameOf(one) }));
   workspaces.hasAgent = (path) => sessions.open.includes(path);
   workspaces.isWriting = (path) => sessions.isWriting(path);
   workspaces.say = (path, message, conversation) => {
@@ -445,6 +463,8 @@ function serveSessions(
     if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn));
     if ('returned' in message) return sessions.send(path, returnOf(speech, message.returned));
     if ('notTaken' in message) return sessions.send(path, failureOf(speech, message.notTaken));
+    if ('toWrite' in message) return sessions.send(path, askOf(speech, message.toWrite));
+    if ('letter' in message) return sessions.send(path, letterOf(speech, message.letter));
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
   };

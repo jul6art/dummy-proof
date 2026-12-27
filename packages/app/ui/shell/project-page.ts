@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import type { Connections, DemoSeen, Place, Project, ReadingFor } from '../../electron/api';
+import type { Connections, DemoSeen, Other, Place, Project, ReadingFor } from '../../electron/api';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
@@ -10,6 +10,7 @@ import { DemoPage } from './demo-page';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
 import { LogsPage } from './logs-page';
+import { MessagePage } from './message-page';
 import { MockupsPage } from './mockups-page';
 import { BRIDGE } from './preferences';
 import { PreviewPage } from './preview-page';
@@ -43,6 +44,7 @@ import { afterOf, Workbench } from './workbench';
     IdentityPanel,
     KitPage,
     LogsPage,
+    MessagePage,
     MockupsPage,
     PreviewPage,
     QuestionsPage,
@@ -128,6 +130,14 @@ import { afterOf, Workbench } from './workbench';
             [attr.aria-label]="'tabs.workarounds' | t"
             [path]="project().path"
           />
+        } @else if (writingTo(); as other) {
+          <dp-message-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.session' | t"
+            [path]="project().path"
+            [to]="other"
+            (over)="leaveMessage()"
+          />
         } @else if (toSign(); as one) {
           <dp-sign-page
             role="tabpanel"
@@ -212,7 +222,7 @@ import { afterOf, Workbench } from './workbench';
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openRule)="isRemembering.set(true)" />
             }
             <div class="work">
-              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" />
+              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" (write)="writingTo.set($event)" />
               <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
                 @if (isWhere()) {
                   <dp-where-panel
@@ -307,6 +317,8 @@ export class ProjectPage {
   protected readonly isDelivering = signal(false);
   /** They say what to keep as a rule, or read the one that the agent made of it. */
   protected readonly isRemembering = signal(false);
+  /** They write to the agent of another project. */
+  protected readonly writingTo = signal<Other | undefined>(undefined);
   /** They read the files the project starts with, in its place too. */
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
@@ -321,7 +333,9 @@ export class ProjectPage {
     this.isDelivering,
     this.isRemembering,
   ];
-  private readonly isElsewhere = computed(() => this.pages.some((is) => is()) || this.toSign() !== undefined);
+  private readonly isElsewhere = computed(
+    () => this.pages.some((is) => is()) || this.toSign() !== undefined || this.writingTo() !== undefined,
+  );
   /** What they said on the launch screen that the agent takes after: it comes first, and stays there once it is chosen. */
   protected readonly asksFor = computed((): ReadingFor | undefined =>
     this.project().progress?.stage === 0 ? afterOf(this.workbench.start()) : undefined,
@@ -402,6 +416,7 @@ export class ProjectPage {
     this.active.set('session');
     for (const page of this.pages) page.set(false);
     this.toSign.set(undefined);
+    this.writingTo.set(undefined);
   }
 
   /**
@@ -468,6 +483,12 @@ export class ProjectPage {
     void this.requests.read(this.project().path);
   }
 
+  /** Sent or not, they are back where the agent is. */
+  protected leaveMessage(): void {
+    this.writingTo.set(undefined);
+    this.terminals.resume(this.project().path);
+  }
+
   /** Back to the agent, that goes on. */
   protected leaveKit(): void {
     this.isKit.set(false);
@@ -491,6 +512,7 @@ export class ProjectPage {
       this.isDelivering.set(false);
       this.isRemembering.set(false);
       this.toSign.set(undefined);
+      this.writingTo.set(undefined);
       this.isOpened.set(false);
       this.requests.clear();
     });

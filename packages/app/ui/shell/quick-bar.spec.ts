@@ -167,4 +167,18 @@ describe('the quick buttons', () => {
     await fixture.whenStable();
     expect(page.querySelector('[role=alert]')?.textContent).toContain("Rien n'a été envoyé");
   });
+
+  it('write to the agent of each other project, by its name', async () => {
+    const stock = { path: '/work/stock', name: 'stock' };
+    const { buttons, fixture, page, why } = await show({ doing: 'working', others: [stock] });
+    const write = vi.fn();
+    fixture.componentInstance.write.subscribe(write);
+    const last = buttons.at(-1);
+    expect(last?.textContent?.trim()).toBe('Message “stock”');
+    // The person can write while the agent works.
+    expect(why().at(-1)).toBe('');
+    last?.click();
+    expect(write).toHaveBeenCalledExactlyOnceWith(stock);
+    expect(page.querySelectorAll('.quick-other')).toHaveLength(1);
+  });
 });

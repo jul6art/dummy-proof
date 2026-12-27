@@ -379,7 +379,28 @@ export interface Buttons {
   doing: Doing;
   /** Why nothing is pushed here. */
   noPush?: NoPush;
+  /** The other projects whose agent is there: the person can write to it. */
+  others?: Other[];
 }
+
+export interface Other {
+  path: string;
+  name: string;
+}
+
+/** What the person sent from one project to the agent of another one. */
+export interface Mail {
+  id: string;
+  at: string;
+  from: Other;
+  to: Other;
+  text: string;
+  /** It is in the terminal. Before that, it waits for the agent to read a message. */
+  isDelivered: boolean;
+}
+
+/** `gone`: the agent over there is not there any more. */
+export type Sent = 'sent' | 'secret' | 'too-long' | 'gone';
 
 /** The parts of the plugin that have answered since the agent was started. */
 export interface Connections {
@@ -668,6 +689,15 @@ export interface Bridge {
   buttons(path: string): Promise<Buttons>;
   /** Types the message of a button, and validates it. Says no when the agent is not reading one. */
   pressInSession(path: string, button: Quick): Promise<boolean>;
+  /** Has the agent propose what to write to the one of another project. Says no when it is not reading a message. */
+  askForMessage(path: string, to: string): Promise<boolean>;
+  /** What it proposed since then. */
+  proposedMessage(path: string, to: string): Promise<string | undefined>;
+  /** Types it in the other terminal, with who it comes from. Nothing goes without this. */
+  sendMessage(path: string, to: string, text: string): Promise<Sent>;
+  /** What went and what came, until the person closes it. */
+  messages(path: string): Promise<Mail[]>;
+  closeMessage(path: string, id: string): Promise<void>;
   /** Interrupts the turn of the agent. Its session goes on. */
   stopSession(path: string): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): void;

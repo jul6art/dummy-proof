@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type FSWatcher, watch } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
   type Answer,
@@ -10,6 +10,7 @@ import {
   besideOf,
   breakdownOf,
   type Conversation,
+  checkMessage,
   compose,
   connectionsOf,
   conversationOf,
@@ -38,6 +39,7 @@ import {
   lookUp,
   lookupsIn,
   markWorkaround,
+  messageProposed,
   mockupsOf,
   noPushOf,
   note,
@@ -160,12 +162,15 @@ import type {
   Identity,
   Keeping,
   Logs,
+  Mail,
+  Other,
   Outcome,
   PageTaken,
   Quick,
   RemarkGiven,
   Request,
   RuleAnswered,
+  Sent,
   ShowcaseSeen,
   ToChoose,
   ToSee,
@@ -290,7 +295,7 @@ const leftIn = ({ stage, batches }: State): number =>
   stage === 4 ? batches.filter(({ status }) => isLeft(status)).length : 0;
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
-const passing = /^proofs[\\/]raw[\\/](?!running\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
+const passing = /^proofs[\\/]raw[\\/](?!(running|message)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
 
 const refusals: Outcome[] = [
   'changed',
@@ -338,7 +343,9 @@ type Message =
   | { goOn: string[] }
   | { workaround: Standing }
   | { returned: Returned }
-  | { notTaken: NotTakenYet };
+  | { notTaken: NotTakenYet }
+  | { toWrite: string }
+  | { letter: { name: string; text: string } };
 
 const cardFile = 'docs/showcase.md';
 
@@ -426,6 +433,14 @@ export class Workspaces {
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
+  /** The other projects whose agent is there. */
+  others: (path: string) => Other[] = () => [];
+  nameOf: (path: string) => string = basename;
+  /** What goes from one project to another. It is gone with the app. */
+  private readonly mail: Mail[] = [];
+  private readonly seenMail = new Set<string>();
+  /** For which project the agent was asked to write, and when. */
+  private readonly toWrite = new Map<string, { to: string; at: string }>();
   isWriting: (path: string) => boolean = () => false;
 
   /** The agreements of the person are kept in a file of the app, never in a project. */
@@ -467,6 +482,7 @@ export class Workspaces {
   private speak(path: string): void {
     this.tell(path).catch(console.error);
     this.wake(path).catch(console.error);
+    this.deliver(path).catch(console.error);
     if (this.toLead.has(path)) this.lead(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
@@ -1517,7 +1533,82 @@ export class Workspaces {
     const project = await this.open(path);
     if (!project) return { doing: 'unknown' };
     const [turn, noPush] = await Promise.all([turnOf(project), noPushOf(project)]);
-    return { doing: this.doing(path, turn), ...(noPush ? { noPush } : {}) };
+    const others = this.others(path);
+    return {
+      doing: this.doing(path, turn),
+      ...(noPush ? { noPush } : {}),
+      ...(others.length > 0 ? { others } : {}),
+    };
+  }
+
+  /** Has the agent propose what to write to the one of another project. Not in the middle of its turn. */
+  askForMessage(path: string, to: string): Promise<boolean> {
+    return this.inOrder(path, async () => {
+      if (this.toWrite.get(path)?.to === to) return true;
+      const [project, other] = [await this.open(path), this.others(path).find((one) => one.path === to)];
+      const at = new Date().toISOString();
+      if (!project || !other || !(await this.type(path, project, { toWrite: other.name }))) return false;
+      this.toWrite.set(path, { to, at });
+      return true;
+    });
+  }
+
+  /** What it proposed since it was asked, for this project. */
+  async proposedMessage(path: string, to: string): Promise<string | undefined> {
+    const asked = this.toWrite.get(path);
+    const found = asked?.to === to ? await messageProposed({ root: path }) : undefined;
+    return found && asked && found.at >= asked.at ? found.text : undefined;
+  }
+
+  /** Sends what the person has read to the agent of another project, that has it when it reads a message. */
+  async sendMessage(path: string, to: string, words: string): Promise<Sent> {
+    const other = this.others(path).find((one) => one.path === to);
+    if (!other) return 'gone';
+    let text: string;
+    try {
+      text = checkMessage(words);
+    } catch (error) {
+      if (error instanceof EngineError) return error.code === 'secret' ? 'secret' : 'too-long';
+      throw error;
+    }
+    this.mail.push({
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      from: { path, name: this.nameOf(path) },
+      to: other,
+      text,
+      isDelivered: false,
+    });
+    if (this.toWrite.get(path)?.to === to) this.toWrite.delete(path);
+    for (const one of [path, to]) this.changed(one);
+    this.deliver(to).catch(console.error);
+    return 'sent';
+  }
+
+  /** What went and what came, until the person has seen it. */
+  messages(path: string): Mail[] {
+    return this.mail.filter(
+      ({ id, from, to }) => [from.path, to.path].includes(path) && !this.isSeen(id, path),
+    );
+  }
+
+  closeMessage(path: string, id: string): void {
+    this.seenMail.add(`${id} ${path}`);
+    this.changed(path);
+  }
+
+  private readonly isSeen = (id: string, path: string) => this.seenMail.has(`${id} ${path}`);
+
+  private deliver(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const mail = this.mail.find(({ to, isDelivered }) => to.path === path && !isDelivered);
+      const project = mail && (await this.open(path));
+      if (!project) return;
+      if (!(await this.typeAlone(path, project, { letter: { name: mail.from.name, text: mail.text } })))
+        return;
+      mail.isDelivered = true;
+      for (const one of [mail.from.path, path]) this.changed(one);
+    });
   }
 
   /** Read again before anything is typed: the button on screen can be late. */

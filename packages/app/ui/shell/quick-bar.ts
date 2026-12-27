@@ -9,10 +9,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import type { Buttons, Quick } from '../../electron/api';
+import type { Buttons, Other, Quick } from '../../electron/api';
 import { Button } from '../kit/button';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
 import { BRIDGE } from './preferences';
 import { isMac, rankOf } from './quick-keys';
 import { Terminals } from './terminals';
@@ -65,6 +66,11 @@ const waits: Record<Buttons['doing'], PlainKey | undefined> = {
       @if (canRemember()) {
         <button dpButton icon="pin" (click)="remember.emit()">{{ 'remember.this' | t }}</button>
       }
+      @for (one of others(); track one.path) {
+        <button dpButton icon="message" class="quick-other" (click)="write.emit(one)">
+          {{ 'message.to' | t: { name: drawn(one.name) } }}
+        </button>
+      }
     </div>
     @if (isMissed()) {
       <p class="failed" role="alert">{{ 'quick.missed' | t }}</p>
@@ -77,6 +83,10 @@ export class QuickBar {
   readonly canRemember = input(false);
   /** They want something kept as a rule. */
   readonly remember = output<void>();
+  /** They want to write to the agent of another project. */
+  readonly write = output<Other>();
+  protected readonly drawn = drawn;
+  protected readonly others = computed(() => this.now().others ?? []);
   protected readonly isMissed = signal(false);
   private readonly now = signal<Buttons>({ doing: 'unknown' });
   private readonly bridge = inject(BRIDGE);

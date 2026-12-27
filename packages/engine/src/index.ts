@@ -82,6 +82,7 @@ export {
   type Standing,
   standingOf,
 } from './lookups.ts';
+export { checkMessage, messageProposed, proposeMessage } from './messages.ts';
 export {
   brandFiles,
   type Drawing,
