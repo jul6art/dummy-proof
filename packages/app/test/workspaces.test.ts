@@ -1508,6 +1508,36 @@ it('does not cut the agent that takes a message of the person as its turn ends',
   expect(again).toHaveBeenCalledOnce();
 });
 
+it('leads a stage that was signed while its agent waits for the person to approve what holds it', async () => {
+  const say = vi.fn(() => true);
+  let isHeldBack = true;
+  Object.assign(workspaces, { hasAgent: () => true, isHeldBack: () => isHeldBack, say });
+  const lead = () => (workspaces as unknown as { lead(path: string): Promise<void> }).lead(root);
+  await workspaces.asked(root);
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await lead();
+  expect(say).not.toHaveBeenCalled();
+  // They approved it: its conversation goes on, and the stage is led there.
+  isHeldBack = false;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'resume' });
+  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);
+
+  // The one that starts with it is not told twice.
+  isHeldBack = true;
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 0 });
+  await lead();
+  isHeldBack = false;
+  expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
+  say.mockClear();
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await new Promise((done) => setTimeout(done, 400));
+  expect(say).not.toHaveBeenCalled();
+});
+
 it('begins another conversation with the model of the stage when nothing was said in this one', async () => {
   const again = vi.fn(async () => true);
   Object.assign(workspaces, { again, isDue: () => true, hasAgent: () => true, say: () => true });

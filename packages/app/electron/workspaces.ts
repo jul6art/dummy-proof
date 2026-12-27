@@ -472,6 +472,8 @@ export class Workspaces {
   /** For which project the agent was asked to write, and when. */
   private readonly toWrite = new Map<string, { to: string; at: string }>();
   isWriting: (path: string) => boolean = () => false;
+  /** Its agent waits for the person to approve what holds it: nothing is typed in it. */
+  isHeldBack: (path: string) => boolean = () => false;
   /** Its agent works without the hooks: nothing holds it. */
   unheldBy: (path: string) => void = () => {};
   /** Its agent plays each role itself, whatever the sheet says. */
@@ -1441,7 +1443,8 @@ export class Workspaces {
       const state = await readState(project);
       const skill = leadOf(state);
       // It starts, or ends the turn of what was before: it is led once it reads a message.
-      const isToWait = this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading';
+      const isReading = !this.isHeldBack(path) && this.doing(path, await turnOf(project)) === 'reading';
+      const isToWait = this.hasAgent(path) && !isReading;
       if (isToWait || (await this.isStartedAgain(path, project, state.stage))) this.toLead.add(path);
       else if (skill) await this.typeAlone(path, project, { skill }, () => this.toLead.add(path));
     });
@@ -1911,6 +1914,7 @@ export class Workspaces {
     if (left.length === 0 && !isToAsk) return undefined;
     // The person said it on the launch screen: they are choosing it, and are not asked.
     const after = state.stage === 0 ? this.after.get(path) : undefined;
+    this.toLead.delete(path);
     return { skill: lead, ...(after ? { about: after } : {}) };
   }
 

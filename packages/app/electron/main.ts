@@ -571,6 +571,7 @@ function serveSessions(
     wait(path, true);
   };
   workspaces.unheldBy = holdBack;
+  workspaces.isHeldBack = (path) => agents.waiting.has(path);
   /** What the person chose there, by the names of its agent. */
   const choiceFor = (path: string, stage: number | undefined) =>
     ofIts(adapters[agents.of(path)], choiceAt(models.of(path), stage));
