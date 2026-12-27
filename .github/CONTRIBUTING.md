@@ -54,6 +54,7 @@ uses anyone's plan. Its first run downloads Electron, once.
 | `npm run e2e`    | The built app, driven from its window, with a fake agent, cut off the network |
 | `npm run gate`   | Both — before every commit                                                    |
 | `npm run format` | Fixes the format                                                              |
+| `npm run dist`   | The packages of your system, in `release/`; `npm run e2e:packaged` tries them |
 | `npm start`      | Builds the app and opens it                                                   |
 
 The gate ends with one line per package and its count, such as `engine: 12 passed`. Read the count, not

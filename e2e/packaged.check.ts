@@ -1,0 +1,219 @@
+// Tries the package of this system as a person gets it: installed from its file, started from there, and driven from
+// the outside. Its fuses are blown, so nothing can be loaded in it: Playwright only speaks to its page.
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type BoxTemplate, createProject, gateOf } from '@dummy-proof/engine';
+import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
+import { type Browser, chromium, expect, type Page, test } from '@playwright/test';
+import { environment } from './app.ts';
+
+const release = fileURLToPath(new URL('../release/', import.meta.url));
+const isWindows = process.platform === 'win32';
+
+interface Installed {
+  /** What the person starts. */
+  program: string;
+  /** Where the files are that the agent reads. */
+  resources: string;
+  remove(): Promise<void>;
+}
+
+/** The package made for this system and this processor. */
+async function packed(): Promise<string> {
+  const ends = { darwin: `-mac-${process.arch}.dmg`, win32: '-win-x64.exe', linux: '-linux-amd64.deb' };
+  const end = ends[process.platform as keyof typeof ends];
+  const file = (await readdir(release)).find((name) => name.endsWith(end));
+  if (!file) throw new Error(`No package that ends with ${end}: npm run dist makes it`);
+  return join(release, file);
+}
+
+async function install(folder: string): Promise<Installed> {
+  const file = await packed();
+  if (process.platform === 'darwin') {
+    const [disk, app] = [join(folder, 'disk'), join(folder, 'Dummy-Proof.app')];
+    execFileSync('hdiutil', ['attach', file, '-nobrowse', '-readonly', '-mountpoint', disk]);
+    try {
+      execFileSync('ditto', [join(disk, 'Dummy-Proof.app'), app]);
+    } finally {
+      execFileSync('hdiutil', ['detach', disk]);
+    }
+    return {
+      program: join(app, 'Contents/MacOS/Dummy-Proof'),
+      resources: join(app, 'Contents/Resources'),
+      remove: () => rm(app, { recursive: true }),
+    };
+  }
+  const to = join(folder, 'app');
+  if (isWindows) {
+    execFileSync(file, ['/S', `/D=${to}`]);
+    const uninstall = join(to, 'Uninstall Dummy-Proof.exe');
+    return {
+      program: join(to, 'Dummy-Proof.exe'),
+      resources: join(to, 'resources'),
+      // With its folder said, it does its work itself instead of starting a copy that nobody waits for.
+      remove: async () => void execFileSync(uninstall, ['/S', `_?=${to}`]),
+    };
+  }
+  execFileSync('dpkg-deb', ['-x', file, to]);
+  const app = join(to, 'opt/Dummy-Proof');
+  return {
+    program: join(app, 'dummy-proof'),
+    resources: join(app, 'resources'),
+    remove: () => rm(to, { recursive: true }),
+  };
+}
+
+const label = { en: 'The brief', fr: 'Le brief' };
+const checklist: BoxTemplate[] = [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }];
+
+let folder: string;
+let app: Installed;
+let running: ChildProcess | undefined;
+let browser: Browser | undefined;
+
+test.beforeAll(async () => {
+  folder = await realpath(await mkdtemp(join(tmpdir(), 'packaged-')));
+  app = await install(folder);
+});
+test.afterEach(async () => {
+  await browser?.close();
+  running?.kill('SIGKILL');
+  [browser, running] = [undefined, undefined];
+});
+test.afterAll(() => rm(folder, { recursive: true, force: true }));
+
+/** Starts it on its own data, with the fake agent, and gives its page. */
+async function start(data: string, more: string[] = []): Promise<Page> {
+  const port = join(data, 'DevToolsActivePort');
+  const args = [
+    `--user-data-dir=${data}`,
+    '--remote-debugging-port=0',
+    '--mute-audio',
+    // Not the one of the person who runs this.
+    '--use-mock-keychain',
+    ...more,
+  ];
+  running = spawn(app.program, args, { env: environment(), stdio: 'ignore' });
+  await expect.poll(() => readFile(port, 'utf8').catch(() => ''), { timeout: 30_000 }).toMatch(/^\d+\n/);
+  const [number] = (await readFile(port, 'utf8')).split('\n');
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${number}`);
+  const context = browser.contexts()[0];
+  return context?.pages()[0] ?? (context as NonNullable<typeof context>).waitForEvent('page');
+}
+
+test('it opens a project, starts the agent, and its plugin answers, without the network', async () => {
+  const [data, root, log] = ['data', 'clinic', 'network.json'].map((name) => join(folder, name)) as [
+    string,
+    string,
+    string,
+  ];
+  await mkdir(data);
+  await mkdir(root);
+  const known = [{ path: root, name: 'clinic', lastOpened: '2026-01-09T00:00:00.000Z' }];
+  await writeFile(join(data, 'projects.json'), JSON.stringify(known));
+  await writeFile(join(data, 'settings.json'), JSON.stringify({ theme: 'dark', language: 'en' }));
+  await writeFile(join(data, 'alerts.json'), JSON.stringify({ notices: false }));
+  const project = await createProject(root, { documents: 'repository', checklist });
+
+  const window = await start(data, [`--log-net-log=${log}`, '--net-log-capture-mode=Everything']);
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('tab', { name: 'About' }).click();
+  await expect(window.getByText(`Dummy-Proof ${version}`)).toBeVisible();
+  const sheet = join(app.resources, 'plugin/.claude-plugin/plugin.json');
+  expect(JSON.parse(await readFile(sheet, 'utf8')).version).toBe(version);
+  await window.getByRole('button', { name: 'Close the settings' }).click();
+
+  await window.getByRole('button', { name: /^clinic/ }).click();
+  const screen = window.locator('.xterm-rows');
+  await expect(screen).toContainText('ready', { timeout: 20_000 });
+  const tell = async (words: string) => {
+    await window.locator('.xterm-screen').click();
+    await window.keyboard.type(words);
+    await window.keyboard.press('Enter');
+  };
+  await tell('where');
+  await expect(screen).toContainText('--plugin-dir');
+  expect((await screen.textContent())?.replace(/\s/g, '')).toContain(
+    JSON.stringify(join(app.resources, 'plugin')).replace(/\s/g, ''),
+  );
+  // The launcher of the plugin is a script of the other systems.
+  if (!isWindows) {
+    await tell(JSON.stringify({ use: 'Write', input: { file_path: join(root, 'a.ts'), content: '' } }));
+    await expect(screen).toContainText('refused: "a.ts" is not written now', { timeout: 20_000 });
+    await mkdir(join(root, 'docs'), { recursive: true });
+    await writeFile(join(root, 'docs/history.md'), 'A booking tool');
+    await tell(JSON.stringify({ call: 'prove', input: { box: 'brief' } }));
+    await expect
+      .poll(async () => (await gateOf(project, { stage: 0 })).missing, { timeout: 20_000 })
+      .toEqual([]);
+  }
+  await tell('bye');
+  await expect(screen).toContainText('goodbye');
+
+  const asked = async () => {
+    const said = (await readFile(log, 'utf8')).matchAll(/"(?:url|host|address)":"([^"]+)"/g);
+    const all = [...said].map(([, one]) => one ?? '');
+    return all.filter((one) => !/^(dummy-proof|data|blob|devtools):|^127\.0\.0\.1/.test(one));
+  };
+  expect(await asked()).toEqual([]);
+  // The log sees what goes out: this is not a page that the app could ask for, it is sent there from the outside.
+  await window.goto('http://control.invalid/').catch(() => {});
+  await expect.poll(asked).toContain('http://control.invalid/');
+});
+
+test('its fuses are blown, but the one that runs the plugin', async () => {
+  const wire = await getCurrentFuseWire(app.program);
+  const states = Object.fromEntries(
+    Object.entries(wire).map(([name, state]) => [FuseV1Options[Number(name)] ?? name, state]),
+  );
+  const [on, off] = ['1'.charCodeAt(0), '0'.charCodeAt(0)];
+  expect(states).toMatchObject({
+    RunAsNode: on,
+    EnableNodeOptionsEnvironmentVariable: off,
+    EnableNodeCliInspectArguments: off,
+    EnableEmbeddedAsarIntegrityValidation: on,
+    OnlyLoadAppFromAsar: on,
+    GrantFileProtocolExtraPrivileges: off,
+  });
+});
+
+test('the licenses of what it is made of come with it', async () => {
+  // Each program says where each of its parts comes from.
+  const plugin = join(app.resources, 'plugin/dist');
+  const programs = (await readdir(plugin)).map((name) => join(plugin, name));
+  const texts = [join(app.resources, 'app.asar'), ...programs].map((file) => readFile(file, 'latin1'));
+  const parts = (await Promise.all(texts)).join('\n').matchAll(/node_modules\/((?:@[\w.-]+\/)?[\w.-]+)\//g);
+  const used = new Set([...parts].map(([, name]) => name ?? ''));
+  expect(used).toContain('yaml');
+  const files = await readdir(join(app.resources, 'licenses'));
+  expect(
+    [...used, 'node-pty', 'node-addon-api', 'winpty'].filter((one) => !files.includes(`${one}.txt`)),
+  ).toEqual([]);
+  for (const font of ['archivo', 'inter', 'jetbrains-mono']) expect(files).toContain(`font-${font}.txt`);
+  const screens = await readFile(join(app.resources, 'licenses/interface.txt'), 'utf8');
+  for (const name of ['@angular/core', '@xterm/xterm', 'rxjs'])
+    expect(screens).toContain(`Package: ${name}\n`);
+  await access(join(app.resources, 'LICENSE.md'));
+});
+
+test('once removed, it leaves the projects and what the agent keeps as they are', async () => {
+  const kept = join(folder, 'kept');
+  await mkdir(join(kept, 'agent'), { recursive: true });
+  await writeFile(join(kept, 'agent/settings.json'), '{}');
+  await mkdir(join(kept, 'project'));
+  await createProject(join(kept, 'project'), { documents: 'repository', checklist });
+  const all = async () => {
+    const files = await readdir(kept, { recursive: true, withFileTypes: true });
+    const paths = files.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+    return Promise.all(paths.sort().map(async (path) => [path, await readFile(path, 'utf8')]));
+  };
+  const before = await all();
+  expect(before.length).toBeGreaterThan(2);
+  await app.remove();
+  await expect(access(app.program)).rejects.toThrow();
+  expect(await all()).toEqual(before);
+});
