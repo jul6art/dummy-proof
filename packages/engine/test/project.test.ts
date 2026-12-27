@@ -317,6 +317,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'askAboutFindings',
       'askAboutPoints',
       'isOfPoint',
+      'untested',
       'pointsOf',
       'reportsOf',
       'writeCorrections',

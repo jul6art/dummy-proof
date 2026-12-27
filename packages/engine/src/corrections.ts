@@ -90,6 +90,19 @@ export function isOfPoint({ name, labels }: Pick<TestSeen, 'name' | 'labels'>, i
   return [name, ...labels].some((one) => words.test(one));
 }
 
+/** The points that no test has for itself: one that names three of them at once says nothing of which one holds. */
+export function untested(ids: string[], tests: Pick<TestSeen, 'name' | 'labels'>[]): string[] {
+  const seen = new Set<string>();
+  for (const { name, labels } of tests) {
+    // The name of the test says more than the one of what it is in.
+    const named = [name, ...labels.toReversed()]
+      .map((one) => ids.filter((id) => isOfPoint({ name: one, labels: [] }, id)))
+      .find((some) => some.length > 0);
+    if (named?.length === 1) seen.add(named[0] as string);
+  }
+  return ids.filter((id) => !seen.has(id));
+}
+
 /** The report of a batch, and these points of it. */
 export async function pointsNamed(project: Project, batch: unknown, ids: unknown): Promise<string[]> {
   const name = checkName(String(batch));

@@ -14,6 +14,7 @@ import {
   reportsOf,
   setScreens,
   startBatch,
+  untested,
   untold,
 } from '@dummy-proof/engine';
 import {
@@ -221,7 +222,11 @@ describe('a batch of corrections', () => {
     expect(await pendingOf(project)).toMatchObject([{ id, question: { points: { ids: ['P-3'], leave } } }]);
     // As long as they have not answered, it is one of the batch.
     expect(await prove(project, place, 'red')).toMatchObject({ reason: 'points-not-tested' });
-    await rule(project, [{ id, answer: leave }]);
+    // Only the answer that takes it out does: the other ones leave it in the batch.
+    await rule(project, [{ id, answer: 'Correct it all the same' }]);
+    expect(await prove(project, place, 'red')).toMatchObject({ reason: 'points-not-tested' });
+    const again = await askAboutPoints(project, batch(), ['P-3'], question, leave);
+    await rule(project, [{ id: again, answer: leave }]);
     expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
     expect((await reportsOf(project))[0]?.points.map(({ isOut }) => isOut)).toEqual([false, false, true]);
   });
@@ -271,5 +276,17 @@ describe('the point that a test names', () => {
       expect(isOfPoint(one, 'P-1'), JSON.stringify(one)).toBe(true);
     for (const one of [test('P-12'), test('works'), test('MAP-1'), test('P-2', 'a/P-3.js')])
       expect(isOfPoint(one, 'P-1'), JSON.stringify(one)).toBe(false);
+  });
+
+  it('is one, for each point: a test that names several of them is the one of none', () => {
+    const test = (name: string, ...labels: string[]) => ({ name, labels, outcome: 'red' as const });
+    const ids = ['P-1', 'P-2', 'P-3'];
+    expect(untested(ids, [test('P-1, P-2 and P-3 at once')])).toEqual(ids);
+    expect(untested(ids, [test('P-1'), test('P-2 and P-3'), test('P-3')])).toEqual(['P-2']);
+    // What it is in can name them all, or the only one.
+    const all = 'Corrections P-1, P-2, P-3';
+    expect(untested(ids, [test('P-1', all), test('slips', all, 'a/P-2.js'), test('works', all)])).toEqual([
+      'P-3',
+    ]);
   });
 });

@@ -17,7 +17,7 @@ import {
 import { changedNames, whyNotWritten } from './changes.ts';
 import { fileOf, readChecklist } from './checklist.ts';
 import { commitOf, notCommitted, saysVersion, startedFrom, versionOf } from './commits.ts';
-import { isOfPoint, pointsOf, toPlan } from './corrections.ts';
+import { pointsOf, toPlan, untested } from './corrections.ts';
 import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
@@ -814,8 +814,8 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes }, co
   const read: Evidence = { ...evidence, ...own, count, report: digest(written), batches };
   if (count.tests === 0 || count.skipped > 0) return { ...read, reason: 'not-seen' };
   const points = (await pointsOf({ root }, batch.id)).map(({ id }) => id);
-  const untested = points.filter((id) => !its.some((test) => isOfPoint(test, id)));
-  if (untested.length > 0) return { ...read, reason: 'points-not-tested', points: untested };
+  const left = untested(points, its);
+  if (left.length > 0) return { ...read, reason: 'points-not-tested', points: left };
   if (points.length > 0) read.points = points;
   // Opened again, its code is there: what the change does not touch is green.
   if (what === 'red') {
