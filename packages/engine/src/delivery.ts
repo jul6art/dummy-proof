@@ -1,0 +1,413 @@
+// The delivery record: what a project shows at its end. It puts together what is there, and nobody writes a word for it.
+import { createHash } from 'node:crypto';
+import { readFile, rm } from 'node:fs/promises';
+import { parse, stringify } from 'yaml';
+import { changedIn } from './amendments.ts';
+import { settle } from './approval.ts';
+import { breakdownOf, recordsOf } from './breakdown.ts';
+import { type BoxTemplate, fileOf, format, type Place } from './checklist.ts';
+import { notCommitted, others } from './commits.ts';
+import { languageNamed } from './conversation.ts';
+import { pageOf } from './delivery-page.ts';
+import { EngineError } from './errors.ts';
+import { alone, inside, read, readLines, readYaml, write, writeImage } from './files.ts';
+import { findingsOf } from './findings.ts';
+import { type BoxSeen, gateOf, log } from './gate.ts';
+import { identityOf } from './identity.ts';
+import type { Count } from './junit.ts';
+import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
+import type { Project } from './project.ts';
+import { type Device, screensOf } from './screens.ts';
+import { looksSecret } from './secrets.ts';
+import { specs } from './sections.ts';
+import { type BatchStatus, readState } from './state.ts';
+import { digestOf, filesAt, git } from './tree.ts';
+import { personFile } from './words.ts';
+import type { Work } from './work.ts';
+import { type Workaround, workaroundsOf } from './workarounds.ts';
+
+export const deliveryFolder = '.dummy-proof/delivery';
+/** The record as a page that opens without a network, and as one file to give. */
+export const deliveryFiles = { page: 'index.html', pdf: 'delivery-record.pdf' } as const;
+/** What it was made with, and the marks of its files. Written last: without it, the record is not whole. */
+const madeFile = `${deliveryFolder}/record.yaml`;
+const history = 'docs/history.md';
+
+type Label = BoxTemplate['label'];
+
+/** What the record says and that no file of the project holds: when it was made, and with what. */
+export interface MadeWith {
+  at: string;
+  /** The version of this product. */
+  product: string;
+  packs: { name: string; version: string }[];
+  /** The person wants what they had said at the kickoff in it. It can be private. */
+  brief: boolean;
+}
+
+export interface Delivery extends MadeWith {
+  language: string;
+  name: string;
+  /** The last one that changed something else than what the engine keeps. */
+  commit?: { id: string; at: string; subject: string };
+  specs: { text?: string; signed: { at: string; label: Label }[] };
+  records: {
+    number: string;
+    title: string;
+    status: string;
+    acceptedAt?: string;
+    batch?: number;
+    replacedBy: string[];
+  }[];
+  changes: {
+    number: string;
+    title: string;
+    at: string;
+    reopened: string[];
+    added: string[];
+    dropped: string[];
+    sections: string[];
+  }[];
+  batches: DeliveredBatch[];
+  /** What the person kept at the mockups, in each theme. */
+  visuals: (Picture & { element: string; title: string; theme: Theme })[];
+  waivers: { at: string; place: Place; label?: Label; what: string; reason: string }[];
+  workarounds: Workaround[];
+  history?: string;
+}
+
+/** An image of the project, and its name in the folder of the record. */
+export interface Picture {
+  from: string;
+  to: string;
+}
+
+export interface DeliveredBatch {
+  id: string;
+  title: string;
+  record: string;
+  status: BatchStatus;
+  finishedAt?: string;
+  commit?: string;
+  work?: Work;
+  /** Its acceptance tests, then the whole suite, as its gate counted them. */
+  acceptance?: Count;
+  suite?: Count;
+  findings: {
+    rule: { from: string; words: string };
+    /** A file and its line, or a command. What a command printed stays out. */
+    seen: string;
+    expected: string;
+    corrected?: string;
+    decided?: string;
+  }[];
+  screens: (Picture & { name: string; device: Device; theme?: Theme })[];
+}
+
+const isUnknown = (error: unknown): undefined => {
+  if (!(error instanceof EngineError) || error.code !== 'unknown') throw error;
+};
+
+/** The boxes of a gate, as it is or as it was. None when it has no checklist. */
+const boxesOf = async (project: Project, place: Place): Promise<BoxSeen[]> =>
+  (await gateOf(project, place).catch(isUnknown))?.boxes ?? [];
+
+/** The commit that the record is about. What the engine writes afterwards moves nothing of the product. */
+async function commitOf(root: string): Promise<Delivery['commit']> {
+  const given = ['-c', 'log.showSignature=false', 'log', '-1', '--format=%H%x00%cI%x00%s', ...others];
+  const [id = '', at = '', subject = ''] = (await git(root, ...given))?.trim().split('\0') ?? [];
+  return id ? { id, at: new Date(at).toISOString(), subject } : undefined;
+}
+
+async function batchesOf(project: Project, titles: Map<string, string>): Promise<DeliveredBatch[]> {
+  const { root } = project;
+  const all: DeliveredBatch[] = [];
+  for (const { id, record, status } of await breakdownOf(project)) {
+    const [boxes, plan] = [
+      await boxesOf(project, { batch: id }),
+      Object(parse((await read(root, fileOf({ batch: id }))) ?? '')) as Record<string, unknown>,
+    ];
+    const seen = (is: (expects: BoxSeen['expects']) => boolean) =>
+      boxes.find((one) => one.status === 'ticked' && is(one.expects))?.last;
+    const acceptance = seen((one) => one.type === 'acceptance' && one.holds === 'green')?.count;
+    const suite = seen(({ type }) => type === 'tests')?.count;
+    const commit = seen(({ type }) => type === 'commit')?.commit;
+    const { findings } = boxes.length > 0 ? await findingsOf(project, id) : { findings: [] };
+    const said = await screensOf(project, id);
+    all.push({
+      id,
+      title: titles.get(record) ?? id,
+      record,
+      status,
+      ...(typeof plan.finished === 'string' ? { finishedAt: plan.finished } : {}),
+      ...(commit ? { commit } : {}),
+      ...(plan.work === 'sub-agents' || plan.work === 'in-series' ? { work: plan.work } : {}),
+      ...(acceptance ? { acceptance } : {}),
+      ...(suite ? { suite } : {}),
+      findings: findings.map(({ rule, proof, expected, turns }) => {
+        const corrected = turns.findLast(({ by }) => by === 'developer')?.said;
+        const decided = turns.findLast(({ by }) => by === 'person')?.said;
+        return {
+          rule,
+          seen: 'file' in proof ? `${proof.file}:${proof.line}` : proof.command,
+          expected,
+          ...(corrected ? { corrected } : {}),
+          ...(decided ? { decided } : {}),
+        };
+      }),
+      screens: (said?.taken?.images ?? []).map(({ path, screen, device, theme }) => ({
+        from: path,
+        to: `images/screens/${id}/${path.slice(path.lastIndexOf('/') + 1)}`,
+        name: said?.screens.find((one) => one.id === screen)?.name ?? screen,
+        device,
+        ...(theme ? { theme } : {}),
+      })),
+    });
+  }
+  return all;
+}
+
+/** All that the record says. The same project gives the same one. */
+export async function deliveryOf(project: Project, made: MadeWith): Promise<Delivery> {
+  const { root } = project;
+  const [{ values }, records, lines, mockups] = await Promise.all([
+    identityOf(project),
+    recordsOf(project),
+    readLines(root, personFile),
+    mockupsOf(project),
+  ]);
+  const { stage } = await readState(project);
+  const gates = new Map<number, BoxSeen[]>();
+  // Its own gate says nothing of the project, and would change what it is about.
+  for (let i = 0; i < Math.min(stage, 5); i++) gates.set(i, await boxesOf(project, { stage: i }));
+  const batches = await batchesOf(project, new Map(records.map(({ path, title }) => [path, title])));
+  const signed = [...gates.values()].flat().flatMap(({ label, expects, status, last }) => {
+    const isOfSpecs = expects.type === 'signature' && (expects.of ?? []).includes(specs);
+    return isOfSpecs && status === 'ticked' && last ? [{ at: last.at, label }] : [];
+  });
+  const acceptedAt = new Map(
+    lines.flatMap(({ act, at, records: its }) =>
+      act === 'accept' ? Object.keys(Object(its)).map((path): [string, string] => [path, String(at)]) : [],
+    ),
+  );
+  const labels = async (place: Place, box: string): Promise<Label | undefined> => {
+    const boxes = 'stage' in place ? gates.get(place.stage) : await boxesOf(project, place);
+    return boxes?.find(({ id }) => id === box)?.label;
+  };
+  const waivers: Delivery['waivers'] = [];
+  for (const { act, at, place, box, file, reason } of lines) {
+    if (act !== 'waive') continue;
+    const { stage: its, batch } = Object(place) as { stage?: number; batch?: string };
+    // To let the record itself go says nothing of the product.
+    if (its !== undefined && its > 4) continue;
+    const where: Place = batch === undefined ? { stage: Number(its) } : { batch };
+    const label = typeof box === 'string' ? await labels(where, box).catch(() => undefined) : undefined;
+    const about = { at: String(at), place: where, what: String(box ?? file), reason: String(reason) };
+    waivers.push(label === undefined ? about : { ...about, label });
+  }
+  const titleOf = (path: string) => records.find((one) => one.path === path);
+  const [text, commit, told] = [await read(root, specs), await commitOf(root), await read(root, history)];
+  const all = imagesOf(mockups);
+  const isThere = new Set(
+    await filesAt(
+      root,
+      all.map(({ path }) => path),
+    ).catch(() => []),
+  );
+  return {
+    ...made,
+    language: languageNamed(values.documentsLanguage)?.language ?? 'en',
+    name: String(values.name ?? root.split(/[\\/]/).at(-1)),
+    ...(commit ? { commit } : {}),
+    specs: { ...(text === undefined ? {} : { text }), signed },
+    records: records.map(({ path, number, title, status, batch, replacedBy = [] }) => {
+      const at = acceptedAt.get(path);
+      return {
+        number,
+        title,
+        status,
+        ...(at ? { acceptedAt: at } : {}),
+        ...(batch ? { batch: batches.findIndex(({ id }) => id === batch) + 1 } : {}),
+        replacedBy: replacedBy.map((one) => titleOf(one)?.number ?? one),
+      };
+    }),
+    changes: (await changedIn(root)).map(
+      ({ record, number, at, reopened, added, dropped, specs: sections }) => ({
+        number,
+        title: titleOf(record)?.title ?? record,
+        at,
+        reopened,
+        added,
+        dropped,
+        sections,
+      }),
+    ),
+    batches,
+    visuals: all
+      .filter(({ path }) => isThere.has(path))
+      .map(({ proposal, theme, path }) => ({
+        element: mockups.elements.find(({ id }) => id === proposal.element)?.name ?? proposal.element,
+        title: proposal.title,
+        theme,
+        from: path,
+        to: `images/visuals/${path.slice(path.lastIndexOf('/') + 1)}`,
+      })),
+    waivers,
+    workarounds: await workaroundsOf(project),
+    ...(made.brief && told !== undefined ? { history: told } : {}),
+  };
+}
+
+/** The parts of the record, as its tiles name them. */
+export type Part = 'specs' | 'decisions' | 'batches' | 'screens' | 'visuals' | 'open' | 'brief';
+
+export interface Leak {
+  part: Part;
+  about: string;
+}
+
+/** Where something looks like a key, in what goes out of this computer. It is named, and never shown. */
+export function secretIn(delivery: Delivery): Leak | undefined {
+  const {
+    specs: its,
+    records,
+    changes,
+    batches,
+    visuals,
+    waivers,
+    workarounds,
+    history: told,
+    commit,
+  } = delivery;
+  const lines = (part: Part, path: string, text = ''): [Part, string, string][] =>
+    text.split('\n').map((line, i) => [part, `${path}:${i + 1}`, line]);
+  const texts: [Part, string, string][] = [
+    ['specs', 'project.yaml', delivery.name],
+    ['batches', commit?.id.slice(0, 7) ?? '', commit?.subject ?? ''],
+    ...lines('specs', specs, its.text),
+    ...records.map(({ number, title }): [Part, string, string] => ['decisions', `ADR ${number}`, title]),
+    ...changes.map(({ number, ...one }): [Part, string, string] => [
+      'decisions',
+      `ADR ${number}`,
+      JSON.stringify(one),
+    ]),
+    ...batches.flatMap(({ id, title, findings, screens }) => [
+      ['batches', id, title] as [Part, string, string],
+      ...findings.flatMap((one, i) =>
+        Object.values({ ...one, rule: one.rule.words, from: one.rule.from }).map(
+          (text): [Part, string, string] => ['batches', `${id}, ${i + 1}`, text],
+        ),
+      ),
+      ...screens.map(({ name }): [Part, string, string] => ['screens', id, name]),
+    ]),
+    ...visuals.map(({ element, title }): [Part, string, string] => ['visuals', element, title]),
+    ...waivers.flatMap(({ what, reason }): [Part, string, string][] => [
+      ['open', what.slice(0, 80), reason],
+      ['open', '', what],
+    ]),
+    ...workarounds.flatMap(({ id, files, ...one }) =>
+      [...files, ...Object.values(one)].map((text): [Part, string, string] => ['open', id, String(text)]),
+    ),
+    ...lines('brief', history, told),
+  ];
+  const found = texts.find(([, , text]) => looksSecret(text));
+  return found && { part: found[0], about: found[1] };
+}
+
+const digest = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex');
+const picturesOf = ({ batches, visuals }: Delivery): Picture[] => [
+  ...batches.flatMap(({ screens }) => screens),
+  ...visuals,
+];
+
+/** A record that is made: what it was made with, the commit it is about, and the marks of its files. */
+export interface Made extends MadeWith {
+  commit?: string;
+  files: Record<string, string>;
+}
+
+/** The record as it was made last, or nothing when it is not whole. */
+export async function madeOf({ root }: Pick<Project, 'root'>): Promise<Made | undefined> {
+  const said = (await readYaml(root, madeFile)) as Partial<Made> | undefined;
+  if (!said || typeof said.at !== 'string' || typeof said.product !== 'string') return undefined;
+  const { at, product, packs, brief, commit, files } = said;
+  const isGood =
+    Array.isArray(packs) &&
+    packs.every((one) => typeof Object(one).name === 'string' && typeof Object(one).version === 'string');
+  if (!isGood || typeof files !== 'object' || files === null) return undefined;
+  return { at, product, packs, brief: brief === true, files, ...(commit ? { commit: String(commit) } : {}) };
+}
+
+/** Why the record is not the one of the project as it is now, or the one that it is. */
+export type Delivered =
+  | { made: Made }
+  | { reason: 'no-delivery' | 'delivery-changed' | 'delivery-old' }
+  | { reason: 'not-committed'; files: string[] };
+
+/** Makes it again, without writing it: the same project gives the same page, and any other one says that it is old. */
+export async function deliveredIn(project: Project): Promise<Delivered> {
+  const { root } = project;
+  const made = await madeOf(project);
+  if (!made) return { reason: 'no-delivery' };
+  for (const [name, print] of Object.entries(made.files)) {
+    const now = await digestOf(await inside(root, `${deliveryFolder}/${name}`)).catch(() => undefined);
+    if (now !== print) return { reason: 'delivery-changed' };
+  }
+  const left = (await notCommitted(root)) ?? [];
+  if (left.length > 0) return { reason: 'not-committed', files: left.slice(0, 5) };
+  const { commit: _, files, ...by } = made;
+  const now = await deliveryOf(project, by).catch((error: unknown) => {
+    if (!(error instanceof EngineError)) throw error;
+  });
+  if (!now || digest(pageOf(now)) !== files[deliveryFiles.page]) return { reason: 'delivery-old' };
+  for (const { from, to } of picturesOf(now)) {
+    const print = await digestOf(await inside(root, from)).catch(() => undefined);
+    if (print !== files[to]) return { reason: 'delivery-old' };
+  }
+  return { made };
+}
+
+/**
+ * Makes the record, for the person who asked for it: a page and its images, then the same thing in one file, that `print`
+ * makes from the page. Nothing is written when something in it looks like a key: where it is comes back.
+ */
+export async function makeDelivery(
+  project: Project,
+  by: Omit<MadeWith, 'at'>,
+  print: (page: string) => Promise<Uint8Array>,
+): Promise<Leak | undefined> {
+  const { root } = project;
+  if ((await readState(project)).stage !== 5)
+    throw new EngineError('not-at-work', 'The delivery record is made at the stage 5');
+  const left = (await notCommitted(root)) ?? [];
+  // It is about a commit, and this is in none.
+  if (left.length > 0)
+    throw new EngineError('not-committed', `Not in any commit: ${left.slice(0, 5).join(', ')}`);
+  const made: MadeWith = { ...by, at: new Date().toISOString() };
+  const delivery = await deliveryOf(project, made);
+  const leak = secretIn(delivery);
+  if (leak) return leak;
+  const page = pageOf(delivery);
+  const files: Record<string, string> = { [deliveryFiles.page]: digest(page) };
+  await alone(root, async () => {
+    // All of it is of the engine. Without its last file, it is not whole.
+    await rm(await inside(root, deliveryFolder), { recursive: true, force: true });
+    for (const { from, to } of picturesOf(delivery)) {
+      const image = await readFile(await inside(root, from));
+      await writeImage(root, `${deliveryFolder}/${to}`, image);
+      files[to] = digest(image);
+    }
+    await write(root, `${deliveryFolder}/${deliveryFiles.page}`, page, longestPage);
+  });
+  const pdf = await print(await inside(root, `${deliveryFolder}/${deliveryFiles.page}`));
+  await alone(root, async () => {
+    await writeImage(root, `${deliveryFolder}/${deliveryFiles.pdf}`, pdf);
+    files[deliveryFiles.pdf] = digest(pdf);
+    const about = { ...made, ...(delivery.commit ? { commit: delivery.commit.id } : {}), files };
+    await write(root, madeFile, stringify(about, format));
+    await log(project, 'delivered', { brief: made.brief });
+  });
+  await settle(project, { stage: 5 });
+  return undefined;
+}
+const longestPage = 32 * 1024 * 1024;

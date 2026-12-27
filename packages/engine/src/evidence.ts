@@ -17,6 +17,7 @@ import {
 import { changedNames, whyNotWritten } from './changes.ts';
 import { fileOf } from './checklist.ts';
 import { commitOf } from './commits.ts';
+import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink, read } from './files.ts';
@@ -117,6 +118,12 @@ const reasons = [
   'not-committed',
   /** The commit of the batch is on this computer only, and the identity sheet says that each batch is pushed. */
   'not-pushed',
+  /** The person makes the delivery record, from the app. */
+  'no-delivery',
+  /** Something was changed in it since. */
+  'delivery-changed',
+  /** The project is not the one that it is about any more. */
+  'delivery-old',
   /** These batches are not done. */
   'batches-left',
   /** The person has not accepted these decision records as they are. */
@@ -802,6 +809,16 @@ const license: Read<'license'> = async (root) => {
   return 'file' in found ? { files: [found.file] } : found;
 };
 
+const delivery: Read<'delivery'> = async (root) => {
+  const found = await deliveredIn({ root, documents: 'repository' });
+  if ('reason' in found) return found;
+  const { commit } = found.made;
+  return {
+    files: Object.values(deliveryFiles).map((name) => `${deliveryFolder}/${name}`),
+    ...(commit ? { commit } : {}),
+  };
+};
+
 const readers = {
   tests,
   command,
@@ -819,6 +836,7 @@ const readers = {
   screens,
   workarounds,
   commit,
+  delivery,
   questions,
   kit,
   license,
@@ -878,6 +896,7 @@ async function hasChanged(
     const now = await workarounds(root, expected, { batch } as Context);
     return 'reason' in now || !isDeepStrictEqual(now.workarounds, left);
   }
+  if (expected.type === 'delivery') return 'reason' in (await deliveredIn({ root, documents: 'repository' }));
   if (expected.type === 'commit') {
     const [batch = ''] = batches;
     return 'reason' in (await commitOf(root, batch));

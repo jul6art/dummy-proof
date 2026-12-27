@@ -1,4 +1,10 @@
-import { drawn } from './written';
+/** Every sign that a terminal would obey, drawn: what a program printed is read here, and does nothing. */
+export const drawn = (text: string): string =>
+  text
+    .replace(/\r\n/g, '\n')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is looked for.
+    .replace(/[\0-\x08\x0b-\x1f]/g, (char) => String.fromCodePoint(0x2400 + char.charCodeAt(0)))
+    .replace(/[\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '\ufffd');
 
 /** A run of text in a line. Nothing here is a tag, an image or an address to follow: what a document holds is read. */
 export type Inline =

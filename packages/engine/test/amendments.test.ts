@@ -27,6 +27,7 @@ import {
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
+  deliveryOf,
   fillIdentity,
   goOn,
   returnsOf,
@@ -308,6 +309,11 @@ describe('a change of decision', () => {
     });
     expect(await changedIn(project.root)).toMatchObject([
       { record: change, replaced: [recordOf('slots')], reopened: ['slots'], added: [], dropped: [] },
+    ]);
+    // The delivery record lists it, with the day it was decided.
+    const about = { at: '2026-01-10T09:00:00.000Z', product: '1.0.0', packs: [], brief: false };
+    expect((await deliveryOf(project, about)).changes).toMatchObject([
+      { at: expect.stringMatching(/^20\d\d-/), title: 'A day has a time zone', reopened: ['slots'] },
     ]);
     // The records are the doing of the person, and nobody changes them any more.
     expect(gate.strays).toEqual([]);

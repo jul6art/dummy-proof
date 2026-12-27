@@ -33,6 +33,19 @@ export {
   readImage,
 } from './choice.ts';
 export { goOn, isToGoOn, returnsOf, returnTo, runBatches, stopAfter, type Went } from './course.ts';
+export {
+  type Delivery,
+  deliveredIn,
+  deliveryFiles,
+  deliveryFolder,
+  deliveryOf,
+  type Leak,
+  type MadeWith,
+  madeOf,
+  makeDelivery,
+  type Part,
+  secretIn,
+} from './delivery.ts';
 export { valueFrom } from './identity.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
 export {

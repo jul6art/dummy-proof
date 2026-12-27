@@ -1151,6 +1151,63 @@ button.project {
   }
 }
 
+.delivery {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.delivery-acts,
+.delivery .delivery-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.delivery .delivery-made {
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.delivery-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.delivery-tiles > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.delivery-tiles h3 {
+  grid-column: 1 / -1;
+}
+
+.delivery-tiles p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.delivery-brief {
+  display: flex;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.delivery-brief .hint {
+  display: block;
+}
+
 .workarounds {
   display: flex;
   flex: 1;

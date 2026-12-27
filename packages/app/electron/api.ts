@@ -30,7 +30,7 @@ import type {
   Work,
   Workaround,
 } from '@dummy-proof/engine';
-import type { Choice, Device, Failure } from '@dummy-proof/engine/person';
+import type { Choice, Device, Failure, Leak, Part } from '@dummy-proof/engine/person';
 
 export type {
   BoxSeen,
@@ -43,6 +43,7 @@ export type {
   Kit,
   KitFile,
   Look,
+  Part,
   Place,
   Progress,
   Question,
@@ -118,6 +119,8 @@ export interface Asked {
   toAccept: number;
   /** How many changes of decision wait for them. */
   toChange: number;
+  /** The delivery record: to make, or to read and sign. */
+  toDeliver?: 'make' | 'sign';
   /** The images of the screens of a batch that wait for their eyes. */
   toSee?: { batch: string; images: number };
   /** No batch is at work, and some are left: they start the next ones. */
@@ -205,6 +208,33 @@ export interface ToSign extends ToRead {
   /** Among its files, the ones that are images, by their paths. */
   images: Record<string, ImageAddress>;
 }
+
+/** The delivery record: what goes in it, whether it is made, and what the person can do now. */
+export interface DeliverySeen {
+  /** When the specs were signed last. */
+  signed?: string;
+  records: number;
+  changes: number;
+  batches: { done: number; count: number };
+  screens: number;
+  visuals: number;
+  waivers: number;
+  workarounds: number;
+  /** Whether something was said at the kickoff, that can go in it. */
+  hasBrief: boolean;
+  /** `old`: the project moved since. `changed`: somebody wrote in it. */
+  state: 'none' | 'ready' | 'old' | 'changed';
+  /** Whether its stage is the one at work. Behind, it is only read. */
+  isAtWork: boolean;
+  /** What is in no commit: the record is about one. */
+  left: string[];
+  made?: { at: string; brief: boolean; commit?: string };
+  /** The box that their signature ticks, with the mark of the files as they are. */
+  sign?: { place: Place; box: string; print: string; signed?: string };
+}
+
+/** What became of the record: made, refused, or stopped by what looks like a key, whose place is said. */
+export type Delivering = Outcome | Leak;
 
 /** What the picker of the system takes: no system but macOS has one for both. */
 export type Picked = 'folder' | 'file';
@@ -344,6 +374,13 @@ export interface Bridge {
   /** The files a box asks the person to sign, as they are now. Nothing without a project there. */
   toSign(path: string, place: Place, box: string): Promise<ToSign | undefined>;
   /** The proposals of the agent. Nothing without a project there. */
+  delivery(path: string): Promise<DeliverySeen | undefined>;
+  /** `brief`: with what the person had said at the kickoff. */
+  makeDelivery(path: string, brief: boolean): Promise<Delivering>;
+  /** Opens the page of the record in a window of its own, at one of its parts. */
+  showDelivery(path: string, part?: Part): Promise<void>;
+  /** Shows the file to give in the folders of the system. */
+  revealDelivery(path: string): Promise<void>;
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;

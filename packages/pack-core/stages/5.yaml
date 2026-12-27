@@ -3,7 +3,7 @@ boxes:
     label:
       en: The delivery record is made
       fr: Le dossier de livraison est généré
-    expects: { type: file, path: .dummy-proof/delivery/index.html }
+    expects: { type: delivery }
   - id: delivery-read
     label:
       en: You read the delivery record

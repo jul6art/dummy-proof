@@ -5,6 +5,7 @@ import { amendmentsOf, boxForSpecs, type Changed, specsOpen } from './amendments
 import { recordsOf } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { samePlace } from './checklist.ts';
+import { deliveryFolder } from './delivery.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
@@ -57,6 +58,8 @@ export type Pending =
   | { records: { place: Place; box: string; count: number; early?: true } }
   /** How many images of the screens of the batch wait for their eyes. */
   | { screens: { place: Place; box: string; images: number } }
+  /** The delivery record to make, or to read and sign once it is made. */
+  | { delivery: { place: Place; box: string; isMade: boolean } }
   /** A change of decision to read and accept, by its record. */
   | { change: { path: string; number: string; title: string } };
 
@@ -157,6 +160,11 @@ export const stillThere = (strays: Map<string, string>, { files }: FilesToWaive)
     (one): one is [string, string] => typeof one[1] === 'string' && strays.get(one[0]) === one[1],
   );
 
+/** The app makes the delivery record, and the person reads it: the agent has no part in it. */
+export const isOfRecord = (expects: Expected): boolean =>
+  expects.type === 'delivery' ||
+  (expects.type === 'signature' && !!expects.of?.every((path) => isUnder(path, deliveryFolder)));
+
 /** Only their word fills it, once the rest of the gate is there. */
 const isTheirs = (expects: Expected): boolean =>
   expects.type === 'signature' || (expects.type === 'breakdown' && expects.holds === 'accepted');
@@ -212,7 +220,14 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
       const count = (await recordsOf(project)).filter(({ status }) => status === 'proposed').length;
       if (count > 0) toSign.push({ records: { place, box, count, ...early } });
     }
+    if (expects.type === 'delivery') toSign.push({ delivery: { place, box, isMade: false } });
     if (expects.type !== 'signature') continue;
+    if (isOfRecord(expects)) {
+      // As long as it is to make, or to make again, there is nothing to sign.
+      if (!empty.some(({ expects }) => expects.type === 'delivery'))
+        toSign.push({ delivery: { place, box, isMade: true } });
+      continue;
+    }
     // The specs that a change of decision has to change are signed once they say it.
     if (isUnwritten(box)) continue;
     const files = await Promise.all(

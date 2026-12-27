@@ -40,7 +40,7 @@ const waiver = {
 @Component({
   imports: [QuestionsPage, WaitingBanner],
   template: `
-    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" />
+    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" (openDelivery)="delivering = delivering + 1" />
     @if (requests.asked().waiting.length > 0) {
       <dp-questions-page path="/work/clinic" />
     }
@@ -52,6 +52,7 @@ class Host {
   choosing = 0;
   reading = 0;
   looking = 0;
+  delivering = 0;
   readonly requests = inject(Requests);
 }
 
@@ -467,6 +468,20 @@ describe('the line of what waits', () => {
     expect(banner?.textContent).toContain('Waiting for you: your eyes on 4 screenshots of the batch slots');
     await press('See the screens', banner);
     expect(fixture.componentInstance.looking).toBe(1);
+    // The record is made, then read and signed, on the same page: its signature is not one more document.
+    for (const [toDeliver, text] of [
+      ['make', 'the delivery record to make'],
+      ['sign', 'the delivery record to read and sign'],
+    ] as const) {
+      bridge.asked.mockImplementation(async () => ({
+        ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 },
+        toDeliver,
+      }));
+      await set([]);
+      expect(banner?.textContent).toContain(`Waiting for you: ${text}`);
+      await press('Open the delivery record', banner);
+    }
+    expect(fixture.componentInstance.delivering).toBe(2);
     await waits([], []);
     expect(banner?.hidden).toBe(true);
   });

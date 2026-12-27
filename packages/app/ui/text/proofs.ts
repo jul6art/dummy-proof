@@ -107,6 +107,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.workarounds');
     case 'commit':
       return t.text('expects.commit');
+    case 'delivery':
+      return t.text('expects.delivery');
     case 'questions':
       return t.text('expects.questions');
     case 'kit':
@@ -194,6 +196,10 @@ function provenText(proof: Proof, t: Translator): string {
         : t.text('proof.screens', { count: screens.length });
     case 'commit':
       return t.text('proof.commit', { commit: commit.slice(0, 7) });
+    case 'delivery':
+      return commit
+        ? t.text('proof.delivery', { commit: commit.slice(0, 7) })
+        : t.text('proof.delivery.alone');
     case 'questions':
       return t.text('proof.questions');
     case 'kit':
@@ -232,6 +238,9 @@ const plain = {
   'no-screens': 'reason.no-screens',
   'not-taken': 'reason.not-taken',
   'not-pushed': 'reason.not-pushed',
+  'no-delivery': 'reason.no-delivery',
+  'delivery-changed': 'reason.delivery-changed',
+  'delivery-old': 'reason.delivery-old',
 } as const satisfies Partial<Record<Reason, PlainKey>>;
 const ofFiles = {
   'no-file': 'reason.no-file',
@@ -387,6 +396,9 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
     'not-chosen',
     'not-accepted',
     'not-seen-yet',
+    'no-delivery',
+    'delivery-changed',
+    'delivery-old',
   ];
   // Nothing failed: it is on its way.
   const early: (Reason | undefined)[] = ['no-commit', 'no-screens', 'not-taken', 'to-redo', 'batches-left'];

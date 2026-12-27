@@ -379,6 +379,9 @@ describe('the line under a box', () => {
       'not-committed': true,
       'not-pushed': true,
       'batches-left': true,
+      'no-delivery': true,
+      'delivery-changed': true,
+      'delivery-old': true,
     };
     for (const language of ['en', 'fr'] as const) {
       const t = await translator(language);

@@ -18,7 +18,7 @@ import { personFile } from './words.ts';
 const kickoff: Place = { stage: 0 };
 
 /** What the engine reads by itself, without a program nor the word of anybody. */
-const readAlone = ['file', 'identity', 'license', 'rulings', 'mockups', 'brand', 'breakdown'];
+const readAlone = ['file', 'identity', 'license', 'rulings', 'mockups', 'brand', 'breakdown', 'delivery'];
 
 /** Ticks the boxes that can be, now that the person has done their part. The others stay as they were. */
 export async function settle(project: Project, place: Place = kickoff): Promise<void> {

@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
-import { blocksOf } from '../text/markdown';
+import { blocksOf } from '@dummy-proof/engine/markdown';
 
 /** A document in Markdown, to read. Nothing in it is followed, loaded or run. */
 @Component({

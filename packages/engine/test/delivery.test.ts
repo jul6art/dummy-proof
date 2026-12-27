@@ -1,0 +1,520 @@
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import {
+  advance,
+  ask,
+  type BoxTemplate,
+  confirmFinding,
+  endReview,
+  gateOf,
+  lookOf,
+  mockupsOf,
+  noteStrays,
+  noteTold,
+  openFinding,
+  type Project,
+  pendingOf,
+  proposeMockup,
+  prove,
+  recordsOf,
+  refusalToStop,
+  resolveFinding,
+  setBreakdown,
+  setScreens,
+  setWorkarounds,
+  startBatch,
+  startReview,
+  toSign,
+  untold,
+} from '@dummy-proof/engine';
+import {
+  acceptRecords,
+  chooseMockups,
+  type Delivery,
+  deliveryOf,
+  fillIdentity,
+  goOn,
+  keepImages,
+  lookAt,
+  makeDelivery,
+  printOfShots,
+  rule,
+  secretIn,
+  signBox,
+  sign as signStage,
+  takeScreens,
+  waive,
+} from '@dummy-proof/engine/person';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { box, folder as emptyFolder, put, text } from './helpers/project.ts';
+import { agreeTo, git, node, repository, tests } from './helpers/repository.ts';
+
+const folder = '.dummy-proof/delivery';
+const place = { stage: 5 };
+const base = 'docs/adr/0001-base.md';
+const made = { product: '1.2.3', packs: [{ name: 'core', version: '1.0.0' }], brief: false };
+const image = Buffer.from('an image');
+
+const batch: BoxTemplate[] = [
+  box('green', { type: 'acceptance', holds: 'green' }),
+  box('suite', tests([12, 0, 0, 2])),
+  box('quality', { type: 'review' }),
+  box('screens', { type: 'screens' }),
+  box('commit', { type: 'commit' }),
+  box('license', { type: 'file', path: 'LICENSE' }),
+];
+/** Three tests of the batch, that name their file. */
+const runner = `
+import { writeFileSync } from 'node:fs';
+const one = '<testcase name="works" classname="tests/acceptance/base/works.js"/>';
+writeFileSync('report.xml', '<testsuite name="all">' + one.repeat(3) + '</testsuite>');
+`;
+const stages: Record<number, BoxTemplate[]> = {
+  1: [box('specs-signed', { type: 'signature', of: ['docs/specs.md'] })],
+  4: [box('batches', { type: 'breakdown', holds: 'done' })],
+  5: [box('made', { type: 'delivery' }), box('read', { type: 'signature', of: [folder] })],
+};
+const specs = `# Clinic
+
+## Booking
+
+One person, one slot. <script>alert(1)</script>
+
+| Day | Hours |
+|---|---|
+| Monday | 8 to 18 |
+
+See [the rules](https://example.org/rules).
+`;
+
+async function write(project: Project, path: string, words: string): Promise<void> {
+  await mkdir(dirname(join(project.root, path)), { recursive: true });
+  await writeFile(join(project.root, path), words);
+}
+const commit = (project: Project, words: string) => {
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', words);
+};
+const listed = ({ id, label, expects }: BoxTemplate) =>
+  `  - id: ${id}\n    label: ${JSON.stringify(label)}\n    expects: ${JSON.stringify(expects)}\n    status: empty\n`;
+
+/** Goes to a stage, with its boxes. The gates before it have their own tests. */
+async function at(project: Project, stage: number): Promise<void> {
+  const [head = ''] = (await text(project, 'stages/0.yaml'))
+    .replace('stage: 0', `stage: ${stage}`)
+    .split('boxes:');
+  const boxes = stages[stage] ?? [box('ready')];
+  await put(project, `stages/${stage}.yaml`, `${head}boxes:\n${boxes.map(listed).join('')}`);
+  const state = await text(project, 'state.json');
+  await put(project, 'state.json', state.replace(/"stage": \d/, `"stage": ${stage}`));
+}
+
+const sign = async (project: Project, where: { stage: number }, id: string) =>
+  signBox(project, where, id, (await toSign(project, where, id)) ?? '');
+
+/** A project whose only batch is done, with one of each thing that its record tells. */
+async function madeAt(more: object = {}): Promise<Project> {
+  const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+  await write(project, 'docs/history.md', '# The brief\n\nAn agenda for my clinic, said in private.\n');
+  await write(project, 'docs/specs.md', specs);
+  const acceptance = [node, 'accept.mjs'];
+  await write(project, 'accept.mjs', runner);
+  await fillIdentity(project, {
+    name: 'Clinic <b>',
+    themes: ['light'],
+    acceptance: 'tests/acceptance/{batch}/',
+    localAddress: ['http://localhost:3000'],
+    testCommand: acceptance,
+    testReport: 'report.xml',
+    ...more,
+  });
+  const [suite] = batch.flatMap(({ expects }) =>
+    expects.type === 'tests' && expects.command ? [expects.command] : [],
+  );
+  const agreed = await agreeTo(project, acceptance, suite ?? []);
+  await at(agreed, 1);
+  await sign(agreed, { stage: 1 }, 'specs-signed');
+
+  await at(agreed, 2);
+  const about = {
+    text: 'What is drawn?',
+    options: ['home page', 'logo'],
+    recommended: 'home page',
+    why: 'It is first',
+  };
+  const [id = ''] = await ask(agreed, [{ ...about, about: 'mockups' }]);
+  await rule(agreed, [{ id, answer: 'home page' }]);
+  const drawing = { element: 'home-page', width: 390, height: 844 };
+  for (const title of ['Two columns', 'The calendar first', 'One long list'])
+    await proposeMockup(agreed, {
+      ...drawing,
+      title,
+      drawings: [{ theme: 'light', text: `<!doctype html><title>${title}</title><p>${title}</p>` }],
+    });
+  const kept = (await mockupsOf(agreed)).elements[0]?.proposals.slice(1, 2) ?? [];
+  await chooseMockups(agreed, [{ element: 'home-page', kept: kept.map(({ id, print }) => ({ id, print })) }]);
+  await keepImages(agreed, async () => image);
+
+  await at(agreed, 3);
+  await write(
+    agreed,
+    base,
+    '# The slots & the days\n\n- **Status**: Proposed\n\n## Decision\n\nA slot is an hour.\n',
+  );
+  await write(agreed, 'tests/acceptance/base/works.js', '//\n');
+  await setBreakdown(agreed, [{ id: 'base', record: base, needs: [], isFoundation: true }]);
+  await acceptRecords(
+    agreed,
+    Object.fromEntries((await recordsOf(agreed)).map(({ path, print }) => [path, print])),
+  );
+
+  await at(agreed, 4);
+  commit(agreed, 'The breakdown');
+  await noteStrays(agreed);
+  await startBatch(agreed, 'base', batch);
+  await write(agreed, 'src/base.js', 'export const slot = 1;\n');
+  const its = { batch: 'base' };
+  for (const one of ['green', 'suite']) expect((await prove(agreed, its, one)).reason).toBeUndefined();
+  await setScreens(agreed, [{ name: 'Home page', address: 'http://localhost:3000/', steps: [] }]);
+  await setWorkarounds(agreed, []);
+  await reviewed(agreed);
+  let count = 0;
+  await takeScreens(agreed, async () => ({
+    image: Buffer.from(`screen ${++count}`),
+    height: 900,
+    blocked: [],
+  }));
+  const look = await lookOf(agreed, 'base');
+  if (!('taken' in look)) throw new Error('No screen was taken');
+  await lookAt(agreed, printOfShots(look.taken.images, look.dropped), []);
+  await waive(agreed, its, 'license', 'It is for one client, who has their own');
+  commit(agreed, 'feat: the batch base');
+  expect((await prove(agreed, its, 'commit')).reason).toBeUndefined();
+  expect(await goOn(agreed, async () => batch)).toMatchObject({ finished: 'base' });
+  expect(await prove(agreed, { stage: 4 }, 'batches')).toMatchObject({ passed: true });
+  await signStage(agreed, (await gateOf(agreed, { stage: 4 })).print);
+  await advance(agreed, stages[5] ?? []);
+  return agreed;
+}
+
+/** The same one for each test, and a copy of it is theirs. */
+let first: Promise<Project> | undefined;
+let model = '';
+beforeAll(async () => {
+  model = await realpath(await mkdtemp(join(tmpdir(), 'engine-')));
+});
+afterAll(() => rm(model, { recursive: true, force: true }));
+async function delivered(): Promise<Project> {
+  first ??= madeAt().then(async ({ root, documents }) => {
+    await cp(root, model, { recursive: true });
+    return { root: model, documents };
+  });
+  const project = await first;
+  const root = await emptyFolder();
+  await cp(project.root, root, { recursive: true });
+  return { ...project, root };
+}
+
+/** A review that found something, that was corrected. */
+async function reviewed(project: Project): Promise<void> {
+  await startReview(project);
+  await openFinding(project, {
+    rule: { from: base, words: 'A slot is an hour.' },
+    proof: { file: 'src/base.js', line: 1 },
+    expected: 'A slot lasts an hour.',
+  });
+  await endReview(project);
+  await write(project, 'src/base.js', 'export const slot = 60;\n');
+  await resolveFinding(project, {
+    finding: 'F-1',
+    change: 'A slot counts its minutes',
+    proof: 'src/base.js:1',
+  });
+  expect(await prove(project, { batch: 'base' }, 'green')).toMatchObject({ passed: true });
+  await startReview(project);
+  await confirmFinding(project, { finding: 'F-1', isFixed: true, why: 'It counts sixty minutes' });
+  await endReview(project);
+  expect(await prove(project, { batch: 'base' }, 'suite')).toMatchObject({ passed: true });
+  expect(await prove(project, { batch: 'base' }, 'quality')).toMatchObject({ passed: true });
+}
+
+const print = vi.fn(async (page: string) => Buffer.from(`%PDF of ${(await readFile(page)).length}`));
+const make = (project: Project, more: object = {}) => makeDelivery(project, { ...made, ...more }, print);
+const page = (project: Project) => readFile(join(project.root, folder, 'index.html'), 'utf8');
+const boxAt = async (project: Project, id = 'made') =>
+  (await gateOf(project, place)).boxes.find((one) => one.id === id);
+const at0 = { ...made, at: '2026-12-27T01:02:03.000Z' };
+
+describe('the delivery record', () => {
+  it('holds what the project kept, each thing with its proof', async () => {
+    const project = await delivered();
+    const found = await deliveryOf(project, at0);
+    const id = git(project, 'log', '-1', '--format=%H').trim();
+    const day = expect.stringMatching(/^\d{4}-\d\d-\d\dT/);
+    expect(found).toMatchObject({
+      name: 'Clinic <b>',
+      language: 'en',
+      commit: { id, subject: 'feat: the batch base', at: day },
+      specs: { text: specs, signed: [{ at: day, label: { en: 'The box specs-signed' } }] },
+      records: [
+        {
+          number: '0001',
+          title: 'The slots & the days',
+          status: 'done',
+          acceptedAt: day,
+          batch: 1,
+          replacedBy: [],
+        },
+      ],
+      changes: [],
+      batches: [
+        {
+          id: 'base',
+          title: 'The slots & the days',
+          status: 'done',
+          finishedAt: day,
+          commit: id,
+          work: 'sub-agents',
+          acceptance: { tests: 3, failures: 0 },
+          suite: { tests: 12, skipped: 2 },
+          findings: [
+            {
+              rule: { from: base, words: 'A slot is an hour.' },
+              seen: 'src/base.js:1',
+              expected: 'A slot lasts an hour.',
+              corrected: expect.stringContaining('A slot counts its minutes'),
+            },
+          ],
+        },
+      ],
+      visuals: [{ element: 'home page', title: 'The calendar first', theme: 'light' }],
+      waivers: [
+        {
+          at: day,
+          place: { batch: 'base' },
+          what: 'license',
+          reason: 'It is for one client, who has their own',
+        },
+      ],
+      workarounds: [],
+    });
+    expect(found.batches[0]?.screens.map(({ name, device }) => [name, device])).toEqual([
+      ['Home page', 'desktop'],
+      ['Home page', 'phone'],
+    ]);
+    expect(found.history).toBeUndefined();
+    expect((await deliveryOf(project, { ...at0, brief: true })).history).toContain('said in private');
+  });
+
+  it('is a page without a script that asks nothing of the network, where every word is a text', async () => {
+    const project = await delivered();
+    await make(project);
+    const words = await page(project);
+    expect(words).not.toMatch(/<script|<iframe|<link|<form|<object|javascript:|\son\w+=/i);
+    // The addresses are written, and nothing leads to them nor comes from them.
+    expect(words).not.toMatch(/(?:src|href|url|@import)\s*[=(]?\s*["']?(?:https?:)?\/\//i);
+    expect(words).toContain(
+      "content=\"default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'\"",
+    );
+    expect(words).toContain('<h1>Clinic &lt;b&gt;</h1>');
+    expect(words).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(words).toContain('the rules <span class="quiet">(https://example.org/rules)</span>');
+    expect(words).toContain('<td>Monday</td><td>8 to 18</td>');
+    expect(words).toContain('<strong>1 / 1</strong> The batches');
+    expect(words).toContain('<strong>10</strong> tests in the last suite');
+    expect(words).toContain('10 green, 2 skipped');
+    expect(words).toContain('It is for one client, who has their own');
+    expect(words).toContain('No workaround is in place.');
+    expect(words).not.toContain('said in private');
+    const images = [...words.matchAll(/<img src="([^"]+)"/g)].map(([, src]) => src ?? '');
+    expect(images).toEqual([
+      'images/screens/base/home-page-desktop-light.png',
+      'images/screens/base/home-page-phone-light.png',
+      'images/visuals/home-page-2-light.png',
+    ]);
+    for (const one of images)
+      expect((await readFile(join(project.root, folder, one))).length).toBeGreaterThan(0);
+    expect(await text(project, 'delivery/delivery-record.pdf')).toBe(`%PDF of ${Buffer.byteLength(words)}`);
+  });
+
+  it('speaks the language of the documents, and holds the brief once the person wants it', async () => {
+    const project = await madeAt({ documentsLanguage: 'fr' });
+    await make(project, { brief: true });
+    const words = await page(project);
+    expect(words).toContain('<html lang="fr">');
+    expect(words).toContain('<h2>Ce qui reste ouvert</h2>');
+    expect(words).toContain('La case license');
+    expect(words).toContain('said in private');
+  });
+
+  it('is made again the same as long as nothing moved, and is old once something did', async () => {
+    const project = await delivered();
+    expect((await boxAt(project))?.status).toBe('empty');
+    expect(await prove(project, place, 'made')).toMatchObject({ reason: 'no-delivery' });
+    await make(project);
+    expect(await boxAt(project)).toMatchObject({
+      status: 'ticked',
+      last: { commit: git(project, 'log', '-1', '--format=%H').trim() },
+    });
+    // What the engine writes of its own is not the product: the record stays the one of its commit.
+    await sign(project, place, 'read');
+    expect(await gateOf(project, place)).toMatchObject({ open: true, strays: [] });
+    commit(project, 'chore: the record');
+    expect(await boxAt(project)).toMatchObject({ status: 'ticked' });
+    expect(await boxAt(project, 'read')).toMatchObject({ status: 'ticked' });
+    await write(project, 'src/base.js', 'export const slot = 30;\n');
+    expect(await boxAt(project)).toMatchObject({ status: 'empty', stale: true });
+    expect(await prove(project, place, 'made')).toMatchObject({
+      reason: 'not-committed',
+      files: ['src/base.js'],
+    });
+    commit(project, 'fix: a slot is shorter');
+    expect(await prove(project, place, 'made')).toMatchObject({ reason: 'delivery-old' });
+    await make(project);
+    expect(await boxAt(project)).toMatchObject({ status: 'ticked' });
+    // They signed another one.
+    expect(await boxAt(project, 'read')).toMatchObject({ status: 'empty', stale: true });
+  });
+
+  it.each<[string, string, (at: string) => Promise<void>]>([
+    ['a word of its page', 'delivery-changed', (at) => writeFile(join(at, 'index.html'), 'All is well')],
+    ['one of its images', 'delivery-changed', (at) => rm(join(at, 'images/visuals/home-page-2-light.png'))],
+    ['its file to give', 'delivery-changed', (at) => writeFile(join(at, 'delivery-record.pdf'), '%PDF')],
+    ['what says how it was made', 'no-delivery', (at) => writeFile(join(at, 'record.yaml'), 'at: 3\n')],
+  ])('is not the one that was made once %s is changed', async (_, reason, change) => {
+    const project = await delivered();
+    await make(project);
+    await change(join(project.root, folder));
+    expect((await boxAt(project))?.status).toBe('empty');
+    expect(await prove(project, place, 'made')).toMatchObject({ passed: false, reason });
+  });
+
+  it('is not made of what is in no commit, nor before its stage', async () => {
+    const project = await delivered();
+    await write(project, 'src/more.js', '//\n');
+    await expect(make(project)).rejects.toMatchObject({
+      code: 'not-committed',
+      message: 'Not in any commit: src/more.js',
+    });
+    await rm(join(project.root, 'src/more.js'));
+    await at(project, 4);
+    await expect(make(project)).rejects.toMatchObject({ code: 'not-at-work' });
+    await expect(readdir(join(project.root, folder))).rejects.toThrow();
+  });
+
+  it('is not whole when its file to give could not be made, and nothing of the last one stays', async () => {
+    const project = await delivered();
+    await make(project);
+    await write(project, `${folder}/images/old.png`, 'old');
+    print.mockRejectedValueOnce(new Error('No printer'));
+    await expect(make(project)).rejects.toThrow('No printer');
+    expect((await readdir(join(project.root, folder))).sort()).toEqual(['images', 'index.html']);
+    expect((await readdir(join(project.root, folder, 'images'))).sort()).toEqual(['screens', 'visuals']);
+    expect(await prove(project, place, 'made')).toMatchObject({ reason: 'no-delivery' });
+  });
+
+  it('is made without a repository, and is old once an image it shows is another one', async () => {
+    const project = await delivered();
+    await rm(join(project.root, '.git'), { recursive: true });
+    await make(project);
+    expect(await page(project)).toContain('This project has no repository.');
+    expect(await prove(project, place, 'made')).toMatchObject({ passed: true });
+    // Its page only names it.
+    const [{ from = '' } = {}] = (await deliveryOf(project, at0)).visuals;
+    await write(project, from, 'another image');
+    expect(await prove(project, place, 'made')).toMatchObject({ reason: 'delivery-old' });
+  });
+
+  it('says nothing of its own boxes: to let one go does not make it old', async () => {
+    const project = await delivered();
+    await make(project);
+    await waive(project, place, 'read', 'The client reads it with me');
+    expect((await deliveryOf(project, at0)).waivers.map(({ what }) => what)).toEqual(['license']);
+    expect(await prove(project, place, 'made')).toMatchObject({ passed: true });
+  });
+
+  it('waits for the person, and sends nothing back to the agent', async () => {
+    const project = await delivered();
+    await noteTold(project, await untold(project));
+    expect(await pendingOf(project)).toEqual([{ delivery: { place, box: 'made', isMade: false } }]);
+    expect(await refusalToStop(project)).toBeUndefined();
+    await make(project);
+    expect(await pendingOf(project)).toEqual([{ delivery: { place, box: 'read', isMade: true } }]);
+    expect(await refusalToStop(project)).toBeUndefined();
+    // Old, it is to make again before they sign anything.
+    await fillIdentity(project, { name: 'The clinic' });
+    expect(await pendingOf(project)).toEqual([{ delivery: { place, box: 'made', isMade: false } }]);
+    expect(await refusalToStop(project)).toBeUndefined();
+  });
+});
+
+describe('a key in the delivery record', () => {
+  const key = `sk-proj-${'aB3dE5fG7hJ9'.repeat(4)}`;
+  const with_ = async (change: (delivery: Delivery) => Partial<Delivery>): Promise<Delivery> => {
+    const found = await deliveryOf(await delivered(), { ...at0, brief: true });
+    return { ...found, ...change(found) };
+  };
+
+  it('stops it before a file is written, and says where it is without showing it', async () => {
+    const project = await delivered();
+    await make(project);
+    const before = await page(project);
+    await write(project, 'docs/specs.md', `${specs}\nThe key is ${key}\n`);
+    commit(project, 'docs: the key');
+    expect(await make(project)).toEqual({ part: 'specs', about: 'docs/specs.md:13' });
+    expect(await page(project)).toBe(before);
+  });
+
+  it.each<[string, (delivery: Delivery) => Partial<Delivery>, object]>([
+    ['the brief', () => ({ history: `One\n${key}` }), { part: 'brief', about: 'docs/history.md:2' }],
+    [
+      'the title of a record',
+      ({ records: [one] }) => ({ records: one ? [{ ...one, title: key }] : [] }),
+      { part: 'decisions', about: 'ADR 0001' },
+    ],
+    [
+      'the reason of a waiver',
+      ({ waivers: [one] }) => ({ waivers: one ? [{ ...one, reason: `It is ${key}` }] : [] }),
+      { part: 'open', about: 'license' },
+    ],
+    [
+      'a correction',
+      ({ batches: [one] }) => ({
+        batches: one
+          ? [{ ...one, findings: one.findings.map((found) => ({ ...found, corrected: key })) }]
+          : [],
+      }),
+      { part: 'batches', about: 'base, 1' },
+    ],
+    [
+      'the words of the commit',
+      () => ({ commit: { id: '1234567890', at: at0.at, subject: key } }),
+      { part: 'batches', about: '1234567' },
+    ],
+    [
+      'a workaround',
+      () => ({
+        workarounds: [
+          {
+            id: 'W-1',
+            what: 'One',
+            files: [],
+            why: key,
+            remove: 'It',
+            check: 'It',
+            at: '2026-12-27',
+            status: 'in-place',
+          },
+        ],
+      }),
+      { part: 'open', about: 'W-1' },
+    ],
+  ])('is seen in %s', async (_, change, where) => {
+    expect(secretIn(await with_(change))).toEqual(where);
+  });
+
+  it('is nowhere in a record that is well', async () => {
+    expect(secretIn(await with_(() => ({})))).toBeUndefined();
+  });
+});

@@ -238,6 +238,22 @@ describe('where we are', () => {
     expect(opened).toHaveBeenCalledOnce();
   });
 
+  it('leads to the delivery record, to make then to sign', async () => {
+    for (const [isMade, text] of [
+      [false, 'The delivery record waits for you to make it.'],
+      [true, 'The delivery record waits for you to read and sign it.'],
+    ] as const) {
+      const delivery = { place: { stage: 5 }, box: isMade ? 'read' : 'made', isMade };
+      const { fixture, page, sections } = await show({ stage: 5, pending: [{ delivery }] });
+      expect(sections['Waiting on you']).toEqual([text]);
+      const opened = vi.fn();
+      fixture.componentInstance.openDelivery.subscribe(opened);
+      page.querySelector<HTMLButtonElement>('.ask-acts button')?.click();
+      expect(opened).toHaveBeenCalledOnce();
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('says what became of their answer', async () => {
     const { bridge, fixture, page, sections } = await show({}, [], 'en', true);
     expect(sections['Waiting on you']?.[0]).toContain('The agent is told as soon as');

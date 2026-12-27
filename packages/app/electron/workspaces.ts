@@ -36,6 +36,7 @@ import {
   type Place,
   type Project,
   packsOf,
+  pathInside,
   pendingOf,
   placeAtWork,
   type Reading,
@@ -67,6 +68,10 @@ import {
   chooseMockups,
   closeReading,
   commitKit,
+  deliveredIn,
+  deliveryFiles,
+  deliveryFolder,
+  deliveryOf,
   fillIdentity,
   goOn,
   imagesLeft,
@@ -76,10 +81,14 @@ import {
   keepImages,
   keepLicense,
   keepUsual,
+  type Leak,
   lookAt,
+  madeOf,
+  makeDelivery,
   NotTaken,
   openReading,
   type Page,
+  type Part,
   type Piece,
   pageOf,
   printOfShots,
@@ -107,6 +116,8 @@ import type {
   Checklist,
   Chosen,
   Connections,
+  Delivering,
+  DeliverySeen,
   Given,
   Identity,
   Outcome,
@@ -190,6 +201,13 @@ export function checkMarks(message: unknown): Record<string, string> {
 export function checkAs(message: unknown): ReadingFor {
   if (message !== 'rules' && message !== 'model') throw new Error('Not something to take after');
   return message;
+}
+
+const parts: readonly Part[] = ['specs', 'decisions', 'batches', 'screens', 'visuals', 'open', 'brief'];
+export function checkPart(message: unknown): Part {
+  const part = parts.find((one) => one === message);
+  if (!part) throw new Error('Not a part of the record');
+  return part;
 }
 
 export function checkStage(message: unknown): number {
@@ -291,6 +309,11 @@ export class Workspaces {
   draw: (page: Page) => Promise<Uint8Array> = () => Promise.reject(new Error('Nothing draws here'));
   /** Takes a screen of the product, away from the interface and from the system. */
   take: (one: Take) => Promise<Took> = () => Promise.reject(new NotTaken('not-drawn'));
+  /** Prints the page of a record that is in this folder. */
+  print: (folder: string, page: string) => Promise<Uint8Array> = () =>
+    Promise.reject(new Error('Nothing prints here'));
+  /** The version of the app: a record says what it was made with. */
+  version = '';
   /** What was last taken for each project: it is tried once, until something changes. */
   private readonly taken = new Map<string, { print: string; done: Promise<void> }>();
   /** Known once there are sessions. */
@@ -444,6 +467,9 @@ export class Workspaces {
       'records' in one && !one.records.early ? [one.records.count] : [],
     );
     const toChange = pending.filter((one) => 'change' in one).length;
+    const [toDeliver] = pending.flatMap((one) =>
+      'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
+    );
     const [toSee] = pending.flatMap((one) =>
       'screens' in one && 'batch' in one.screens.place
         ? [{ batch: one.screens.place.batch, images: one.screens.images }]
@@ -459,6 +485,7 @@ export class Workspaces {
       toChoose,
       toAccept,
       toChange,
+      ...(toDeliver ? { toDeliver } : {}),
       ...(toSee ? { toSee } : {}),
       ...(isToStart ? { isToStart } : {}),
     };
@@ -484,6 +511,77 @@ export class Workspaces {
       images: Object.fromEntries(images),
       ...(signed ? { signed } : {}),
     };
+  }
+
+  /** What goes in the delivery record, and whether the one that was made is still the one of the project. */
+  async delivery(path: string): Promise<DeliverySeen | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const made = await madeOf(project);
+    const by = made ?? { at: new Date().toISOString(), product: '', packs: [], brief: true };
+    const all = await deliveryOf(project, { ...by, brief: true });
+    const place: Place = { stage: 5 };
+    const isAtWork = isDeepStrictEqual(place, placeAtWork(await readState(project)));
+    const found = await deliveredIn(project);
+    const reason = 'reason' in found ? found.reason : undefined;
+    const stateOf = (): DeliverySeen['state'] => {
+      if (reason === 'no-delivery') return 'none';
+      if (reason === 'delivery-changed') return 'changed';
+      // Behind, the project has moved on: the record is the one of its day.
+      return isAtWork && reason ? 'old' : 'ready';
+    };
+    const boxes = isAtWork || made ? (await gateOf(project, place)).boxes : [];
+    const box = boxes.find(
+      ({ expects }) => expects.type === 'signature' && expects.of?.every((one) => one === deliveryFolder),
+    );
+    const signed = box?.status === 'ticked' ? box.last?.at : undefined;
+    const print = box && made ? (await filesToSign(project, place, box.id)).print : undefined;
+    return {
+      ...(all.specs.signed.at(-1) ? { signed: all.specs.signed.at(-1)?.at ?? '' } : {}),
+      records: all.records.length,
+      changes: all.changes.length,
+      batches: {
+        done: all.batches.filter(({ status }) => status === 'done').length,
+        count: all.batches.filter(({ status }) => status !== 'dropped').length,
+      },
+      screens: all.batches.flatMap(({ screens }) => screens).length,
+      visuals: all.visuals.length,
+      waivers: all.waivers.length,
+      workarounds: all.workarounds.length,
+      hasBrief: (all.history ?? '').trim() !== '',
+      state: stateOf(),
+      isAtWork,
+      left: 'files' in found ? found.files : [],
+      ...(made
+        ? { made: { at: made.at, brief: made.brief, ...(made.commit ? { commit: made.commit } : {}) } }
+        : {}),
+      ...(box && print !== undefined
+        ? { sign: { place, box: box.id, print, ...(signed ? { signed } : {}) } }
+        : {}),
+    };
+  }
+
+  /** Makes the record from the page of the engine, that the app prints. Nothing of it goes through the agent. */
+  async makeDelivery(path: string, brief: boolean): Promise<Delivering> {
+    let leak: Leak | undefined;
+    const outcome = await this.act(path, async (project) => {
+      const { packs } = await packsOf(project, this.packs);
+      const by = {
+        product: this.version,
+        packs: packs.map(({ name, version }) => ({ name, version })),
+        brief,
+      };
+      leak = await makeDelivery(project, by, (page) => this.print(join(project.root, deliveryFolder), page));
+    });
+    return leak ?? outcome;
+  }
+
+  /** The folder of the record that is made, and its files. */
+  async record(path: string): Promise<{ folder: string; page: string; pdf: string } | undefined> {
+    const project = await this.open(path);
+    if (!project || !(await madeOf(project))) return undefined;
+    const folder = await pathInside(project, deliveryFolder);
+    return { folder, page: join(folder, deliveryFiles.page), pdf: join(folder, deliveryFiles.pdf) };
   }
 
   /** What the agent drew, as images: its pages stay out of the interface. */

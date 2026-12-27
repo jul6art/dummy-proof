@@ -39,6 +39,10 @@ import { isClosed, Requests } from './requests';
       <span class="banner-acts">
         <button dpButton="primary" (click)="openScreens.emit()">{{ 'screens.open' | t }}</button>
       </span>
+    } @else if (requests.asked().toDeliver) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openDelivery.emit()">{{ 'delivery.open' | t }}</button>
+      </span>
     } @else if (requests.asked().toChoose > 0) {
       <span class="banner-acts">
         <button dpButton="primary" (click)="openChoice.emit()">{{ 'choose.open' | t }}</button>
@@ -68,6 +72,8 @@ export class WaitingBanner {
   readonly openScreens = output<void>();
   /** They want the decision records. */
   readonly openRecords = output<void>();
+  /** They want the delivery record. */
+  readonly openDelivery = output<void>();
   /** They want the page of what they sign. */
   readonly openSigning = output<void>();
   protected readonly requests = inject(Requests);
@@ -79,12 +85,14 @@ export class WaitingBanner {
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
   });
   protected readonly text = computed(() => {
-    const { waiting, isHeld, toSign, toChoose, toAccept, toChange, toSee, isToStart } = this.requests.asked();
+    const { waiting, isHeld, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart } =
+      this.requests.asked();
     if (
       waiting.length === 0 &&
       toSign.length === 0 &&
       toChoose + toAccept + toChange === 0 &&
       !toSee &&
+      !toDeliver &&
       !isToStart
     )
       return isHeld ? this.translator.text('ask.held') : '';
@@ -107,6 +115,9 @@ export class WaitingBanner {
           ...(toChange > 1 ? [this.translator.text('ask.changes', { count: toChange })] : []),
           ...(toSign.length === 1 ? [this.translator.text('ask.signatures.one')] : []),
           ...(toSign.length > 1 ? [this.translator.text('ask.signatures', { count: toSign.length })] : []),
+          ...(toDeliver
+            ? [this.translator.text(toDeliver === 'sign' ? 'ask.delivery.sign' : 'ask.delivery.make')]
+            : []),
           ...(isToStart ? [this.translator.text('ask.batch')] : []),
         ];
     return this.translator.text('ask.waiting', { what: what.join(', ') });

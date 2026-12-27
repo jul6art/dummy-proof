@@ -73,6 +73,8 @@ export type Expected =
   | { type: 'workarounds' }
   /** All of the project is in a commit that names the batch, and that is pushed when the identity sheet says so. */
   | { type: 'commit' }
+  /** The delivery record, as the person had it made, and that is the one of the project as it is. */
+  | { type: 'delivery' }
   /** No question waits for the person. */
   | { type: 'questions' }
   /** The files of the starter kit that the person approved, as they approved them. */
@@ -149,6 +151,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   screens: [{}, {}],
   workarounds: [{}, {}],
   commit: [{}, {}],
+  delivery: [{}, {}],
   questions: [{}, {}],
   kit: [{}, {}],
   license: [{}, {}],

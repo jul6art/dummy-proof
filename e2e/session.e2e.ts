@@ -4,6 +4,7 @@ import {
   access,
   appendFile,
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -17,12 +18,15 @@ import { type AddressInfo, createServer as createListener, type Server as Listen
 import { devNull, tmpdir } from 'node:os';
 import { basename, delimiter, join, relative } from 'node:path';
 import {
+  type BoxTemplate,
   brandFiles,
   createProject,
   doingOf,
   type Project as EngineProject,
+  endReview,
   finishBatch,
   gateOf,
+  lookOf,
   openProject,
   prove,
   readPack,
@@ -30,11 +34,22 @@ import {
   recordsOf,
   rulingsOf,
   setBreakdown,
+  setScreens,
   startBatch,
+  startReview,
   turnOf,
   untold,
 } from '@dummy-proof/engine';
-import { acceptRecords, closeReading, fillIdentity, openReading } from '@dummy-proof/engine/person';
+import {
+  acceptRecords,
+  closeReading,
+  fillIdentity,
+  lookAt,
+  openReading,
+  printOfShots,
+  takeScreens,
+  waive,
+} from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
@@ -195,6 +210,56 @@ async function developing(root: string, titles: string) {
   git('add', '-A');
   git('commit', '-qm', 'The breakdown');
   return { git, made, command };
+}
+
+/** The same project once its batches are done: at its delivery, with one image and something let go. */
+async function delivering(root: string, titles: string) {
+  const { git, made } = await developing(root, titles);
+  await writeFile(
+    join(root, 'docs/specs.md'),
+    '# Clinic\n\n## The day\n\nA day is a date.\n\n| Day | Hours |\n|---|---|\n| Monday | 8 to 18 |\n\n## Booking\n\nOne person, one slot.\n',
+  );
+  await fillIdentity(made, { localAddress: ['http://localhost:3000'], themes: ['light'] });
+  const image = await readFile(join(appFolder, '../../assets/brand/png/logo-1024.png'));
+  const label = { en: 'The license is there', fr: 'La licence est là' };
+  const boxes: BoxTemplate[] = [
+    { id: 'code', label: 'The code', expects: { type: 'file', path: 'run-tests.mjs' } },
+    { id: 'license', label, expects: { type: 'file', path: 'LICENSE' } },
+    { id: 'quality', label: 'The review', expects: { type: 'review' } },
+    { id: 'screens', label: 'The screens', expects: { type: 'screens' } },
+  ];
+  for (const id of ['base', 'slots', 'booking']) {
+    const place = { batch: id };
+    await startBatch(made, id, boxes);
+    await writeFile(join(root, `src/${id}.js`), '');
+    await prove(made, place, 'code');
+    await waive(made, place, 'license', 'It is for one client, who has their own');
+    await setScreens(
+      made,
+      id === 'booking' ? [{ name: 'Booking', address: 'http://localhost:3000/', steps: [] }] : [],
+    );
+    await startReview(made);
+    await endReview(made);
+    await prove(made, place, 'quality');
+    if (id === 'booking') {
+      await takeScreens(made, async () => ({ image, height: 900, blocked: [] }));
+      const look = await lookOf(made, id);
+      if ('taken' in look) await lookAt(made, printOfShots(look.taken.images, look.dropped), []);
+    } else await prove(made, place, 'screens');
+    await finishBatch(made);
+  }
+  const { stages } = await readPack(join(appFolder, '../pack-core'));
+  const other = `${root}-delivery`;
+  await mkdir(other);
+  await createProject(other, { documents: 'repository', checklist: stages[5] ?? [] });
+  const gate = await readFile(join(other, '.dummy-proof/stages/0.yaml'), 'utf8');
+  await writeFile(join(root, '.dummy-proof/stages/5.yaml'), gate.replace('stage: 0', 'stage: 5'));
+  const state = join(root, '.dummy-proof/state.json');
+  await writeFile(state, (await readFile(state, 'utf8')).replace('"stage": 4', '"stage": 5'));
+  await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
+  git('add', '-A');
+  git('commit', '-qm', 'feat: the whole product');
+  return { git, made };
 }
 
 const screen = (window: Page) => window.locator('.xterm-rows');
@@ -2613,6 +2678,94 @@ for (const theme of ['dark', 'light'] as const) {
       .poll(async () => (await bottom('.xterm-screen')) <= (await bottom('.terminal-host')))
       .toBe(true);
     await picture('where-fr');
+    await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the delivery record is made, read, signed, and given: ${theme}`, async () => {
+    test.slow();
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const root = test.info().outputPath('clinic');
+    const { git } = await delivering(root, 'The first page,The slots,Booking an appointment');
+    const folder = join(root, '.dummy-proof/delivery');
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await project(window, 'clinic').click();
+    await expect(screen(window)).toContainText('ready');
+    const picture = (page: Page, name: string) =>
+      page.screenshot({ path: test.info().outputPath(`delivery-${name}-${theme}.png`), scale: 'css' });
+
+    const banner = window.locator('.banner');
+    await expect(banner).toContainText(
+      said('the delivery record to make', 'le dossier de livraison à générer'),
+    );
+    await banner
+      .getByRole('button', { name: said('Open the delivery record', 'Ouvrir le dossier de livraison') })
+      .click();
+    const page = window.locator('dp-delivery-page');
+    await expect(page.locator('.delivery-tiles li p')).toHaveText([
+      said('not signed', 'pas signées'),
+      said('3 in all', '3 en tout'),
+      said('3 of 3 done, counts attached', '3 sur 3 faits, décomptes joints'),
+      '2 images',
+      '0 images',
+      said('waivers: 3, workarounds: 0', 'levées : 3, contournements : 0'),
+    ]);
+    const make = page.getByRole('button', { name: said('Make the record', 'Générer le dossier') });
+
+    // It is about a commit: what is in none stops it, and so does a key.
+    const specs = join(root, 'docs/specs.md');
+    const before = await readFile(specs, 'utf8');
+    await writeFile(specs, `${before}\nThe key is sk-proj-${'aB3dE5fG7hJ9'.repeat(4)}\n`);
+    await window.evaluate(() => dispatchEvent(new Event('focus')));
+    await project(window, 'clinic').click();
+    git('commit', '-qam', 'docs: the key');
+    await make.click();
+    await expect(page.getByRole('alert')).toContainText('docs/specs.md:15');
+    expect(existsSync(folder)).toBe(false);
+    await picture(window, 'key');
+    await writeFile(specs, before);
+    git('commit', '-qam', 'docs: no key');
+
+    await make.click();
+    await expect(page.getByRole('status').first()).toHaveText(said('ready', 'prêt'));
+    await picture(window, 'made');
+    const html = await readFile(join(folder, 'index.html'), 'utf8');
+    expect(html).not.toMatch(/<script|<iframe|<link|\son\w+=|(?:src|href)="(?:https?:)?\/\//i);
+    const pdf = await readFile(join(folder, 'delivery-record.pdf'));
+    await copyFile(join(folder, 'delivery-record.pdf'), test.info().outputPath(`record-${theme}.pdf`));
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.toString('latin1').match(/\/Type *\/Page\b/g)?.length).toBeGreaterThan(1);
+    // Its title is at the foot of each page: what it is, the name of the project, and its commit.
+    const [, title = ''] = /\/Title <FEFF([0-9A-F]+)>/.exec(pdf.toString('latin1')) ?? [];
+    const head = git('log', '-1', '--format=%h', '--abbrev=10').trim();
+    expect(Buffer.from(title, 'hex').swap16().toString('utf16le')).toBe(`Delivery record · clinic · ${head}`);
+
+    const [preview] = await Promise.all([
+      app.waitForEvent('window'),
+      page.getByRole('button', { name: said('Preview the record', 'Aperçu du dossier') }).click(),
+    ]);
+    await expect(preview.locator('h1')).toHaveText('clinic');
+    await expect(preview.locator('#screens img').first()).toBeVisible();
+    await picture(preview, 'page');
+    await preview.close();
+
+    await page
+      .getByRole('button', { name: said('I have read it, and I sign', "J'ai lu, et je signe") })
+      .click();
+    await expect(
+      window.getByRole('button', { name: said('Sign and move to stage 6', "Signer et passer à l'étape 6") }),
+    ).toBeEnabled();
+    await picture(window, 'signed');
+    // Nothing of it went through the agent: it only says the size of its terminal, once it is on screen again.
+    await window.getByRole('tab', { name: 'Session' }).click();
+    const now = (await screen(window).innerText()).split('\n').filter((line) => !/^\d+x\d+/.test(line));
+    expect(now.join(' ').trim()).toBe('ready');
     await quit(app);
   });
 }

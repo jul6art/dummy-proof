@@ -111,6 +111,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.open' | t }}</button>
               </div>
             }
+            @if (theirs.delivery; as what) {
+              <p>{{ (what === 'sign' ? 'where.yours.delivery.sign' : 'where.yours.delivery.make') | t }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openDelivery.emit()">{{ 'delivery.open' | t }}</button>
+              </div>
+            }
             @if (theirs.isToStart) {
               <p>{{ 'where.yours.batch' | t }}</p>
               <div class="ask-acts">
@@ -149,6 +155,7 @@ export class WherePanel {
   readonly openChoice = output<void>();
   readonly openRecords = output<void>();
   readonly openScreens = output<void>();
+  readonly openDelivery = output<void>();
   protected readonly imagesToSee = imagesToSee;
   protected readonly headings = headings;
   protected readonly badges: Record<Where['status'], PlainKey> = {
@@ -186,7 +193,11 @@ export class WherePanel {
     const changes = where.pending.filter((one) => 'change' in one).length;
     const [images] = where.pending.flatMap((one) => ('screens' in one ? [one.screens.images] : []));
     const isToStart = this.requests.asked().isToStart === true;
-    return { commands, boxes, choices, records, changes, images, isToSign: where.isToSign, isKit, isToStart };
+    const [delivery] = where.pending.flatMap((one) =>
+      'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
+    );
+    const { isToSign } = where;
+    return { commands, boxes, choices, records, changes, images, delivery, isToSign, isKit, isToStart };
   });
   protected readonly isFree = computed(() => {
     const theirs = this.theirs();
@@ -194,6 +205,7 @@ export class WherePanel {
       theirs &&
       (theirs.commands + theirs.boxes + theirs.choices + theirs.records + theirs.changes > 0 ||
         theirs.images !== undefined ||
+        theirs.delivery !== undefined ||
         theirs.isToSign ||
         theirs.isToStart ||
         theirs.isKit);

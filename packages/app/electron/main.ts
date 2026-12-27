@@ -8,6 +8,7 @@ import { changeOf, failureOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
 import { contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
+import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { draw } from './drawing.ts';
 import { writeJson } from './files.ts';
 import type { Images } from './images.ts';
@@ -26,6 +27,7 @@ import {
   checkAs,
   checkChoices,
   checkMarks,
+  checkPart,
   checkPaths,
   checkPlace,
   checkRemarks,
@@ -101,6 +103,9 @@ function serveProjects(
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   workspaces.draw = draw;
   workspaces.take = take;
+  workspaces.print = printRecord;
+  workspaces.version = app.getVersion();
+  window.on('closed', closeRecord);
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
     if (typeof idea !== 'string') throw new Error('Not a text');
@@ -154,6 +159,17 @@ function serveProjects(
   answer('project:sign-box', (path, place, box, print) =>
     workspaces.signBox(list.check(path), checkPlace(place), checkText(box), checkText(print)),
   );
+  answer('project:delivery', (path) => workspaces.delivery(list.check(path)));
+  answer('project:make-delivery', (path, brief) => workspaces.makeDelivery(list.check(path), brief === true));
+  answer('project:show-delivery', async (path, part) => {
+    const at = part === undefined ? undefined : checkPart(part);
+    const record = await workspaces.record(list.check(path));
+    if (record) await showRecord(record.folder, record.page, at);
+  });
+  answer('project:reveal-delivery', async (path) => {
+    const record = await workspaces.record(list.check(path));
+    if (record) shell.showItemInFolder(record.pdf);
+  });
   answer('project:mockups', (path) => workspaces.mockups(list.check(path)));
   answer('project:records', (path, picked) => workspaces.records(list.check(path), checkPaths(picked)));
   answer('project:accept-records', (path, records) =>

@@ -5,7 +5,7 @@ import { gateOf, lineOf, log } from './gate.ts';
 import { screensLeft } from './looks.ts';
 import { keptFolder, mockupsOf } from './mockups.ts';
 import type { Project } from './project.ts';
-import { pendingOf, untold } from './questions.ts';
+import { isOfRecord, pendingOf, untold } from './questions.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { isUnder } from './tree.ts';
 
@@ -29,6 +29,7 @@ const progress = [
   'finding',
   'taken',
   'looked',
+  'delivered',
 ];
 
 /** The app makes these, once the person has chosen: the agent has nothing to do for them. With nothing to draw, it proves them. */
@@ -67,6 +68,7 @@ export async function refusalToStop(project: Project): Promise<string | undefine
       ({ id, status, expects }) =>
         status === 'empty' &&
         !theirs.includes(id) &&
+        !isOfRecord(expects) &&
         (isNothing || !isMade(expects)) &&
         !(isTaking && expects.type === 'screens'),
     );

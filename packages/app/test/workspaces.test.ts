@@ -45,6 +45,7 @@ import {
   checkAs,
   checkChoices,
   checkMarks,
+  checkPart,
   checkPaths,
   checkPlace,
   checkRemarks,
@@ -1108,4 +1109,76 @@ it('shows the decision records, and accepts the ones the person had in front of 
   expect(records.map(({ status }) => status)).toEqual(['accepted', 'proposed', 'proposed']);
   for (const wrong of [undefined, 'docs', ['a', 1]]) expect(() => checkPaths(wrong)).toThrow();
   for (const wrong of [undefined, ['a'], { a: 1 }]) expect(() => checkMarks(wrong)).toThrow();
+});
+
+it('makes the delivery record, says when it is not the one of the project any more, and has it signed', async () => {
+  const { stages } = await readPack(core);
+  const second = join(work, 'second');
+  mkdirSync(second);
+  await createProject(second, { documents: 'repository', checklist: stages[5] ?? [] });
+  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
+  const gate = readFileSync(at(second, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 5');
+  writeFileSync(at(root, 'stages/5.yaml'), gate);
+  const state = readFileSync(at(root, 'state.json'), 'utf8');
+  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 5'));
+  mkdirSync(join(root, 'docs'), { recursive: true });
+  writeFileSync(join(root, 'docs/history.md'), 'A clinic, for my brother');
+  const print = vi.fn(async (_folder: string, page: string) => Buffer.from(`%PDF- of ${readFileSync(page)}`));
+  workspaces.print = print;
+  workspaces.version = '1.2.3';
+
+  expect(await workspaces.delivery(root)).toMatchObject({
+    ...{
+      state: 'none',
+      isAtWork: true,
+      hasBrief: true,
+      left: [],
+      records: 0,
+      batches: { done: 0, count: 0 },
+    },
+  });
+  expect(await workspaces.record(root)).toBeUndefined();
+  expect(await workspaces.asked(root)).toMatchObject({ toDeliver: 'make', toSign: [] });
+  expect(await workspaces.makeDelivery(root, false)).toBe('kept');
+  const { folder = '', page = '', pdf = '' } = (await workspaces.record(root)) ?? {};
+  expect(print).toHaveBeenCalledExactlyOnceWith(folder, page);
+  expect([folder, page, pdf]).toEqual(
+    ['', 'index.html', 'delivery-record.pdf'].map((name) => join(root, '.dummy-proof/delivery', name)),
+  );
+  expect(readFileSync(page, 'utf8')).toContain('1.2.3');
+  expect(readFileSync(page, 'utf8')).not.toContain('my brother');
+
+  expect(await workspaces.asked(root)).toMatchObject({ toDeliver: 'sign', toSign: [] });
+  const seen = await workspaces.delivery(root);
+  expect(seen).toMatchObject({ state: 'ready', made: { brief: false }, sign: { box: 'delivery-read' } });
+  // What they tick makes another record: the one they had on screen is not the one they would sign.
+  expect(await workspaces.makeDelivery(root, true)).toBe('kept');
+  expect(readFileSync(page, 'utf8')).toContain('my brother');
+  const signed = (at: typeof seen) =>
+    workspaces.signBox(root, { stage: 5 }, 'delivery-read', at?.sign?.print ?? '');
+  expect(await signed(seen)).toBe('changed');
+  writeFileSync(page, `${readFileSync(page, 'utf8')}<p>More</p>`);
+  expect(await workspaces.delivery(root)).toMatchObject({ state: 'changed' });
+  expect(await workspaces.makeDelivery(root, true)).toBe('kept');
+  expect(await signed(await workspaces.delivery(root))).toBe('kept');
+  const last = await workspaces.delivery(root);
+  expect(last?.sign?.signed).toBeDefined();
+  expect((await workspaces.checklist(root))?.open).toBe(true);
+
+  // Something that looks like a key stops it, and what was made before stays.
+  const before = readFileSync(page, 'utf8');
+  writeFileSync(join(root, 'docs/history.md'), `The key: sk-proj-${'aB3dE5fG7hJ9'.repeat(4)}`);
+  expect(await workspaces.makeDelivery(root, true)).toEqual({ part: 'brief', about: 'docs/history.md:1' });
+  expect(readFileSync(page, 'utf8')).toBe(before);
+  // Once the stage is behind, it is the record of its day.
+  writeFileSync(join(root, 'docs/history.md'), 'A clinic, for my sister');
+  writeFileSync(at(root, 'state.json'), state.replace('"stage": 0', '"stage": 6'));
+  expect(await workspaces.delivery(root)).toMatchObject({ state: 'ready', isAtWork: false });
+  expect(await workspaces.makeDelivery(root, true)).not.toBe('kept');
+  expect(readFileSync(page, 'utf8')).toBe(before);
+});
+
+it('takes a part of the record for what it is, and nothing else', () => {
+  expect(checkPart('batches')).toBe('batches');
+  for (const wrong of ['../batches', '', undefined, 1]) expect(() => checkPart(wrong)).toThrow();
 });

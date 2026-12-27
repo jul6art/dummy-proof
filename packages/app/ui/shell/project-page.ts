@@ -5,6 +5,7 @@ import { StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
 import { T, Translator } from '../text/translator';
+import { DeliveryPage } from './delivery-page';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
 import { MockupsPage } from './mockups-page';
@@ -32,6 +33,7 @@ import { afterOf, Workbench } from './workbench';
     Button,
     Card,
     Chip,
+    DeliveryPage,
     IdentityPanel,
     KitPage,
     MockupsPage,
@@ -123,6 +125,14 @@ import { afterOf, Workbench } from './workbench';
             (over)="afterRecords()"
             (started)="watchAgent()"
           />
+        } @else if (isDelivering()) {
+          <dp-delivery-page
+            role="tabpanel"
+            [attr.aria-label]="(active() === 'stages' ? 'tabs.stages' : 'tabs.session') | t"
+            [path]="project().path"
+            (back)="isDelivering.set(false)"
+            (signed)="afterDelivery()"
+          />
         } @else if (isLooking()) {
           <dp-screens-page
             role="tabpanel"
@@ -141,6 +151,7 @@ import { afterOf, Workbench } from './workbench';
             (look)="isChoosing.set(true)"
             (records)="isReading.set(true)"
             (screens)="isLooking.set(true)"
+            (delivery)="isDelivering.set(true)"
           />
         } @else if (isAsking()) {
           <dp-questions-page
@@ -160,7 +171,7 @@ import { afterOf, Workbench } from './workbench';
           <div class="work-page" role="tabpanel" [attr.aria-label]="'tabs.session' | t">
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" />
             }
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" />
@@ -174,6 +185,7 @@ import { afterOf, Workbench } from './workbench';
                     (openChoice)="isChoosing.set(true)"
                     (openRecords)="isReading.set(true)"
                     (openScreens)="isLooking.set(true)"
+                    (openDelivery)="isDelivering.set(true)"
                   />
                 }
                 @if (asksFor(); as only) {
@@ -251,6 +263,8 @@ export class ProjectPage {
   protected readonly isReading = signal(false);
   /** They look at the screens of the batch, and say what is wrong. */
   protected readonly isLooking = signal(false);
+  /** They have the delivery record made, and sign it. */
+  protected readonly isDelivering = signal(false);
   /** They read the files the project starts with, in its place too. */
   protected readonly isKit = signal(false);
   /** The panel stays from one project to the next, until they close it. */
@@ -283,7 +297,14 @@ export class ProjectPage {
 
   /** From another page, it is the panel they want: it opens, or stays. */
   protected showWhere(): void {
-    const pages = [this.isAsking, this.isKit, this.isChoosing, this.isReading, this.isLooking];
+    const pages = [
+      this.isAsking,
+      this.isKit,
+      this.isChoosing,
+      this.isReading,
+      this.isLooking,
+      this.isDelivering,
+    ];
     const isElsewhere = pages.some((is) => is()) || this.toSign() !== undefined;
     const isHere = this.active() === 'session' && !isElsewhere;
     this.isWhere.update((is) => !(is && isHere));
@@ -322,6 +343,15 @@ export class ProjectPage {
     this.active.set('stages');
   }
 
+  /** The record is signed: what is left of the gate is to sign. */
+  protected async afterDelivery(): Promise<void> {
+    const { path } = this.project();
+    await this.requests.settle(path);
+    if (this.project().path !== path || !this.isDelivering()) return;
+    this.isDelivering.set(false);
+    this.active.set('stages');
+  }
+
   /** A batch has started, or its files went back: the agent is told, and goes on. */
   protected watchAgent(): void {
     this.isReading.set(false);
@@ -354,6 +384,7 @@ export class ProjectPage {
       this.isChoosing.set(false);
       this.isReading.set(false);
       this.isLooking.set(false);
+      this.isDelivering.set(false);
       this.toSign.set(undefined);
       this.isOpened.set(false);
       this.requests.clear();

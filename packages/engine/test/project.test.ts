@@ -322,6 +322,14 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'removeWorkaround',
       'setWorkarounds',
       'workaroundsOf',
+      // The delivery record has a folder of its own: see delivery.test.ts.
+      'deliveredIn',
+      'deliveryFiles',
+      'deliveryFolder',
+      'deliveryOf',
+      'madeOf',
+      'makeDelivery',
+      'secretIn',
     ];
     expect(Object.keys({ ...engine, ...person }).sort()).toEqual(
       [...Object.keys(calls), ...without, 'advance', 'finishBatch', 'sign'].sort(),

@@ -295,6 +295,26 @@ describe('a box to sign', () => {
     return gate({ boxes: [box], missing: status === 'empty' ? ['specs'] : [], isAtWork });
   };
 
+  it('leads to the delivery record for its two boxes, and not to a list of files', async () => {
+    const of = ['.dummy-proof/delivery'];
+    const boxes = [
+      { id: 'made', label: 'The record', status: 'empty', expects: { type: 'delivery' } },
+      { id: 'read', label: 'It is read', status: 'empty', expects: { type: 'signature', of } },
+    ];
+    const { fixture, page, press } = await panel(gate({ boxes, missing: ['made', 'read'] }));
+    const [read, opened] = [vi.fn(), vi.fn()];
+    fixture.componentInstance.read.subscribe(read);
+    fixture.componentInstance.delivery.subscribe(opened);
+    for (const label of ['The record', 'It is read']) {
+      await press(label);
+      expect(page.textContent).not.toContain('Read and sign');
+      await press('Open the delivery record');
+      await press(label);
+    }
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['empty', true, 'Read and sign'],
     ['ticked', true, 'Read it'],

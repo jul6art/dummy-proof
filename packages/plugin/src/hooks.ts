@@ -235,6 +235,8 @@ function waitsFor(one: Pending): string {
   if ('kit' in one) return `the starter kit: ${one.kit.box}`;
   if ('mockups' in one) return `their choice of mockups: ${one.mockups.box}`;
   if ('records' in one) return `their decision records to accept: ${one.records.count}`;
+  if ('delivery' in one)
+    return `the delivery record, that they ${one.delivery.isMade ? 'read and sign' : 'make'} in the app: ${one.delivery.box}`;
   if ('change' in one) return `their word on a change of decision: ${one.change.path}`;
   return `their eyes on the screens: ${one.screens.box}`;
 }

@@ -1,4 +1,5 @@
-import { type Block, blocksOf, type Inline, inlinesOf } from './markdown';
+import { type Block, blocksOf, type Inline, inlinesOf } from '@dummy-proof/engine/markdown';
+import { describe, expect, it } from 'vitest';
 
 const wordsOf = (inlines: Inline[]): string =>
   inlines

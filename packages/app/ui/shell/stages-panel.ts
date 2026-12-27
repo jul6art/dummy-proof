@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { Checklist, Place } from '../../electron/api';
+import type { Checklist, Expected, Place } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { StageRail, stages } from '../kit/stage-rail';
@@ -20,6 +20,11 @@ import { T, Translator } from '../text/translator';
 import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
 import { Workbench } from './workbench';
+
+/** The boxes of the delivery record have a page of their own: what they are about is not read as a list of files. */
+const isOfRecord = (expects: Expected): boolean =>
+  expects.type === 'delivery' ||
+  (expects.type === 'signature' && expects.of?.length === 1 && expects.of[0] === '.dummy-proof/delivery');
 
 /** The eight stages, and the gate of one of them: each box with its proof, and the signature that goes on. */
 @Component({
@@ -66,7 +71,11 @@ import { Workbench } from './workbench';
               </button>
               @if (open() === box.id) {
                 <dp-proof-sheet [path]="path()" [place]="gate.place" [box]="box.seen" />
-                @if (box.seen.expects.type === 'signature') {
+                @if (isOfRecord(box.seen.expects)) {
+                  <div class="ask-acts">
+                    <button dpButton (click)="delivery.emit()">{{ 'delivery.open' | t }}</button>
+                  </div>
+                } @else if (box.seen.expects.type === 'signature') {
                   <div class="ask-acts">
                     <button dpButton (click)="read.emit({ place: gate.place, box: box.id })">
                       {{ (gate.isAtWork && box.seen.status === 'empty' ? 'sign.open' : 'sign.read') | t }}
@@ -163,6 +172,9 @@ export class StagesPanel {
   readonly screens = output<void>();
   /** They want the decision records. */
   readonly records = output<void>();
+  /** They want the delivery record: they read it, and sign it, on its own page. */
+  readonly delivery = output<void>();
+  protected readonly isOfRecord = isOfRecord;
   /** Undefined while it is read, null when there is none. */
   protected readonly checklist = signal<Checklist | null | undefined>(undefined);
   protected readonly failed = signal(false);
