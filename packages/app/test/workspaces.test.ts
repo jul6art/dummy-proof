@@ -21,6 +21,7 @@ import {
   createProject,
   endReview,
   gateOf,
+  leftForAgent,
   note,
   noteStrays,
   noteTold,
@@ -666,11 +667,44 @@ describe('what the workarounds wait for', () => {
     await vi.waitFor(async () => expect(await looked()).toMatchObject({ why: 'not-agreed' }), soon);
     const waiting = await workspaces.waiting(root);
     expect(waiting?.commands).toContainEqual([process.execPath, '-e', says, 'tool']);
+    // Nothing moves in the project any more: their agreement alone has it looked up.
+    await new Promise((done) => setTimeout(done, 500));
     expect(await workspaces.agree(root, waiting?.print ?? '')).toBe(true);
     await vi.waitFor(
       async () => expect(await looked()).toMatchObject({ state: 'in-place', said: '1.0' }),
       soon,
     );
+  });
+
+  it('has the agent go on, once what it was behind is looked up', soon, async () => {
+    await waits();
+    await openStage(6);
+    const label = { en: 'a', fr: 'b' };
+    const boxes = [
+      { id: 'looked-up', label, expects: { type: 'lookups' }, status: 'empty' },
+      { id: 'version', label, expects: { type: 'version' }, status: 'empty' },
+    ];
+    const since = new Date().toISOString();
+    writeFileSync(join(root, '.dummy-proof/stages/6.yaml'), JSON.stringify({ stage: 6, since, boxes }));
+    const say = vi.fn<Say>(() => true);
+    workspaces.say = say;
+    workspaces.hasAgent = () => true;
+    await workspaces.checklist(root);
+    await vi.waitFor(async () => expect(await looked()).toMatchObject({ why: 'not-agreed' }), soon);
+    await note(project, 'SessionStart', { source: 'startup' });
+    await note(project, 'UserPromptSubmit');
+    await note(project, 'Stop');
+    expect(await leftForAgent(project)).toEqual([]);
+    // Nobody asks for the look: their agreement is enough.
+    await workspaces.agree(root, (await workspaces.waiting(root))?.print ?? '');
+    await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);
+    expect(say).toHaveBeenCalledExactlyOnceWith(root, { goOn: ['version'] }, undefined);
+    // Looked up again, with the same answer: it has nothing more to do.
+    await note(project, 'UserPromptSubmit');
+    await note(project, 'Stop');
+    expect(await workspaces.lookUp(root)).toBe('kept');
+    await new Promise((done) => setTimeout(done, 300));
+    expect(say).toHaveBeenCalledOnce();
   });
 
   it('is looked up when the person asks, and the agent is told what to do with one that can go', async () => {
@@ -1657,6 +1691,7 @@ it('makes the delivery record, says when it is not the one of the project any mo
   // What they tick makes another record: the one they had on screen is not the one they would sign.
   expect(await workspaces.makeDelivery(root, true)).toBe('kept');
   expect(readFileSync(page, 'utf8')).toContain('my brother');
+  expect((await workspaces.delivery(root))?.sign?.isOpened).toBe(false);
   const signed = (at: typeof seen) =>
     workspaces.signBox(root, { stage: 5 }, 'delivery-read', at?.sign?.print ?? '');
   expect(await signed(seen)).toBe('changed');

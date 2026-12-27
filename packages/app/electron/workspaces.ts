@@ -966,11 +966,13 @@ export class Workspaces {
   async lookUp(path: string): Promise<Outcome> {
     const running = this.looks.get(path);
     if (running) return running;
-    const look = this.act(path, async (project) => {
-      const { packs } = await packsOf(project, this.packs);
-      await lookUp(project, lookupsIn(packs), { env: await this.environment() });
-      this.blind.delete(path);
-    });
+    const look = this.freeing(path, () =>
+      this.act(path, async (project) => {
+        const { packs } = await packsOf(project, this.packs);
+        await lookUp(project, lookupsIn(packs), { env: await this.environment() });
+        this.blind.delete(path);
+      }),
+    );
     this.looks.set(path, look);
     try {
       return await look;
@@ -1172,12 +1174,21 @@ export class Workspaces {
     const { boxes } = await gateOf(project, place);
     // Nobody says that they deliver what they have not opened.
     if (isRecord(boxes.find(({ id }) => id === box)) && this.opened.get(path) !== print) return 'unopened';
-    const before = new Set((await leftForAgent(project)).map(({ id }) => id));
-    const outcome = await outcomeOf(signBox(project, place, box, print));
+    return this.freeing(path, () => outcomeOf(signBox(project, place, box, print)));
+  }
+
+  /** A box that is not of the agent is about to be full: it goes on with the ones that were behind it. */
+  private async freeing(path: string, act: () => Promise<Outcome>): Promise<Outcome> {
+    const left = async () => {
+      const project = await this.open(path);
+      return project ? leftForAgent(project) : [];
+    };
+    const before = new Set((await left()).map(({ id }) => id));
+    const outcome = await act();
     if (outcome === 'kept')
       await this.free(
         path,
-        (await leftForAgent(project)).filter(({ id }) => !before.has(id)),
+        (await left()).filter(({ id }) => !before.has(id)),
       );
     return outcome;
   }
