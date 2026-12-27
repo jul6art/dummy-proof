@@ -17,6 +17,7 @@ import {
   prove,
   readPack,
   refusalToRun,
+  refusalToStop,
 } from '@dummy-proof/engine';
 import {
   approveKit,
@@ -357,6 +358,36 @@ describe('the starter kit', () => {
       reason: 'not-approved',
     });
     expect((await prove(project, stage, 'starter-kit')).files).toBeUndefined();
+  });
+
+  it('waits for the person once the agent has asked all that is for it to ask', async () => {
+    const { stages } = await readPack(sources.core);
+    const project = await createProject(await folder(), {
+      documents: 'repository',
+      checklist: stages[0] as BoxTemplate[],
+    });
+    await keepBrief(project, [{ from: 'Typed', text: 'A tool for clinics' }]);
+    await prove(project, stage, 'brief');
+    const { push, ...most } = {
+      license: 'MIT',
+      visibility: 'private',
+      conversation: 'en',
+      documentsLanguage: 'en',
+      codeLanguage: 'en',
+      interfaceLanguages: ['en'],
+      push: 'on-request',
+    };
+    await fillIdentity(project, most);
+    // One is left for it to ask.
+    expect(await refusalToStop(project)).toContain('- identity-sheet: ');
+    await fillIdentity(project, { push });
+    // The others are filled in the app, and so is the first commit made.
+    expect((await gateOf(project, stage)).missing).toEqual(['identity-sheet', 'license', 'starter-kit']);
+    expect(await refusalToStop(project)).toBeUndefined();
+    // Nothing is left to fill, and they have the kit to approve: the app proves the sheet with it.
+    await keepUsual(project);
+    expect((await gateOf(project, stage)).missing).toEqual(['identity-sheet', 'license', 'starter-kit']);
+    expect(await refusalToStop(project)).toBeUndefined();
   });
 
   it('is over after the kickoff', async () => {

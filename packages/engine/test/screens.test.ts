@@ -1,13 +1,16 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  type BoxTemplate,
   endReview,
   gateOf,
   lookOf,
+  noteTold,
   type Project,
   pendingOf,
   planBatches,
   prove,
+  refusalToRun,
   refusalToStop,
   setScreens,
   startBatch,
@@ -44,7 +47,7 @@ async function write(project: Project, path: string, words: string): Promise<voi
 }
 
 /** A project whose batch is written, and not reviewed. */
-async function developed(): Promise<Project> {
+async function developed(more: BoxTemplate[] = []): Promise<Project> {
   const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
   git(project, 'commit', '-qm', 'Before', '--allow-empty');
   await fillIdentity(project, { localAddress: ['http://localhost:3000'], themes: ['light', 'dark'] });
@@ -54,6 +57,7 @@ async function developed(): Promise<Project> {
   await startBatch(project, 'slots', [
     { ...box('quality'), expects: { type: 'review' } },
     { ...box('screens'), expects: { type: 'screens' } },
+    ...more,
   ]);
   await write(project, 'src/slots.js', 'export const open = 1;\n');
   return project;
@@ -170,6 +174,22 @@ describe('the screens of a batch', () => {
     // They wait for the person, and nothing is left for the agent, nor for the app.
     expect(await refusalToStop(project)).toBeUndefined();
     expect(await screensLeft(project)).toBeUndefined();
+  });
+
+  it('hold the commit of the batch, that the agent is not sent back for meanwhile', async () => {
+    const project = await developed([{ ...box('commit'), expects: { type: 'commit' } }]);
+    await setScreens(project, [home]);
+    // The review is for the agent, and the commit after it.
+    expect(await refusalToStop(project)).toContain('3 boxes are empty');
+    await review(project);
+    expect(await refusalToRun(project, 'git commit -m "feat: slots"')).toContain('- screens: ');
+    expect(await refusalToStop(project)).toBeUndefined();
+    await takeScreens(project, camera());
+    expect(await refusalToStop(project)).toBeUndefined();
+    await lookAt(project, await seenOf(project), []);
+    await noteTold(project, await untold(project));
+    expect(await refusalToRun(project, 'git commit -m "feat: slots"')).toBeUndefined();
+    expect(await refusalToStop(project)).toContain('- commit: ');
   });
 
   it('tick their box when the person says that they are right, as long as the code is the same', async () => {

@@ -284,6 +284,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'goOn',
       'isToGoOn',
       'isToWrite',
+      'leftForAgent',
       'returnTo',
       'returnsOf',
       'runBatches',

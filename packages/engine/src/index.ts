@@ -164,7 +164,7 @@ export {
   startBatch,
 } from './stages.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
-export { refusalToStop, strayed } from './stop.ts';
+export { leftForAgent, refusalToStop, strayed } from './stop.ts';
 export { besideOf, type Doing, doingOf, hasTalked, type Turn, turnOf } from './turn.ts';
 export { type Repository, type Where, whereOf } from './where.ts';
 export { type Work, workOf } from './work.ts';

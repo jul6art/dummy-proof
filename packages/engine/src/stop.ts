@@ -1,11 +1,14 @@
 import { isLeft } from './breakdown.ts';
+import type { Place } from './checklist.ts';
 import type { Expected } from './expected.ts';
 import { alone, readLines } from './files.ts';
-import { gateOf, lineOf, log } from './gate.ts';
+import { type BoxSeen, gateOf, lineOf, log } from './gate.ts';
+import { fieldsToAsk, identityOf } from './identity.ts';
 import { screensLeft } from './looks.ts';
 import { keptFolder, mockupsOf } from './mockups.ts';
+import { waitsFor } from './order.ts';
 import type { Project } from './project.ts';
-import { isOfRecord, pendingOf, untold } from './questions.ts';
+import { isOfRecord, type Pending, pendingOf, untold } from './questions.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { isUnder } from './tree.ts';
 
@@ -39,6 +42,62 @@ const isMade = (expects: Expected): boolean =>
   (expects.type === 'signature' && !!expects.of?.every((path) => isUnder(path, keptFolder)));
 
 /**
+ * The boxes of the kickoff that wait for the person alone. The agent asks for some fields of the sheet: once they are there,
+ * the others are filled in the app, and the starter kit and its first commit come after them. The app proves the sheet with the kit.
+ */
+async function isInTheirSheet(project: Project, boxes: BoxSeen[]): Promise<(expects: Expected) => boolean> {
+  const { missing } = await identityOf(project);
+  if (missing.some((field) => fieldsToAsk.includes(field))) return () => false;
+  const isKitLeft = boxes.some(({ status, expects }) => expects.type === 'kit' && status === 'empty');
+  if (missing.length === 0 && !isKitLeft) return () => false;
+  return (expects) =>
+    expects.type === 'kit' || expects.type === 'license' || (expects.type === 'identity' && !expects.of);
+}
+
+/** The boxes that the agent can fill now, and the files that the stage does not allow. The other boxes wait for the person, or for the app. */
+async function leftIn(
+  project: Project,
+  place: Place,
+  pending: Pending[],
+): Promise<{ missing: BoxSeen[]; strays: string[] }> {
+  // What only the person can fill is not for the agent.
+  const theirs = pending.flatMap((one) => {
+    if ('signature' in one) return [one.signature.box];
+    if ('kit' in one) return [one.kit.box];
+    if ('mockups' in one) return [one.mockups.box];
+    if ('records' in one) return [one.records.box];
+    if ('screens' in one) return [one.screens.box];
+    return 'agreement' in one ? [one.agreement.box] : [];
+  });
+  const { boxes, strays } = await gateOf(project, place);
+  const { isNothing } = await mockupsOf(project);
+  const isInSheet = await isInTheirSheet(project, boxes);
+  // The app is about to take them.
+  const isTaking = (await screensLeft(project)) !== undefined;
+  const isForIt = ({ id, expects }: BoxSeen) =>
+    !theirs.includes(id) &&
+    !isOfRecord(expects) &&
+    !isInSheet(expects) &&
+    (isNothing || !isMade(expects)) &&
+    !(isTaking && expects.type === 'screens');
+  const missing = boxes.filter(
+    (one) => one.status === 'empty' && isForIt(one) && waitsFor(boxes, one).every(isForIt),
+  );
+  return { missing, strays };
+}
+
+/** They have something to answer, or have answered while the agent worked: it is told once it has stopped. */
+const isTheirTurn = async (project: Project, pending: Pending[]): Promise<boolean> =>
+  pending.some((one) => 'id' in one || 'change' in one) || (await untold(project)).length > 0;
+
+/** The boxes that are for the agent to fill now: none when it waits for the person. */
+export async function leftForAgent(project: Project): Promise<BoxSeen[]> {
+  const pending = await pendingOf(project);
+  if (await isTheirTurn(project, pending)) return [];
+  return (await leftIn(project, placeAtWork(await readState(project)), pending)).missing;
+}
+
+/**
  * Why the agent cannot stop now, or nothing when it can: every box it can fill is full, the person has something to
  * answer, or the agent has been sent back three times and no box has moved. The project is then blocked, its gate still closed.
  * Interrupted by the person, the agent stops without asking: nothing comes here.
@@ -48,30 +107,8 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const state = await readState(project);
     const place = placeAtWork(state);
     const pending = await pendingOf(project);
-    if (pending.some((one) => 'id' in one || 'change' in one)) return undefined;
-    // They answered while it worked: it is told once it has stopped.
-    if ((await untold(project)).length > 0) return undefined;
-    // What only the person can fill is not for the agent.
-    const theirs = pending.flatMap((one) => {
-      if ('signature' in one) return [one.signature.box];
-      if ('kit' in one) return [one.kit.box];
-      if ('mockups' in one) return [one.mockups.box];
-      if ('records' in one) return [one.records.box];
-      if ('screens' in one) return [one.screens.box];
-      return 'agreement' in one ? [one.agreement.box] : [];
-    });
-    const { boxes, strays } = await gateOf(project, place);
-    const { isNothing } = await mockupsOf(project);
-    // The app is about to take them.
-    const isTaking = (await screensLeft(project)) !== undefined;
-    const missing = boxes.filter(
-      ({ id, status, expects }) =>
-        status === 'empty' &&
-        !theirs.includes(id) &&
-        !isOfRecord(expects) &&
-        (isNothing || !isMade(expects)) &&
-        !(isTaking && expects.type === 'screens'),
-    );
+    if (await isTheirTurn(project, pending)) return undefined;
+    const { missing, strays } = await leftIn(project, place, pending);
     if (missing.length === 0 && strays.length === 0) return undefined;
     // Between two batches, the person starts the next one.
     const isBetween =

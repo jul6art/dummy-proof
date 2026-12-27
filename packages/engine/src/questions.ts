@@ -9,11 +9,12 @@ import { deliveryFolder } from './delivery.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
-import { boxAtWork, gateOf, log } from './gate.ts';
+import { type BoxSeen, boxAtWork, gateOf, log } from './gate.ts';
 import { isGuarded, secretsLeft } from './guard.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { launchIn } from './launch.ts';
 import { elementsFrom, least, mockupsOf } from './mockups.ts';
+import { emptyBefore, waitsFor } from './order.ts';
 import { type Project, readSheet } from './project.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
@@ -247,11 +248,17 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
   });
   const toSign: Pending[] = [];
   const isFilled = (await identityOf(project)).missing.length === 0;
-  const isEarly = 'stage' in place && empty.some(({ expects }) => !isTheirs(expects));
-  const early = isEarly ? { early: true as const } : {};
+  const isWord = ({ expects }: BoxSeen) => isTheirs(expects);
+  // What can still change what they read: the boxes before it, and the others but the ones that wait for their word.
+  const isEarly = (one: BoxSeen) =>
+    'stage' in place &&
+    (emptyBefore(boxes, one).some((other) => !isWord(other)) ||
+      empty.some((other) => !isWord(other) && !waitsFor(boxes, other).some(isWord)));
   const toWrite = (await specsOpen(root))?.left ?? [];
   const isUnwritten = (box: string) => toWrite.length > 0 && box.startsWith(boxForSpecs(''));
-  for (const { id: box, expects } of empty) {
+  for (const seen of empty) {
+    const { id: box, expects } = seen;
+    const early = isEarly(seen) ? { early: true as const } : {};
     if (isFilled && (expects.type === 'kit' || expects.type === 'license'))
       toSign.push({ kit: { place, box } });
     if (expects.type === 'breakdown' && expects.holds === 'accepted') {
