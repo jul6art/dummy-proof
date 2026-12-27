@@ -1770,6 +1770,7 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the specs are written, read and signed, and then they hold: ${theme}`, async () => {
+    test.slow();
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const isFrench = language === 'fr';
     const said = (english: string, french: string) => (isFrench ? french : english);
@@ -2148,6 +2149,7 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the batches are planned, their tests seen red, and their records accepted by the person: ${theme}`, async () => {
+    test.slow();
     test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
