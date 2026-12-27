@@ -318,6 +318,8 @@ export class Workspaces {
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
+  /** The projects whose agent was still starting when it was to be led. */
+  private readonly toLead = new Set<string>();
   /** Tries again what waits for the end of a text of the person. */
   private readonly retries = new Map<string, NodeJS.Timeout>();
   /** What the agent can fill since the person signed or agreed, as long as it was not told. */
@@ -372,6 +374,7 @@ export class Workspaces {
           // Its turn may be over: what the person answered meanwhile is for it.
           this.tell(path).catch(console.error);
           this.wake(path).catch(console.error);
+          if (this.toLead.has(path)) this.lead(path).catch(console.error);
           this.fetch(path);
         }, 100);
       });
@@ -432,6 +435,7 @@ export class Workspaces {
   leave(path: string): void {
     this.heard.delete(path);
     this.freed.delete(path);
+    this.toLead.delete(path);
     clearTimeout(this.retries.get(path));
     this.retries.delete(path);
     this.watchers.get(path)?.close();
@@ -483,8 +487,7 @@ export class Workspaces {
     await sign(project, print);
     if (next) await advance(project, next);
     // An agent that reads a message goes on with the next stage. Another one learns of it when its session starts.
-    const skill = next && leadOf(await readState(project));
-    if (skill) await this.inOrder(path, () => this.type(path, project, { skill }));
+    if (next) await this.lead(path);
     return true;
   }
 
@@ -920,12 +923,18 @@ export class Workspaces {
     return project ? workOf(project) : 'sub-agents';
   }
 
-  /** Has the agent do what is at work, when it reads a message. */
+  /**
+   * Has the agent do what is at work, when it reads a message. One that is still starting is told once it has. In the middle
+   * of a turn, the end of it is refused for what is at work then.
+   */
   private lead(path: string): Promise<void> {
     return this.inOrder(path, async () => {
+      this.toLead.delete(path);
       const project = await this.open(path);
       const skill = project && leadOf(await readState(project));
-      if (project && skill) await this.type(path, project, { skill });
+      if (!project || !skill) return;
+      if (this.hasAgent(path) && this.doing(path, await turnOf(project)) === 'unknown') this.toLead.add(path);
+      else await this.type(path, project, { skill });
     });
   }
 

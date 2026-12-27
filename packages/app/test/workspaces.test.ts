@@ -757,6 +757,24 @@ it('has a range of batches follow each other, once the turn of the agent is over
   ]);
 }, 20_000);
 
+it('leads the agent once it has started, when the person was faster than it', async () => {
+  await developing(['base', 'slots']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say).not.toHaveBeenCalled();
+  await note(project, 'SessionStart', { source: 'startup' });
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  // Once, whatever happens next.
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
+});
+
 it('holds a range for the answer of the person, that the agent reads first', async () => {
   const git = await developing(['base', 'slots']);
   const say = vi.fn<Say>(() => true);
