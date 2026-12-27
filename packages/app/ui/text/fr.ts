@@ -1008,7 +1008,8 @@ export const fr: Catalogue = {
   'kit.file.after': 'repris de {files}',
   'annotate.take': 'Annoter',
   'annotate.back': 'Voir les épingles ({count})',
-  'annotate.failed': 'Cette page n’a pas pu être prise. Réessayez une fois qu’elle est chargée.',
+  'annotate.failed':
+    'Cette page n’a pas pu être prise. Réessayez une fois qu’elle est chargée. Seule une page de votre produit, sur cet ordinateur, s’annote.',
   'annotate.pages': 'Les pages que vous avez prises',
   'annotate.on.desktop': 'Poser une épingle sur la page en largeur d’ordinateur',
   'annotate.on.phone': 'Poser une épingle sur la page en largeur de téléphone',

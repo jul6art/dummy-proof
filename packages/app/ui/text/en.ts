@@ -993,7 +993,8 @@ export const en = {
   'kit.file.after': 'taken from {files}',
   'annotate.take': 'Annotate',
   'annotate.back': 'See the pins ({count})',
-  'annotate.failed': 'This page could not be taken. Try again once it is loaded.',
+  'annotate.failed':
+    'This page could not be taken. Try again once it is loaded. Only a page of your product, on this computer, can be annotated.',
   'annotate.pages': 'The pages you took',
   'annotate.on.desktop': 'Put a pin on the page in the width of a computer',
   'annotate.on.phone': 'Put a pin on the page in the width of a phone',

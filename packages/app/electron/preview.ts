@@ -161,6 +161,8 @@ class Preview {
   async take(): Promise<Pictured | undefined> {
     const { address, status } = this.seen;
     if (status !== 'shown' || !this.places) return undefined;
+    // What they pin is on their product. The words of another site would go in a document that the agent follows.
+    if (!(await this.isHere(hostOf(address)))) return undefined;
     // One pixel of the image for one of the page, whatever the screen: the report says where a pin is in these.
     const scale = 1 / screen.getDisplayMatching(this.window.getBounds()).scaleFactor;
     const shots = await Promise.all(

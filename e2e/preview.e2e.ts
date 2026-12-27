@@ -176,6 +176,10 @@ test('another machine is reached once the person says yes, and only in this proj
   await window.getByRole('button', { name: 'Load it' }).click();
   await expect.poll(() => inPages(app, 'document.title')).toEqual(['Shop', 'Shop']);
   expect(new Set(shop.asked)).toEqual(new Set(['shop.example/']));
+  // It is not their product: its words do not go in a report that the agent follows.
+  await window.getByRole('button', { name: 'Annotate' }).click();
+  await expect(window.getByRole('alert')).toContainText('Only a page of your product');
+  await expect(window.locator('dp-annotate-page')).toHaveCount(0);
 
   // From a page to a site that they say no to: the page is there again.
   await address(window).fill(`http://other.example:${shop.port}/`);
