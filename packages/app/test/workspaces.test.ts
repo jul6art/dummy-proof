@@ -636,6 +636,32 @@ it('has the agent look at a workaround, marked until somebody has, and says wher
   expect(await workspaces.workarounds(root)).toEqual({ line: 1 });
 });
 
+describe('what the person pins on their product', () => {
+  const page = (name: string) => ({
+    name,
+    address: 'http://localhost:3000/',
+    shots: [{ device: 'desktop' as const, width: 1280, height: 800, image: Buffer.from(name) }],
+  });
+  const pin = { picture: 0, device: 'desktop' as const, x: 0.5, y: 0.5, text: 'It slips' };
+
+  it('is on ten pages at most, and is told to the agent once it is sent', soon, async () => {
+    await openStage(4);
+    const say = vi.fn<Say>(() => true);
+    workspaces.say = say;
+    workspaces.hasAgent = () => true;
+    await note(project, 'SessionStart', { source: 'startup' });
+    for (let i = 1; i <= 11; i++) workspaces.keepPage(root, page(`Page ${i}`));
+    expect(workspaces.keepPage(root, page('Page 12')).map(({ name }) => name)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Page ${i + 1}`),
+    );
+    expect(await workspaces.sendCorrections(root, [pin])).toBe('kept');
+    expect(say.mock.calls.map(([, message]) => message)).toMatchObject([[{ corrections: { points: 1 } }]]);
+    // The report has them: a second one begins with nothing.
+    expect(await workspaces.sendCorrections(root, [pin])).toBe('damaged');
+    expect(workspaces.keepPage(root, page('Another')).map(({ name }) => name)).toEqual(['Another']);
+  });
+});
+
 describe('what the workarounds wait for', () => {
   let says = '';
   /** A pack of the person that can look a file up, and a workaround that waits for what it says. */

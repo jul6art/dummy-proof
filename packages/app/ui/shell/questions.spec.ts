@@ -144,6 +144,17 @@ describe('the page of the questions', () => {
     expect(names).toEqual(['Answer']);
   });
 
+  it('has the ones on the points of a report answered there too, and says which option takes them out', async () => {
+    const options = ['Correct it', 'Leave it'];
+    const points = { batch: 'corrections-1', ids: ['P-1', 'P-3'], leave: options[1] };
+    const { banner, page } = await show([question('q1', { options, recommended: options[0], points })]);
+    const names = [...(banner?.querySelectorAll('button') ?? [])].map((one) => one.textContent?.trim());
+    expect(names).toEqual(['Answer']);
+    const shown = [...page.querySelectorAll('.choice')].map((one) => one.textContent);
+    expect(shown[1]).toContain('Takes out of the batch: P-1, P-3');
+    expect(shown.filter((one) => one?.includes('Takes out'))).toHaveLength(1);
+  });
+
   it.each([
     ['whatever the agent named', ['logo', 'home page']],
     ['once, when the agent named it too', ['home page', 'nothing']],
