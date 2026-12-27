@@ -10,6 +10,7 @@ import {
   remarksOf,
   untold,
   waitingIn,
+  whereOf,
 } from '@dummy-proof/engine';
 import { agree, answerRule, checkRulesFile, keepRemark, ruleToRead } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
@@ -75,6 +76,7 @@ describe('a rule that the agent proposes', () => {
     expect(await documentOf(project)).toBe(about);
     // It waits for them, and the agent does not wait with it.
     expect(await pendingOf(project)).toMatchObject([{ rule: { rule } }]);
+    expect(await whereOf(project)).toMatchObject({ status: 'waiting', for: 'agent' });
     expect((await refusalToStop(project)) ?? '').not.toContain('rule');
     const read = await ruleToRead(project);
     expect(read).toMatchObject({ file: 'CLAUDE.md', before: about, line: 7, rule });
