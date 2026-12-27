@@ -1,4 +1,4 @@
-import type { Effort, Model, ModelChoice, Role } from '../../electron/api';
+import type { Effort, Model, ModelChoice, ModelsChosen, Role } from '../../electron/api';
 import type { PlainKey } from './en';
 import type { Translator } from './translator';
 
@@ -71,4 +71,32 @@ export function choiceText(t: Translator, { model, effort }: ModelChoice): strin
   if (!effort) return name;
   const how = { effort: t.text(effortKeys[effort]) };
   return name ? t.text('gauges.model', { model: name, ...how }) : t.text('models.effort.only', how);
+}
+
+/** How many times the first one costs the other. */
+export const timesOf = (model: Model, other: Model): number => prices[model] / prices[other];
+
+/**
+ * What the app recommends: the strongest where the most depends on what is said, which is the beginning and the review.
+ * Nothing of it is chosen without the person.
+ */
+export const advised = {
+  project: 'opus',
+  strongest: 'fable',
+  stages: [0, 1],
+  role: 'quality',
+} as const satisfies { project: Model; strongest: Model; stages: readonly number[]; role: Role };
+
+/** What is left to choose of what is recommended: a model that is chosen is not another one. */
+export function adviceFor(
+  { session, stages, roles }: ModelsChosen,
+  isInSeries: boolean,
+): { isForProject: boolean; stages: number[]; hasRole: boolean } | undefined {
+  const left = {
+    isForProject: !session.model,
+    stages: advised.stages.filter((stage) => !stages[stage]?.model),
+    // It is played in the session, with the model of the session.
+    hasRole: !isInSeries && !roles[advised.role]?.model,
+  };
+  return left.isForProject || left.stages.length > 0 || left.hasRole ? left : undefined;
 }

@@ -131,7 +131,8 @@ code {
   line-height: 1.3;
 }
 
-.tiles .button {
+.tiles .button,
+.settings-roles .button {
   align-self: flex-start;
 }
 
@@ -179,6 +180,11 @@ code {
   margin: 0 -4px;
   border-color: var(--selected);
   color: var(--text);
+}
+
+.gauge-asked {
+  color: var(--text);
+  font-size: 12px;
 }
 
 .picker-mark {
@@ -289,6 +295,12 @@ code {
 .roles td:nth-of-type(1),
 .roles td:nth-of-type(2) {
   width: 180px;
+}
+
+.roles .roles-group {
+  padding-top: 14px;
+  color: var(--text-quiet);
+  font-size: 12px;
 }
 
 .roles-estimate {

@@ -100,6 +100,7 @@ export {
   type Theme,
 } from './mockups.ts';
 export {
+  choiceAt,
   type Effort,
   efforts,
   type Model,

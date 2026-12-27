@@ -70,7 +70,7 @@ async function open(said: Said = usual, bridge: Partial<Bridge> = {}) {
           readAlerts: async () => said,
           onGauges: () => {},
           gauges: async () => ({ stages: {} }),
-          models: async () => ({ session: {}, roles: {}, work: 'sub-agents', isFree: false }),
+          models: async () => ({ session: {}, stages: {}, roles: {}, work: 'sub-agents', isFree: false }),
           saveAlerts,
           saveSettings,
           fillField,

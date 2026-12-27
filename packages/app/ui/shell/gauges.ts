@@ -76,13 +76,16 @@ export const nearlyFull = 80;
         aria-controls="session-models"
         [class.gauge-open]="isOpen()"
         [attr.aria-expanded]="isOpen()"
-        [title]="about()"
+        [title]="context()"
         (click)="isOpen.set(!isOpen())"
         #button
       >
-        <span>{{ model() }}<span class="unseen"> {{ about() }}</span></span>
+        <span>{{ model() }}<span class="unseen"> {{ context() }}</span></span>
         <span class="picker-mark" aria-hidden="true">{{ isOpen() ? '▴' : '▾' }}</span>
       </button>
+      @if (asked(); as asked) {
+        <p class="gauge-asked">{{ asked }}</p>
+      }
       @if (isOpen()) {
         <dp-models-panel
           id="session-models"
@@ -145,15 +148,15 @@ export class GaugesPanel {
     return this.translator.text('gauges.context', { part });
   });
   /** What the person chose and that the agent does not say: it has not started with it yet, or cannot. */
-  protected readonly about = computed(() => {
-    const { model, effort } = this.models.of(this.path())?.session ?? {};
+  protected readonly asked = computed(() => {
+    const { session, stages, stage = -1 } = this.models.of(this.path()) ?? {};
+    const { model, effort } = { ...session, ...stages?.[stage] };
     const said = this.gauge();
     const isOther =
       (model && said?.model && model !== this.known()) || (effort && said?.effort && effort !== said.effort);
-    const asked =
+    const choice =
       isOther && choiceText(this.translator, { ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
-    const context = this.context();
-    return asked ? `${this.translator.text('models.asked', { choice: asked })} ${context}` : context;
+    return choice ? this.translator.text('models.asked', { choice }) : undefined;
   });
 
   constructor() {

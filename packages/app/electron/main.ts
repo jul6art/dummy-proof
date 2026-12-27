@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  choiceAt,
   costsFile,
   demoOf,
   markOfLine,
@@ -54,7 +55,7 @@ import type { Images } from './images.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
-import { checkModels, Models } from './models.ts';
+import { checkModels, isOther, Models } from './models.ts';
 import { OwnRules } from './own-rules.ts';
 import { origin, scheme, serve } from './page.ts';
 import { checkPlaces, checkPreviewAct, Previews } from './preview.ts';
@@ -524,7 +525,7 @@ function serveSessions(
       if (!sessions.open.includes(path)) await workspaces.starting(path);
       // The same conversation knows what it was doing, and another one is for what the person has in mind.
       const lead = how === 'open' ? await workspaces.firstLead(path) : undefined;
-      const { session: chosen } = models.of(path);
+      const chosen = choiceAt(models.of(path), await workspaces.stage(path));
       const current = gauges.conversationOf(path);
       if (!sessions.open.includes(path)) {
         gauges.start(path);
@@ -536,26 +537,45 @@ function serveSessions(
   });
   answer('project:models', async (project) => {
     const path = list.check(project);
-    const [work, isFree] = await Promise.all([workspaces.work(path), workspaces.isFree(path)]);
+    const [work, isFree, stage] = await Promise.all([
+      workspaces.work(path),
+      workspaces.isFree(path),
+      workspaces.stage(path),
+    ]);
     const running = sessions.chosenFor(path);
-    return { ...models.of(path), work, isFree, ...(running ? { running } : {}) };
+    return {
+      ...models.of(path),
+      ...{ work, isFree },
+      ...(stage === undefined ? {} : { stage }),
+      ...(running ? { running } : {}),
+    };
   });
+  const replace = async (path: string, how: 'resume' | 'new', installed: Installed, leads: boolean) => {
+    const current = gauges.conversationOf(path);
+    await sessions.replace(path, how, installed, async () => {
+      await workspaces.starting(path);
+      // Nothing was said in it: it begins as a first one does.
+      const lead = leads && how === 'new' ? await workspaces.firstLead(path) : undefined;
+      const chosen = choiceAt(models.of(path), await workspaces.stage(path));
+      gauges.start(path);
+      getReady();
+      return { lead, chosen, current };
+    });
+  };
   answer('session:change', async (project) => {
     const path = list.check(project);
     const installed = (await agent) ?? (await locate());
     if (!installed) return false;
-    return workspaces.startAgain(path, async (how) => {
-      const current = gauges.conversationOf(path);
-      await sessions.replace(path, how, installed, async () => {
-        await workspaces.starting(path);
-        // Nothing was said in it: it begins as a first one does.
-        const lead = how === 'new' ? await workspaces.firstLead(path) : undefined;
-        gauges.start(path);
-        getReady();
-        return { lead, chosen: models.of(path).session, current };
-      });
-    });
+    return workspaces.startAgain(path, (how) => replace(path, how, installed, true));
   });
+  workspaces.again = async (path, stage, how) => {
+    if (!isOther(choiceAt(models.of(path), stage), sessions.chosenFor(path), gauges.of(path))) return false;
+    const installed = await agent;
+    if (!installed) return false;
+    // It is led once it reads a message, as after any other stage.
+    await replace(path, how, installed, false);
+    return true;
+  };
   answer('project:gauges', (project) => gauges.of(list.check(project)));
   answer('session:printed', (project) => sessions.printed(list.check(project)));
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));

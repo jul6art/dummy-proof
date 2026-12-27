@@ -1384,6 +1384,75 @@ it('starts a session again when nothing of it is lost, and never under the agent
   await vi.waitFor(async () => expect(await workspaces.isFree(root)).toBe(false), soon);
 });
 
+it('has the agent start again when the stage asks for something else, and leads it once', async () => {
+  const again = vi.fn(async (_: string, stage: number) => stage === 1);
+  workspaces.again = again;
+  const say = vi.fn(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  const led = () => say.mock.calls.map(([, message]: unknown[]) => message);
+  await workspaces.asked(root);
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  const state = join(root, '.dummy-proof/state.json');
+  const at = (stage: number) => {
+    if (stage !== 0)
+      copyFileSync(join(root, '.dummy-proof/stages/0.yaml'), join(root, `.dummy-proof/stages/${stage}.yaml`));
+    writeFileSync(state, readFileSync(state, 'utf8').replace(/"stage": \d/, `"stage": ${stage}`));
+  };
+  const lead = () => (workspaces as unknown as { lead(path: string): Promise<void> }).lead(root);
+
+  // At work, it is not cut: it is looked at once its turn is over.
+  at(1);
+  await lead();
+  expect(again).not.toHaveBeenCalled();
+  await note(project, 'Stop', { running: 0 });
+  await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 1, 'resume'), soon);
+  // The one that comes is led once it reads a message, and nothing was typed in the one that left.
+  await workspaces.starting(root);
+  await new Promise((done) => setTimeout(done, 300));
+  expect(led()).toEqual([]);
+  again.mockImplementation(async () => false);
+  await note(project, 'SessionStart', { source: 'resume' });
+  await vi.waitFor(() => expect(led()).toEqual([{ skill: 'planning' }]), soon);
+
+  // Something goes on beside it, or the person writes: nothing of that is lost.
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 1 });
+  again.mockClear();
+  await lead();
+  expect(again).not.toHaveBeenCalled();
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 0 });
+  let isWriting = true;
+  workspaces.isWriting = () => isWriting;
+  await lead();
+  expect(again).not.toHaveBeenCalled();
+  isWriting = false;
+  await vi.waitFor(() => expect(again).toHaveBeenCalledOnce(), soon);
+  // One that cannot start again is led all the same.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 0 });
+  again.mockRejectedValue(new Error('gone'));
+  say.mockClear();
+  await lead();
+  expect(led()).toEqual([{ skill: 'planning' }]);
+
+  // The agent leads nothing there, and it is the person who talks to it.
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop', { running: 0 });
+  again.mockReset().mockResolvedValue(true);
+  say.mockClear();
+  at(5);
+  await lead();
+  expect(again).toHaveBeenCalledExactlyOnceWith(root, 5, 'resume');
+  await note(project, 'SessionStart', { source: 'resume' });
+  await new Promise((done) => setTimeout(done, 300));
+  expect(led()).toEqual([]);
+});
+
 it('tells nothing of a project that the person has just closed', async () => {
   const heard = vi.fn();
   workspaces.ring = heard;

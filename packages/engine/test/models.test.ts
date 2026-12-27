@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   besideOf,
+  choiceAt,
   gateOf,
   hasTalked,
   modelsAt,
@@ -17,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { box, put, start, text } from './helpers/project.ts';
 
-const nothing = { session: {}, roles: {} };
+const nothing = { session: {}, stages: {}, roles: {} };
 
 /** A project whose batch is at work. */
 async function developing(): Promise<Project> {
@@ -35,32 +36,68 @@ describe('the models that the person chose', () => {
   it('are kept as they are, and what is not one of them is not chosen', () => {
     const chosen = {
       session: { model: 'opus', effort: 'high' },
+      stages: { 0: { model: 'fable' }, 7: { effort: 'low' } },
       roles: { tester: { model: 'haiku', effort: 'low' }, quality: { effort: 'max' } },
     };
     expect(modelsIn(chosen)).toEqual(chosen);
-    for (const wrong of [undefined, null, 'opus', [], { session: 'opus', roles: ['tester'] }])
+    for (const wrong of [
+      undefined,
+      null,
+      'opus',
+      [],
+      { session: 'opus', stages: 'fable', roles: ['tester'] },
+    ])
       expect(modelsIn(wrong)).toEqual(nothing);
     expect(
       modelsIn({
         session: { model: 'claude-opus-5-6', effort: 'high; rm', other: 1 },
+        stages: {
+          1: { model: 'sonnet', effort: 'loud' },
+          2: { model: 'gpt' },
+          8: { model: 'opus' },
+          '-1': { model: 'opus' },
+        },
         roles: {
           tester: { model: 'gpt' },
           stranger: { model: 'opus' },
           builder: { model: 'sonnet', effort: 3 },
         },
       }),
-    ).toEqual({ session: {}, roles: { builder: { model: 'sonnet' } } });
+    ).toEqual({
+      session: {},
+      stages: { 1: { model: 'sonnet' } },
+      roles: { builder: { model: 'sonnet' } },
+    });
+  });
+
+  it('are the ones of the stage before the ones of the project, one by one', () => {
+    const chosen = modelsIn({
+      session: { model: 'opus', effort: 'high' },
+      stages: { 0: { model: 'fable' }, 1: { effort: 'max' }, 2: { model: 'haiku', effort: 'low' } },
+    });
+    expect([0, 1, 2, 3].map((stage) => choiceAt(chosen, stage))).toEqual([
+      { model: 'fable', effort: 'high' },
+      { model: 'opus', effort: 'max' },
+      { model: 'haiku', effort: 'low' },
+      { model: 'opus', effort: 'high' },
+    ]);
+    // Its stage cannot be read: it starts with what is for the whole project.
+    expect(choiceAt(chosen, undefined)).toEqual({ model: 'opus', effort: 'high' });
+    expect(choiceAt(modelsIn(undefined), 0)).toEqual({});
   });
 
   it('are the ones of the project, and none without the app or when the file is damaged', async () => {
     const file = join(await mkdtemp(join(tmpdir(), 'models-')), 'models.json');
     const [mine, other] = [
-      { session: { model: 'fable' }, roles: {} },
-      { session: { effort: 'low' }, roles: {} },
+      { session: { model: 'fable' }, stages: {}, roles: {} },
+      { session: { effort: 'low' }, stages: { 3: { model: 'opus' } }, roles: {} },
     ];
     await writeFile(file, JSON.stringify({ '/work/mine': mine, '/work/other': other }));
     expect(await modelsAt(file, { root: '/work/mine' })).toEqual(mine);
     expect(await modelsAt(file, { root: '/work/other' })).toEqual(other);
+    // Kept before the stages had their own.
+    await writeFile(file, JSON.stringify({ '/work/mine': { session: { model: 'fable' }, roles: {} } }));
+    expect(await modelsAt(file, { root: '/work/mine' })).toEqual(mine);
     for (const root of ['/work/new', 'constructor', '__proto__'])
       expect(await modelsAt(file, { root }), root).toEqual(nothing);
     expect(await modelsAt(undefined, { root: '/work/mine' })).toEqual(nothing);

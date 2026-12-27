@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import type { Effort, Model, ModelChoice, ModelsChosen, ModelsSeen } from '../../electron/api';
 import { Button } from '../kit/button';
+import { stages } from '../kit/stage-rail';
 import type { PlainKey } from '../text/en';
 import { effortName, effortsToChoose, estimateOf, modelNames, modelsToChoose, priced } from '../text/models';
 import { T, Translator } from '../text/translator';
@@ -110,6 +111,9 @@ export const withOnly = (model: Model | undefined, effort: Effort | undefined): 
         </label>
       }
     </fieldset>
+    @if (own(); as stage) {
+      <p class="models-hint">{{ 'models.stage' | t: { stage: (stage | t) } }}</p>
+    }
     @if (estimate(); as estimate) {
       <p class="models-hint">{{ estimate }} {{ 'models.priced' | t: { date: day } }}</p>
     }
@@ -139,30 +143,49 @@ export class ModelsPanel {
   protected readonly picked = signal<{ model: Model | undefined; effort: Effort | undefined } | undefined>(
     undefined,
   );
-  protected readonly model = computed(() => (this.picked() ?? this.seen()?.session)?.model);
-  protected readonly effort = computed(() => (this.picked() ?? this.seen()?.session)?.effort);
+  /** The stage that the project is at, when it has its own choice: it is the one that is changed here. */
+  protected readonly own = computed(() => {
+    const { stage = -1, stages: ofStages } = this.seen() ?? {};
+    return ofStages?.[stage] ? stages[stage] : undefined;
+  });
+  /** What is kept, that this panel changes. */
+  private readonly kept = computed((): ModelChoice => {
+    const seen = this.seen();
+    return (this.own() ? seen?.stages[seen.stage ?? -1] : seen?.session) ?? {};
+  });
+  protected readonly model = computed(() => (this.picked() ?? this.kept()).model);
+  protected readonly effort = computed(() => (this.picked() ?? this.kept()).effort);
+  /** What the agent would start with: what the stage does not say is the one of the project. */
+  private readonly asked = computed((): ModelChoice => {
+    const chosen = withOnly(this.model(), this.effort());
+    return this.own() ? { ...this.seen()?.session, ...chosen } : chosen;
+  });
+  private readonly same = computed((): PlainKey => (this.own() ? 'roles.stage.same' : 'models.mine'));
   protected readonly isAtWork = signal(false);
   protected readonly failure = signal<PlainKey | undefined>(undefined);
   protected readonly models = computed(() => [
-    { value: undefined, label: this.translator.text('models.mine') },
+    { value: undefined, label: this.translator.text(this.same()) },
     ...modelsToChoose.map((value) => ({ value, label: modelNames[value] })),
   ]);
   protected readonly efforts = computed(() => [
-    { value: undefined, label: this.translator.text('models.mine') },
+    { value: undefined, label: this.translator.text(this.same()) },
     ...effortsToChoose.map((value) => ({ value, label: effortName(this.translator, value) })),
   ]);
-  protected readonly estimate = computed(() => estimateOf(this.translator, this.current(), this.model()));
+  protected readonly estimate = computed(() =>
+    estimateOf(this.translator, this.current(), this.asked().model),
+  );
   protected readonly day = this.translator.day(priced);
   protected readonly isNew = computed(() => {
-    const { model, effort } = this.seen()?.session ?? {};
+    const { model, effort } = this.kept();
     return this.model() !== model || this.effort() !== effort;
   });
   /** What the agent that runs would be given, and does not have. */
   private readonly changes = computed(() => {
     const running = this.seen()?.running;
+    const { model, effort } = this.asked();
     return {
-      model: running !== undefined && this.model() !== undefined && this.model() !== running.model,
-      effort: running !== undefined && this.effort() !== undefined && this.effort() !== running.effort,
+      model: running !== undefined && model !== undefined && model !== running.model,
+      effort: running !== undefined && effort !== undefined && effort !== running.effort,
     };
   });
   protected readonly canChange = computed(
@@ -172,7 +195,8 @@ export class ModelsPanel {
     const seen = this.seen();
     if (!seen?.running) return [];
     const { model, effort } = seen.running;
-    const isBack = (model && !this.model()) || (effort && !this.effort());
+    const asked = this.asked();
+    const isBack = (model && !asked.model) || (effort && !asked.effort);
     const isChange = this.changes().model || this.changes().effort;
     return [
       ...(isBack ? ['models.back' as const] : []),
@@ -196,8 +220,16 @@ export class ModelsPanel {
   private async keep(): Promise<boolean> {
     const seen = this.seen();
     if (!seen) return false;
-    const chosen = { session: withOnly(this.model(), this.effort()), roles: seen.roles };
-    return this.all.save(this.path(), chosen);
+    const { session, stages: ofStages, roles, stage = -1 } = seen;
+    const choice = withOnly(this.model(), this.effort());
+    if (!this.own()) return this.all.save(this.path(), { session: choice, stages: ofStages, roles });
+    const { [stage]: _, ...others } = ofStages;
+    const isEmpty = Object.keys(choice).length === 0;
+    return this.all.save(this.path(), {
+      session,
+      stages: isEmpty ? others : { ...others, [stage]: choice },
+      roles,
+    });
   }
 
   protected next(): Promise<void> {

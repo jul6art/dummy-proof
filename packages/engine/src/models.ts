@@ -4,7 +4,7 @@ import { parseDocument } from 'yaml';
 import { fileOf, format } from './checklist.ts';
 import { alone, read, write } from './files.ts';
 import type { Project } from './project.ts';
-import { placeAtWork, readState } from './state.ts';
+import { placeAtWork, readState, stages } from './state.ts';
 
 /** The models that the person can choose, by the names that the agent has for the latest of each. */
 export const models: readonly ['fable', 'opus', 'sonnet', 'haiku'] = ['fable', 'opus', 'sonnet', 'haiku'];
@@ -40,6 +40,8 @@ export interface ModelChoice {
  */
 export interface ModelsChosen {
   session: ModelChoice;
+  /** By the number of the stage. One that is not there works as the project does. */
+  stages: Partial<Record<number, ModelChoice>>;
   /** A role that is not there works as the session does. */
   roles: Partial<Record<Role, ModelChoice>>;
 }
@@ -56,14 +58,23 @@ function choiceIn(value: unknown): ModelChoice {
 
 /** Reads what it can: what is not one of the choices is not chosen. */
 export function modelsIn(value: unknown): ModelsChosen {
-  const { session, roles: said } = Object(value) as Record<string, unknown>;
-  const all = Object(said) as Record<string, unknown>;
-  const chosen = roles.map((role) => [role, choiceIn(all[role])] as const);
+  const said = Object(value) as Record<string, unknown>;
+  const each = (names: readonly (string | number)[], all: unknown) => {
+    const chosen = names.map((name) => [name, choiceIn(Object(all)[name])] as const);
+    return Object.fromEntries(chosen.filter(([, choice]) => Object.keys(choice).length > 0));
+  };
   return {
-    session: choiceIn(session),
-    roles: Object.fromEntries(chosen.filter(([, choice]) => Object.keys(choice).length > 0)),
+    session: choiceIn(said.session),
+    stages: each([...stages.keys()], said.stages),
+    roles: each(roles, said.roles),
   };
 }
+
+/** What the session starts with at a stage. What that one does not say is the one of the project. */
+export const choiceAt = ({ session, stages }: ModelsChosen, stage: number | undefined): ModelChoice => ({
+  ...session,
+  ...(stage === undefined ? {} : stages[stage]),
+});
 
 /** By hand there is no app, and no choice. */
 export async function modelsAt(

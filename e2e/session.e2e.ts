@@ -1402,9 +1402,8 @@ for (const [theme, language] of [
     await keys(window).focus();
     await act({ event: 'SessionStart', with: { source: 'resume' } });
     await act({ status: numbers });
-    await expect(line).toHaveAttribute(
-      'title',
-      new RegExp(said('^You asked for Opus, high', '^Vous avez demandé Opus')),
+    await expect(window.locator('.gauge-asked')).toHaveText(
+      said('You asked for Opus, high effort.', 'Vous avez demandé Opus, effort élevé.'),
     );
 
     // For the next time: this one goes on as it is.
@@ -1441,15 +1440,34 @@ for (const [theme, language] of [
     await effort.click();
     await window.getByRole('option', { name: said('Low', 'Faible') }).click();
     await expect(effort).toContainText(said('Low', 'Faible'));
-    await expect(window.locator('.roles-estimate').last()).toContainText(
-      said('4 times less', '4 fois moins'),
-    );
+    // The project has this one too, whatever the agent took: there is no difference to say.
+    await expect(window.locator('.roles-estimate').last()).toHaveText('—');
     // Whole, even at the end of what scrolls.
     await model.click();
     await picture('roles');
     for (const option of await window.getByRole('option').all())
       await expect(option).toBeInViewport({ ratio: 1 });
     await window.keyboard.press('Escape');
+
+    // The stages, and what is recommended: its names are read before it is taken, and what was chosen stays.
+    const planning = list(said('Model: Planning', 'Modèle : Planification'));
+    await planning.focus();
+    for (const key of ['ArrowDown', 'o', 'Enter']) await window.keyboard.press(key);
+    await expect(planning).toContainText('Opus');
+    const take = window.getByRole('button', {
+      name: said('Take the recommended settings', 'Prendre les réglages conseillés'),
+    });
+    await expect(take).toHaveAccessibleDescription(
+      language === 'fr'
+        ? /^Fable pour : Accueil, Relecture des lots\. Il coûte environ 16 fois plus que Haiku\./
+        : /^Fable for: Kickoff, Review of the batches\. It costs about 16 times more than Haiku\./,
+    );
+    await take.scrollIntoViewIfNeeded();
+    await picture('stages');
+    await take.click();
+    await expect(take).toBeHidden();
+    await expect(list(said('Model: Kickoff', 'Modèle : Accueil'))).toContainText('Fable');
+    await expect(planning).toContainText('Opus');
     await close();
     const call = { description: 'The gaps', prompt: 'Look for them', subagent_type: 'dummy-proof:tester' };
     await act({ use: 'Agent', input: call });
@@ -1474,8 +1492,9 @@ for (const [theme, language] of [
     await expect(screen(later)).toContainText('ready');
     const { args } = await whereabouts(later, 1);
     expect(args.slice(4)).toEqual([
+      // The one of the stage, and what it does not say is the one of the project.
       '--model',
-      'haiku',
+      'fable',
       '--effort',
       'high',
       '--session-id',
@@ -1487,6 +1506,60 @@ for (const [theme, language] of [
     expect(await readdir(home, { recursive: true })).toEqual(['.agent', join('.agent', 'settings.json')]);
   });
 }
+
+test('a stage with a model of its own is led by it, in the same conversation, and once', async () => {
+  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  const clinic = await kickoff('clinic');
+  const { root } = clinic;
+  await writeFile(join(root, 'docs/history.md'), 'A booking tool\n');
+  await prove(clinic, { stage: 0 }, 'brief');
+  const stages = { 0: { model: 'fable' }, 1: { model: 'opus' } };
+  const chosen = { [await realpath(root)]: { session: { effort: 'high' }, stages, roles: {} } };
+  await writeFile(join(data(), 'models.json'), JSON.stringify(chosen));
+  // A repository that is cloned chooses nothing of what the person spends.
+  await writeFile(join(root, '.dummy-proof/models.json'), JSON.stringify(chosen));
+  const app = await launch(data(), { settings: { theme: 'dark', language: 'en' } });
+  const window = await app.firstWindow();
+  await project(window, 'clinic').click();
+  await expect(screen(window)).toContainText('ready');
+  const [, , , , ...own] = (await whereabouts(window, 1)).args;
+  const [, , , , , id] = own;
+  expect(own).toEqual([
+    ...['--model', 'fable', '--effort', 'high'],
+    ...['--session-id', expect.any(String), '/dummy-proof:kickoff'],
+  ]);
+  const act = (step: object) => tell(window, JSON.stringify(step));
+  await act({ event: 'SessionStart', with: { source: 'startup' } });
+  await act({ event: 'UserPromptSubmit' });
+  await act({ stop: true });
+  await expect(screen(window)).toContainText('stopped');
+
+  // The person signs the stage while the agent works: it is not cut.
+  await act({ event: 'UserPromptSubmit' });
+  await window.getByRole('tab', { name: 'Stages' }).click();
+  await window.getByRole('button', { name: 'Sign and move to stage 1' }).click();
+  await expect.poll(async () => (await readState(clinic)).stage).toBe(1);
+  await window.waitForTimeout(700);
+  await window.getByRole('tab', { name: 'Session' }).click();
+  await expect(screen(window)).toContainText('stopped');
+
+  // Its turn ends: another one goes on with its conversation, with the model of this stage, and leads it.
+  await keys(window).focus();
+  await act({ stop: true });
+  await expect(screen(window)).toHaveText(/^ready\s*$/);
+  await keys(window).focus();
+  expect((await whereabouts(window, 1)).args.slice(4)).toEqual([
+    ...['--model', 'opus', '--effort', 'high'],
+    ...['--resume', id],
+  ]);
+  await act({ event: 'SessionStart', with: { source: 'resume' } });
+  const led = async () =>
+    (await screen(window).textContent())?.match(/received \["\/dummy-proof:planning"\]/g);
+  await expect.poll(led).toHaveLength(1);
+  await window.waitForTimeout(700);
+  expect(await led()).toHaveLength(1);
+  await quit(app);
+});
 
 /** Has the page write down each note it is asked for, and the system each notification it would show. */
 async function listenTo(app: ElectronApplication, window: Page) {

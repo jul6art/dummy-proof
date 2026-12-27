@@ -1,7 +1,8 @@
 // What is of one agent and of no other: the names of its program, how it says its version, and what it is started with. The
 // hooks, the state and the gates are the same behind each of them.
 import { join } from 'node:path';
-import type { ModelChoice } from '@dummy-proof/engine';
+import { efforts, models } from '@dummy-proof/engine';
+import type { NamedChoice } from './api.ts';
 
 export interface Files {
   /** The plugin the agent loads for the session, and only for it. */
@@ -26,8 +27,8 @@ export interface Lead {
 export interface Beginning {
   /** What a new conversation begins with. */
   lead?: Lead | undefined;
-  /** What the person chose for this project. */
-  chosen?: ModelChoice;
+  /** What the person chose for this project, and for the stage that it is at. */
+  chosen?: NamedChoice;
   /** The conversation to go on with, as the agent said it last: it can have begun another one by itself. */
   current?: string | undefined;
 }
@@ -41,9 +42,19 @@ export interface Adapter {
   version: RegExp;
   /** What the plugin is told of it. */
   env: Record<string, string>;
+  /** Its models and its efforts, as its command line names them. The ones of another agent are nothing to it. */
+  models: readonly string[];
+  efforts: readonly string[];
   argumentsOf(files: Files, id: string, isResumed: boolean, beginning?: Beginning): string[];
   /** The message that has it lead something. */
   wordsOf(lead: Lead, plugin: string): string;
+}
+
+/** What was chosen by the names of this agent. A choice with the model of another one is not for it, whole. */
+function ofIts(its: Pick<Adapter, 'models' | 'efforts'>, { model, effort }: NamedChoice = {}): NamedChoice {
+  if (model !== undefined && !its.models.includes(model)) return {};
+  const hasEffort = effort !== undefined && its.efforts.includes(effort);
+  return { ...(model === undefined ? {} : { model }), ...(hasEffort ? { effort } : {}) };
 }
 
 const commandOf = ({ skill, about }: Lead): string => `/dummy-proof:${skill}${about ? ` ${about}` : ''}`;
@@ -59,7 +70,10 @@ export const claudeCode: Adapter = {
   programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
   version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
   env: {},
-  argumentsOf({ plugin, settings }, id, isResumed, { lead, chosen: { model, effort } = {} } = {}) {
+  models,
+  efforts,
+  argumentsOf({ plugin, settings }, id, isResumed, { lead, chosen: all } = {}) {
+    const { model, effort } = ofIts(claudeCode, all);
     const chosen = [...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
     const start = [isResumed ? '--resume' : '--session-id', id];
     const own = ['--plugin-dir', plugin, '--settings', settings, ...chosen, ...start];
@@ -101,15 +115,22 @@ const events: Record<string, number> = {
 /**
  * Codex, after its documentation (hooks, configuration and command line, read on 2026-12-27). It loads no plugin for one
  * session: each of its settings is given on its command line instead, and nothing is written in the ones of the person. It
- * runs these hooks once the person has trusted them, in its own command "/hooks": nothing here does it for them. The models
- * that they choose in the app are the ones of the other agent: this one works with what it is set to.
+ * runs these hooks once the person has trusted them, in its own command "/hooks": nothing here does it for them.
  */
 export const codex: Adapter = {
   name: 'Codex',
   programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
   version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
   env: { DUMMY_PROOF_AGENT: 'codex' },
-  argumentsOf({ plugin, env }, _id, isResumed, { lead, current } = {}) {
+  // Its models, and what each is for, read on 2026-12-27. Some of them know fewer efforts, and take the nearest one.
+  models: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+  efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  argumentsOf({ plugin, env }, _id, isResumed, { lead, current, chosen: all } = {}) {
+    const { model, effort } = ofIts(codex, all);
+    const chosen = [
+      ...(model ? ['--model', model] : []),
+      ...(effort ? ['-c', `model_reasoning_effort=${toml(effort)}`] : []),
+    ];
     const launcher = join(plugin, 'launcher/run');
     const command = `${quoted(launcher)} ${quoted(join(plugin, 'dist/hook.mjs'))}`;
     const hooks = Object.entries(events).map(([event, timeout]) => {
@@ -132,7 +153,7 @@ export const codex: Adapter = {
     ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
     // It names its conversations by itself: without the name of the last one, another begins.
     const start = isResumed && isConversation(current) ? ['resume', current] : [];
-    return [...start, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
+    return [...start, ...chosen, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
   },
   wordsOf: fileOf,
 };

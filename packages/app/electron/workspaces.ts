@@ -466,6 +466,11 @@ export class Workspaces {
   /** For which project the agent was asked to write, and when. */
   private readonly toWrite = new Map<string, { to: string; at: string }>();
   isWriting: (path: string) => boolean = () => false;
+  /**
+   * Has the agent start again with what the person chose for a stage, when it runs with something else, and says whether it
+   * did. It goes on with its conversation, when something was said in it.
+   */
+  again: (path: string, stage: number, how: 'resume' | 'new') => Promise<boolean> = async () => false;
 
   /** The agreements of the person are kept in a file of the app, never in a project. */
   constructor(agreements: string, packs: PackSources, changed: (path: string) => void) {
@@ -1392,19 +1397,33 @@ export class Workspaces {
 
   /**
    * Has the agent do what is at work, when it reads a message. One that is still starting is told once it has. In the middle
-   * of a turn, the end of it is refused for what is at work then.
+   * of a turn, the end of it is refused for what is at work then. When the person chose another model for the stage, it
+   * starts again with it first.
    */
   private lead(path: string): Promise<void> {
     return this.inOrder(path, async () => {
       this.toLead.delete(path);
       const project = await this.open(path);
-      const skill = project && leadOf(await readState(project));
-      if (!project || !skill) return;
+      if (!project) return;
+      const state = await readState(project);
+      const skill = leadOf(state);
       // It starts, or ends the turn of what was before: it is led once it reads a message.
       const isToWait = this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading';
-      if (isToWait) this.toLead.add(path);
-      else await this.typeAlone(path, project, { skill }, () => this.toLead.add(path));
+      if (isToWait || (await this.isStartedAgain(path, project, state.stage))) this.toLead.add(path);
+      else if (skill) await this.typeAlone(path, project, { skill }, () => this.toLead.add(path));
     });
+  }
+
+  /** Never while the person writes, nor when something goes on beside the agent: it would be lost. */
+  private async isStartedAgain(path: string, project: Project, stage: number): Promise<boolean> {
+    if (!this.hasAgent(path) || this.isWriting(path) || (await besideOf(project)) > 0) return false;
+    try {
+      return await this.again(path, stage, (await hasTalked(project)) ? 'resume' : 'new');
+    } catch (error) {
+      // It goes on with what it has: the stage is led all the same.
+      console.error(error);
+      return false;
+    }
   }
 
   /**
@@ -1814,6 +1833,12 @@ export class Workspaces {
   async starting(path: string): Promise<void> {
     const project = await this.open(path).catch(() => undefined);
     if (project) await note(project, 'start');
+  }
+
+  /** The stage of a project. Nothing when it cannot be read. */
+  async stage(path: string): Promise<number | undefined> {
+    const project = await this.open(path).catch(() => undefined);
+    return project && (await readState(project).catch(() => undefined))?.stage;
   }
 
   /** What a first conversation starts with, when the agent has something to do: the skill of the stage. */

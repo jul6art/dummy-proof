@@ -430,6 +430,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'modelsAt',
       'modelsFile',
       'modelsIn',
+      'choiceAt',
       'noteModel',
       'ranIn',
       'roles',

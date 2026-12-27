@@ -49,7 +49,7 @@ async function open(
           readAlerts: async () => alerts,
           onGauges: () => {},
           gauges: async () => ({ stages: {} }),
-          models: async () => ({ session: {}, roles: {}, work: 'sub-agents', isFree: false }),
+          models: async () => ({ session: {}, stages: {}, roles: {}, work: 'sub-agents', isFree: false }),
           saveAlerts: async () => {},
           onSignal: () => {},
           onShow: () => {},

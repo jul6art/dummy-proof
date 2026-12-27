@@ -99,12 +99,20 @@ export interface CostSettings extends Costs {
   /** Empty when they have none, or want the one of the app. */
   statusLine: string;
 }
+/** A model and an effort, by the names of an agent. */
+export interface NamedChoice {
+  model?: string;
+  effort?: string;
+}
+
 /** What the person chose for the agent of a project, and what can be done of it now. */
 export interface ModelsSeen extends ModelsChosen {
+  /** The one that the project is at. Missing when it cannot be read. */
+  stage?: number;
   /** How the work goes: in series, no other agent starts. */
   work: Work;
   /** What the agent that runs was started with. Missing when none runs. */
-  running?: ModelChoice;
+  running?: NamedChoice;
   /** The agent can start again now, and nothing of what it does is lost. */
   isFree: boolean;
 }

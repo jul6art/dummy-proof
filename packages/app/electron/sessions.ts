@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { ModelChoice } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
 import { type Adapter, type Beginning, type Files, isConversation, type Lead } from './adapters.ts';
 import type { Installed } from './agent.ts';
-import type { Printed, SessionEvent, Size, Start } from './api.ts';
+import type { NamedChoice, Printed, SessionEvent, Size, Start } from './api.ts';
 
 /** What a terminal sends for a paste: the lines of a text are one message, until Enter. */
 export function asPaste(text: string): string {
@@ -111,7 +110,7 @@ interface Session {
   /** When it was last interrupted. */
   stopped: number;
   /** What it was started with, of what the person chose. */
-  chosen: ModelChoice;
+  chosen: NamedChoice;
   /** It leaves for another one, that goes on with its conversation: that is no end. */
   isReplaced?: true;
 }
@@ -158,7 +157,7 @@ export class Sessions {
   }
 
   /** What the running agent of a project was started with. Nothing when none runs. */
-  chosenFor(path: string): ModelChoice | undefined {
+  chosenFor(path: string): NamedChoice | undefined {
     const session = this.sessions.get(path);
     return session?.terminal && session.chosen;
   }
@@ -201,7 +200,7 @@ export class Sessions {
   }
 
   start(path: string, how: Start, size: Size, agent: Installed, beginning: Beginning = {}): void {
-    // Asked for before the app left, and ready after: nobody would end this one.
+    // NamedChoice for before the app left, and ready after: nobody would end this one.
     if (this.leaving) return;
     const before = this.sessions.get(path);
     if (before?.terminal) {

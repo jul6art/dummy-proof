@@ -109,6 +109,24 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
   });
 });
 
+it('is given the names of its own models, and never one of another agent', () => {
+  const files = { plugin: '/app/plugin', settings: '/data/session.json', env: {} };
+  for (const adapter of [claudeCode, codex]) {
+    const usual = adapter.argumentsOf(files, 'some-id', false);
+    for (const other of [claudeCode, codex])
+      for (const model of other.models) {
+        const args = adapter.argumentsOf(files, 'some-id', false, { chosen: { model } });
+        if (other === adapter) expect(args).toEqual(expect.arrayContaining(['--model', model]));
+        else expect(args).toEqual(usual);
+      }
+    // Neither what is no name: it goes on a command line.
+    for (const wrong of ['--settings', 'opus --settings', 'constructor', ''])
+      expect(
+        adapter.argumentsOf(files, 'some-id', false, { chosen: { model: wrong, effort: wrong } }),
+      ).toEqual(usual);
+  }
+});
+
 describe('the command line of Codex', () => {
   const files = {
     plugin: '/app/plugin',
@@ -138,6 +156,10 @@ describe('the command line of Codex', () => {
     expect(codex.wordsOf({ ...lead, about: 'model' }, '/app/plugin')).toBe(
       `${words} In it, "$ARGUMENTS" is "model".`,
     );
+    // Its own names, in its own words.
+    expect(
+      codex.argumentsOf(files, 'some-id', false, { chosen: { model: 'gpt-6.3-astra', effort: 'ultra' } }),
+    ).toEqual(['--model', 'gpt-6.3-astra', '-c', 'model_reasoning_effort="ultra"', ...usual]);
     // The name that the app gave it is none of its own.
     expect(codex.argumentsOf(files, 'some-id', true)).toEqual(usual);
     const current = '0198c2f4-7f0e-7c31-9f0a-3f1f5e0a9b7c';

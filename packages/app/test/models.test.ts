@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ModelsChosen } from '@dummy-proof/engine';
 import { beforeEach, expect, it, onTestFinished } from 'vitest';
-import { checkModels, Models } from '../electron/models.ts';
+import { checkModels, isOther, Models } from '../electron/models.ts';
 
 let [folder, file] = ['', ''];
 beforeEach(() => {
@@ -19,9 +19,17 @@ beforeEach(() => {
   file = join(folder, 'models.json');
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
 });
-const nothing = { session: {}, roles: {} };
-const opus: ModelsChosen = { session: { model: 'opus', effort: 'high' }, roles: {} };
-const haiku: ModelsChosen = { session: {}, roles: { tester: { model: 'haiku', effort: 'low' } } };
+const nothing = { session: {}, stages: {}, roles: {} };
+const opus: ModelsChosen = {
+  session: { model: 'opus', effort: 'high' },
+  stages: { 1: { model: 'fable' } },
+  roles: {},
+};
+const haiku: ModelsChosen = {
+  session: {},
+  stages: {},
+  roles: { tester: { model: 'haiku', effort: 'low' } },
+};
 
 it('are kept for each project, and found again when the app starts again', () => {
   const [one, two] = ['one', 'two'].map((name) => join(folder, name)) as [string, string];
@@ -64,13 +72,36 @@ it('are refused when they are not some of the choices: a part of them is on the 
     'opus',
     {},
     { session: {} },
+    { session: {}, roles: {} },
     { ...opus, more: 1 },
-    { session: { model: 'claude-opus-5-6' }, roles: {} },
-    { session: { model: '--settings' }, roles: {} },
-    { session: { effort: 'max; reboot' }, roles: {} },
-    { session: { model: ['opus'] }, roles: {} },
-    { session: {}, roles: { stranger: { model: 'opus' } } },
-    { session: {}, roles: { tester: {} } },
+    { ...nothing, session: { model: 'claude-opus-5-6' } },
+    { ...nothing, session: { model: '--settings' } },
+    { ...nothing, session: { effort: 'max; reboot' } },
+    { ...nothing, session: { model: ['opus'] } },
+    { ...nothing, stages: { 1: { model: '--settings' } } },
+    { ...nothing, stages: { 8: { model: 'opus' } } },
+    { ...nothing, stages: { 1: {} } },
+    { ...nothing, roles: { stranger: { model: 'opus' } } },
+    { ...nothing, roles: { tester: {} } },
   ])
     expect(() => checkModels(wrong), JSON.stringify(wrong)).toThrow('Not models');
+});
+
+it('ask for another start only when the agent would have something else', () => {
+  const running = { model: 'opus', effort: 'high' } as const;
+  for (const [asked, given, said, is] of [
+    [{}, running, {}, false],
+    [{ model: 'opus' }, running, {}, false],
+    [{ model: 'fable' }, running, {}, true],
+    [{ model: 'opus', effort: 'max' }, running, {}, true],
+    [{ model: 'fable', effort: 'high' }, {}, {}, true],
+    // It has them already, by the settings of the person.
+    [{ model: 'fable', effort: 'high' }, {}, { model: 'Fable 5.2', effort: 'high' }, false],
+    [{ model: 'fable', effort: 'low' }, {}, { model: 'Fable 5.2', effort: 'high' }, true],
+    // Their account does not have the one that was asked for: to ask again changes nothing.
+    [{ model: 'fable' }, { model: 'fable' }, { model: 'Opus 5.6' }, false],
+    // None runs.
+    [{ model: 'fable' }, undefined, {}, false],
+  ] as const)
+    expect(isOther(asked, given, said), JSON.stringify([asked, given, said])).toBe(is);
 });

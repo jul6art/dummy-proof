@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { type ModelsChosen, modelsIn } from '@dummy-proof/engine';
+import { type ModelChoice, type ModelsChosen, modelsIn } from '@dummy-proof/engine';
+import type { NamedChoice } from './api.ts';
 import { readJson, writeJson } from './files.ts';
 
 /** Accepts exactly that: the interface is not a trusted source, and some of it goes on the command line of the agent. */
@@ -8,6 +9,17 @@ export function checkModels(value: unknown): ModelsChosen {
   const chosen = modelsIn(value);
   if (!isDeepStrictEqual(chosen, value)) throw new Error('Not models');
   return chosen;
+}
+
+/**
+ * Whether an agent that runs would have something else if it started now. What it was given is not asked for again, even
+ * when it took another one: the account of the person may not have it. What it says that it has, it has.
+ */
+export function isOther(asked: ModelChoice, given: NamedChoice | undefined, said: NamedChoice = {}): boolean {
+  if (!given) return false;
+  const { model, effort } = asked;
+  const hasModel = !model || model === given.model || said.model?.toLowerCase().includes(model);
+  return !hasModel || !(!effort || effort === given.effort || effort === said.effort);
 }
 
 /** The folder as the plugin names it. One that is gone keeps its name. */
