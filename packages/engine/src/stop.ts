@@ -9,6 +9,7 @@ import { keptFolder, mockupsOf } from './mockups.ts';
 import { waitsFor } from './order.ts';
 import type { Project } from './project.ts';
 import { isOfRecord, type Pending, pendingOf, untold } from './questions.ts';
+import { settle } from './settle.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { isUnder } from './tree.ts';
 
@@ -86,6 +87,18 @@ async function leftIn(
   return { missing, strays };
 }
 
+/** Their word fills these, and the app ticks them an instant after it: an agent that stops in between is not sent back. */
+async function settleTheirWord(project: Project): Promise<void> {
+  const { isNothing } = await mockupsOf(project);
+  await settle(
+    project,
+    placeAtWork(await readState(project)),
+    (expects) =>
+      (expects.type === 'breakdown' && expects.holds === 'accepted') ||
+      (expects.type === 'mockups' && expects.holds === 'choices' && !isNothing),
+  );
+}
+
 /** They have something to answer, or have answered while the agent worked: it is told once it has stopped. */
 const isTheirTurn = async (project: Project, pending: Pending[]): Promise<boolean> =>
   pending.some((one) => 'id' in one || 'change' in one) || (await untold(project)).length > 0;
@@ -103,6 +116,7 @@ export async function leftForAgent(project: Project): Promise<BoxSeen[]> {
  * Interrupted by the person, the agent stops without asking: nothing comes here.
  */
 export async function refusalToStop(project: Project): Promise<string | undefined> {
+  await settleTheirWord(project);
   return alone(project.root, async () => {
     const state = await readState(project);
     const place = placeAtWork(state);

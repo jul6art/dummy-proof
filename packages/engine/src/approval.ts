@@ -1,7 +1,6 @@
 import { chmod } from 'node:fs/promises';
 import type { Place } from './checklist.ts';
 import { EngineError, unlessOutside } from './errors.ts';
-import { type Context, evidenceOf } from './evidence.ts';
 import { alone, append, inside, write } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import { kitOf, ownLicense } from './kit.ts';
@@ -11,30 +10,13 @@ import type { Project } from './project.ts';
 import { prove } from './prove.ts';
 import { isText } from './questions.ts';
 import { looksSecret } from './secrets.ts';
+import { settle } from './settle.ts';
 import { readState } from './state.ts';
 import { takeFiles } from './strays.ts';
 import { git, treeOf } from './tree.ts';
 import { personFile } from './words.ts';
 
 const kickoff: Place = { stage: 0 };
-
-/** What the engine reads by itself, without a program nor the word of anybody. */
-const readAlone = ['file', 'identity', 'license', 'rulings', 'mockups', 'brand', 'breakdown', 'delivery'];
-
-/** Ticks the boxes that can be, now that the person has done their part. The others stay as they were. */
-export async function settle(project: Project, place: Place = kickoff): Promise<void> {
-  for (const { id, status, expects } of (await gateOf(project, place)).boxes) {
-    // The tests of the batches are run.
-    const isRun = expects.type === 'breakdown' && expects.holds === 'tests';
-    const isRead =
-      !isRun &&
-      readAlone.includes(expects.type) &&
-      !(await evidenceOf(project.root, expects, {} as Context).catch(unlessOutside))?.reason;
-    // Approved again, it is not the same files any more.
-    const isKit = expects.type === 'kit' && status !== 'waived';
-    if (isKit || (status === 'empty' && isRead)) await prove(project, place, id);
-  }
-}
 
 /** Keeps the text of the license that the person brings, to show it with the other files. */
 export async function keepLicense(project: Project, text: string): Promise<void> {
@@ -89,7 +71,7 @@ export async function approveKit(
     await takeFiles(project, names);
     await log(project, 'approved', { files: names });
   });
-  await settle(project);
+  await settle(project, kickoff);
 }
 
 /**
@@ -126,5 +108,5 @@ export async function commitKit(project: Project, sources: PackSources, message:
     }
     await log(project, 'committed', { files: names.length });
   });
-  await settle(project);
+  await settle(project, kickoff);
 }

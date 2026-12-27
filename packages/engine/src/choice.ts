@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
-import { settle } from './approval.ts';
 import { EngineError } from './errors.ts';
 import { type Context, evidenceOf } from './evidence.ts';
 import type { Expected } from './expected.ts';
@@ -17,6 +16,7 @@ import {
 } from './mockups.ts';
 import type { Project } from './project.ts';
 import { isText } from './questions.ts';
+import { settle } from './settle.ts';
 import { readState, writeState } from './state.ts';
 import { takeFiles } from './strays.ts';
 import { digestOf, filesAt } from './tree.ts';

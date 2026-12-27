@@ -426,7 +426,14 @@ describe('the gate of the breakdown', () => {
     await acceptRecords(project, await marks(project, 'base', 'slots', 'booking'));
     expect(await gateOf(project, stage)).toMatchObject({ open: false, missing: ['decisions'] });
     await acceptRecords(project, await marks(project, 'reminders'));
-    expect(await prove(project, stage, 'decisions')).toMatchObject({ passed: true });
+    // Ticked an instant after their word: an agent that stops in between is not sent back for it.
+    const file = '.dummy-proof/stages/3.yaml';
+    const ticked = await readFile(join(project.root, file), 'utf8');
+    const empty = ticked.replace(/(id: decisions[\s\S]*?status: )ticked\n\s+proof: \S+/, '$1empty');
+    expect(empty).not.toBe(ticked);
+    await write(project, file, empty);
+    expect((await gateOf(project, stage)).missing).toEqual(['decisions']);
+    expect(await refusalToStop(project)).toBeUndefined();
     const gate = await gateOf(project, stage);
     expect(gate).toMatchObject({ open: true, missing: [], strays: [] });
     await sign(project, gate.print);

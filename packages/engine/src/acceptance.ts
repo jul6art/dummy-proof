@@ -2,7 +2,6 @@
 import { rm } from 'node:fs/promises';
 import { parseDocument, stringify } from 'yaml';
 import { type Amendment, amendmentsOf, boxForSpecs, type Changed, partsOfSpecs } from './amendments.ts';
-import { settle } from './approval.ts';
 import { type DecisionRecord, recordsOf, statusLine } from './breakdown.ts';
 import { emptied, fileOf, format, type Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
@@ -12,6 +11,7 @@ import { acceptancePlace, identityOf } from './identity.ts';
 import { joinedTo } from './online.ts';
 import type { Project } from './project.ts';
 import { specs } from './sections.ts';
+import { settle } from './settle.ts';
 import { readState, type State, writeState } from './state.ts';
 import { straysOf, takeFiles, takeReference } from './strays.ts';
 import { treeOf } from './tree.ts';
