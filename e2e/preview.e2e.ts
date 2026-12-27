@@ -496,6 +496,14 @@ test('a page reaches nothing of the app, of the files, nor of this computer from
   // It is not led out of the web either.
   await inPages(app, `location.href = 'dummy-proof://app/index.html'; 1`);
   await expect.poll(() => inPages(app, 'location.hostname')).toEqual(['localhost', 'localhost']);
+  // Nor by a page that it opens beside itself, which takes its place here.
+  for (const url of ['file:///etc/hosts', 'dummy-proof://app/index.html', 'data:text/html,a']) {
+    await inPages(app, `window.open(${JSON.stringify(url)}); 1`);
+    await new Promise((done) => setTimeout(done, 200));
+    expect(await inPages(app, 'location.hostname'), url).toEqual(['localhost', 'localhost']);
+  }
+  await inPages(app, `window.open('/?beside'); 1`);
+  await expect.poll(() => inPages(app, 'location.search')).toEqual(['?beside', '?beside']);
 
   await address(window).fill(`http://outside.example:${site.port}/`);
   await address(window).press('Enter');
