@@ -555,6 +555,23 @@ describe('the hooks', () => {
     expect(await events(batch)).toBe('PostToolBatch');
   });
 
+  it('tell the agent about a commit that holds a key, however it was made', async () => {
+    const { root } = await start();
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args], { cwd: root });
+    git('init', '-q');
+    // In pieces: a tool that looks for keys would find this one here.
+    await writeFile(join(root, 'pay.ts'), `const pay = "sk_live_${'aB3dE5fG'.repeat(3)}";\n`);
+    await play(root, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    git('add', 'pay.ts');
+    git('commit', '-qm', 'It is there');
+    const batch = { event: 'PostToolBatch', with: { tool_calls: [] } };
+    const [first = '', second = ''] = await play(root, [batch, batch]);
+    expect(first).toContain('A commit that was just made holds what looks like a key');
+    expect(first).toContain('- pay.ts:1 (commit ');
+    expect(second).not.toContain('A commit that was just made');
+  });
+
   it('tell a session that starts where the project is, always in the same words', async () => {
     const project = await start(box('brief'), box('sheet'), box('seen', { type: 'signature' }));
     const starts = async (source: string) =>

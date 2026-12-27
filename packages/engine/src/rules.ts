@@ -262,17 +262,24 @@ const gitDoes = (what: string) =>
     'i',
   );
 const [commits, pushes] = [gitDoes('commit'), gitDoes('push|send-pack')];
-/** The same command stages files first, or commits more than what is staged. */
-const staging = gitDoes('add|stage|rm|mv|reset|restore');
 /** The options of a commit that are given a value apart. */
 const givenApart =
   /^(-m|-F|-C|-c|-t|--(message|file|author|date|template|reuse-message|reedit-message|fixup|squash|trailer|cleanup))$/;
 
-/** Whether a commit takes more than what is staged now: it says so, or names files. */
+/** Another index, another folder or another repository than the one that is read here. */
+const elsewhere = /\bGIT_\w+=|\s-C\s|--(?:git-dir|work-tree|namespace)\b/;
+
+/**
+ * Whether a commit can take more than what is staged now: it says so, or names files. Whatever runs before it in the same
+ * command can stage something too, and so can another index: a list of the ways to do it would miss one.
+ */
 function takesMore(command: string): boolean {
   const all = [...command.matchAll(new RegExp(commits, 'gi'))];
+  const last = all.at(-1);
   // Written in a way that hides it from this reading: nobody knows what it takes.
-  if (all.length === 0) return true;
+  if (!last) return true;
+  const before = command.slice(0, last.index).replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*/, '');
+  if (/[^\s;&]/.test(before) || elsewhere.test(last[0])) return true;
   return all.some((one) => {
     const rest = command.slice(one.index + one[0].length);
     const words = rest.match(/(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|"'\\])+|[;&|\n]/g) ?? [];
@@ -325,7 +332,7 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   if (isAsked(commits)) {
     const refused = (await lacksLicense(project.root)) ? unlicensed : await refusalToCommit(project);
     if (refused) return refused;
-    const found = await refusalOfSecrets(project, isAsked(staging) || takesMore(command) ? 'all' : 'staged');
+    const found = await refusalOfSecrets(project, takesMore(command) ? 'all' : 'staged');
     if (found) return found;
   }
   if (isAsked(pushes) && (await noPushOf(project)) === 'never')

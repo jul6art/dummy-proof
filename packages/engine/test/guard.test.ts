@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type BoxTemplate,
   gateOf,
+  noteCommits,
   noteStrays,
   type Project,
   packsOf,
@@ -215,6 +217,97 @@ describe('something that looks like a key, and is none', () => {
     expect(await refusalToRun(project, commit)).toBeUndefined();
     expect(await refusalAtCommit(project)).toBeUndefined();
   });
+
+  it.each([
+    `git update-index --add ${config} && git commit -m x`,
+    `cat a | git update-index --index-info; git commit -m x`,
+    'npm run build && git commit -m x',
+    `cd . && git stage ${config} && git commit -m x`,
+    'GIT_INDEX_FILE=/tmp/other git commit -m x',
+    'git -C code commit -m x',
+    'git --git-dir=.git --work-tree=. commit -m x',
+    'git commit -m x && git update-index --add . && git commit -m y',
+  ])('is looked for in all that a command could take: %s', async (command) => {
+    const project = await made();
+    await write(project, config, `const pay = "${key}";\n`);
+    expect(await refusalToRun(project, command)).toContain(`${config}:1`);
+  });
+
+  it.each([commit, `cd . && ${commit}`, `cd "a folder"; ${commit}`, `${commit} && git push origin master`])(
+    'is looked for in what is staged when nothing comes before: %s',
+    async (command) => {
+      const project = await made();
+      await write(project, config, `const pay = "${key}";\n`);
+      expect(await refusalToRun(project, command)).toBeUndefined();
+    },
+  );
+});
+
+describe('a commit that nobody could read before', () => {
+  /** One line of a shell, as the agent runs it. */
+  const run = ({ root }: Project, line: string) =>
+    execFileSync('sh', ['-c', line], { cwd: root, stdio: 'ignore' });
+
+  it.each([
+    [
+      'written and committed in one go',
+      `printf 'const pay = "KEY";' > ${config} && git add ${config} && git commit -qm x`,
+    ],
+    [
+      'with an index of its own',
+      `cp .git/index .git/two && GIT_INDEX_FILE=.git/two git add ${config} && GIT_INDEX_FILE=.git/two git commit -qm x`,
+    ],
+    ['out of a stash', 'git stash pop -q --index && git commit -qm x'],
+    [
+      'on another branch',
+      `git checkout -q -b aside && git add ${config} && git commit -qm x && git checkout -q -`,
+    ],
+    [
+      'taken out in the next one',
+      `git add ${config} && git commit -qm x && git rm -q ${config} && git commit -qm y`,
+    ],
+  ])('is told as soon as it is there: %s', async (how, line) => {
+    const project = await made();
+    expect(await noteCommits(project, true)).toBeUndefined();
+    if (!line.startsWith('printf')) await write(project, config, `const pay = "${key}";\n`);
+    if (how.includes('stash')) run(project, `git add ${config} && git stash -q`);
+    expect(await noteCommits(project)).toBeUndefined();
+    run(project, line.replace('KEY', key));
+    const said = await noteCommits(project);
+    expect(said).toMatch(/- code\/config\.ts:1 \(commit [0-9a-f]{7,}\): a key of a payment service/);
+    expect(said).not.toContain(key);
+    expect(await kept(project)).not.toContain(key);
+    // Once is enough, and what it is undone by holds none.
+    expect(await noteCommits(project)).toBeUndefined();
+  });
+
+  it('is told for what is new, as the person let it go or not', async () => {
+    const project = await made();
+    await stage(project, 'code/old.ts', `const pay = "${key}";\n`);
+    git(project, 'commit', '-qm', 'Before the session');
+    expect(await noteCommits(project, true)).toBeUndefined();
+    await stage(project, 'code/new.ts', 'export {};\n');
+    git(project, 'commit', '-qm', 'Nothing there');
+    expect(await noteCommits(project)).toBeUndefined();
+    await stage(project, config, `const pay = "${key}";\n`);
+    await answerWaiver(project, await requestWaiver(project, { stage: 0 }, config, 'It is public'), {
+      reason: 'It is public',
+    });
+    git(project, 'commit', '-qm', 'Let go');
+    expect(await noteCommits(project)).toBeUndefined();
+    git(project, 'reset', '-q', '--soft', 'HEAD~1');
+    expect(await noteCommits(project)).toBeUndefined();
+  });
+
+  it('is not looked for without the gate, nor without a repository', async () => {
+    const project = await made('gates: none\n');
+    await noteCommits(project, true);
+    await stage(project, config, `const pay = "${key}";\n`);
+    git(project, 'commit', '-qm', 'x');
+    expect(await noteCommits(project)).toBeUndefined();
+    await rm(join(project.root, '.git'), { recursive: true });
+    expect(await noteCommits(project)).toBeUndefined();
+  });
 });
 
 describe('the box of the secrets', () => {
@@ -264,6 +357,17 @@ describe('the box of the secrets', () => {
     const id = await requestWaiver(project, place, config, 'It is public');
     await answerWaiver(project, id, { reason: 'It is public' });
     expect(await prove(project, place, 'secrets')).toMatchObject({ passed: true });
+    // Taken out of the file, it is still in the commit that held it.
+    await stage(project, 'code/pay.ts', `const other = "${key}";\n`);
+    git(project, 'commit', '-qm', 'With it');
+    await stage(project, 'code/pay.ts', 'export {};\n');
+    git(project, 'commit', '-qm', 'Without it');
+    expect(await prove(project, place, 'secrets')).toMatchObject({
+      reason: 'secret-found',
+      found: [{ path: 'code/pay.ts', line: 1, commit: expect.stringMatching(/^[0-9a-f]{7,}$/) }],
+    });
+    git(project, 'reset', '-q', '--soft', 'HEAD~2');
+    expect(await prove(project, place, 'secrets')).toMatchObject({ passed: true });
   });
 });
 
@@ -273,6 +377,15 @@ describe('a gate in option', () => {
     const ids = async (project: Project) => (await packsOf(project, at)).batch.map(({ id }) => id);
     expect((await ids(await made())).slice(-2)).toEqual(['secrets', 'commit']);
     expect(await ids(await made('gates: none\n'))).not.toContain('secrets');
+    // A slip in the file, or the name of another one, does not take it away.
+    for (const said of ['[Secrets]', 'secret', '[other]', '[]', 'true']) {
+      const project = await made(`gates: ${said}\n`);
+      await stage(project, config, `const pay = "${key}";\n`);
+      expect(await refusalToRun(project, commit), said).toContain(`${config}:1`);
+    }
+    const [aside] = [await made('gates: [none, other]\n')];
+    await stage(aside, config, `const pay = "${key}";\n`);
+    expect(await refusalToRun(aside, commit)).toBeUndefined();
     await expect(ids(await made('gates: [other]\n'))).rejects.toMatchObject({ code: 'unknown' });
   });
 });

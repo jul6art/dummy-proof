@@ -322,7 +322,10 @@ function refusedText(proof: Proof, t: Translator): string {
         ? t.text('reason.not-approved', { files: files.join(', ') })
         : t.text('expects.kit');
     case 'secret-found': {
-      const places = (proof.found ?? []).map(({ path, line }) => (line ? `${path}:${line}` : path));
+      const places = (proof.found ?? []).map(({ path, line, commit }) => {
+        const place = line ? `${path}:${line}` : path;
+        return commit ? t.text('reason.secret-found.commit', { place, commit }) : place;
+      });
       return t.text('reason.secret-found', { places: drawn(places.join(', ')) });
     }
     case 'below':

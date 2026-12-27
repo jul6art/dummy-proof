@@ -10,6 +10,7 @@ import {
   isOpened,
   lineOf,
   note,
+  noteCommits,
   noteStrays,
   noteTold,
   type Pending,
@@ -329,14 +330,17 @@ export async function answer(input: HookInput, folder: string): Promise<object |
     case 'PostToolBatch': {
       // The person answered what it asked in its terminal: it is at work again.
       if ((await turnOf(project))?.event === 'PermissionRequest') await note(project, event);
+      const commit = await noteCommits(project);
       const files = await noteStrays(project);
-      if (files.length === 0) return undefined;
+      if (files.length === 0)
+        return commit && { hookSpecificOutput: { hookEventName: event, additionalContext: commit } };
       const shown = files.length > 20 ? [...files.slice(0, 20), `and ${files.length - 20} more`] : files;
       const now = (await writableNow(project)).join(', ') || 'nothing by you';
       const additionalContext =
         `${strayed} ${JSON.stringify(shown)}. What is written now: ${now}. Put them back as they were, or ask the ` +
         'person to let one go with the tool "waiver_request", the path of the file in place of the box.';
-      return { hookSpecificOutput: { hookEventName: event, additionalContext } };
+      const all = commit ? `${commit}\n\n${additionalContext}` : additionalContext;
+      return { hookSpecificOutput: { hookEventName: event, additionalContext: all } };
     }
     case 'Stop': {
       // It answered where the project is: it is not sent back to its boxes for that.
@@ -350,6 +354,7 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       const { words, told } = await welcome(project, input.source === 'compact');
       // What is there before the agent does anything is not its doing.
       await noteStrays(project);
+      await noteCommits(project, true);
       // The last ones: what fails before them is told again, and the app types nothing as long as they are not there.
       await noteTold(project, told);
       await note(project, event, { source: input.source });

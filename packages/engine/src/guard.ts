@@ -2,8 +2,10 @@
 // named by its file, its line and its rule. What is there is written nowhere: neither in a proof, nor in a message.
 
 import { readFile, stat } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { unlessOutside } from './errors.ts';
-import { inside, readLines } from './files.ts';
+import { inside, read, readLines, write } from './files.ts';
+import { isCommit } from './forms.ts';
 import { usualIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { isNeverThere, type SecretRule, secretRules, secretsIn } from './secrets.ts';
@@ -15,6 +17,8 @@ export interface Found {
   path: string;
   line?: number;
   rule: SecretRule;
+  /** The commit that adds it, when it is not in the files as they are. */
+  commit?: string;
 }
 
 /** What is looked at: what is staged, all that a commit could take, or what changed since a commit. */
@@ -132,15 +136,23 @@ function exceptionsIn(sheet: Record<string, unknown>): { path: string; rule: str
   });
 }
 
-/** The gates that the project took, by their names. */
+/** The gate that is there without being asked for. */
+const usualGate = 'secrets';
+
+/**
+ * The gates that the project took, by their names. Only the word `none` takes away the usual one: a list that names
+ * another, or that has a slip in it, does not.
+ */
 export function gatesIn(sheet: Record<string, unknown>): string[] {
-  const gates = usualIn(sheet, 'gates');
+  const said = usualIn(sheet, 'gates');
   // Written by hand, it can be the only one of a list.
-  return Array.isArray(gates) ? gates.map(String).filter((gate) => gate !== 'none') : [];
+  const gates = Array.isArray(said) ? said.map(String) : [String(said)];
+  const own = gates.filter((gate) => gate !== 'none');
+  return gates.includes('none') || own.includes(usualGate) ? own : [usualGate, ...own];
 }
 
 export const isGuarded = async ({ root }: Pick<Project, 'root'>): Promise<boolean> =>
-  gatesIn(await readSheet(root)).includes('secrets');
+  gatesIn(await readSheet(root)).includes(usualGate);
 
 /**
  * What looks like a key there, without what the person let go or said that is none, and the mark of each file it is in.
@@ -163,14 +175,7 @@ export async function secretsLeft(
   };
   const files = await (scope === 'whole' ? whole() : changedBy(root, scope, own));
   if (!files) return undefined;
-  const except = exceptionsIn(await readSheet(root));
-  const seen = [...files].flatMap(([path, lines]): Found[] => [
-    ...(isNeverThere(path) ? [{ path, rule: 'secret-file' as const }] : []),
-    ...lines.flatMap(([line, text]) => secretsIn(text).map(({ rule }) => ({ path, line, rule }))),
-  ]);
-  const left = seen.filter(
-    (one) => !except.some(({ path, rule }) => rule === one.rule && isOne(one.path, path)),
-  );
+  const left = await foundIn(root, files);
   if (left.length === 0) return { found: [], prints: new Map() };
   const prints = await printsOf(
     root,
@@ -178,16 +183,95 @@ export async function secretsLeft(
     scope,
     own,
   );
-  const letGo = new Set(
-    (await readLines(root, personFile)).flatMap(({ act, secret, file, print }) =>
-      act === 'waive' && secret === true && print ? [`${file}\0${print}`] : [],
-    ),
-  );
+  const letGo = await letGoIn(root);
   const found = left.filter(({ path }) => !letGo.has(`${path}\0${prints.get(path)}`));
   return { found, prints };
 }
 
-const placeIn = ({ path, line }: Found): string => (line ? `${path}:${line}` : path);
+/** What looks like a key in these lines, without the exceptions of the sheet. */
+async function foundIn(root: string, files: Map<string, Line[]>): Promise<Found[]> {
+  const except = exceptionsIn(await readSheet(root));
+  return [...files]
+    .flatMap(([path, lines]): Found[] => [
+      ...(isNeverThere(path) ? [{ path, rule: 'secret-file' as const }] : []),
+      ...lines.flatMap(([line, text]) => secretsIn(text).map(({ rule }) => ({ path, line, rule }))),
+    ])
+    .filter((one) => !except.some(({ path, rule }) => rule === one.rule && isOne(one.path, path)));
+}
+
+/** What the person let go, each file with its mark. */
+const letGoIn = async (root: string): Promise<Set<string>> =>
+  new Set(
+    (await readLines(root, personFile)).flatMap(({ act, secret, file, print }) =>
+      act === 'waive' && secret === true && print ? [`${file}\0${print}`] : [],
+    ),
+  );
+
+/** So many commits at once came from somebody else: the last ones are read. */
+const mostCommits = 200;
+
+/**
+ * What looks like a key in commits that are there, whatever the files are now: it goes wherever they go. The commits are
+ * the ones that lead to `to`, and not to `from`.
+ */
+export async function secretsOfCommits(root: string, to: string[], from: string[]): Promise<Found[]> {
+  const log = await gitWith({}, root, [
+    ...['-c', 'core.quotePath=false', 'log', `--max-count=${mostCommits}`, '--format=%x00%h', '-p', '-U0'],
+    ...['--no-ext-diff', '--no-textconv', '--no-renames', '--relative', '--diff-filter=ACMT'],
+    ...['--no-color', '--no-prefix', ...to, '--not', ...from, '--', '.'],
+  ]);
+  const letGo = await letGoIn(root);
+  const found: Found[] = [];
+  for (const one of log?.split('\0').slice(1) ?? []) {
+    const end = one.indexOf('\n');
+    const commit = one.slice(0, end < 0 ? undefined : end);
+    for (const seen of await foundIn(root, addedIn(one.slice(commit.length)))) {
+      const print = (
+        await gitWith({}, root, ['rev-parse', '-q', '--verify', `${commit}:./${seen.path}`])
+      )?.trim();
+      if (!letGo.has(`${seen.path}\0${print}`)) found.push({ ...seen, commit });
+    }
+  }
+  return found;
+}
+
+const lastSeen = '.dummy-proof/proofs/raw/commits.json';
+
+/** Where the branches of this computer are now, and the last commit. */
+async function headsOf(root: string): Promise<string[] | undefined> {
+  const [head, branches] = await Promise.all([
+    gitWith({}, root, ['rev-parse', '--verify', '-q', 'HEAD']),
+    gitWith({}, root, ['for-each-ref', '--format=%(objectname)', 'refs/heads']),
+  ]);
+  if (branches === undefined) return undefined;
+  return [...new Set(`${head ?? ''}\n${branches}`.split('\n').filter(Boolean))].sort();
+}
+
+/**
+ * Reads the commits made since the last time, for what no reading of a command can tell: what was in the index of a stash,
+ * of another branch, or written and committed in one go. What is there when a session starts is not its doing.
+ */
+export async function noteCommits(project: Project, isStart = false): Promise<string | undefined> {
+  const { root } = project;
+  const heads = await headsOf(root);
+  if (!heads) return undefined;
+  const before: unknown = JSON.parse((await read(root, lastSeen).catch(() => undefined)) ?? 'null');
+  if (isDeepStrictEqual(before, heads)) return undefined;
+  await write(root, lastSeen, JSON.stringify(heads));
+  if (isStart || !Array.isArray(before) || !(await isGuarded(project))) return undefined;
+  const found = await secretsOfCommits(root, heads, before.filter(isCommit));
+  if (found.length === 0) return undefined;
+  return (
+    'A commit that was just made holds what looks like a key, a password or a token. Its value is not written here.\n' +
+    `${sayFound(found)}\n` +
+    'Nothing is pushed as it is. Undo that commit and keep its files, with "git reset --soft" to the one before it, take ' +
+    'the value out, and commit again: in a commit that comes after, it would still be in this one. If it was pushed ' +
+    'already, tell the person now: whoever gave them this key has to give them another.'
+  );
+}
+
+const placeIn = ({ path, line, commit }: Found): string =>
+  `${path}${line ? `:${line}` : ''}${commit ? ` (commit ${commit})` : ''}`;
 
 /** Where something looks like a key in these files, for the person to go and read it: a file, and its line. */
 export async function secretPlaces(project: Project, files: string[]): Promise<string[]> {

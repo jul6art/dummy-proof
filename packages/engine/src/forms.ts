@@ -31,3 +31,7 @@ export function commandFrom(words: string): string[] | undefined {
   }
   return quote || !isCommand(parts) ? undefined : parts;
 }
+
+/** The name of a commit, whole. */
+export const isCommit = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9a-f]{40,64}$/.test(value);

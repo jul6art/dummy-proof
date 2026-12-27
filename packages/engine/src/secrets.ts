@@ -16,10 +16,12 @@ export type SecretRule = (typeof secretRules)[number];
 
 /** The forms that keys have by the choice of who gives them. */
 const forms: Partial<Record<SecretRule, RegExp>> = {
-  'code-host-token': /\bgh[pousr]_[A-Za-z0-9]{30}|\bgithub_pat_\w{22}|\bglpat-[\w-]{20}/,
+  'code-host-token':
+    /\bgh[pousr]_[A-Za-z0-9]{30}|\bgithub_pat_\w{22}|\bgl(pat|dt|rt|ptt|cbt)-[\w-]{20}|\bAT(ATT|BB|CTT)3?x?[\w-]{24}/,
   'cloud-key':
-    /\b(AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[\w-]{35}|\bya29\.[\w-]{20}|\bdop_v1_[0-9a-f]{40}|\bAccountKey=[\w+/]{40}/,
-  'payment-key': /\b[rs]k_(live|test)_\w{16}|\bwhsec_\w{24}|\bsq0csp-[\w-]{20}|\baccess_token\$\w+\$\w{16}/,
+    /\b(AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[\w-]{35}|\bya29\.[\w-]{20}|\bdop_v1_[0-9a-f]{40}|\blin_api_\w{32}|\b(secret_|ntn_)[A-Za-z0-9]{40}|\bAccountKey=[\w+/]{40}/,
+  'payment-key':
+    /\b[rs]k_(live|test)_\w{16}|\bwhsec_\w{24}|\bsq0csp-[\w-]{20}|\bshp(at|ca|pa|ss)_[0-9a-f]{32}|\baccess_token\$\w+\$\w{16}/,
   'messaging-token':
     /\bxox[abeoprs]-[\w-]{10}|\bxapp-\d-[\w-]{10}|\bSG\.[\w-]{16,}\.[\w-]{16}|\b\d{8,10}:[\w-]{35}(?![\w-])|\bkey-[0-9a-f]{32}\b|\bhooks\.slack\.com\/services\/T\w+\/B\w+\/\w{16}|\bdiscord(app)?\.com\/api\/webhooks\/\d+\/[\w-]{40}|\b[MNO][\w-]{23,25}\.[\w-]{6}\.[\w-]{27}/,
   'model-key': /\bsk-[\w-]{20}|\bhf_[A-Za-z0-9]{30}|\bgsk_[A-Za-z0-9]{40}|\br8_[A-Za-z0-9]{35}|\bpplx-\w{40}/,
@@ -28,8 +30,23 @@ const forms: Partial<Record<SecretRule, RegExp>> = {
   'private-key': /-----BEGIN [A-Z ]*PRIVATE KEY/,
 };
 
-/** An address that carries a password. A name alone is the usual form of some: as long as this, it is a key. */
-const addresses = /\bhttps?:\/\/([^/\s:@]{20,})@|:\/\/[^/\s:@]*:([^/\s@]+)@/g;
+/**
+ * An address that carries a password, and where it leads. A name alone is the usual form of some: as long as this, it is
+ * a key.
+ */
+const addresses = /\bhttps?:\/\/([^/\s:@]{20,})@([\w.-]*)|:\/\/[^/\s:@]*:([^/\s@]+)@(\[::1\]|[\w.-]*)/g;
+/** The key of these is public: a page carries it to say where its errors go. */
+const isPublic = /(^|\.)sentry\.io$/i;
+/** On this computer, or on one that has no name out of it: a word is the password of a trial. */
+const isHere = /^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\]|[a-z][\w-]*|[\w.-]+\.(localhost|test))$/i;
+/** What stands for a password in the form of an address: `user:password@host`. */
+const words = /^(pass(word|wd)?|pwd|secret)$/i;
+
+/** What a header carries to say who asks, and a constant that is set by its name. */
+const carriers = [
+  /\bAuthorization\b["'`]?\s*(?:=>|[=:,])\s*["'`]?(?:Basic|Bearer|Token)\s+([\w+/=.~-]{16,})/gi,
+  /\bdefine\(\s*["']\w*(?:PASSWORD|SECRET|TOKEN|SALT|_KEY)["']\s*,\s*["']([^"']*)["']/gi,
+];
 
 /** A name that says what it holds, then what it is given: between quotes, or alone up to the next sign. */
 const named =
@@ -39,7 +56,7 @@ const about =
   /^(s$|[_-]?(url|uri|type|name|path|file|dir|field|label|length|size|min|max|count|limit|budget|usage|ttl|expir|lifetime|endpoint|placeholder|hint|error|message|help|title|text|input|class|color|id$|regex|pattern|policy|rule|reset|strength|header|prefix|suffix|provider|manager|storage|service|version|format|ref))/i;
 /** A text that stands where a secret will be, or a rule that checks one. */
 const examples =
-  /change[-_ ]?(me|it|this)|example|sample|placeholder|dummy|fake|redacted|xxx|\.{3}|\u2026|\*{3}|^(my|your|some|the)[-_ ]|\b(required|nullable|min:\d|max:\d)/i;
+  /^tests?([-_\d]|$)|change[-_ ]?(me|it|this)|example|sample|placeholder|dummy|fake|redacted|xxx|\.{3}|\u2026|\*{3}|^(my|your|some|the)[-_ ]|\b(required|nullable|min:\d|max:\d)/i;
 
 /** Whether a value is written in the place of a secret, and is not one: a variable, a call, an example, words. */
 function isInnocent(value: string, isAlone: boolean, isPassword = false): boolean {
@@ -60,15 +77,22 @@ function rulesOf(line: string): SecretRule[] {
   const found = (Object.entries(forms) as [SecretRule, RegExp][]).flatMap(([rule, form]) =>
     form.test(line) ? [rule] : [],
   );
-  const carried = [...line.matchAll(addresses)].map(([, alone, password]) => alone ?? password ?? '');
   // Any word can be a password there: only a variable and an example are not one.
-  if (carried.some((one) => !/^[$%]|[{}<>()]/.test(one) && !examples.test(one)))
-    found.push('password-in-address');
+  const isCarried = [...line.matchAll(addresses)].some(([, alone, place = '', said = '', host = '']) => {
+    const one = alone ?? said;
+    if (/^[$%]|[{}<>()]/.test(one) || examples.test(one)) return false;
+    if (alone) return !isPublic.test(place);
+    return !words.test(one) && !(isHere.test(host) && /^[a-z]+$/i.test(one));
+  });
+  if (isCarried) found.push('password-in-address');
+  const isGiven = carriers.some((form) =>
+    [...line.matchAll(form)].some(([, value = '']) => !isInnocent(value, false, true)),
+  );
   const isNamed = [...line.matchAll(named)].some(([, name = '', more = '', one, other, last, alone]) => {
     const value = one ?? other ?? last ?? alone ?? '';
     return !about.test(more) && !isInnocent(value, alone !== undefined, /pass|pwd/i.test(name));
   });
-  return isNamed ? [...found, 'named-secret'] : found;
+  return isNamed || isGiven ? [...found, 'named-secret'] : found;
 }
 
 /** Where a text holds something that looks like a key or a password: the line and the rule, and never what is there. */

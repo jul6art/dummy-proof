@@ -23,7 +23,7 @@ import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink, read } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
-import { type Found, secretsLeft } from './guard.ts';
+import { type Found, secretsLeft, secretsOfCommits } from './guard.ts';
 import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
@@ -887,9 +887,13 @@ const secrets: Read<'secrets'> = async (root, _, { batch }) => {
   const since = batch ? await startedFrom(root, batch) : undefined;
   const seen = await secretsLeft({ root }, since ? { since } : 'whole');
   if (!seen) return { reason: 'no-repository', ...its };
-  if (seen.found.length === 0) return its;
-  const files = [...new Set(seen.found.map(({ path }) => path))].slice(0, 5);
-  return { reason: 'secret-found', found: seen.found.slice(0, 20), files, ...its };
+  // Taken out since then, it is still in the commit that held it.
+  const committed = since ? await secretsOfCommits(root, ['HEAD'], [since]) : [];
+  const isThere = (one: Found) => seen.found.some(({ path, rule }) => path === one.path && rule === one.rule);
+  const found = [...seen.found, ...committed.filter((one) => !isThere(one))];
+  if (found.length === 0) return its;
+  const files = [...new Set(found.map(({ path }) => path))].slice(0, 5);
+  return { reason: 'secret-found', found: found.slice(0, 20), files, ...its };
 };
 
 const commit: Read<'commit'> = async (root, _, { batch }) =>

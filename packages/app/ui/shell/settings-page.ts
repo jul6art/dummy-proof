@@ -220,7 +220,9 @@ export class SettingsPage {
     const path = this.workbench.current()?.path;
     if (path === undefined) return;
     const on = this.gates().flatMap((gate) => ((gate.name === name ? isOn : gate.isOn) ? [gate.name] : []));
-    const outcome = await this.bridge.fillField(path, 'gates', on.join(', ') || 'none').catch(console.error);
+    // The usual one is there unless somebody says so.
+    const words = on.includes('secrets') ? on : ['none', ...on];
+    const outcome = await this.bridge.fillField(path, 'gates', words.join(', ')).catch(console.error);
     this.refusal.set(outcome ? refusalOf(outcome) : 'identity.failed');
     this.read(path);
   }

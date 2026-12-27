@@ -11,12 +11,17 @@ const secrets: [SecretRule, string][] = [
   ['code-host-token', `token = "ghp_${run(36)}"`],
   ['code-host-token', `git clone https://x:github_pat_${run(60)}@github.com/a/b`],
   ['code-host-token', `GITLAB=glpat-${run(20)}`],
+  ['code-host-token', `gldt-${run(20)}`],
+  ['code-host-token', `ATATT3x${run(60)}`],
+  ['cloud-key', `lin_api_${run(40)}`],
+  ['cloud-key', `secret_${run(43)}`],
   ['cloud-key', `aws_id = AKIA${upper(16)}`],
   ['cloud-key', `const maps = 'AIza${run(35)}';`],
   ['cloud-key', `dop_v1_${hex(64)}`],
   ['cloud-key', `DefaultEndpointsProtocol=https;AccountKey=${run(86)}==`],
   ['payment-key', `stripe.setKey("sk_live_${run(24)}")`],
   ['payment-key', `rk_test_${run(24)}`],
+  ['payment-key', `shpat_${hex(32)}`],
   ['payment-key', `endpoint: whsec_${run(32)}`],
   ['messaging-token', `xoxb-${hex(12)}-${run(24)}`],
   ['messaging-token', `SG.${run(22)}.${run(43)}`],
@@ -37,7 +42,14 @@ const secrets: [SecretRule, string][] = [
   ['named-secret', `"clientSecret": "${run(32)}"`],
   ['named-secret', `api_key: ${hex(32)}`],
   ['named-secret', `private static final String ACCESS_KEY = "${run(20)}";`],
+  ['password-in-address', 'mysql://root:hunter2@127.0.0.1/app'],
+  ['password-in-address', 'mysql://root:correcthorse@db.example.org/app'],
   ['named-secret', 'password: 20260114'],
+  ['named-secret', "define( 'DB_PASSWORD', 'Tr0ub4dor39' );"],
+  ['named-secret', `define('AUTH_SALT', '${run(24)}!');`],
+  ['named-secret', `-H "Authorization: Basic ${run(24)}=="`],
+  ['named-secret', `'Authorization' => 'Bearer ${run(30)}',`],
+  ['named-secret', `headers.set('Authorization', 'Bearer ${run(30)}')`],
 ];
 
 const innocents = [
@@ -73,6 +85,18 @@ const innocents = [
   'if (password === confirmation2) return;',
   'The password has at least 12 characters, and one number.',
   'postgres://app:!ChangeMe!@127.0.0.1:5432/app',
+  `dsn: 'https://${hex(32)}@o123.ingest.sentry.io/456'`,
+  'postgres://user:password@localhost:5432/app',
+  'postgres://user:password@host:port/database',
+  'mysql://root:root@127.0.0.1/app',
+  'postgres://app:app@database:5432/app',
+  "password: 'test1234'",
+  'APP_SECRET: test-secret-for-ci-1234',
+  'Authorization: Bearer ${TOKEN}',
+  'Authorization: Bearer <your-token-goes-here>',
+  "headers.set('Authorization', `Bearer ${token}`)",
+  "define( 'DB_PASSWORD', 'password_here' );",
+  "define('AUTH_KEY', getenv('AUTH_KEY1'));",
 ];
 
 describe('what looks like a key', () => {
@@ -92,7 +116,18 @@ describe('what looks like a key', () => {
 
   it('is found in a time that does not grow with what is written to slow it down', () => {
     const start = performance.now();
-    for (const one of ['token', 'a.', 'eyJ', '://a:', 'password=', '-----BEGIN ', '"'])
+    for (const one of [
+      'token',
+      'a.',
+      'eyJ',
+      '://a:',
+      'password=',
+      '-----BEGIN ',
+      '"',
+      'define("',
+      'https://a@',
+      'Authorization: ',
+    ])
       secretsIn(one.repeat(200_000 / one.length));
     expect(performance.now() - start).toBeLessThan(2_000);
   });

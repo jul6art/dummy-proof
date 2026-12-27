@@ -818,6 +818,19 @@ it('has the gates in option of a project, and which ones are on', async () => {
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: false }]);
   expect(await workspaces.fill(root, 'gates', 'secrets')).toBe('kept');
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
+  // Written by hand with a slip, it is still there, and can be put right here.
+  const sheet = join(root, '.dummy-proof/project.yaml');
+  writeFileSync(sheet, readFileSync(sheet, 'utf8').replace(/^gates:.*(\n +- .*)*/m, 'gates: [secret]'));
+  expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
+  expect(await workspaces.fill(root, 'gates', 'secrets')).toBe('kept');
+  // With a slip in its name, the person would believe that it is on.
+  expect(await workspaces.fill(root, 'gates', 'secret')).toBe('damaged');
+  const asked = { ...question, options: ['secret', 'none'], recommended: 'none', field: 'gates' as const };
+  const [id = ''] = await ask(project, [asked]);
+  expect(await workspaces.rule(root, [{ id, answer: 'secret' }])).toBe('damaged');
+  expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
+  expect(await workspaces.rule(root, [{ id, answer: 'none' }])).toBe('kept');
+  expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: false }]);
 });
 
 it('shows a waiver with what failed, and takes the decision for that proof only', async () => {

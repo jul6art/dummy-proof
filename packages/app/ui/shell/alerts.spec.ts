@@ -243,6 +243,19 @@ describe('the settings on screen', () => {
     expect(fillField).toHaveBeenLastCalledWith(clinic.path, 'gates', 'secrets');
   });
 
+  it('says that the usual gate is left out, when another one stays', async () => {
+    const { page, press, toggle, fillField, gates } = await open();
+    gates.set([
+      { name: 'secrets', isOn: true },
+      { name: 'strict', isOn: true },
+    ]);
+    await press(page, 'Optional gates');
+    await toggle('Keys and passwords');
+    expect(fillField).toHaveBeenLastCalledWith(clinic.path, 'gates', 'none, strict');
+    await toggle('strict');
+    expect(fillField).toHaveBeenLastCalledWith(clinic.path, 'gates', 'secrets');
+  });
+
   it('says why a gate stays as it was', async () => {
     const { page, press, toggle } = await open(usual, { fillField: async () => 'damaged' });
     await press(page, 'Optional gates');

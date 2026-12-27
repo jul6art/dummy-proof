@@ -225,6 +225,9 @@ describe('the packs of a project', () => {
     const last = async () => (await packsOf(project, { core, packs })).stages[6]?.at(-1)?.id;
     expect(await last()).not.toBe('late');
     await put(project, 'project.yaml', 'documents: repository\npacks: [trial]\ngates: [strict]\n');
+    // The usual one goes when the person says so, and not because another one is there.
+    expect((await names()).slice(-4)).toEqual(['audit', 'secrets', 'strict', 'commit']);
+    await put(project, 'project.yaml', 'documents: repository\npacks: [trial]\ngates: [none, strict]\n');
     expect((await names()).slice(-3)).toEqual(['audit', 'strict', 'commit']);
     expect(await last()).toBe('late');
     for (const sheet of ['packs: [other]', 'gates: [other]']) {

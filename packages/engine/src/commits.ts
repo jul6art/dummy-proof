@@ -1,6 +1,7 @@
 import { parse } from 'yaml';
 import { fileOf } from './checklist.ts';
 import { read } from './files.ts';
+import { isCommit } from './forms.ts';
 import { type Project, readSheet } from './project.ts';
 import { checkName } from './state.ts';
 import { git } from './tree.ts';
@@ -18,9 +19,6 @@ export async function noPushOf({ root }: Pick<Project, 'root'>): Promise<NoPush 
 /** Whether a text has the name of a batch, and not the one of another batch that has it inside. */
 export const isNamedIn = (text: string, batch: string): boolean =>
   new RegExp(`(?<![\\w-])${checkName(batch)}(?![\\w-])`, 'u').test(text);
-
-const isCommit = (value: unknown): value is string =>
-  typeof value === 'string' && /^[0-9a-f]{40,64}$/.test(value);
 
 export const headOf = async (root: string): Promise<string | undefined> =>
   (await git(root, 'rev-parse', '--verify', '-q', 'HEAD^{commit}'))?.trim() || undefined;

@@ -45,7 +45,7 @@ export type { Expected, ProofType, Topic } from './expected.ts';
 export { type Finding, type Findings, findingsOf } from './findings.ts';
 export { type BoxSeen, type Gate, gateOf, lineOf, note, noteStrays, type Proof } from './gate.ts';
 export { type Gauge, gaugeFile, gaugeIn, keepGauge, type Used } from './gauges.ts';
-export { type Found, gatesIn, refusalAtCommit, secretPlaces } from './guard.ts';
+export { type Found, noteCommits, refusalAtCommit, secretPlaces } from './guard.ts';
 export {
   fieldsOfOnline,
   fieldsOfStack,
@@ -75,6 +75,7 @@ export {
   commandsOf,
   compose,
   fill,
+  gatesOf,
   type Pack,
   type PackSources,
   type Packs,

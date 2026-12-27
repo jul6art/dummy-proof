@@ -19,7 +19,7 @@ import {
   filesToSign,
   findingsOf,
   gateOf,
-  gatesIn,
+  gatesOf,
   identityOf,
   imagesShown,
   isCopy,
@@ -73,6 +73,7 @@ import {
   answerWaiver,
   approveKit,
   type Choice,
+  checkGates,
   chooseMockups,
   closeReading,
   commitKit,
@@ -411,11 +412,7 @@ export class Workspaces {
   /** The ones that a pack of the project has, and the ones its sheet names. */
   async gates(path: string): Promise<GateSeen[]> {
     const project = await this.open(path);
-    if (!project) return [];
-    const [{ packs }, { values }] = await Promise.all([packsOf(project, this.packs), identityOf(project)]);
-    const on = gatesIn({ ...values });
-    const names = new Set(packs.flatMap(({ gates }) => Object.keys(gates)));
-    return [...names].sort().map((name) => ({ name, isOn: on.includes(name) }));
+    return project ? gatesOf(project, this.packs) : [];
   }
 
   leave(path: string): void {
@@ -946,7 +943,8 @@ export class Workspaces {
   async rule(path: string, answers: Given[]): Promise<Outcome> {
     const project = await this.open(path);
     if (!project) return 'changed';
-    const outcome = await outcomeOf(rule(project, answers));
+    const known = (await this.gates(path)).map(({ name }) => name);
+    const outcome = await outcomeOf(rule(project, answers, known));
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
@@ -968,7 +966,15 @@ export class Workspaces {
   }
 
   fill(path: string, field: string, words: string): Promise<Outcome> {
-    return this.act(path, async (project) => fillIdentity(project, { [field]: valueFrom(field, words) }));
+    return this.act(path, async (project) => {
+      const value = valueFrom(field, words);
+      if (field === 'gates')
+        checkGates(
+          value,
+          (await this.gates(path)).map(({ name }) => name),
+        );
+      await fillIdentity(project, { [field]: value });
+    });
   }
 
   usual(path: string): Promise<Outcome> {

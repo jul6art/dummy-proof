@@ -804,6 +804,7 @@ export const fr: Catalogue = {
   'field.localAddress': 'Adresse où il répond ici',
   'expects.secrets': 'attend que le lot soit lu à la recherche de clés et de mots de passe',
   'proof.secrets': "rien n'y ressemble à une clé ou à un mot de passe",
+  'reason.secret-found.commit': '{place}, dans le commit {commit}',
   'reason.secret-found': 'quelque chose ressemble à une clé ou à un mot de passe : {places}',
   'value.gates.secrets': 'Clés et mots de passe',
   'value.gates.none': 'Aucune',

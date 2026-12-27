@@ -790,6 +790,7 @@ export const en = {
   'field.localAddress': 'Where it answers here',
   'expects.secrets': 'waiting for the batch to be read for keys and passwords',
   'proof.secrets': 'nothing in it looks like a key or a password',
+  'reason.secret-found.commit': '{place}, in the commit {commit}',
   'reason.secret-found': 'something looks like a key or a password: {places}',
   'value.gates.secrets': 'Keys and passwords',
   'value.gates.none': 'None',

@@ -322,10 +322,12 @@ export interface Packs extends Checklists {
   waiting?: Pack;
 }
 
-/** The checklists of a project: the neutral pack, the ones its identity sheet names, then the one it carries. */
-export async function packsOf(project: Project, { core, packs: kept }: PackSources): Promise<Packs> {
-  const sheet = await readSheet(project.root);
-  const { packs: named } = sheet;
+/** The neutral pack, the ones that the identity sheet names, then the one that the project carries. */
+async function takenIn(
+  project: Project,
+  { core, packs: kept }: PackSources,
+  { packs: named }: Record<string, unknown>,
+): Promise<{ packs: Pack[]; waiting?: Pack }> {
   const names = Array.isArray(named)
     ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
     : [];
@@ -343,11 +345,29 @@ export async function packsOf(project: Project, { core, packs: kept }: PackSourc
   }
   const isTaken = own !== undefined && own.print === (await agreementOf(project)).pack;
   if (isTaken) packs.push(own);
-  const isSaid = fieldIn(sheet, 'gates') !== undefined;
-  // The one that is usual is there when a pack has it.
+  return { packs, ...(own && !isTaken ? { waiting: own } : {}) };
+}
+
+/** The gates in option that its packs have, and whether each one is there. A name that no pack has is not one of them. */
+export async function gatesOf(
+  project: Project,
+  sources: PackSources,
+): Promise<{ name: string; isOn: boolean }[]> {
+  const sheet = await readSheet(project.root);
+  const { packs } = await takenIn(project, sources, sheet);
+  const [names, on] = [new Set(packs.flatMap(({ gates }) => Object.keys(gates))), gatesIn(sheet)];
+  return [...names].sort().map((name) => ({ name, isOn: on.includes(name) }));
+}
+
+/** The checklists of a project. */
+export async function packsOf(project: Project, sources: PackSources): Promise<Packs> {
+  const sheet = await readSheet(project.root);
+  const { packs, waiting } = await takenIn(project, sources, sheet);
+  const said = [fieldIn(sheet, 'gates')].flat();
+  // The one that is usual, and that nobody named, is there when a pack has it.
   const wanted = gatesIn(sheet)
     .map((gate) => checkName(gate))
-    .filter((gate) => isSaid || packs.some(({ gates }) => Object.hasOwn(gates, gate)));
+    .filter((gate) => said.includes(gate) || packs.some(({ gates }) => Object.hasOwn(gates, gate)));
   const { stages, batch } = compose(packs, wanted);
   const isFor = ({ when = {} }: BoxTemplate) =>
     Object.entries(when).every(([name, value]) => usualIn(sheet, name as IdentityField) === value);
@@ -355,7 +375,7 @@ export async function packsOf(project: Project, { core, packs: kept }: PackSourc
     stages: stages.map((boxes) => boxes.filter(isFor)),
     batch: batch.filter(isFor),
     packs,
-    ...(own && !isTaken ? { waiting: own } : {}),
+    ...(waiting ? { waiting } : {}),
   };
 }
 
