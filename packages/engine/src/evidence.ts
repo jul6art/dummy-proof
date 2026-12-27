@@ -15,7 +15,7 @@ import {
   statusLine,
 } from './breakdown.ts';
 import { changedNames, whyNotWritten } from './changes.ts';
-import { fileOf } from './checklist.ts';
+import { fileOf, readChecklist } from './checklist.ts';
 import { commitOf, notCommitted, saysVersion, startedFrom, versionOf } from './commits.ts';
 import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { unlessOutside } from './errors.ts';
@@ -28,6 +28,7 @@ import { acceptancePlace, type IdentityField, identityOf } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
 import { type Count, countTests, type TestSeen } from './junit.ts';
 import { licenseIn } from './licenses.ts';
+import { type Standing, standingOf } from './lookups.ts';
 import {
   brandFiles,
   brandFolder,
@@ -39,10 +40,12 @@ import {
   type MockupElement,
   mockupsOf,
 } from './mockups.ts';
+import type { Project } from './project.ts';
 import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
 import { type Run, run } from './run.ts';
 import { type Failure, failures, lookOf, printToReview, seenImages } from './screens.ts';
 import { sectionsMissing } from './sections.ts';
+import { placeAtWork, readState } from './state.ts';
 import { filesAt, filesCovered, git, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 import { leftBy, register } from './workarounds.ts';
 
@@ -130,6 +133,10 @@ const reasons = [
   'to-redo',
   /** The batch has not said which workarounds it leaves, or the register says otherwise. */
   'no-workarounds',
+  /** The app has not looked these workarounds up since the stage was opened. */
+  'not-looked-up',
+  /** Nobody could say whether these ones can go: no answer, or one that nobody can read. */
+  'lookup-failed',
   /** Something looks like a key: `found` says where. */
   'secret-found',
   /** These files are not in a commit as they are. */
@@ -884,6 +891,21 @@ const workarounds: Read<'workarounds'> = async (root, _, { batch }) => {
   return { workarounds: said.left.map(({ id }) => id), ...its };
 };
 
+const lookups: Read<'lookups'> = async (root) => {
+  const { since } = await readChecklist(
+    { root } as Project,
+    placeAtWork(await readState({ root } as Project)),
+  );
+  // The ones that no program can look up are for the eyes of the person.
+  const all = (await standingOf({ root })).filter(({ lookup }) => lookup);
+  const some = (is: (one: Standing) => boolean) => all.filter(is).map(({ id }) => id);
+  const late = some(({ looked }) => !looked || Date.parse(looked.at) < Date.parse(since));
+  if (late.length > 0) return { reason: 'not-looked-up', workarounds: late };
+  const failed = some(({ looked }) => looked?.state === 'failed');
+  if (failed.length > 0) return { reason: 'lookup-failed', workarounds: failed };
+  return { workarounds: all.map(({ id }) => id) };
+};
+
 const secrets: Read<'secrets'> = async (root, _, { batch }) => {
   const its = batch ? { batches: [batch] } : {};
   const since = batch ? await startedFrom(root, batch) : undefined;
@@ -953,6 +975,7 @@ const readers = {
   review,
   screens,
   workarounds,
+  lookups,
   secrets,
   commit,
   delivery,
@@ -1022,6 +1045,10 @@ async function hasChanged(
   if (expected.type === 'workarounds') {
     const [batch = ''] = batches;
     const now = await workarounds(root, expected, { batch } as Context);
+    return 'reason' in now || !isDeepStrictEqual(now.workarounds, left);
+  }
+  if (expected.type === 'lookups') {
+    const now = await lookups(root, expected, {} as Context);
     return 'reason' in now || !isDeepStrictEqual(now.workarounds, left);
   }
   if (expected.type === 'secrets') {

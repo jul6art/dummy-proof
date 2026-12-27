@@ -149,6 +149,42 @@ it('writes a workaround down with its tools alone, and is told of the ones to lo
   expect((await play(project.root, [starts])).join('')).toContain('check is to be looked at: W-2');
 });
 
+it('names what the app can look up for a workaround, and never a program', async () => {
+  const project = await atWork('in-series');
+  await write(project, 'Dockerfile', 'FROM base@4f2a\n');
+  const what = 'https://example.org/some/base';
+  const words = { what: 'Pinned', files: ['Dockerfile'], why: 'None', remove: 'Take it', check: 'It is out' };
+  const add = (more: object) => ({ call: 'workaround_add', input: { ...words, ...more } });
+  const core = join(import.meta.dirname, '../../pack-core');
+  const env = { DUMMY_PROOF_CORE: core, DUMMY_PROOF_PACKS: await folder() };
+  const said = await play(
+    project.root,
+    [
+      add({ lookup: { by: 'version', what, until: '2.0' }, trace: 'base@4f2a' }),
+      add({ lookup: { by: 'touch', what: 'a' } }),
+      add({ lookup: { by: 'version', what: '--upload-pack=touch', until: '2.0' } }),
+      add({ lookup: ['touch', 'a'] }),
+      add({ trace: 'not there' }),
+      { call: 'state' },
+    ],
+    { env },
+  );
+  expect(read(said[0]).value).toEqual({ id: 'W-1' });
+  expect(read(said[1]).value).toMatchObject({
+    refused: 'unknown',
+    message: expect.stringContaining('issue, pull-request, version'),
+  });
+  for (const one of said.slice(2, 5)) expect(read(one).isError).toBe(true);
+  const { workarounds, development, ...state } = read(said[5]).value as Record<string, unknown>;
+  expect(workarounds).toMatchObject([{ id: 'W-1' }]);
+  expect(state.lookups).toContainEqual({
+    by: 'version',
+    runs: 'git ls-remote --tags --refs {what}',
+    what: expect.any(String),
+    until: 'version',
+  });
+});
+
 it('reviews as deep as the person set, and has the same boxes', async () => {
   const project = await atWork('sub-agents');
   await write(project, 'src/slots.js', 'export {};\n');

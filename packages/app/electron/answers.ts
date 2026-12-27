@@ -1,4 +1,4 @@
-import { type Answer, isToWrite, type Workaround } from '@dummy-proof/engine';
+import { type Answer, isToWrite, type Standing } from '@dummy-proof/engine';
 import type { Failure } from '@dummy-proof/engine/person';
 import type { Speech } from './speech.ts';
 
@@ -26,10 +26,14 @@ const texts = {
     right: (batch: string) => `I looked at the screens of the batch "${batch}": they are right.`,
     wrong: (batch: string) => `I looked at the screens of the batch "${batch}", and this is wrong:`,
     again: 'Correct it, and have it reviewed again: I look at the new images after that.',
-    check: ({ id, what, check }: Workaround) =>
+    check: ({ id, what, check }: Standing) =>
       `Look whether the check of the workaround ${id} holds now. ${what}: ${check}`,
     checked:
       'Say what you saw. When it holds, say how you would remove it. When it does not, use the tool "workaround_mark".',
+    ready: ({ id, what, check, looked }: Standing) =>
+      `The workaround ${id} has nothing to wait for any more. ${what}: ${check}${looked?.said ? ` (${looked.said})` : ''}.`,
+    propose: (remove: string) =>
+      `Propose a small batch that removes it, with the skill "change": I accept it in the app. How to remove it: ${remove}`,
     notTaken: (name: string, why: string) => `The app could not take the screen "${name}": ${why}`,
     why: {
       'no-answer': (about: string) => `nothing answers at ${about}. The product has to be started.`,
@@ -62,10 +66,14 @@ const texts = {
     right: (batch: string) => `J'ai regardé les écrans du lot « ${batch} » : ils sont bons.`,
     wrong: (batch: string) => `J'ai regardé les écrans du lot « ${batch} », et voici ce qui ne va pas :`,
     again: 'Corrige, et fais relire : je regarde les nouvelles images après.',
-    check: ({ id, what, check }: Workaround) =>
+    check: ({ id, what, check }: Standing) =>
       `Regarde si le contrôle du contournement ${id} tient maintenant. ${what} : ${check}`,
     checked:
       "Dis ce que tu as vu. S'il tient, dis comment tu le retirerais. Sinon, utilise l'outil « workaround_mark ».",
+    ready: ({ id, what, check, looked }: Standing) =>
+      `Le contournement ${id} n'attend plus rien. ${what} : ${check}${looked?.said ? ` (${looked.said})` : ''}.`,
+    propose: (remove: string) =>
+      `Propose un petit lot qui le retire, avec le skill « change » : je l'accepte dans l'application. Comment le retirer : ${remove}`,
     notTaken: (name: string, why: string) => `L'application n'a pas pu prendre l'écran « ${name} » : ${why}`,
     why: {
       'no-answer': (about: string) => `rien ne répond à ${about}. Il faut démarrer le produit.`,
@@ -141,8 +149,14 @@ export const goOnOf = ({ language, answer }: Speech, boxes: string[]): string =>
   [texts[language].goOn(boxes.join(', ')), ...(answer ? [answer] : [])].join('\n\n');
 
 /** What the person wants to know of a workaround, as the message they would have typed. */
-export const lookOf = ({ language, answer }: Speech, one: Workaround): string =>
-  [texts[language].check(one), texts[language].checked, ...(answer ? [answer] : [])].join('\n\n');
+export const lookOf = ({ language, answer }: Speech, one: Standing): string => {
+  const text = texts[language];
+  const said =
+    one.looked?.state === 'ready'
+      ? [text.ready(one), text.propose(one.remove)]
+      : [text.check(one), text.checked];
+  return [...said, ...(answer ? [answer] : [])].join('\n\n');
+};
 
 /** What the person has undone: the agent has read files that are not the same any more. */
 export const returnOf = ({ language, answer }: Speech, { batch, undone }: Returned): string => {

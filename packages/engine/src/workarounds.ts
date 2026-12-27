@@ -14,6 +14,16 @@ import { checkName, placeAtWork, readState } from './state.ts';
 import { straysOf, takeFiles } from './strays.ts';
 import { filesAt, isUnder, nameOf } from './tree.ts';
 
+/** How a program can say that what a workaround waits for has come: see lookups.ts. */
+export interface Lookup {
+  /** Its name, in the packs. */
+  by: string;
+  /** What it is asked about: an address, a name. */
+  what: string;
+  /** The version that is waited for, when it is one. */
+  until?: string;
+}
+
 /** What stands in the project until something that it depends on follows: a tool, a library. It is there to go. */
 export interface Workaround {
   id: string;
@@ -21,12 +31,16 @@ export interface Workaround {
   what: string;
   /** The files that carry it. */
   files: string[];
+  /** What it left in each of them: found there, it is still in place. */
+  trace?: string;
   /** What is missing, and where. */
   why: string;
   /** What to do to remove it. */
   remove: string;
   /** What makes it useless: a version that is out, a ticket that is closed. */
   check: string;
+  /** The program that can look that up. Without one, somebody has to. */
+  lookup?: Lookup;
   /** The day it was put there, and the batch. */
   at: string;
   batch?: string;
@@ -44,9 +58,11 @@ const words = {
     title: 'Workarounds',
     about: 'What stands until something else follows. The tools of the project write this file.',
     files: 'Where',
+    trace: 'Its trace',
     why: 'Why',
     remove: 'How to remove it',
     check: 'Its check',
+    lookup: 'Looked up by',
     since: 'Since',
     batch: 'batch',
     status: 'State',
@@ -58,9 +74,11 @@ const words = {
     title: 'Contournements',
     about: "Ce qui tient en attendant qu'autre chose suive. Les outils du projet écrivent ce fichier.",
     files: 'Où',
+    trace: 'Sa trace',
     why: 'Pourquoi',
     remove: 'Comment le retirer',
     check: 'Son contrôle',
+    lookup: 'Vérifié par',
     since: 'Depuis',
     batch: 'lot',
     status: 'État',
@@ -71,6 +89,10 @@ const words = {
 };
 type Language = keyof typeof words;
 
+const quoted = (all: string[]): string => all.map((one) => `\`${one}\``).join(', ');
+const unquoted = (text: string): string[] => [...text.matchAll(/`([^`]+)`/g)].map(([, one = '']) => one);
+const partsOf = ({ by, what, until }: Lookup): string[] => [by, what, ...(until ? [until] : [])];
+
 /** The register as a document. It is read again as it is written: nothing of it is kept elsewhere. */
 function textOf(all: Workaround[], language: Language): string {
   const said = words[language];
@@ -78,10 +100,12 @@ function textOf(all: Workaround[], language: Language): string {
   const each = all.map((one) =>
     [
       `## ${one.id} — ${one.what}\n`,
-      line(said.files, one.files.map((path) => `\`${path}\``).join(', ')),
+      line(said.files, quoted(one.files)),
+      ...(one.trace ? [line(said.trace, quoted([one.trace]))] : []),
       line(said.why, one.why),
       line(said.remove, one.remove),
       line(said.check, one.check),
+      ...(one.lookup ? [line(said.lookup, quoted(partsOf(one.lookup)))] : []),
       line(said.since, one.batch ? `${one.at}, ${said.batch} \`${one.batch}\`` : one.at),
       line(said.status, said[one.status]),
     ].join('\n'),
@@ -97,27 +121,34 @@ function readText(text: string): { all: Workaround[]; language: Language } {
   const all = lines.flatMap((line, i): Workaround[] => {
     const [, id, what] = /^## (W-[1-9]\d{0,5}) — (.+)$/.exec(line) ?? [];
     if (!id || !what) return [];
-    const [files = '', why = '', remove = '', check = '', since = '', status = ''] = [
+    const end = lines.indexOf('', i + 2);
+    const its = lines.slice(i + 2, end < 0 ? undefined : end);
+    // Whatever is not where it goes shows below, against what the tools would have written.
+    const [files, trace, why, remove, check, lookup, since, status] = [
       said.files,
+      said.trace,
       said.why,
       said.remove,
       said.check,
+      said.lookup,
       said.since,
       said.status,
-    ].map((name, at) => {
+    ].map((name) => {
       const start = `- **${name}**${said.colon} `;
-      const one = lines[i + 2 + at] ?? '';
-      return one.startsWith(start) ? one.slice(start.length) : '';
-    });
+      return its.find((one) => one.startsWith(start))?.slice(start.length) ?? '';
+    }) as [string, string, string, string, string, string, string, string];
     const [, at = '', batch] = /^(\d{4}-\d\d-\d\d)(?:, \S+ `([^`]+)`)?$/.exec(since) ?? [];
+    const [by, about, until] = unquoted(lookup);
     return [
       {
         id,
         what,
-        files: [...files.matchAll(/`([^`]+)`/g)].map(([, path = '']) => path),
+        files: unquoted(files),
+        ...(trace ? { trace: unquoted(trace)[0] ?? '' } : {}),
         why,
         remove,
         check,
+        ...(by && about ? { lookup: { by, what: about, ...(until ? { until } : {}) } } : {}),
         at,
         ...(batch ? { batch } : {}),
         status: status === said['to-check'] ? 'to-check' : 'in-place',
@@ -127,10 +158,12 @@ function readText(text: string): { all: Workaround[]; language: Language } {
   const again = textOf(all, language).split('\n');
   const wrong = (again.length > lines.length ? again : lines).findIndex((_, i) => lines[i] !== again[i]);
   // It can have come with the repository: nothing of it is longer than what the tools write, and each id is said once.
-  const isWrong = ({ id, what, files, why, remove, check }: Workaround, i: number) =>
+  const isWrong = ({ id, what, files, trace = '', why, remove, check, lookup }: Workaround, i: number) =>
     files.length === 0 ||
     files.length > mostFiles ||
-    [what, ...files, why, remove, check].some((one) => one.length > longest) ||
+    [what, ...files, trace, why, remove, check, ...(lookup ? partsOf(lookup) : [])].some(
+      (one) => one.length > longest,
+    ) ||
     i >= most ||
     all.findIndex((one) => one.id === id) < i;
   const first = all.find(isWrong);
@@ -280,8 +313,47 @@ const found = (all: Workaround[], id: unknown): Workaround => {
   return one;
 };
 
-/** Writes a workaround down, when it is put there. Without a file and without a check, nobody would ever remove it. */
-export async function addWorkaround(project: Project, given: Record<string, unknown>): Promise<string> {
+/** What a program is to look up. What it can be asked is for `isLookup` to say: the packs bring them, and not this file. */
+function lookupIn(given: unknown): Lookup | undefined {
+  if (given === undefined) return undefined;
+  const { by, what, until } = Object(given) as Record<string, unknown>;
+  const all = [
+    line(by, 'a lookup, by its name'),
+    line(what, 'a lookup, and what it is asked about'),
+    ...(until === undefined ? [] : [line(until, 'a lookup, and the version that it waits for')]),
+  ];
+  if (all.some((one) => one.includes('`'))) throw new EngineError('damaged', 'A lookup has no quote in it');
+  const [name = '', about = '', version] = all;
+  return { by: name, what: about, ...(version ? { until: version } : {}) };
+}
+
+/** Its trace is in each of its files: nobody would know when it goes otherwise. */
+async function traceIn(root: string, given: unknown, files: string[]): Promise<string | undefined> {
+  if (given === undefined) return undefined;
+  const trace = typeof given === 'string' ? given.trim() : '';
+  if (!trace || trace.length > longest || /[`\n\r]/.test(trace))
+    throw new EngineError('damaged', 'The trace of a workaround is a part of one line, without a quote');
+  if (looksSecret(trace)) throw new EngineError('secret', 'This looks like it holds a key');
+  for (const path of files)
+    if (!(await read(root, path))?.includes(trace))
+      throw new EngineError(
+        'unknown',
+        `"${trace}" is not in ${path}: a trace is in each file of its workaround`,
+      );
+  return trace;
+}
+
+/**
+ * Writes a workaround down, when it is put there. Without a file and without a check, nobody would ever remove it.
+ * `isLookup` refuses what no pack can look up.
+ */
+export async function addWorkaround(
+  project: Project,
+  given: Record<string, unknown>,
+  isLookup: (lookup: Lookup) => unknown = () => {
+    throw new EngineError('unknown', 'No pack is there to look a workaround up');
+  },
+): Promise<string> {
   if (!Array.isArray(given.files) || given.files.length === 0 || given.files.length > mostFiles)
     throw new EngineError('damaged', 'A workaround names the files that carry it');
   const files = [
@@ -296,12 +368,17 @@ export async function addWorkaround(project: Project, given: Record<string, unkn
         'unknown',
         `There is no file "${path}": a workaround is written down once it is there`,
       );
+  const lookup = lookupIn(given.lookup);
+  if (lookup) isLookup(lookup);
+  const trace = await traceIn(project.root, given.trace, files);
   const one = {
     what: line(given.what, 'a name: what is worked around'),
     files,
+    ...(trace ? { trace } : {}),
     why: line(given.why, 'a reason: what is missing, and where'),
     remove: line(given.remove, 'a way to remove it'),
     check: line(given.check, 'a check: what will make it useless, like a version that is out'),
+    ...(lookup ? { lookup } : {}),
   };
   return change(project, async (all) => {
     if (all.length >= most) throw new EngineError('damaged', `${most} workarounds at most`);
@@ -340,14 +417,16 @@ export async function removeWorkaround(project: Project, id: unknown): Promise<v
     for (const path of one.files) {
       if (!there.includes(path)) continue;
       // Where nobody knows, nobody can say that it went.
-      const isKept = !changed?.includes(path);
+      const isKept =
+        !changed?.includes(path) ||
+        (one.trace !== undefined && (await read(project.root, path))?.includes(one.trace));
       // Made by this batch, a file has changed since its start: not since the workaround was put in it.
       if (isKept || said.marks?.[one.id]?.[path] === (await markOf(project.root, path))) same.push(path);
     }
     if (same.length > 0)
       throw new EngineError(
         'unproven',
-        `Not changed since: ${same.join(', ')}. The workaround ${one.id} is still there. If it went before this batch, the ` +
+        `${one.trace ? 'Its trace is still in, or nothing changed in' : 'Not changed since'}: ${same.join(', ')}. The workaround ${one.id} is still there. If it went before this batch, the ` +
           `person takes it out of ${register}`,
       );
     const left = said.left.filter((some) => some !== one.id);

@@ -1470,8 +1470,16 @@ button.project {
   overflow-wrap: anywhere;
 }
 
-.workaround-on {
+.workarounds-list > .workaround-on {
   border-color: var(--accent);
+}
+
+.workaround-counts {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
 }
 
 .workaround-marks,

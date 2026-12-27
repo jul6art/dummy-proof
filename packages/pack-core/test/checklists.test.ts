@@ -12,7 +12,16 @@ const gates = [
   ['batches', 'records', 'acceptance-tests', 'no-open-question', 'rulings', 'decisions'],
   ['batches', 'full-suite'],
   ['delivery-record', 'delivery-read'],
-  ['nothing-online', 'workarounds', 'server', 'variables', 'deployment', 'domain', 'after-deployment'],
+  [
+    'nothing-online',
+    'workarounds-looked-up',
+    'workarounds',
+    'server',
+    'variables',
+    'deployment',
+    'domain',
+    'after-deployment',
+  ],
   ['showcase', 'showcase-images', 'showcase-read', 'changelog', 'readme', 'tag'],
 ];
 
@@ -34,7 +43,11 @@ it('has the gate of every stage, and of a batch', () => {
 it('says everything in English and in French', () => {
   // A text that is missing is refused when the pack is read: here, one that was copied and not translated.
   const boxes = [...core.stages.flat(), ...core.batch];
-  const texts = [core.description, ...boxes.map(({ label }) => label as Record<string, string>)];
+  const texts = [
+    core.description,
+    ...boxes.map(({ label }) => label as Record<string, string>),
+    ...Object.values(core.lookups).map(({ label }) => label),
+  ];
   expect(core.languages).toEqual(['en', 'fr']);
   expect(texts.filter(({ en, fr }) => !fr || en === fr)).toEqual([]);
 });

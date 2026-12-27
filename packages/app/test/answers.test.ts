@@ -127,6 +127,15 @@ it('asks whether the check of a workaround holds, in the words of the register',
   expect(lookOf(fr, workaround)).toMatch(
     /^Regarde si le contrôle du contournement W-2 .*\n\nRéponds en français\.$/s,
   );
+  // It has come: what is asked for is a batch, that the person accepts.
+  const looked = { at: '2026-01-10T10:00:00Z', state: 'ready', command: ['git'], said: '2.4.0' } as const;
+  const ready = { ...workaround, looked: { ...looked, command: ['git'] } };
+  expect(lookOf(en, ready)).toContain('(2.4.0).');
+  expect(lookOf(en, ready)).toContain(
+    `with the skill "change": I accept it in the app. How to remove it: ${workaround.remove}`,
+  );
+  expect(lookOf(fr, ready)).toContain("n'attend plus rien");
+  expect(lookOf(fr, ready)).not.toContain('Regarde');
 });
 
 it('says what the person undid, and to read it all again', () => {

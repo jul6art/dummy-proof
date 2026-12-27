@@ -23,7 +23,7 @@ import {
   session,
   shell,
 } from 'electron';
-import { describeAgent, type Installed, locateAgent } from './agent.ts';
+import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
 import { changeOf, failureOf, goOnOf, lookOf, messageOf, returnOf } from './answers.ts';
 import type { Begun, Language, Project, Settings } from './api.ts';
@@ -201,6 +201,11 @@ function serveProjects(
   workspaces.print = printRecord;
   workspaces.show = showRecord;
   workspaces.version = app.getVersion();
+  let environment: Promise<NodeJS.ProcessEnv> | undefined;
+  workspaces.environment = () => {
+    environment ??= environmentHere();
+    return environment;
+  };
   window.on('closed', closeRecord);
   answer('projects:begin', async (message, idea, brief, after): Promise<Begun> => {
     const path = list.check(message);
@@ -294,6 +299,7 @@ function serveProjects(
     workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );
   answer('project:workarounds', (path) => workspaces.workarounds(list.check(path)));
+  answer('project:look-up', (path) => workspaces.lookUp(list.check(path)));
   answer('project:check-workaround', (path, id, isToCheck) =>
     workspaces.checkWorkaround(list.check(path), checkText(id), isToCheck === true),
   );

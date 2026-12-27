@@ -115,6 +115,8 @@ function expectedText(expects: Expected, t: Translator): string {
       return t.text('expects.screens');
     case 'workarounds':
       return t.text('expects.workarounds');
+    case 'lookups':
+      return t.text('expects.lookups');
     case 'secrets':
       return t.text('expects.secrets');
     case 'commit':
@@ -208,6 +210,10 @@ function provenText(proof: Proof, t: Translator): string {
       if (length === 0) return t.text('proof.review.none');
       return length === 1 ? t.text('proof.review.one') : t.text('proof.review', { count: length });
     }
+    case 'lookups':
+      return workarounds.length === 0
+        ? t.text('proof.lookups.none')
+        : t.text('proof.lookups', { count: workarounds.length });
     case 'workarounds':
       if (workarounds.length === 0) return t.text('proof.workarounds.none');
       return workarounds.length === 1
@@ -384,6 +390,11 @@ function refusedText(proof: Proof, t: Translator): string {
       ].join(' ');
     case 'not-seen-yet':
       return imagesToSee(files.length, t);
+    case 'not-looked-up':
+    case 'lookup-failed':
+      return t.text(reason === 'lookup-failed' ? 'reason.lookup-failed' : 'reason.not-looked-up', {
+        ids: (proof.workarounds ?? []).join(', '),
+      });
     case 'no-workarounds': {
       if (files.length > 0) return t.text('reason.register', { files: files.join(', ') });
       const { workarounds = [] } = proof;

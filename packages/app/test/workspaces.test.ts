@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -38,7 +39,7 @@ import {
   untold,
 } from '@dummy-proof/engine';
 import { fillIdentity, NotTaken, rule, sign, type Take, type Took, waive } from '@dummy-proof/engine/person';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Quick } from '../electron/api.ts';
 import {
   checkAnswers,
@@ -626,6 +627,83 @@ it('has the agent look at a workaround, marked until somebody has, and says wher
   await expect(workspaces.checkWorkaround(root, 'W-2', true)).rejects.toMatchObject({ code: 'unknown' });
   writeFileSync(join(root, 'docs/workarounds.md'), 'Mine\n');
   expect(await workspaces.workarounds(root)).toEqual({ line: 1 });
+});
+
+describe('what the workarounds wait for', () => {
+  const says = 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]+".txt","utf8"))';
+  /** A pack of the person that can look a file up, and a workaround that waits for what it says. */
+  const waits = async () => {
+    const packs = join(work, 'core');
+    cpSync(core, packs, { recursive: true });
+    const label = { en: 'A file', fr: 'Un fichier' };
+    const lookups = {
+      file: { label, command: [process.execPath, '-e', says, '{what}'], what: '[a-z]+', until: 'version' },
+    };
+    writeFileSync(join(packs, 'lookups.yaml'), JSON.stringify({ lookups }));
+    workspaces = new Workspaces(join(work, 'agreements.json'), { core: packs, packs }, changed);
+    writeFileSync(join(root, 'Dockerfile'), 'FROM base\n');
+    writeFileSync(join(root, 'tool.txt'), '1.0');
+    const lookup = { by: 'file', what: 'tool', until: '2.0' };
+    const words = {
+      what: 'Pinned',
+      files: ['Dockerfile'],
+      why: 'None',
+      remove: 'Take it',
+      check: 'It is out',
+    };
+    await addWorkaround(project, { ...words, lookup }, () => {});
+  };
+  const looked = async () => {
+    const all = await workspaces.workarounds(root);
+    return Array.isArray(all) ? all[0]?.looked : undefined;
+  };
+
+  it('is looked up by itself before the project goes online, once the person has agreed', soon, async () => {
+    await waits();
+    await openStage(6);
+    await workspaces.checklist(root);
+    await vi.waitFor(async () => expect(await looked()).toMatchObject({ why: 'not-agreed' }), soon);
+    const waiting = await workspaces.waiting(root);
+    expect(waiting?.commands).toContainEqual([process.execPath, '-e', says, 'tool']);
+    expect(await workspaces.agree(root, waiting?.print ?? '')).toBe(true);
+    await vi.waitFor(
+      async () => expect(await looked()).toMatchObject({ state: 'in-place', said: '1.0' }),
+      soon,
+    );
+  });
+
+  it('is looked up when the person asks, and the agent is told what to do with one that can go', async () => {
+    await waits();
+    const say = vi.fn<Say>(() => true);
+    workspaces.say = say;
+    await workspaces.agree(root, (await workspaces.waiting(root))?.print ?? '');
+    writeFileSync(join(root, 'tool.txt'), '2.0');
+    // Asked twice, it is looked up once.
+    const both = [workspaces.lookUp(root), workspaces.lookUp(root)];
+    expect(await Promise.all(both)).toEqual(['kept', 'kept']);
+    const told = readFileSync(join(root, '.dummy-proof/journal.jsonl'), 'utf8').match(/"looked-up"/g);
+    expect(told).toHaveLength(1);
+    expect(await looked()).toMatchObject({ state: 'ready', said: '2.0' });
+    await note(project, 'UserPromptSubmit');
+    await note(project, 'Stop');
+    await workspaces.checkWorkaround(root, 'W-1', true);
+    const one = { id: 'W-1', looked: { state: 'ready' } };
+    expect(say.mock.lastCall?.[1]).toMatchObject({ workaround: one });
+  });
+
+  it('is asked of the agent once its turn is over, when the person asked in the middle of it', async () => {
+    await waits();
+    const say = vi.fn<Say>(() => true);
+    workspaces.say = say;
+    workspaces.hasAgent = () => true;
+    await workspaces.checklist(root);
+    await note(project, 'UserPromptSubmit');
+    await workspaces.checkWorkaround(root, 'W-1', true);
+    const asked = () => say.mock.calls.filter(([, message]) => 'workaround' in Object(message));
+    expect(asked()).toEqual([]);
+    await note(project, 'Stop');
+    await vi.waitFor(() => expect(asked()).toHaveLength(1), soon);
+  });
 });
 
 it('checks what the page sends for the starter kit', () => {

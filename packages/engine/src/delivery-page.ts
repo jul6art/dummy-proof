@@ -74,6 +74,10 @@ const en = {
   'guard.on': 'The gate of the secrets was active: each commit of the agent was read before it was made.',
   workarounds: 'Workarounds still in place',
   'workarounds.none': 'No workaround is in place.',
+  looked: 'Looked up',
+  'looked.in-place': 'in place',
+  'looked.ready': 'ready to remove',
+  'looked.failed': 'the check failed, nobody knows',
   where: 'Where',
   why: 'Why',
   remove: 'How to remove it',
@@ -153,6 +157,10 @@ const fr: Record<Key, string> = {
   'guard.on': "La porte des secrets était active : chaque commit de l'agent a été lu avant d'être fait.",
   workarounds: 'Contournements encore en place',
   'workarounds.none': "Aucun contournement n'est en place.",
+  looked: 'Vérifié',
+  'looked.in-place': 'en place',
+  'looked.ready': 'prêt à retirer',
+  'looked.failed': 'le contrôle a échoué, personne ne sait',
   where: 'Où',
   why: 'Pourquoi',
   remove: 'Comment le retirer',
@@ -417,12 +425,20 @@ export function pageOf(delivery: Delivery): string {
         `<h3>${t('workarounds')}</h3>`,
         workarounds.length === 0 ? `<p>${t('workarounds.none')}</p>` : '',
         ...workarounds.map(
-          ({ id, what, files, why, remove, check, at, batch: its }) =>
+          ({ id, what, files, why, remove, check, at, batch: its, looked }) =>
             `<div class="card"><h4>${esc(id)} · ${esc(what)}</h4>${facts([
               [t('where'), files.map((file) => `<code>${esc(file)}</code>`).join(', ')],
               [t('why'), esc(why)],
               [t('remove'), esc(remove)],
               [t('check'), esc(check)],
+              ...(looked
+                ? [
+                    [
+                      t('looked'),
+                      `${minute(looked.at)}, ${t(`looked.${looked.state}`)}${looked.said ? ` (${esc(looked.said)})` : ''}`,
+                    ] as [string, string],
+                  ]
+                : []),
               [t('since'), day(at) + (its ? ` (${t('batch')} ${esc(nameOf(its))})` : '')],
             ])}</div>`,
         ),

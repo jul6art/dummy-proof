@@ -95,6 +95,8 @@ export type Expected =
   | { type: 'screens' }
   /** The batch says which workarounds it leaves, or none, and the register says the same. The review reads that. */
   | { type: 'workarounds' }
+  /** Each workaround that a program can look up was looked up since the stage was opened, and the program answered. */
+  | { type: 'lookups' }
   /** Nothing that looks like a key, in what the batch changes. At a stage, in all of the project. */
   | { type: 'secrets' }
   /** All of the project is in a commit that names the batch, and that is pushed when the identity sheet says so. */
@@ -120,7 +122,8 @@ const text: Check = (value) => typeof value === 'string' && value !== '';
 const texts: Check = (value) => isCommand(value) && value.every(text);
 const count: Check = (value) => Number.isInteger(value) && (value as number) > 0;
 const time: Check = (value) => typeof value === 'number' && value > 0 && value <= 240;
-const pattern: Check = (value) => {
+/** A pattern that can be read. */
+export const isPattern: Check = (value) => {
   try {
     return text(value) && new RegExp(value as string, 'mu') instanceof RegExp;
   } catch {
@@ -156,7 +159,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     },
   ],
   command: [
-    { command: isCommand, prints: pattern },
+    { command: isCommand, prints: isPattern },
     { covers: texts, minutes: time },
   ],
   // Of the identity sheet alone: a pack does not say how a project counts what it keeps to itself.
@@ -166,7 +169,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   file: [
     { path: text },
     {
-      contains: pattern,
+      contains: isPattern,
       sections: titles,
       during: (value) => value === 'batch',
       version: (value) => value === 'tagged',
@@ -190,6 +193,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
   review: [{}, {}],
   screens: [{}, {}],
   workarounds: [{}, {}],
+  lookups: [{}, {}],
   secrets: [{}, {}],
   commit: [{}, {}],
   delivery: [{}, {}],

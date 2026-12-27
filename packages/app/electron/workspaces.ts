@@ -27,10 +27,13 @@ import {
   imagesShown,
   isCopy,
   isLeft,
+  isLookDue,
   type Kit,
   kitOf,
   leftForAgent,
   lookOf,
+  lookUp,
+  lookupsIn,
   markWorkaround,
   mockupsOf,
   noPushOf,
@@ -56,21 +59,21 @@ import {
   repositoryOf,
   type Shown,
   type Signal,
+  type Standing,
   type State,
   secretPlaces,
   showcaseOf,
   signals,
   signalsSince,
+  standingOf,
   type Turn,
   turnOf,
   untold,
   type Where,
   type Work,
-  type Workaround,
   waitingIn,
   wantScreens,
   whereOf,
-  workaroundsOf,
   workOf,
 } from '@dummy-proof/engine';
 import {
@@ -287,7 +290,7 @@ type Message =
   | { kit: string }
   | { skill: string }
   | { goOn: string[] }
-  | { workaround: Workaround }
+  | { workaround: Standing }
   | { returned: Returned }
   | { notTaken: NotTakenYet };
 
@@ -332,6 +335,8 @@ export class Workspaces {
   private readonly toLead = new Set<string>();
   /** The batches with a screen that could not be taken, that the agent does not know of yet, for the same reason. */
   private readonly notTaken = new Map<string, string>();
+  /** The workarounds that the agent is to look at, or to remove, and that it was not told of. */
+  private readonly toCheck = new Map<string, string[]>();
   /** Tries again what waits for the end of a text of the person. */
   private readonly retries = new Map<string, NodeJS.Timeout>();
   /** What the agent can fill since the person signed or agreed, as long as it was not told. */
@@ -363,6 +368,11 @@ export class Workspaces {
   private readonly toTell = new Map<string, Signal[]>();
   /** Tells that something happened in a project. */
   ring: (path: string, signal: Signal) => void = () => {};
+  /** The looks at the workarounds that run, and the projects where none could be done: nobody tries again and again. */
+  private readonly looks = new Map<string, Promise<Outcome>>();
+  private readonly blind = new Set<string>();
+  /** What the programs of the person find in their own terminal. */
+  environment: () => Promise<NodeJS.ProcessEnv> = async () => process.env;
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
@@ -410,6 +420,7 @@ export class Workspaces {
     if (this.toLead.has(path)) this.lead(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
+    if (this.toCheck.get(path)?.length) this.askToCheck(path).catch(console.error);
   }
 
   /** What the app does by itself: the images that are missing, and the batches that follow each other. */
@@ -417,6 +428,7 @@ export class Workspaces {
     this.goOn(path).catch(console.error);
     this.makeImages(path).catch(console.error);
     this.takeLeft(path).catch(console.error);
+    this.lookIfDue(path).catch(console.error);
   }
 
   /** Several things happen at once, like the end of a turn and the one of a batch: the one that says the most is told. */
@@ -541,6 +553,8 @@ export class Workspaces {
       path,
       left.filter(({ last }) => last?.reason === 'not-agreed'),
     );
+    // Kept out of the project, their agreement changes nothing in it that would be seen.
+    if (isAgreed) this.lookIfDue(path).catch(console.error);
     return isAgreed;
   }
 
@@ -871,28 +885,66 @@ export class Workspaces {
   }
 
   /** What stands in the project until something else follows, or the line that somebody wrote in the register by hand. */
-  async workarounds(path: string): Promise<Workaround[] | { line: number } | undefined> {
+  async workarounds(path: string): Promise<Standing[] | { line: number } | undefined> {
     const project = await this.open(path);
     if (!project) return undefined;
-    return workaroundsOf(project).catch((error: unknown) => {
+    return standingOf(project).catch((error: unknown) => {
       if (error instanceof EngineError && error.line) return { line: error.line };
       throw error;
     });
   }
 
-  /** Marks a workaround, then asks the agent. When it reads no message now, it finds the mark later. */
-  async checkWorkaround(path: string, id: string, isToCheck: boolean): Promise<Outcome> {
-    let marked: Workaround | undefined;
-    const outcome = await this.act(path, async (project) => {
-      marked = await markWorkaround(project, id, isToCheck);
+  /** Looks whether what each workaround waits for has come. One look at a time: the same servers are asked. */
+  async lookUp(path: string): Promise<Outcome> {
+    const running = this.looks.get(path);
+    if (running) return running;
+    const look = this.act(path, async (project) => {
+      const { packs } = await packsOf(project, this.packs);
+      await lookUp(project, lookupsIn(packs), { env: await this.environment() });
+      this.blind.delete(path);
     });
-    const one = marked;
-    if (one && isToCheck)
-      await this.inOrder(path, async () => {
-        const project = await this.open(path);
-        if (project) await this.type(path, project, { workaround: one });
-      });
+    this.looks.set(path, look);
+    try {
+      return await look;
+    } finally {
+      this.looks.delete(path);
+    }
+  }
+
+  /** When a batch starts and before the project goes online: nobody has to think of it. What cannot be done is tried once. */
+  private async lookIfDue(path: string): Promise<void> {
+    if (this.looks.has(path) || this.blind.has(path)) return;
+    const project = await this.open(path);
+    if (!project || !(await isLookDue(project).catch(() => false))) return;
+    await this.lookUp(path).catch((error: unknown) => {
+      this.blind.add(path);
+      throw error;
+    });
+  }
+
+  /** Marks a workaround, then asks the agent. Without one, the next one finds the mark when it starts. */
+  async checkWorkaround(path: string, id: string, isToCheck: boolean): Promise<Outcome> {
+    const outcome = await this.act(path, async (project) => {
+      await markWorkaround(project, id, isToCheck);
+    });
+    if (outcome !== 'kept') return outcome;
+    const others = (this.toCheck.get(path) ?? []).filter((one) => one !== id);
+    this.toCheck.set(path, isToCheck ? [...others, id] : others);
+    await this.askToCheck(path);
     return outcome;
+  }
+
+  /** One message for each workaround. In the middle of a turn, the agent is asked when it stops. */
+  private askToCheck(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const [id, ...others] = this.toCheck.get(path) ?? [];
+      const project = id === undefined ? undefined : await this.open(path);
+      if (!project) return;
+      const one = (await standingOf(project).catch(() => [])).find((each) => each.id === id);
+      const isAsked =
+        one?.status !== 'to-check' || (await this.typeAlone(path, project, { workaround: one }));
+      if (isAsked || !this.hasAgent(path)) this.toCheck.set(path, others);
+    });
   }
 
   /** The decision records, and the order of the batches of the ones that are ticked. */

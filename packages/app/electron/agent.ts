@@ -112,9 +112,12 @@ export interface Installed {
   env: NodeJS.ProcessEnv;
 }
 
+/** What the programs of the person find when they start them by themselves. */
+export const environmentHere = (): Promise<NodeJS.ProcessEnv> => loginEnvironment(own(), process.platform);
+
 /** Looks for the agent. Its sign-in and its files are none of the app's business. */
 export async function locateAgent(): Promise<Installed | undefined> {
-  const env = await loginEnvironment(own(), process.platform);
+  const env = await environmentHere();
   const file = findAgent(pathOf(env), process.platform);
   return file ? { file, env } : undefined;
 }

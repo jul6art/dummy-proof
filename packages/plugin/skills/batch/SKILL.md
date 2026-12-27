@@ -40,6 +40,8 @@ Say it before the review, that reads all of it:
 - `screens_set`: each screen that the batch adds or changes, with data of demonstration, and the product started on this
   computer. An empty list when it changes none.
 - `workarounds_set`, after `workaround_add` for what is there only until something else follows. An empty list is an answer too.
+  Give a `lookup` when one of the `lookups` of `state` can say that the wait is over: the app then looks by itself, at each batch.
+  Give a `trace` when the workaround leaves the same words in each of its files.
 - `docs/handoff.md`, written again for this batch, with its name: what is done, what was learned, what comes next. The next
   session has nothing else.
 

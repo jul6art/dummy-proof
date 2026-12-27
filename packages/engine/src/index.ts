@@ -61,6 +61,16 @@ export { type Count, countTests } from './junit.ts';
 export { repositoryOf } from './kickoff.ts';
 export { type Kit, type KitFile, kitOf, proposeKit, templateOf } from './kit.ts';
 export { type License, licenses } from './licenses.ts';
+export { isLookDue, lookUp } from './look-up.ts';
+export {
+  commandOf as lookupCommand,
+  type Looked,
+  type Lookups,
+  type LookupTemplate,
+  lookupsIn,
+  type Standing,
+  standingOf,
+} from './lookups.ts';
 export {
   brandFiles,
   type Drawing,
@@ -171,6 +181,7 @@ export { type Work, workOf } from './work.ts';
 export {
   addWorkaround,
   type Left,
+  type Lookup,
   leftBy,
   markWorkaround,
   removeWorkaround,

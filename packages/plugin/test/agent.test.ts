@@ -940,7 +940,7 @@ describe('the server', () => {
       ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
       ['breakdown_set', ['batches']],
       ['screens_set', ['screens']],
-      ['workaround_add', ['what', 'files', 'why', 'remove', 'check']],
+      ['workaround_add', ['what', 'files', 'why', 'remove', 'check', 'trace', 'lookup']],
       ['workaround_mark', ['workaround', 'isToCheck']],
       ['workaround_remove', ['workaround']],
       ['workarounds_set', ['workarounds']],

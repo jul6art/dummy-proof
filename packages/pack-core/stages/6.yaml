@@ -7,6 +7,12 @@ boxes:
       fr: Il n'y a rien à mettre en ligne
     expects: { type: signature }
     when: { goesOnline: "no" }
+  - id: workarounds-looked-up
+    label:
+      en: What each workaround waits for was looked up
+      fr: Ce que chaque contournement attend a été vérifié
+    expects: { type: lookups }
+    when: { goesOnline: "yes" }
   - id: workarounds
     label:
       en: You read the workarounds still in place

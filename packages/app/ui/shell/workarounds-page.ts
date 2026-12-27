@@ -1,13 +1,26 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import type { Workaround } from '../../electron/api';
+import type { Standing } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Chip } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
-import { T } from '../text/translator';
-import { drawn } from '../text/written';
+import { T, Translator } from '../text/translator';
+import { commandLine, drawn } from '../text/written';
 import { BRIDGE } from './preferences';
 import { refusalOf } from './requests';
 import { Workbench } from './workbench';
+
+type Rank = 'ready' | 'failed' | 'in-place';
+const ranks: Rank[] = ['ready', 'failed', 'in-place'];
+const rankOf = ({ looked }: Standing): Rank => looked?.state ?? 'in-place';
+
+const whys: Record<NonNullable<NonNullable<Standing['looked']>['why']>, PlainKey> = {
+  'not-agreed': 'workarounds.why.not-agreed',
+  'not-started': 'workarounds.why.not-started',
+  'too-long': 'workarounds.why.too-long',
+  'exit-code': 'workarounds.why.exit-code',
+  unreadable: 'workarounds.why.unreadable',
+  'no-lookup': 'workarounds.why.no-lookup',
+};
 
 /** The register of the workarounds: what stands in the project until something else follows, and what each one waits for. */
 @Component({
@@ -17,22 +30,33 @@ import { Workbench } from './workbench';
   template: `
     <div class="records-head">
       <h2>{{ 'workarounds.title' | t }}</h2>
-      @if (all(); as all) {
-        <dp-chip role="status">{{ 'workarounds.count' | t: { count: all.length } }}</dp-chip>
+      @if (all()) {
+        <p class="workaround-counts" role="status">
+          <dp-chip>{{ 'workarounds.count' | t: { count: counts().standing } }}</dp-chip>
+          @if (counts().ready; as count) {
+            <dp-chip tone="accent">{{ 'workarounds.count.ready' | t: { count } }}</dp-chip>
+          }
+          @if (counts().failed; as count) {
+            <dp-chip tone="bad">{{ 'workarounds.count.failed' | t: { count } }}</dp-chip>
+          }
+        </p>
+      }
+      @if (hasLookups()) {
+        <button dpButton [disabled]="isLooking()" (click)="look()">
+          {{ (isLooking() ? 'workarounds.looking' : 'workarounds.again') | t }}
+        </button>
       }
     </div>
     <p class="hint">{{ 'workarounds.hint' | t }}</p>
     @if (refusal(); as refusal) {
       <p class="failed" role="alert">{{ refusal | t }}</p>
     }
-    @if (all(); as all) {
+    @if (all()) {
       <ul class="workarounds-list">
-        @for (one of all; track one.id) {
-          <li class="card" [class.workaround-on]="one.status === 'to-check'">
+        @for (one of sorted(); track one.id) {
+          <li class="card" [class.workaround-on]="one.status === 'to-check' || one.looked?.state === 'ready'">
             <p class="workaround-marks">
-              <dp-chip [tone]="one.status === 'to-check' ? 'accent' : 'quiet'">
-                {{ (one.status === 'to-check' ? 'workarounds.to-check' : 'workarounds.in-place') | t }}
-              </dp-chip>
+              <dp-chip [tone]="toneOf(one)">{{ stateOf(one) | t }}</dp-chip>
               <code>{{ one.id }}</code>
             </p>
             <h3>{{ drawn(one.what) }}</h3>
@@ -45,7 +69,21 @@ import { Workbench } from './workbench';
               </dd>
               <dt class="overline">{{ 'workarounds.check' | t }}</dt>
               <dd>{{ drawn(one.check) }}</dd>
+              <dt class="overline">{{ 'workarounds.last' | t }}</dt>
+              <dd>{{ lastOf(one) }}</dd>
+              @if (one.gone; as gone) {
+                <dt class="overline">{{ 'workarounds.gone' | t }}</dt>
+                <dd>
+                  @for (file of gone; track file) {
+                    <code class="workaround-file">{{ drawn(file) }}</code>
+                  }
+                </dd>
+              }
               @if (opened().has(one.id)) {
+                @if (one.looked?.command?.length) {
+                  <dt class="overline">{{ 'workarounds.command' | t }}</dt>
+                  <dd><code class="workaround-file">{{ commandLine(one.looked?.command ?? []) }}</code></dd>
+                }
                 <dt class="overline">{{ 'workarounds.why' | t }}</dt>
                 <dd>{{ drawn(one.why) }}</dd>
                 <dt class="overline">{{ 'workarounds.remove' | t }}</dt>
@@ -70,12 +108,12 @@ import { Workbench } from './workbench';
               </button>
               @if (one.status === 'in-place') {
                 <button
-                  dpButton
+                  [dpButton]="one.looked?.state === 'ready' ? 'primary' : ''"
                   [disabled]="asking() !== undefined"
-                  [attr.aria-label]="('workarounds.ask' | t) + ' ' + one.id"
+                  [attr.aria-label]="(askOf(one) | t) + ' ' + one.id"
                   (click)="ask(one.id, true)"
                 >
-                  {{ 'workarounds.ask' | t }}
+                  {{ askOf(one) | t }}
                 </button>
               } @else {
                 <button
@@ -103,7 +141,18 @@ import { Workbench } from './workbench';
 export class WorkaroundsPage {
   readonly path = input.required<string>();
   protected readonly drawn = drawn;
-  protected readonly all = signal<Workaround[] | undefined>(undefined);
+  protected readonly commandLine = commandLine;
+  protected readonly all = signal<Standing[] | undefined>(undefined);
+  /** The ones that can go come first, then the ones that nobody could look up. */
+  protected readonly sorted = computed(() =>
+    ranks.flatMap((rank) => (this.all() ?? []).filter((one) => rankOf(one) === rank)),
+  );
+  protected readonly counts = computed(() => {
+    const count = (rank: Rank) => this.sorted().filter((one) => rankOf(one) === rank).length;
+    return { standing: count('in-place'), ready: count('ready'), failed: count('failed') };
+  });
+  protected readonly hasLookups = computed(() => (this.all() ?? []).some(({ lookup }) => lookup));
+  protected readonly isLooking = signal(false);
   protected readonly failed = signal(false);
   /** Where somebody wrote in it by hand. */
   protected readonly line = signal<number | undefined>(undefined);
@@ -113,6 +162,7 @@ export class WorkaroundsPage {
   private reads = 0;
   private readonly bridge = inject(BRIDGE);
   private readonly workbench = inject(Workbench);
+  private readonly translator = inject(Translator);
 
   constructor() {
     const path = computed(() => this.path());
@@ -123,6 +173,7 @@ export class WorkaroundsPage {
       this.opened.set(new Set());
       this.refusal.set(undefined);
       this.asking.set(undefined);
+      this.isLooking.set(false);
     });
     effect(() => {
       const asked = path();
@@ -137,6 +188,47 @@ export class WorkaroundsPage {
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  }
+
+  protected stateOf(one: Standing): PlainKey {
+    const rank = rankOf(one);
+    if (rank === 'ready') return 'workarounds.ready';
+    if (one.status === 'to-check') return 'workarounds.to-check';
+    return rank === 'failed' ? 'workarounds.no-answer' : 'workarounds.in-place';
+  }
+
+  protected toneOf(one: Standing): 'accent' | 'bad' | 'quiet' {
+    const state = this.stateOf(one);
+    if (state === 'workarounds.no-answer') return 'bad';
+    return state === 'workarounds.in-place' ? 'quiet' : 'accent';
+  }
+
+  protected askOf({ looked }: Standing): PlainKey {
+    return looked?.state === 'ready' ? 'workarounds.propose' : 'workarounds.ask';
+  }
+
+  /** When it was looked up last, and what was seen: never that it is in place when nobody knows. */
+  protected lastOf({ lookup, looked }: Standing): string {
+    const t = this.translator;
+    if (!lookup) return t.text('workarounds.by-hand');
+    if (!looked) return t.text('workarounds.never');
+    const said = looked.why ? t.text(whys[looked.why]) : drawn(looked.said ?? '');
+    return t.text('workarounds.last.said', { at: t.date(looked.at), said });
+  }
+
+  /** Looks every one of them up again. */
+  protected async look(): Promise<void> {
+    const path = this.path();
+    this.isLooking.set(true);
+    this.refusal.set(undefined);
+    const why = await this.bridge
+      .lookUp(path)
+      .then(refusalOf)
+      .catch((): PlainKey => 'ask.broken');
+    if (this.path() !== path) return;
+    this.isLooking.set(false);
+    if (why) this.refusal.set(why);
+    await this.read(path);
   }
 
   /** Has the agent look whether its check holds. The mark stays until somebody has, the person too. */

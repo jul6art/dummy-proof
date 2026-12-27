@@ -427,7 +427,15 @@ describe('the last two stages of the neutral pack', () => {
   it('are one box to sign for a project that does not go online', async () => {
     const project = await start();
     const ids = async () => (await packsOf(project, sources)).stages[6]?.map(({ id }) => id);
-    const online = ['workarounds', 'server', 'variables', 'deployment', 'domain', 'after-deployment'];
+    const online = [
+      'workarounds-looked-up',
+      'workarounds',
+      'server',
+      'variables',
+      'deployment',
+      'domain',
+      'after-deployment',
+    ];
     // Said by nobody, it does.
     expect(await ids()).toEqual(online);
     await fillIdentity(project, { goesOnline: 'no' });

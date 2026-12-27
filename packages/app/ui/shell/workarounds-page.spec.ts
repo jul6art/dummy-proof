@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import type { Outcome, Workaround } from '../../electron/api';
+import type { Outcome, Standing } from '../../electron/api';
 import { BRIDGE, Preferences } from './preferences';
 import { WorkaroundsPage } from './workarounds-page';
 
-const pinned: Workaround = {
+const pinned: Standing = {
   id: 'W-1',
   what: 'Cache <b>pinned</b>',
   files: ['docker/Dockerfile', 'composer.json'],
@@ -14,10 +14,10 @@ const pinned: Workaround = {
   batch: '0001-slots',
   status: 'in-place',
 };
-const ignored: Workaround = { ...pinned, id: 'W-3', what: 'Warning ignored', status: 'to-check' };
+const ignored: Standing = { ...pinned, id: 'W-3', what: 'Warning ignored', status: 'to-check' };
 
 async function show(
-  all: Workaround[] | { line: number } | undefined,
+  all: Standing[] | { line: number } | undefined,
   outcome: Outcome = 'kept',
   language: 'en' | 'fr' = 'en',
 ) {
@@ -29,6 +29,18 @@ async function show(
       const status = isToCheck ? 'to-check' : 'in-place';
       if (outcome === 'kept' && Array.isArray(now))
         now = now.map((one) => (one.id === id ? { ...one, status } : one));
+      return outcome;
+    }),
+    lookUp: vi.fn(async (_path: string): Promise<Outcome> => {
+      if (outcome === 'kept' && Array.isArray(now))
+        now = now.map((one) =>
+          one.lookup
+            ? {
+                ...one,
+                looked: { at: '2026-01-12T09:30:00', state: 'ready', command: ['git', 'a b'], said: '2.4.0' },
+              }
+            : one,
+        );
       return outcome;
     }),
     listProjects: async () => [],
@@ -56,7 +68,7 @@ async function show(
     found.click();
     await settle();
   };
-  const change = async (next: Workaround[] | { line: number } | undefined) => {
+  const change = async (next: Standing[] | { line: number } | undefined) => {
     now = next;
     tell('/work/clinic');
     await settle();
@@ -78,7 +90,7 @@ describe('the register of the workarounds', () => {
     expect(page.querySelector('[role=status]')?.textContent).toContain('2 in place');
     const [first, second] = cards();
     expect(first).toBe(
-      'in place W-1 Cache <b>pinned</b> Where docker/Dockerfilecomposer.json Its check A version is published View Have it checked',
+      'in place W-1 Cache <b>pinned</b> Where docker/Dockerfilecomposer.json Its check A version is published Last check no program can tell, somebody has to look View Have it checked',
     );
     // Somebody waits for an answer already.
     expect(second).toMatch(/^to check W-3 .* View Looked at$/);
@@ -109,6 +121,45 @@ describe('the register of the workarounds', () => {
     expect(other.cards()[0]).toMatch(/^in place/);
   });
 
+  const lookup = { by: 'version', what: 'https://example.org/a', until: '2.4.0' };
+  const button = (page: HTMLElement, name: string) =>
+    [...page.querySelectorAll('button')].find((one) => one.textContent?.trim() === name);
+
+  it('looks them all up again, and has one that is ready to go removed by the agent', async () => {
+    const { page, bridge, cards, press } = await show([pinned, { ...ignored, status: 'in-place', lookup }]);
+    expect(cards()[1]).toContain('Last check not yet');
+    button(page, 'Run the check again')?.click();
+    await vi.waitFor(() => expect(cards()[0]).toMatch(/^ready to remove W-3 .* View Have it removed$/));
+    expect(bridge.lookUp).toHaveBeenCalledExactlyOnceWith('/work/clinic');
+    expect(cards()[0]).toMatch(/Last check Jan 12, 2026, 9:30.AM: 2\.4\.0/);
+    expect(page.querySelector('[role=status]')?.textContent).toMatch(/1 in place\s*1 ready to remove/);
+    await press('View W-3');
+    expect(cards()[0]).toContain('Checked with git "a b"');
+    await press('Have it removed W-3');
+    expect(bridge.checkWorkaround).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'W-3', true);
+    // Asked, it is still ready to go.
+    expect(cards()[0]).toMatch(/^ready to remove W-3 .* Looked at$/);
+  });
+
+  it('never says that one is in place when its check failed, and says which file does not carry it', async () => {
+    const at = '2026-01-12T09:30:00';
+    const looked: Standing['looked'] = { at, state: 'failed', command: ['git'], why: 'exit-code' };
+    const { page, cards } = await show([
+      pinned,
+      { ...ignored, status: 'in-place', lookup, looked, gone: ['composer.json'] },
+    ]);
+    expect(cards()[0]).toMatch(
+      /^check failed W-3 .*its command ended with an error.* Not there any more composer\.json/,
+    );
+    expect(cards()[0]).not.toContain('in place');
+    expect(page.querySelector('[role=status]')?.textContent).toMatch(/1 in place\s*1 not checked/);
+  });
+
+  it('has nothing to run again when no program can tell', async () => {
+    const { page } = await show([pinned]);
+    expect(button(page, 'Run the check again')).toBeUndefined();
+  });
+
   it('follows the project, and says when there is none, or when nobody can read it', async () => {
     const { page, change, cards } = await show([]);
     expect(cards()).toEqual(['None. The agent writes one down the day it puts it in the code.']);
@@ -125,6 +176,8 @@ describe('the register of the workarounds', () => {
   it('speaks the language of the person', async () => {
     const { page, cards } = await show([pinned], 'kept', 'fr');
     expect(page.querySelector('h2')?.textContent).toBe('Registre des contournements');
-    expect(cards()[0]).toMatch(/^en place W-1 .*Son contrôle A version is published Voir Faire vérifier$/);
+    expect(cards()[0]).toMatch(
+      /^en place W-1 .*Son contrôle A version is published Dernier contrôle aucun programme ne peut le dire, quelqu'un doit regarder Voir Faire vérifier$/,
+    );
   });
 });

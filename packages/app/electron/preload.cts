@@ -65,6 +65,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   returnTo: (path, batch, undone) => ipcRenderer.invoke('project:return-to', path, batch, undone),
   chooseMockups: (path, choices) => ipcRenderer.invoke('project:choose-mockups', path, choices),
   workarounds: (path) => ipcRenderer.invoke('project:workarounds', path),
+  lookUp: (path) => ipcRenderer.invoke('project:look-up', path),
   checkWorkaround: (path, id, isToCheck) =>
     ipcRenderer.invoke('project:check-workaround', path, id, isToCheck),
   screens: (path) => ipcRenderer.invoke('project:screens', path),

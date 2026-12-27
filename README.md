@@ -72,7 +72,9 @@ You sign each move from one stage to the next.
 - **A decision that changes is a new decision record**, never a rewrite of an accepted one. The batches
   it reopens go through their gate again.
 - **Workarounds are registered** the moment they are made, each with the upstream condition that will
-  make it removable. None is permanent.
+  make it removable. At each batch and before the project goes online, the app looks whether it has come:
+  a version that is out, a ticket that is closed. It runs programs of your computer that only read, and
+  you agree to each command first. None is permanent.
 - **Rigour is on by default.** You open a project; the tool drives. Settings change what a run costs,
   never what a gate demands.
 
@@ -90,7 +92,7 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
 - mockups and logos side by side, to tick;
 - the screenshots of every batch that touches a screen, in desktop and mobile widths, for you to
   approve;
-- the register of workarounds, and the delivery record;
+- the register of workarounds, that says which ones are ready to remove, and the delivery record;
 - gauges: the use of your plan, the model and effort, the cost of the stage;
 - the model and the effort, chosen per project and per role handed to a sub-agent, without touching
   your own settings;
@@ -110,7 +112,6 @@ the eight stages, gates and proof, the delivery record. What follows it is alrea
 - a panel with the local URLs and the demo accounts of the project;
 - messages from one session to another, and one window per project;
 - an away mode, with a notification on your phone through a channel you choose;
-- a check of the workaround register that says which ones are ready to remove;
 - a page of gauges, with costs measured stage by stage;
 - Codex, then other agents, checked one by one;
 - logos from an image provider of yours, next to the ones the agent draws;

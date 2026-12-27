@@ -79,6 +79,8 @@ async function leftIn(
     !theirs.includes(id) &&
     !isOfRecord(expects) &&
     !isInSheet(expects) &&
+    // The app looks them up.
+    expects.type !== 'lookups' &&
     (isNothing || !isMade(expects)) &&
     !(isTaking && expects.type === 'screens');
   const missing = boxes.filter(

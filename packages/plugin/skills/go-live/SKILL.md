@@ -37,17 +37,19 @@ its name, and where the person puts it.
 
 ## Then, the boxes, in this order
 
-1. `workarounds`: name to the person the workarounds that still stand, as `workarounds` gives them, and what each one costs online.
+1. `workarounds-looked-up`: the app does it by itself, with programs that the person agrees to. When it says that one failed, tell
+   the person why it did: nobody knows then whether that workaround can go. They can have the check run again, in the app.
+2. `workarounds`: name to the person the workarounds that still stand, as `workarounds` gives them, and what each one costs online.
    They sign.
-2. `server`: write the deployment files, with a comment for what a person has to know. Tell them that they read and sign them.
-3. `variables`: prove it. `not-filled` says how many are there: name the ones that are missing, never a value.
-4. `deployment`: the engine refuses it as long as a box before it is empty. While the person has something to sign, end your turn:
+3. `server`: write the deployment files, with a comment for what a person has to know. Tell them that they read and sign them.
+4. `variables`: prove it. `not-filled` says how many are there: name the ones that are missing, never a value.
+5. `deployment`: the engine refuses it as long as a box before it is empty. While the person has something to sign, end your turn:
    the app tells you when they have. Prove it then: it comes back `not-agreed`, and the app asks the
    person. End your turn: the app tells you when they agreed. Prove it again, and it starts. Their agreement is for that time only. When it fails, read what it
    printed, say what you saw, and repair the cause before you prove it again: they are asked again. Once it is full, it starts
    nothing as long as the code is the same.
-5. `domain`: prove it.
-6. `after-deployment`: it is for the person. Tell them what to look at first, and that they join an image of what they saw to the
+6. `domain`: prove it.
+7. `after-deployment`: it is for the person. Tell them what to look at first, and that they join an image of what they saw to the
    box, in the app.
 
 A box that is `not-agreed` waits for the person: they read the command in the app. Do not run it another way.

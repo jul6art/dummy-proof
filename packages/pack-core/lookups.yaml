@@ -1,0 +1,27 @@
+# The programs that can say that a workaround has nothing to wait for any more. They only read, and there is no other one: a
+# workaround names one of these, and what to ask it about. A pack for a stack brings the ones of its registries.
+lookups:
+  version:
+    label:
+      en: A version, by the tags of a repository
+      fr: Une version, d'après les étiquettes d'un dépôt
+    command: [git, ls-remote, --tags, --refs, "{what}"]
+    what: 'https://[\w.-]+(?::\d+)?(?:/[\w.~-]+)+'
+    after: refs/tags/
+    until: version
+  issue:
+    label:
+      en: A ticket closed on GitHub
+      fr: Un ticket fermé sur GitHub
+    command: [gh, issue, view, "{what}", --json, state]
+    what: 'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+'
+    at: state
+    until: CLOSED
+  pull-request:
+    label:
+      en: A pull request merged on GitHub
+      fr: Une pull request fusionnée sur GitHub
+    command: [gh, pr, view, "{what}", --json, state]
+    what: 'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+'
+    at: state
+    until: MERGED

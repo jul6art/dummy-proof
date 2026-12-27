@@ -45,7 +45,7 @@ async function rootOf(folder: string): Promise<string> {
 
 /** Tells git what to leave out, from inside the two folders: the files of the person are not touched. */
 async function hide(root: string, kept: Documents): Promise<void> {
-  const passing = ['proofs/raw/', 'journal.jsonl', 'lock', 'lock.break', '*.tmp'];
+  const passing = ['proofs/raw/', 'journal.jsonl', 'lookups.yaml', 'lock', 'lock.break', '*.tmp'];
   const lines = kept === 'local' ? ['*'] : passing;
   await write(root, '.dummy-proof/.gitignore', `${lines.join('\n')}\n`);
   if (kept === 'local') await write(root, hidden.path, hidden.text);

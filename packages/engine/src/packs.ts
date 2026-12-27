@@ -5,12 +5,14 @@ import { parse } from 'yaml';
 import { agreementOf, commandsToAgree } from './agreements.ts';
 import { type BoxTemplate, instantiate } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { type Expected, longestRun } from './expected.ts';
+import { type Expected, isPattern, longestRun } from './expected.ts';
 import { read } from './files.ts';
+import { isCommand } from './forms.ts';
 import { gateOf } from './gate.ts';
 import { gatesIn } from './guard.ts';
 import { fieldIn, fieldTakes, type IdentityField, isField, usualIn } from './identity.ts';
 import { launchIn } from './launch.ts';
+import { type Lookups, lookupsIn, lookupsToAgree } from './lookups.ts';
 import { type Project, readSheet } from './project.ts';
 import { checkName, placeAtWork, readState } from './state.ts';
 import { filesAt, printOf, treeOf } from './tree.ts';
@@ -36,6 +38,8 @@ export interface Pack {
   kit: { files: KitTemplate[]; message?: Record<string, string> };
   /** The documents the agent writes after the kickoff, as they are before it does. */
   documents: KitTemplate[];
+  /** The programs that can say that a workaround has nothing to wait for any more. They only read. */
+  lookups: Lookups;
   /** Where its files are. */
   folder: string;
   /** The mark of all its files: changed, it is another pack, and the person takes it again. */
@@ -147,6 +151,24 @@ export async function readPack(asked: string): Promise<Pack> {
     const files = await templatesOf(kept, 'the kit');
     return { files, ...(message ? { message: message as Record<string, string> } : {}) };
   };
+  const lookupsHere = async (): Promise<Lookups> => {
+    const given = Object((await readData(folder, 'lookups.yaml'))?.lookups) as Record<string, unknown>;
+    for (const [id, one] of Object.entries(given)) {
+      const { label, command, what, at, after, until } = Object(one) as Record<string, unknown>;
+      checkTexts(label, `the lookup ${checkName(id)}`);
+      const isGood =
+        isCommand(command) &&
+        // Asked about what the workaround says, by a program that the pack names.
+        command.slice(1).some((part) => part.includes('{what}')) &&
+        !command[0]?.includes('{what}') &&
+        isPattern(what) &&
+        typeof until === 'string' &&
+        until !== '' &&
+        [at, after].every((part) => part === undefined || (typeof part === 'string' && part !== ''));
+      if (!isGood) throw damaged(`In the pack ${name}, the lookup ${id} could never say anything`);
+    }
+    return given as unknown as Lookups;
+  };
   const files = await filesAt(folder, ['.']);
   const gates = files.flatMap((file) => /^gates\/([^/]+)\.yaml$/.exec(file)?.[1] ?? []);
   return {
@@ -161,6 +183,7 @@ export async function readPack(asked: string): Promise<Pack> {
     ),
     kit: await kitOf(),
     documents: await templatesOf((await readData(folder, 'documents.yaml'))?.files, 'the documents'),
+    lookups: await lookupsHere(),
     folder,
     print: printOf(await treeOf(folder, files)),
   };
@@ -390,9 +413,10 @@ export interface Waiting {
 }
 
 export async function waitingIn(project: Project, sources: PackSources): Promise<Waiting | undefined> {
-  const { waiting: pack } = await packsOf(project, sources);
+  const { waiting: pack, packs } = await packsOf(project, sources);
   const commands = [...(pack ? commandsOf(pack).map(({ command }) => command) : [])];
-  for (const command of await commandsToAgree(project)) {
+  const asked = [...(await commandsToAgree(project)), ...(await lookupsToAgree(project, lookupsIn(packs)))];
+  for (const command of asked) {
     if (!commands.some((one) => isDeepStrictEqual(one, command))) commands.push(command);
   }
   if (!pack && commands.length === 0) {

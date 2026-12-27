@@ -18,13 +18,17 @@ import {
   imagesSeen,
   isLeft,
   kitOf,
+  type Lookups,
   leftBy,
   lookOf,
+  lookupCommand,
+  lookupsIn,
   markWorkaround,
   mockupsOf,
   openFinding,
   type PackSources,
   type Project,
+  packsOf,
   pendingOf,
   placeAtWork,
   printedFor,
@@ -43,12 +47,12 @@ import {
   setScreens,
   setWorkarounds,
   specsOpen,
+  standingOf,
   startReview,
   templateOf,
   versionOf,
   wantScreens,
   whereOf,
-  workaroundsOf,
   workOf,
   writableNow,
 } from '@dummy-proof/engine';
@@ -60,6 +64,8 @@ interface Tool {
   description: string;
   /** The names of what it takes, and their form. All of them are needed, and there is no other. */
   takes: Record<string, object>;
+  /** What it does without. */
+  mayTake?: Record<string, object>;
   isReadOnly: boolean;
   /** Used at each turn: the agent has it from the start. It looks for the others when it needs them. */
   isUpfront?: true;
@@ -114,6 +120,13 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
           screens: await screensIn(project, place.batch),
           // Null before it has said it. None is an answer too.
           workaroundsLeft: (await leftBy(project, place.batch))?.left.map(({ id }) => id) ?? null,
+          // For "workaround_add": what the app can look up by itself.
+          lookups: Object.entries(await lookupsHere(project)).map(([by, { command, what, until }]) => ({
+            by,
+            runs: command.join(' '),
+            what,
+            until,
+          })),
         }
       : {}),
     // What stands until something else follows. The ones "to-check" wait for you: see whether their check holds now.
@@ -129,11 +142,25 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   };
 }
 
+/** What the packs can look up for a workaround. The agent names one of them, and never a program. */
+async function lookupsHere(project: Project): Promise<Lookups> {
+  return packSources ? lookupsIn((await packsOf(project, packSources)).packs) : {};
+}
+
 /** The register, or why nobody can read it: the rest of the state does not wait for that. */
 async function standingIn(project: Project): Promise<unknown> {
   try {
-    const all = await workaroundsOf(project);
-    return all.map(({ id, what, files, check, status }) => ({ id, what, files, check, status }));
+    const all = await standingOf(project);
+    return all.map(({ id, what, files, check, status, looked, gone }) => ({
+      id,
+      what,
+      files,
+      check,
+      status,
+      // What the app saw, and never a guess: "failed" says that nobody knows.
+      ...(looked ? { looked: { state: looked.state, why: looked.why, said: looked.said } } : {}),
+      ...(gone ? { notInTheseFilesAnyMore: gone } : {}),
+    }));
   } catch (error) {
     if (error instanceof EngineError) return { cannotBeRead: error.message };
     throw error;
@@ -657,8 +684,30 @@ export const tools: Record<string, Tool> = {
       remove: text('What to do to remove it', 400),
       check: text('What will make it useless: a version that is out, a ticket that is closed', 400),
     },
+    mayTake: {
+      trace: text(
+        'What it leaves in each of its files, word for word: as long as it is there, it is in place',
+        400,
+      ),
+      lookup: {
+        type: 'object',
+        description:
+          'How the app sees by itself that the wait is over. "lookups" in "state" has the ones there are. Without one of ' +
+          'them, somebody has to look.',
+        properties: {
+          by: text('The name of one of them', 60),
+          what: text('What it is asked about, like the address of a repository', 400),
+          until: text('The first version that makes the workaround useless, when it waits for one', 60),
+        },
+        required: ['by', 'what'],
+        additionalProperties: false,
+      },
+    },
     isReadOnly: false,
-    run: async (project, given) => ({ id: await addWorkaround(project, given) }),
+    run: async (project, given) => {
+      const all = await lookupsHere(project);
+      return { id: await addWorkaround(project, given, (lookup) => lookupCommand(all, lookup)) };
+    },
   },
   workaround_mark: {
     title: 'Mark a workaround',
@@ -679,7 +728,7 @@ export const tools: Record<string, Tool> = {
     title: 'Take a workaround out of the register',
     description:
       'Takes a workaround out of the register, once it is out of the code: each of its files has changed in the batch at work, ' +
-      'or is gone. The review looks at that.',
+      'without its trace, or is gone. The review looks at that.',
     takes: { workaround: text('The id of the workaround, like "W-3"', 20) },
     isReadOnly: false,
     run: async (project, { workaround }) => {
@@ -815,13 +864,13 @@ export const tools: Record<string, Tool> = {
 
 /** The tools as the protocol publishes them. */
 export const published: object[] = Object.entries(tools).map(
-  ([name, { title, description, takes, isReadOnly, isUpfront }]) => ({
+  ([name, { title, description, takes, mayTake, isReadOnly, isUpfront }]) => ({
     name,
     title,
     description,
     inputSchema: {
       type: 'object',
-      properties: takes,
+      properties: { ...takes, ...mayTake },
       required: Object.keys(takes),
       additionalProperties: false,
     },
@@ -855,9 +904,14 @@ export async function call(
   const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
   if (!tool) return refused('unknown', `No tool ${name}`);
   const values = Object(given ?? {}) as Record<string, unknown>;
-  const wanted = Object.keys(tool.takes);
+  const all = { ...tool.takes, ...tool.mayTake };
+  const wanted = Object.keys(all);
   const wrong = [
-    ...wanted.filter((one) => typeOf(values[one]) !== jsonTypeOf(Reflect.get(tool.takes[one] ?? {}, 'type'))),
+    ...Object.entries(all).flatMap(([one, form]) =>
+      (one in values || one in tool.takes) && typeOf(values[one]) !== jsonTypeOf(Reflect.get(form, 'type'))
+        ? [one]
+        : [],
+    ),
     ...Object.keys(values).filter((one) => !wanted.includes(one)),
   ];
   if (wrong.length > 0)

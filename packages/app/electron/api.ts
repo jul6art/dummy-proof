@@ -33,11 +33,11 @@ import type {
   Role,
   Sheet,
   Signal,
+  Standing,
   State,
   ToRead,
   Where,
   Work,
-  Workaround,
 } from '@dummy-proof/engine';
 import type { Choice, Device, Failure, Leak, Part } from '@dummy-proof/engine/person';
 
@@ -67,9 +67,9 @@ export type {
   Role,
   Sheet,
   Signal,
+  Standing,
   Where,
   Work,
-  Workaround,
 };
 /** What the app tells the person when they look elsewhere. */
 export interface Alerts {
@@ -484,10 +484,12 @@ export interface Bridge {
   /** Has the app try again, once the product is started or repaired. */
   takeScreens(path: string): Promise<Outcome>;
   /** What stands in the project until something else follows, or the line where its register is not one any more. */
-  workarounds(path: string): Promise<Workaround[] | { line: number } | undefined>;
+  workarounds(path: string): Promise<Standing[] | { line: number } | undefined>;
+  /** Looks whether what each workaround waits for has come, with the programs that the person has agreed to. */
+  lookUp(path: string): Promise<Outcome>;
   /**
-   * Has the agent look whether the check of a workaround holds now: it is marked as long as nobody has looked. Or takes the
-   * mark off, once the person has looked.
+   * Has the agent look whether the check of a workaround holds now, or propose a batch that removes one that is ready to
+   * go: it is marked as long as nobody has looked. Or takes the mark off, once the person has looked.
    */
   checkWorkaround(path: string, id: string, isToCheck: boolean): Promise<Outcome>;
   /** `picked`: the records that are ticked. Nothing without a project there. */

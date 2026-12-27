@@ -50,7 +50,14 @@ const last = 1_000;
 export async function run(
   root: string,
   [file = '', ...args]: string[],
-  options: { env: NodeJS.ProcessEnv; minutes: number; output?: string | undefined; signal?: AbortSignal },
+  options: {
+    env: NodeJS.ProcessEnv;
+    minutes: number;
+    output?: string | undefined;
+    signal?: AbortSignal;
+    /** What it says aside, its warnings and its errors, is not what it was asked. */
+    isQuiet?: true;
+  },
 ): Promise<Run> {
   const path = options.output === undefined ? undefined : await inside(root, options.output);
   if (path) await mkdir(dirname(path), { recursive: true });
@@ -104,6 +111,7 @@ export async function run(
       // Each side has its own pipe: a line is written whole, or it could fall in the middle of one of the other side.
       for (const side of sides) {
         side.stream.on('data', (chunk: Buffer) => {
+          if (options.isQuiet && side.stream === child.stderr) return;
           const kept = chunk.subarray(0, left);
           left -= kept.length;
           const whole = kept.lastIndexOf('\n') + 1;

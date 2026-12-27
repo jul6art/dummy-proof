@@ -266,7 +266,13 @@ describe('the delivery record', () => {
     const about = 'What stands until something else follows. The tools of the project write this file.';
     const says = (...all: string[]) =>
       write(project, register, `${['# Workarounds', about, ...all].join('\n\n')}\n`);
-    await says(one(1, 'The version is pinned'), one(2, 'A rule is off'));
+    const lookedUp = one(1, 'The version is pinned').replace(
+      '- **Since**',
+      '- **Looked up by**: `version`, `https://example.org/a`, `2.0`\n- **Since**',
+    );
+    await says(lookedUp, one(2, 'A rule is off'));
+    const look = { at: at0.at, state: 'ready', command: ['a'], said: '<b>2.1</b>' };
+    await write(project, '.dummy-proof/lookups.yaml', JSON.stringify({ 'W-1': look }));
     const check = 'Version 2 is published';
     expect((await deliveryOf(project, at0)).workarounds).toMatchObject([
       { id: 'W-1', what: 'The version is pinned', check, batch: 'base' },
@@ -280,6 +286,7 @@ describe('the delivery record', () => {
       'W-2 · A rule is off',
       check,
       'The &lt;b&gt;next&lt;/b&gt; version',
+      'ready to remove (&lt;b&gt;2.1&lt;/b&gt;)',
     ])
       expect(words).toContain(said);
     await says(one(2, 'A rule is off'));

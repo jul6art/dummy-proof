@@ -15,6 +15,7 @@ import { type BoxSeen, gateOf, log } from './gate.ts';
 import { isGuarded } from './guard.ts';
 import { identityOf } from './identity.ts';
 import type { Count } from './junit.ts';
+import { type Standing, standingOf } from './lookups.ts';
 import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
 import { type Ran, ranIn, type Worker } from './models.ts';
 import type { Project } from './project.ts';
@@ -26,7 +27,6 @@ import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt, git } from './tree.ts';
 import { personFile } from './words.ts';
 import type { Work } from './work.ts';
-import { type Workaround, workaroundsOf } from './workarounds.ts';
 
 export const deliveryFolder = '.dummy-proof/delivery';
 /** The record as a page that opens without a network, and as one file to give. */
@@ -77,7 +77,7 @@ export interface Delivery extends MadeWith {
   waivers: { at: string; place: Place; label?: Label; what: string; reason: string; secret?: true }[];
   /** Whether the gate of the secrets looked at each commit. */
   isGuarded: boolean;
-  workarounds: Workaround[];
+  workarounds: Standing[];
   history?: string;
 }
 
@@ -282,7 +282,7 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
       })),
     waivers,
     isGuarded: await isGuarded(project),
-    workarounds: await workaroundsOf(project),
+    workarounds: await standingOf(project),
     ...(made.brief && told !== undefined ? { history: told } : {}),
   };
 }
@@ -346,7 +346,11 @@ export function secretIn(delivery: Delivery): Leak | undefined {
       ['open', '', what],
     ]),
     ...workarounds.flatMap(({ id, files, ...one }) =>
-      [...files, ...Object.values(one)].map((text): [Part, string, string] => ['open', id, String(text)]),
+      [...files, ...Object.values(one)].map((text): [Part, string, string] => [
+        'open',
+        id,
+        typeof text === 'string' ? text : JSON.stringify(text),
+      ]),
     ),
     ...lines('brief', history, told),
   ];

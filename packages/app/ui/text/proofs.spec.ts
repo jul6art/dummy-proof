@@ -410,6 +410,8 @@ describe('the line under a box', () => {
       'no-delivery': true,
       'delivery-changed': true,
       'delivery-old': true,
+      'not-looked-up': true,
+      'lookup-failed': true,
       'secret-found': true,
     };
     for (const language of ['en', 'fr'] as const) {

@@ -7,7 +7,17 @@ import type { Project } from './project.ts';
 import { prove } from './prove.ts';
 
 /** What the engine reads by itself, without a program nor the word of anybody. */
-const readAlone = ['file', 'identity', 'license', 'rulings', 'mockups', 'brand', 'breakdown', 'delivery'];
+const readAlone = [
+  'file',
+  'identity',
+  'license',
+  'rulings',
+  'mockups',
+  'brand',
+  'breakdown',
+  'delivery',
+  'lookups',
+];
 
 /** Ticks the boxes that can be, now that the person has done their part. The others stay as they were. */
 export async function settle(

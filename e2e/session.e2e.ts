@@ -20,6 +20,7 @@ import { devNull, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  addWorkaround,
   type BoxTemplate,
   brandFiles,
   createProject,
@@ -2304,6 +2305,25 @@ for (const [theme, language] of [
   });
 }
 
+/** A tool that publishes its versions as tags. Git finds it on this computer, at the address that it would have elsewhere. */
+async function published(version: string) {
+  const folder = test.info().outputPath('upstream');
+  const address = 'https://example.org/some/tool';
+  await mkdir(folder);
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.org', ...args], { cwd: folder });
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'One');
+  const publish = (one: string) => git('tag', one);
+  publish(version);
+  const env = {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `url.${folder}.insteadOf`,
+    GIT_CONFIG_VALUE_0: address,
+  };
+  return { address, env, publish };
+}
+
 for (const [theme, language] of [
   ['dark', 'en'],
   ['light', 'fr'],
@@ -2356,7 +2376,8 @@ for (const [theme, language] of [
       join(data(), 'agreements.json'),
       JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
     );
-    const app = await launch(data(), { settings: { theme, language } });
+    const upstream = await published('1.0');
+    const app = await launch(data(), { settings: { theme, language }, env: upstream.env });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
@@ -2414,6 +2435,7 @@ for (const [theme, language] of [
       why: said('The new one loses the time zone', 'La nouvelle perd le fuseau horaire'),
       remove: said('Take the new one', 'Prendre la nouvelle'),
       check: said('A version keeps the time zone', 'Une version garde le fuseau horaire'),
+      lookup: { by: 'version', what: upstream.address, until: '2.0' },
     };
     await act({ call: 'workaround_add', input: stands });
     await act({ use: 'Write', input: { file_path: join(root, 'docs/workarounds.md'), content: 'Mine' } });
@@ -2424,10 +2446,26 @@ for (const [theme, language] of [
     await expect(line(said('No workaround is out', "Aucun contournement n'est hors"))).toContainText(
       said('1 workaround, in the register', '1 contournement, au registre'),
     );
-    await window.getByRole('tab', { name: said('Workarounds', 'Contournements') }).click();
+    // What it waits for is looked up by the app, with a program that the person reads and agrees to first.
+    const register = window.getByRole('tab', { name: said('Workarounds', 'Contournements') });
+    await register.click();
     const card = window.locator('.workarounds-list > li');
+    const all = window.locator('dp-workarounds-page');
     await expect(card).toContainText(stands.check);
-    await expect(window.locator('dp-workarounds-page')).toContainText(said('1 in place', '1 en place'));
+    await expect(card).toContainText(said('check failed', 'contrôle en échec'));
+    await expect(card).toContainText(said('you have not agreed', "vous n'avez pas encore accepté"));
+    await window.screenshot({
+      path: test.info().outputPath(`workarounds-failed-${theme}.png`),
+      scale: 'css',
+    });
+    await window.getByRole('tab', { name: 'Session' }).click();
+    const toAgree = window.locator('dp-waiting-card');
+    await expect(toAgree).toContainText(`git ls-remote --tags --refs ${upstream.address}`);
+    await toAgree.getByRole('button', { name: said('Agree to these', 'Accepter ces') }).click();
+    await expect(toAgree).toBeHidden();
+    await register.click();
+    await expect(card).toContainText(/: 1\.0/);
+    await expect(all).toContainText(said('1 in place', '1 en place'));
     await card.getByRole('button', { name: said('View', 'Voir') }).click();
     await expect(card).toContainText(stands.remove);
     await window.screenshot({ path: test.info().outputPath(`workarounds-${theme}.png`), scale: 'css' });
@@ -2437,6 +2475,23 @@ for (const [theme, language] of [
     await window.getByRole('tab', { name: 'Session' }).click();
     await expect(screen(window)).toContainText(
       said('Look whether the check of', 'Regarde si le contrôle du'),
+    );
+    // The version is out: the agent is asked for a batch that removes it, and nothing goes by itself.
+    await register.click();
+    await card.getByRole('button', { name: said('Looked at', "C'est vu") }).click();
+    upstream.publish('2.1');
+    await all.getByRole('button', { name: said('Run the check again', 'Relancer le contrôle') }).click();
+    await expect(card).toContainText(said('ready to remove', 'prêt à retirer'));
+    await expect(card).toContainText(/: 2\.1/);
+    await window.screenshot({ path: test.info().outputPath(`workarounds-ready-${theme}.png`), scale: 'css' });
+    await act({ event: 'UserPromptSubmit' });
+    await act({ event: 'Interrupt' });
+    await register.click();
+    await card.getByRole('button', { name: said('Have it removed', 'Le faire retirer') }).click();
+    await expect(card).toContainText(said('Looked at', "C'est vu"));
+    await window.getByRole('tab', { name: 'Session' }).click();
+    await expect(screen(window)).toContainText(
+      said('has nothing to wait for any more', "n'attend plus rien"),
     );
 
     // The one of the batch before says nothing of this one.
@@ -3330,13 +3385,25 @@ for (const [theme, language] of [
       siteCheck: 'none',
       deployCommand: deploy,
     });
+    const upstream = await published('1.0');
+    const pinned = {
+      what: 'Tool pinned',
+      files: ['deploy/server.conf'],
+      why: 'None is out',
+      remove: 'Take it',
+      check: 'It is out',
+      lookup: { by: 'version', what: upstream.address, until: '2.0' },
+    };
+    await addWorkaround(made, pinned, () => {});
     git('add', '-A');
     git('commit', '-qm', 'chore: the deployment');
+    const look = ['git', 'ls-remote', '--tags', '--refs', upstream.address];
+    const commands = [count, [process.execPath, 'run-tests.mjs'], look];
     await writeFile(
       join(data(), 'agreements.json'),
-      JSON.stringify({ [await realpath(root)]: { commands: [count, [process.execPath, 'run-tests.mjs']] } }),
+      JSON.stringify({ [await realpath(root)]: { commands } }),
     );
-    const app = await launch(data(), { settings: { theme, language } });
+    const app = await launch(data(), { settings: { theme, language }, env: upstream.env });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
@@ -3389,6 +3456,11 @@ for (const [theme, language] of [
       await seen();
       await expect(line(label)).toContainText(said('signed by you', 'signée par vous'));
     };
+    // Before it goes online, the app looked up what each workaround waits for: nobody asked for it.
+    await expect(
+      line(said('What each workaround waits for', 'Ce que chaque contournement attend')),
+    ).toContainText(said('looked up: 1', 'vérifiés : 1'));
+    await picture('looked-up');
     const word = said('I have read it, and I sign', "J'ai lu, et je signe");
     await sign(
       said('You read the workarounds still in place', 'Vous avez relu les contournements encore en place'),

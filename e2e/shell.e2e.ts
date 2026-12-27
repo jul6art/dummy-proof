@@ -101,6 +101,7 @@ test('the interface has no access to the system', async () => {
       'kit',
       'listProjects',
       'lookAt',
+      'lookUp',
       'makeDelivery',
       'makeRepository',
       'mockups',
