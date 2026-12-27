@@ -318,6 +318,12 @@ describe('what a program writes in the state', () => {
     await put(project, 'state.json', JSON.stringify(state));
     const found = await strangersOf(project);
     expect(found).toMatchObject({ batches: ['base'], stages: [] });
+    // Nor takes one out: the breakdown that they signed had it.
+    const less = JSON.parse(await text(project, 'state.json'), (_, value) =>
+      Array.isArray(value) ? value.filter((one) => one !== 'next' && Object(one).id !== 'next') : value,
+    );
+    await put(project, 'state.json', JSON.stringify(less));
+    expect(await strangersOf(project)).toMatchObject({ out: ['next'] });
     // As it was, the app ends it by itself.
     state.batches[0].status = 'in-progress';
     await put(project, 'state.json', JSON.stringify(state));
@@ -358,6 +364,13 @@ async function proveAsAgent(...[project, place, id]: [Project, Parameters<typeof
 
 describe('what the files were when the stage started', () => {
   const reference = 'proofs/raw/reference.json';
+  const workaround = {
+    what: 'A version',
+    files: ['code/a.ts'],
+    why: 'It breaks',
+    remove: 'Take the next one',
+    check: 'It is out',
+  };
   /** A project in a repository, whose file was changed out of its stage. */
   async function strayed(): Promise<Project> {
     const project = await repository({ file: ready });
@@ -406,6 +419,7 @@ describe('what the files were when the stage started', () => {
     expect(await gateOf(project, stage)).toMatchObject(closed);
     // Nothing that the app writes on the way signs it.
     await waive(project, stage, 'file', 'Not now');
+    await addWorkaround(project, workaround);
     expect(await gateOf(project, stage)).toMatchObject(closed);
     const found = await strangersOf(project);
     expect(found).toMatchObject({ lines: [], reference: true });
@@ -419,13 +433,7 @@ describe('what the files were when the stage started', () => {
     await git(project, 'checkout', 'code/a.ts');
     await asAgent(async () => {
       await noteStrays(project);
-      await addWorkaround(project, {
-        what: 'A version',
-        files: ['code/a.ts'],
-        why: 'It breaks',
-        remove: 'Take the next one',
-        check: 'It is out',
-      });
+      await addWorkaround(project, workaround);
     });
     expect(await gateOf(project, stage)).not.toHaveProperty('moved');
     expect((await gateOf(project, stage)).strays).toEqual([]);
@@ -480,6 +488,17 @@ describe('the proofs of a gate', () => {
     const count = `require('node:fs').appendFileSync('out/runs', 'x'); console.log('ok')`;
     const project = await repository({
       check: { type: 'command', command: [node, '-e', count], prints: 'ok' },
+      score: {
+        type: 'score',
+        file: 'out/a.report.json',
+        value: ['found'],
+        atMost: 0,
+        command: [
+          node,
+          '-e',
+          `require('node:fs').appendFileSync('out/score', 'x'); require('node:fs').writeFileSync('out/a.report.json', '{"found":0}')`,
+        ],
+      },
       online: {
         type: 'command',
         command: [node, '-e', count.replaceAll('runs', 'online')],
@@ -488,15 +507,15 @@ describe('the proofs of a gate', () => {
     });
     await mkdir(join(project.root, 'out'));
     const runs = (name: string) => readFile(join(project.root, 'out', name), 'utf8').catch(() => '');
-    await proveAsAgent(project, stage, 'check');
-    expect(await runs('runs')).toBe('x');
+    for (const id of ['check', 'score']) await proveAsAgent(project, stage, id);
+    for (const name of ['runs', 'score']) expect(await runs(name)).toBe('x');
     // What the person let go is not run.
     await waive(project, stage, 'online', 'Not now');
     expect(await proveAgain(project, stage)).toEqual([]);
-    expect(await runs('runs')).toBe('xx');
+    for (const name of ['runs', 'score']) expect(await runs(name)).toBe('xx');
     const { print, boxes } = await gateOf(project, stage);
     expect(await proveAgain(project, stage)).toEqual([]);
-    expect(await runs('runs')).toBe('xx');
+    for (const name of ['runs', 'score']) expect(await runs(name)).toBe('xx');
     // What the person has on screen is what they sign.
     expect((await gateOf(project, stage)).print).toBe(print);
     await sign(project, print);
