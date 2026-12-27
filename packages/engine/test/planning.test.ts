@@ -446,7 +446,9 @@ describe('the frank look at a project that is made for others', () => {
     }
     const table = lines.map((line) => line.replace('- ', '| ').replace(', http', ' | http')).join('\n');
     const numbered = lines.map((line, i) => line.replace('-', `${i + 1}.`)).join('\n');
-    for (const said of [sources3, sources3.replaceAll('- ', '  * '), numbered, table]) {
+    // It names one that is known, then its own.
+    const beside = sources3.replace('http://forum', 'https://one.example/pricing http://forum');
+    for (const said of [sources3, beside, sources3.replaceAll('- ', '  * '), numbered, table]) {
       await write(project, market, `${text}\n${said}\n`);
       expect(await reasonOf(project, 'market-sources'), said).toBe('passed');
     }

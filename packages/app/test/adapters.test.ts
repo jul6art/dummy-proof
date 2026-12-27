@@ -115,6 +115,9 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
       expect(said).toContain('too-soon');
       expect(said).toContain('The hooks of Dummy-Proof do not run in this session');
     }
+    // The app reads it, and interrupts the agent.
+    const journal = readFileSync(join(project.root, '.dummy-proof/journal.jsonl'), 'utf8');
+    expect(journal.match(/"session\/unheld"/g)).toHaveLength(steps.length);
     // The ones of the session before say nothing of this one.
     play(codex, [{ event: 'SessionStart', with: { source: 'startup' } }]);
     expect(play(codex, steps)[0]).not.toContain('too-soon');

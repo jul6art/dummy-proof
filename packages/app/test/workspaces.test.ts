@@ -1433,6 +1433,8 @@ it('has the agent start again when the stage asks for something else, and leads 
   await new Promise((done) => setTimeout(done, 300));
   expect(again).not.toHaveBeenCalled();
   await note(project, 'UserPromptSubmit');
+  await new Promise((done) => setTimeout(done, 300));
+  expect(again).not.toHaveBeenCalled();
   await note(project, 'Stop', { running: 0 });
   await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 1, 'resume'), soon);
   await note(project, 'UserPromptSubmit');

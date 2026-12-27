@@ -107,6 +107,16 @@ describe('a pack', () => {
       { type: 'file', path: 'b' },
     ],
     [
+      { type: 'file', path: 'a', sources: 3 },
+      { type: 'file', path: 'a', sources: 4 },
+      { type: 'file', path: 'a', sources: 2 },
+    ],
+    [
+      { type: 'file', path: 'a', sources: 3 },
+      { type: 'file', path: 'a', sources: 4 },
+      { type: 'file', path: 'a' },
+    ],
+    [
       { type: 'signature', of: ['a'] },
       { type: 'signature', of: ['b', 'a'] },
       { type: 'signature', of: ['b'] },
