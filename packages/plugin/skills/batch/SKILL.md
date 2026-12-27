@@ -56,7 +56,8 @@ Say it before the review, that reads all of it:
   its data of demonstration makes, and the page where they sign in. The person has them at hand, and the screens sign in with
   them: name one in `account`.
 - `screens_set`: each screen that the batch adds or changes, with data of demonstration, and the product started on this
-  computer. An empty list when it changes none. Then show the first of them to the person with `preview_open`: they use the
+  computer. A screen that was drawn has the name of its mockup: the person sees the two side by side. An empty list when it
+  changes none. Then show the first of them to the person with `preview_open`: they use the
   page in the app while you go on.
 - `workarounds_set`, after `workaround_add` for what is there only until something else follows. An empty list is an answer too.
   Give a `lookup` when one of the `lookups` of `state` can say that the wait is over: the app then looks by itself, at each batch.

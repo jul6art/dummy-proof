@@ -2009,6 +2009,31 @@ it('takes the screens of a batch by itself once it is reviewed, and tells the ag
   });
 });
 
+it('gives with a screen the mockup of the same name, that the person kept', async () => {
+  await mocked();
+  workspaces.draw = drawn;
+  const [home, logo] = (await workspaces.mockups(root))?.elements ?? [];
+  const keep = (element = home, at = 1) =>
+    [element?.proposals[at]].flatMap((one) => (one ? [{ id: one.id, print: one.print }] : []));
+  await workspaces.chooseMockups(root, [
+    { element: 'home-page', kept: keep() },
+    { element: 'logo', kept: keep(logo) },
+  ]);
+  const state = join(root, '.dummy-proof/state.json');
+  writeFileSync(state, readFileSync(state, 'utf8').replace('"stage": 2', '"stage": 0'));
+  await developed();
+  const at = { address: 'http://localhost:3000/', steps: [] };
+  await setScreens(project, [
+    { name: 'Home page', ...at },
+    { name: 'Agenda', ...at },
+  ]);
+  const [first, second] = (await workspaces.screens(root))?.screens ?? [];
+  expect(first?.mockups).toEqual([
+    { title: 'Two', width: 390, height: 844, images: home?.proposals[1]?.images },
+  ]);
+  expect(second).not.toHaveProperty('mockups');
+});
+
 it('tries a screen again when the person asks, and not by itself', { timeout: 20_000 }, async () => {
   await developed();
   const say = vi.fn<Say>(() => true);

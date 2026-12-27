@@ -1047,6 +1047,8 @@ export const fr: Catalogue = {
   'screens.page': 'Les écrans du lot',
   'screens.desktop': 'Ordinateur',
   'screens.phone': 'Téléphone',
+  'screens.mockup': 'La maquette que vous avez retenue',
+  'screens.mockup.show': 'Maquette à côté',
   'screens.theme': 'Thème des écrans',
   'screens.count': '{done} sur {count} vues',
   'screens.remark': 'Ce qui ne va pas dans « {name} », s’il y a lieu',

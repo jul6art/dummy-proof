@@ -92,7 +92,7 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   you would otherwise type all day: OK, Continue, Commit, Push, Stop;
 - mockups and logos side by side, to tick;
 - the screenshots of every batch that touches a screen, in desktop and mobile widths, for you to
-  approve;
+  approve, with the mockup that you kept beside them;
 - your product inside the app, in the width of a computer and of a phone side by side: click an address in
   the terminal, write one, or have the agent show it. A page of another machine is loaded once you say
   yes to its site, and a list lets you take that back, with what the site left;

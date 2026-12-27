@@ -761,7 +761,11 @@ export const tools: Record<string, Tool> = {
         items: {
           type: 'object',
           properties: {
-            name: text('Its name for the person, short, in the language of the documents', 80),
+            name: text(
+              'Its name for the person, short, in the language of the documents. The one of its mockup when it has one: they ' +
+                'see both',
+              80,
+            ),
             address: text('Its address, at one of the addresses of the field "localAddress"', 500),
             account: text('The role of an account of "demo_set", that is signed in first', 80),
             steps: {

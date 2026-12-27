@@ -109,6 +109,33 @@ describe('the screens of a batch', () => {
     expect(over).toHaveBeenCalledOnce();
   });
 
+  it('have beside them the mockup that the person kept, in the same theme, until they put it away', async () => {
+    const mockup = {
+      ...{ title: '<i>Calm</i>', width: 1200, height: 900 },
+      images: { light: 'drawn/m-light.png', dark: 'drawn/m-dark.png' },
+    };
+    const all = taken();
+    const [first, second] = all.screens;
+    if (!first || !second) throw new Error('No screen');
+    const { open } = await show({ ...all, screens: [{ ...first, mockups: [mockup] }, second] });
+    const { images, page, press, named } = await open();
+    expect(images()).toEqual([
+      'drawn/m-light.png',
+      'drawn/home-desktop-light.png',
+      'drawn/home-phone-light.png',
+    ]);
+    expect(page.textContent).toContain('The mockup that you kept');
+    await press('Dark');
+    expect(images()[0]).toBe('drawn/m-dark.png');
+    await press('Mockup beside');
+    expect(images()).toEqual(['drawn/home-desktop-dark.png', 'drawn/home-phone-dark.png']);
+    expect(named('Mockup beside')?.getAttribute('aria-pressed')).toBe('false');
+    // Nothing was drawn for this one: there is nothing to put beside it.
+    await press('Agenda');
+    expect(images()).toHaveLength(2);
+    expect(named('Mockup beside')).toBeUndefined();
+  });
+
   it('take pins on their images, each with its place in the words that the agent reads', async () => {
     const { bridge, named, page, press, settle, write } = await show(
       taken(['light', 'dark'], {

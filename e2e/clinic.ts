@@ -367,6 +367,14 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await expect(person.banner).toContainText('your eyes on', { timeout: 45_000 });
   await person.banner.getByRole('button', { name: 'See the screens' }).click();
   const looking = window.locator('dp-screens-page');
+  // The mockup that they kept under this name is beside the screen, and all three are drawn.
+  await expect(looking).toContainText('The mockup that you kept');
+  await expect(looking.locator('img')).toHaveCount(3);
+  const drawn = () =>
+    looking
+      .locator('img')
+      .evaluateAll((all) => all.every((one) => (one as HTMLImageElement).naturalWidth > 0));
+  await expect.poll(drawn).toBe(true);
   await person.picture('screens');
   const right = looking.getByRole('button', { name: 'They are right' });
   await person.until(async () => {

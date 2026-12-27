@@ -58,6 +58,7 @@ import {
   type Pending,
   type Place,
   type Project,
+  type Proposal,
   packsOf,
   packsToTake,
   pathInside,
@@ -183,12 +184,14 @@ import type {
   Connections,
   Delivering,
   DeliverySeen,
+  Drawn,
   GateSeen,
   Given,
   Identity,
   Keeping,
   Language,
   Logs,
+  Look,
   Mail,
   Other,
   Outcome,
@@ -1097,6 +1100,19 @@ export class Workspaces {
     return { folder, page: join(folder, deliveryFiles.page), pdf: join(folder, deliveryFiles.pdf) };
   }
 
+  /** A mockup in each theme, that is drawn when somebody looks at it. */
+  private drawn(path: string, project: Project, proposal: Proposal, themes: Look[]): Drawn['images'] {
+    const { id, print } = proposal;
+    const images = themes.map((theme) => {
+      const make = async () => {
+        const page = await pageOf(project, proposal, theme);
+        return page && this.drawOnce(page);
+      };
+      return [theme, this.images.add([path, id, theme, print], make)];
+    });
+    return Object.fromEntries(images);
+  }
+
   /** What the agent drew, as images: its pages stay out of the interface. */
   async mockups(path: string): Promise<ToChoose | undefined> {
     const project = await this.open(path);
@@ -1109,15 +1125,9 @@ export class Workspaces {
         ...element,
         proposals: element.proposals.map((proposal) => {
           const { id, title, print, width, height } = proposal;
-          const images = themes.map((theme) => {
-            const make = async () => {
-              const page = await pageOf(project, proposal, theme);
-              return page && this.drawOnce(page);
-            };
-            return [theme, this.images.add([path, id, theme, print], make)];
-          });
+          const images = this.drawn(path, project, proposal, themes);
           const isThere = proposal.there === undefined ? {} : { isThere: true as const };
-          return { id, title, print, width, height, images: Object.fromEntries(images), ...isThere };
+          return { id, title, print, width, height, images, ...isThere };
         }),
       })),
     };
@@ -1135,6 +1145,15 @@ export class Workspaces {
     const dropped = 'dropped' in look ? look.dropped : [];
     const failed = 'failed' in look ? look.failed : undefined;
     const pinned = await pointsOf(project, place.batch);
+    const { elements, themes } = await mockupsOf(project);
+    const keptFor = (screen: string) =>
+      elements
+        .filter(({ id }) => id === screen)
+        .flatMap(({ proposals, kept }) => proposals.filter(({ id }) => kept.includes(id)))
+        .map((one) => {
+          const { title, width, height } = one;
+          return { title, width, height, images: this.drawn(path, project, one, themes) };
+        });
     return {
       batch: place.batch,
       state: look.state,
@@ -1159,10 +1178,12 @@ export class Workspaces {
         const points = pinned
           .filter(({ screen }) => slugOf(screen) === id)
           .map(({ id, text }) => ({ id, text }));
+        const mockups = keptFor(id);
         return {
           id,
           name,
           shots,
+          ...(mockups.length > 0 ? { mockups } : {}),
           ...(said ? { remark: said } : {}),
           ...(points.length > 0 ? { points } : {}),
         };

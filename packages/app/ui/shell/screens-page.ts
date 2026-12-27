@@ -51,7 +51,17 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
     <h2 class="unseen" tabindex="-1" #heading>{{ 'screens.page' | t }}</h2>
     @if (seen(); as seen) {
       @if (view(); as view) {
-        <div class="looking-pair">
+        <div class="looking-pair" [class.looking-three]="mockups().length > 0">
+          @if (mockups().length > 0) {
+            <section class="looking-side">
+              <h3 class="overline">{{ 'screens.mockup' | t }}</h3>
+              <div class="looking-frame" role="region" tabindex="0" [attr.aria-label]="'screens.mockup' | t">
+                @for (one of mockups(); track one.image) {
+                  <dp-picture [address]="one.image" [name]="drawn(one.title)" [width]="one.width" [height]="one.height" />
+                }
+              </div>
+            </section>
+          }
           @for (one of shots(); track one.device) {
             <section class="looking-side" [class.looking-phone]="one.device === 'phone'">
               <h3 class="overline">{{ (one.device === 'phone' ? 'screens.phone' : 'screens.desktop') | t }}</h3>
@@ -96,6 +106,16 @@ const nameOf = ({ screen, theme = 'light' }: View): string => JSON.stringify([sc
               </button>
             }
           </div>
+          @if (view()?.screen?.mockups) {
+            <button
+              dpButton
+              [class.button-on]="isBeside()"
+              [attr.aria-pressed]="isBeside()"
+              (click)="isBeside.set(!isBeside())"
+            >
+              {{ 'screens.mockup.show' | t }}
+            </button>
+          }
           @if (seen.themes.length > 1 && view()) {
             <div class="choosing-themes" role="group" [attr.aria-label]="'screens.theme' | t">
               @for (one of seen.themes; track one) {
@@ -253,6 +273,15 @@ export class ScreensPage {
   protected readonly shots = computed(() => {
     const view = this.view();
     return view?.screen.shots.filter(({ theme }) => theme === view.theme) ?? [];
+  });
+  /** What they kept at the mockups is beside, as long as they do not put it away. */
+  protected readonly isBeside = signal(true);
+  protected readonly mockups = computed(() => {
+    const [view, isBeside] = [this.view(), this.isBeside()];
+    return (isBeside && view?.screen.mockups ? view.screen.mockups : []).flatMap(({ images, ...one }) => {
+      const image = (view?.theme && images[view.theme]) ?? images.light ?? images.dark;
+      return image ? [{ ...one, image }] : [];
+    });
   });
   protected readonly looked = computed(() => {
     const [{ print, names }, now] = [this.gone(), this.seen()?.print];

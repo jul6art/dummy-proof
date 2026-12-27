@@ -1032,6 +1032,8 @@ export const en = {
   'screens.page': 'The screens of the batch',
   'screens.desktop': 'Computer',
   'screens.phone': 'Phone',
+  'screens.mockup': 'The mockup that you kept',
+  'screens.mockup.show': 'Mockup beside',
   'screens.theme': 'Theme of the screens',
   'screens.count': '{done} of {count} seen',
   'screens.remark': 'What is wrong in “{name}”, if anything',

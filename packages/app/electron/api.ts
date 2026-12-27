@@ -291,6 +291,8 @@ export interface ToSee {
     remark?: string;
     /** What they had pinned on it, when the batch corrects that. */
     points?: { id: string; text: string }[];
+    /** What they kept at the mockups, when something there has the same name: they see both. */
+    mockups?: Omit<Drawn, 'id' | 'print'>[];
   }[];
   /** What they were shown before, and that the batch has taken off its list since. The words are the last ones of theirs. */
   dropped: { id: string; name: string; remark?: string }[];
