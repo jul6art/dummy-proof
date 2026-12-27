@@ -118,6 +118,9 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   sentence leave your computer, and nothing of what is asked;
 - a project that already has code can be taken on: its code stays as it is, the stages are filled from what is
   there, the app takes its screens, and the delivery record says apart what was there before and was never proven;
+- a pack for the web in TypeScript, with Node, Vitest and Biome: take it in the identity sheet, and it brings the
+  settings of its tools, says where the code and its tests go, and adds three boxes to the gate of each batch. The
+  last one says that the tests run every file of code that the batch changed;
 - a dark and a light theme, English and French, and a sound per event when you are not looking.
 
 ## Roadmap
@@ -127,7 +130,7 @@ the eight stages, gates and proof, the delivery record. What follows it is alrea
 
 - Codex, then other agents, checked one by one;
 - logos from an image provider of yours, next to the ones the agent draws;
-- packs for a stack, starting with web TypeScript, and more optional gates;
+- packs for other stacks, and more optional gates;
 - a measured go-live, and a showcase card you can publish;
 - signed updates.
 
