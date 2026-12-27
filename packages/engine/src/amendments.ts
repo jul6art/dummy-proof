@@ -378,13 +378,19 @@ export async function specsOpen(root: string): Promise<SpecsOpen | undefined> {
     const marks = marksOf(now);
     return union(Object.keys(before), Object.keys(marks)).filter((key) => before[key] !== marks[key]);
   };
-  /** A section is the one that had this title when the change was accepted, with what is under it. A new one is anywhere. */
+  /**
+   * A section is the one that had this title when the change was accepted, with what is under it. A new one is at the top of
+   * the document, or under the title that all of it is under: elsewhere it would be written in a section that is not named.
+   */
   const isOf = (key: string, one: string, parts: Record<string, string>) => {
     const [title, path] = [titleOf(one), pathOf(key)];
     const known = Object.keys(parts)
       .map(pathOf)
       .filter((its) => its.at(-1) === title);
-    if (known.length === 0) return path.includes(title);
+    if (known.length === 0) {
+      const tops = new Set(Object.keys(parts).flatMap((key) => (key ? pathOf(key).slice(0, 1) : [])));
+      return path.slice(0, tops.size === 1 ? 2 : 1).includes(title);
+    }
     return known.some((its) => its.every((name, i) => path[i] === name));
   };
   const isNamed = (key: string) =>

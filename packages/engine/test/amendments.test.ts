@@ -620,7 +620,10 @@ describe('the specs', () => {
     await accept(project);
     const day = specs.replace('A day is a date.', 'A day has a zone.').replace('From 8', 'From 9');
     expect(await writes(project, day)).toBeUndefined();
-    expect(await writes(project, `${day}\n## Zones\n\nOne for each clinic.\n`)).toBeUndefined();
+    const zones = '## Zones\n\nOne for each clinic.\n\n### Their names\n\nThe ones of the calendar.\n';
+    expect(await writes(project, `${day}\n${zones}`)).toBeUndefined();
+    // A new one goes beside the others. Under one of them, it would be a part of what the change does not name.
+    expect(await writes(project, `${day}\n#${zones}`)).toContain('"clinic > booking > zones"');
     expect(await writes(project, specs.replace('One person', 'Two people'))).toContain('"clinic > booking"');
     expect(await writes(project, specs.replace(/## Booking[\s\S]*/, ''))).toContain('"clinic > booking"');
     expect(await writes(project, `${specs}\n## Payment\n\nBy card.\n`)).toContain('"clinic > payment"');
