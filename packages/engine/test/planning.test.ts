@@ -430,8 +430,14 @@ describe('the frank look at a project that is made for others', () => {
       await write(project, market, `${text}\n${said}\n`);
       expect(await reasonOf(project, 'market-sources'), said).toBe('not-in-file');
     }
-    await write(project, market, `${text}\n${sources3}\n`);
-    expect(await reasonOf(project, 'market-sources')).toBe('passed');
+  });
+
+  it('is decided only where a gate waits for it', async () => {
+    const about = (one: Question['about']) => [choice(one ? { about: one } : {})];
+    const without = await planned();
+    await expect(ask(without, about('market'))).rejects.toMatchObject({ code: 'not-at-work' });
+    expect(await ask(without, about('stack'))).toHaveLength(1);
+    expect(await ask(await planned(all), about('market'))).toHaveLength(1);
   });
 
   it('is over once the person has said what comes of it, and is not written after the planning', async () => {

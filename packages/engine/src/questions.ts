@@ -137,7 +137,10 @@ export function checkQuestion(value: unknown): Question {
     );
   }
   if (about !== undefined && !isTopic(about))
-    throw new EngineError('damaged', 'A question can be about "stack" or "mockups", and nothing else');
+    throw new EngineError(
+      'damaged',
+      'A question can be about "stack", "mockups" or "market", and nothing else',
+    );
   if (language !== undefined && !languageNamed(language))
     throw new EngineError('damaged', 'A language is said by its code, like "fr" or "pt-BR"');
   if (about === 'mockups') for (const option of options) elementsFrom(option);
@@ -177,7 +180,13 @@ export async function ask(project: Project, questions: Question[]): Promise<stri
   }
   const entries = questions.map((question) => ({ question: checkQuestion(question) }));
   return alone(project.root, async () => {
-    await readState(project);
+    const place = placeAtWork(await readState(project));
+    // It decides whether the project goes on, and the delivery record says so: it has no meaning anywhere else.
+    if (entries.some(({ question }) => question.about === 'market')) {
+      const { boxes } = await gateOf(project, place);
+      if (!boxes.some(({ expects }) => expects.type === 'rulings' && expects.about === 'market'))
+        throw new EngineError('not-at-work', 'No box of this gate waits for an answer about "market"');
+    }
     return addQuestions(project, entries);
   });
 }

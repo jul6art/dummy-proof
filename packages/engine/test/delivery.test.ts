@@ -431,10 +431,21 @@ describe('the delivery record', () => {
       recommended: 'go on',
       why: 'It is wanted',
     };
+    // It was asked at the planning, whose gate waited for it.
+    await expect(ask(project, [{ ...what, about: 'market' }])).rejects.toMatchObject({ code: 'not-at-work' });
+    const state = await text(project, 'state.json');
+    const market = {
+      ...box('market-ruling'),
+      expects: { type: 'rulings', about: 'market' },
+      status: 'empty',
+    };
+    await put(project, 'stages/1.yaml', JSON.stringify({ since: at0.at, boxes: [market] }));
+    await put(project, 'state.json', JSON.stringify({ ...JSON.parse(state), stage: 1 }));
     for (const answer of ['stop', 'another <angle>']) {
       const [id = ''] = await ask(project, [{ ...what, about: 'market' }]);
       await rule(project, [{ id, answer }]);
     }
+    await put(project, 'state.json', state);
     expect((await deliveryOf(project, at0)).look).toMatchObject({ answer: 'another <angle>' });
     await make(project);
     expect(await page(project)).toContain('The person answered: another &lt;angle&gt; (');
