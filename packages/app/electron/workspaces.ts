@@ -87,6 +87,7 @@ import {
   tellAway,
   thereLeft,
   turnOf,
+  unheldSince,
   untold,
   type Where,
   type Work,
@@ -466,6 +467,8 @@ export class Workspaces {
   /** For which project the agent was asked to write, and when. */
   private readonly toWrite = new Map<string, { to: string; at: string }>();
   isWriting: (path: string) => boolean = () => false;
+  /** Its agent works without the hooks: nothing holds it. */
+  unheldBy: (path: string) => void = () => {};
   /** Its agent plays each role itself, whatever the sheet says. */
   isAlone: (path: string) => boolean = () => false;
   /**
@@ -556,6 +559,7 @@ export class Workspaces {
       // The agent asks for a page: the last one is enough.
       const address = from === undefined ? undefined : await previewSince(project, from);
       if (address !== undefined) this.preview(path, address);
+      if (from !== undefined && (await unheldSince(project, from))) this.unheldBy(path);
       if (told.length === 0) return;
       const waiting = this.toTell.get(path);
       if (waiting) {

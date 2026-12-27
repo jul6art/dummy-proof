@@ -2,10 +2,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type Costs,
+  connectionsOf,
   costsAt,
   EngineError,
   type ModelsChosen,
   modelsAt,
+  note,
   openProject,
   type PackSources,
   type Project,
@@ -51,4 +53,22 @@ export async function findProject(folder: string): Promise<Project | undefined> 
     }
     if (at === dirname(at)) return undefined;
   }
+}
+
+/**
+ * The same, for what the agent asks of the state. Codex leaves out the hooks that the person has not trusted in it, and works
+ * without them: nothing is proven then, and it is told why. It begins a turn with them, so they come before any tool.
+ */
+export async function heldProject(folder: string): Promise<Project | undefined> {
+  const project = await findProject(folder);
+  if (project && isCodex && !(await connectionsOf(project)).hooks) {
+    // The app reads it, and interrupts it.
+    await note(project, 'unheld');
+    throw new EngineError(
+      'too-soon',
+      'The hooks of Dummy-Proof do not run in this session, and nothing here holds it. Change nothing, and tell the person: ' +
+        'they type "/hooks" here, read and trust the ones of Dummy-Proof, then start the session again in the app',
+    );
+  }
+  return project;
 }

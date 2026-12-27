@@ -42,3 +42,9 @@ export async function connectionsOf({ root }: Project): Promise<{ hooks: boolean
   const since = events.slice(start + 1);
   return { hooks: since.includes('session/SessionStart'), server: since.includes('session/server') };
 }
+
+/** Whether the agent asked something of the state since a place in the journal, and was refused: its hooks do not run. */
+export async function unheldSince({ root }: Project, from: number): Promise<boolean> {
+  const events = await readLines(root, '.dummy-proof/journal.jsonl');
+  return events.slice(from).some(({ event }) => event === 'session/unheld');
+}

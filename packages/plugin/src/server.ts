@@ -1,7 +1,7 @@
 // The program of the server "state": the agent starts it, and talks to it on its standard streams. It opens no port.
 import { engineVersion, note } from '@dummy-proof/engine';
 import { serve } from './mcp.ts';
-import { findProject } from './project.ts';
+import { findProject, heldProject } from './project.ts';
 import { call, published } from './tools.ts';
 
 // Told to this program alone. What it runs for a proof can be an app of the same kind.
@@ -31,7 +31,7 @@ await serve(
     tools: published,
     greet: () => void greet().catch(() => {}),
     // Looked for each time: the project can start during the session.
-    call: (name, given, signal) => call(name, given, { project: () => findProject(folder), signal }),
+    call: (name, given, signal) => call(name, given, { project: () => heldProject(folder), signal }),
   },
   process.stdin,
   process.stdout,

@@ -4060,6 +4060,18 @@ test('another agent whose hooks do not run is stopped, and the person is told on
   await hooks.getByRole('button').click();
   await expect(hooks).toBeHidden();
   await expect(screen(window)).toContainText('begins with "Read the file ');
+  await tell(window, JSON.stringify({ event: 'SessionStart', with: { source: 'startup' } }));
+  await expect(screen(window)).toContainText('leads this stage');
+  // It goes on with its conversation another day, and does not know them any more.
+  await rm(test.info().outputPath('trusted'));
+  await tell(window, 'bye');
+  await window.getByRole('button', { name: 'Resume' }).click();
+  await expect(screen(window)).toContainText('goes on with');
+  await expect(hooks).toBeHidden();
+  // Nothing is proven, it is told why, and the person too.
+  await tell(window, JSON.stringify({ call: 'state' }));
+  await expect(screen(window)).toContainText('do not run in this session');
+  await expect(hooks).toBeVisible();
   await quit(app);
 });
 

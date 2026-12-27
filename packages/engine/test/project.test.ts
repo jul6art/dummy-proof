@@ -299,6 +299,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       // It only says whether a file of the folder names the sheet.
       'isCopy',
       'connectionsOf',
+      'unheldSince',
       'conversationOf',
       'pendingOf',
       'placeAtWork',

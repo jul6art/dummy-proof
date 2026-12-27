@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type BoxTemplate, createProject, gaugeFile, type Project } from '@dummy-proof/engine';
+import { type BoxTemplate, createProject, gaugeFile, note, type Project } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Adapter, type Beginning, claudeCode, codex, isConversation } from '../electron/adapters.ts';
 import { findAgent, versionOf } from '../electron/agent.ts';
@@ -108,6 +108,22 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
     expect(said).toMatch(/^done\n[\s\S]*\["src\/a\.js"\]/);
   });
 
+  it('is refused every tool of the state when its hooks did not run, and is told what the person does', async () => {
+    await note(project, 'start');
+    const steps = [{ call: 'state' }, { call: 'prove', input: { box: 'history' } }];
+    for (const said of play(codex, steps)) {
+      expect(said).toContain('too-soon');
+      expect(said).toContain('The hooks of Dummy-Proof do not run in this session');
+    }
+    // The ones of the session before say nothing of this one.
+    play(codex, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    expect(play(codex, steps)[0]).not.toContain('too-soon');
+    await note(project, 'start');
+    expect(play(codex, steps)[0]).toContain('too-soon');
+    // The usual one is given a plugin whole, or not at all.
+    expect(play(claudeCode, steps)[0]).not.toContain('too-soon');
+  });
+
   it('has the same answers of the same server as the other agent', () => {
     const steps = [
       { tools: true },
@@ -116,7 +132,8 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
       { call: 'kit' },
       { call: 'readings' },
     ];
-    const [theirs, others] = [play(claudeCode, steps), play(codex, steps)];
+    const start = { event: 'SessionStart', with: { source: 'startup' } };
+    const [theirs, others] = [play(claudeCode, steps), play(codex, [start, ...steps]).slice(1)];
     const plain = (said: string[]) => said.map((one) => one.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'at'));
     expect(plain(others)).toEqual(plain(theirs));
     expect(theirs[0]).toContain('"name":"prove"');

@@ -516,7 +516,7 @@ function serveSessions(
   workspaces.hasAgent = (path) => sessions.open.includes(path);
   workspaces.isWriting = (path) => sessions.isWriting(path);
   workspaces.isAlone = (path) => adapters[agents.of(path)].isAlone;
-  workspaces.say = (path, message, conversation) => {
+  const speak: typeof workspaces.say = (path, message, conversation) => {
     if (!sessions.open.includes(path) || agents.waiting.has(path)) return false;
     const speech = speechOf(conversation, language());
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
@@ -529,6 +529,11 @@ function serveSessions(
     if ('letter' in message) return sessions.send(path, letterOf(speech, message.letter));
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
     return sessions.send(path, 'kit' in message ? changeOf(speech, message.kit) : messageOf(speech, message));
+  };
+  workspaces.say = (path, ...said) => {
+    const isSent = speak(path, ...said);
+    if (isSent) listen(path);
+    return isSent;
   };
   const found = new Map<AgentName, Promise<Installed | undefined>>();
   const locate = (id: AgentName) => {
@@ -563,13 +568,17 @@ function serveSessions(
     const id = agents.of(path);
     if (!adapters[id].toApprove) return;
     const late = async () => {
-      if (!sessions.open.includes(path) || (await workspaces.connections(path)).hooks) return;
-      sessions.stop(path);
-      agents.approve(id, files, false);
-      wait(path, true);
+      if (!(await workspaces.connections(path)).hooks) holdBack(path);
     };
     listening.set(path, setTimeout(() => void late().catch(console.error), silence).unref());
   };
+  const holdBack = (path: string) => {
+    if (!sessions.open.includes(path) || agents.waiting.has(path)) return;
+    sessions.stop(path);
+    agents.approve(agents.of(path), files, false);
+    wait(path, true);
+  };
+  workspaces.unheldBy = holdBack;
   /** What an agent starts with. Nothing to do, as long as the person has to approve what holds it. */
   const beginningOf = async (path: string, leads: boolean): Promise<Beginning> => {
     const isWaiting = agents.isToApprove(agents.of(path), files);
@@ -648,7 +657,13 @@ function serveSessions(
   answer('session:printed', (project) => sessions.printed(list.check(project)));
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));
   answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
-  answer('session:send', (project, text) => sessions.send(list.check(project), checkText(text)));
+  answer('session:send', (project, text) => {
+    const path = list.check(project);
+    // It would work before anything holds it.
+    if (agents.waiting.has(path) || !sessions.send(path, checkText(text))) return false;
+    listen(path);
+    return true;
+  });
   answer('session:press', (project, button) => workspaces.press(list.check(project), checkQuick(button)));
   answer('session:ask-about-kit', (project, words) =>
     workspaces.askAboutKit(list.check(project), checkText(words)),
