@@ -393,6 +393,15 @@ it('says that a project has changed, whoever changed it, and not when it is only
 it('knows which parts of the plugin have answered since it started the agent', async () => {
   await workspaces.starting(root);
   expect(await workspaces.connections(root)).toEqual({ hooks: false, server: false });
+  expect(await workspaces.heardOf(root)).toEqual({ hooks: false, server: false });
+  const since = new Date(Date.now() + 60_000).toISOString();
+  await note(project, 'SessionStart', { source: 'startup' });
+  expect(await workspaces.heardOf(root)).toEqual({ hooks: true, server: false });
+  expect(await workspaces.heardOf(root, since)).toEqual({ hooks: false, server: false });
+  // Its hooks cannot say that they are there: nobody knows, and nothing is said of them.
+  writeFileSync(join(root, '.dummy-proof/state.json'), '{ "schema": 7 }');
+  expect(await workspaces.heardOf(root)).toBeUndefined();
+  expect(await workspaces.heardOf(join(root, 'docs'))).toBeUndefined();
 });
 
 const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };

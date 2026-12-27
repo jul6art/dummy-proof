@@ -7,8 +7,9 @@ const path = '/projects/clinic';
 function place() {
   const answered = { hooks: false, server: false };
   const unheard = vi.fn();
-  const its = new Hearing(async () => ({ ...answered }), unheard);
-  return { answered, unheard, its };
+  const heard = vi.fn(async (): Promise<typeof answered | undefined> => ({ ...answered }));
+  const its = new Hearing(heard, unheard);
+  return { answered, heard, unheard, its };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -46,16 +47,38 @@ it('says nothing of the hooks that are heard, however late', async () => {
   expect(unheard).not.toHaveBeenCalled();
 });
 
-it('counts again when it is given something else to do, and not at all for an agent that was replaced', async () => {
-  const { answered, unheard, its } = place();
+it('is not put off by what the person types meanwhile', async () => {
+  const { answered, heard, unheard, its } = place();
   answered.server = true;
   its.listen(path);
-  await vi.advanceTimersByTimeAsync(hearing.afterServer);
+  for (let i = 0; i < 5; i++) {
+    await vi.advanceTimersByTimeAsync(hearing.every);
+    its.listen(path);
+  }
+  expect(unheard).toHaveBeenCalledExactlyOnceWith(path);
+  expect(heard).toHaveBeenCalledWith(path, undefined);
+});
+
+it('waits for the hooks of the message that the app has typed, and not of the ones before', async () => {
+  vi.setSystemTime('2026-12-27T10:00:00.000Z');
+  const { heard, its } = place();
   its.listen(path);
-  await vi.advanceTimersByTimeAsync(hearing.afterServer);
+  await vi.advanceTimersByTimeAsync(1_000);
+  its.listenAfter(path);
+  await vi.advanceTimersByTimeAsync(hearing.every);
+  expect(heard.mock.calls).toEqual([[path, '2026-12-27T10:00:01.000Z']]);
+});
+
+it('says nothing of a project that cannot be read, nor of an agent that was replaced', async () => {
+  const { answered, heard, unheard, its } = place();
+  answered.server = true;
+  heard.mockResolvedValue(undefined);
+  its.listen(path);
+  await vi.advanceTimersByTimeAsync(2 * hearing.atAll);
   expect(unheard).not.toHaveBeenCalled();
+  heard.mockResolvedValue(answered);
   its.forget(path);
-  await vi.advanceTimersByTimeAsync(5 * hearing.atAll);
+  await vi.advanceTimersByTimeAsync(2 * hearing.atAll);
   expect(unheard).not.toHaveBeenCalled();
 });
 

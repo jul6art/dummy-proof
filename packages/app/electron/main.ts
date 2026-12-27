@@ -530,7 +530,7 @@ function serveSessions(
   };
   workspaces.say = (path, ...said) => {
     const isSent = speak(path, ...said);
-    if (isSent) listen(path);
+    if (isSent && isToHear(path)) hearing.listenAfter(path);
     return isSent;
   };
   const found = new Map<AgentName, Promise<Installed | undefined>>();
@@ -557,13 +557,11 @@ function serveSessions(
     windows.tell('all', 'project:changed', path);
   };
   const hearing = new Hearing(
-    (path) => workspaces.connections(path),
+    (path, since) => workspaces.heardOf(path, since),
     (path) => holdBack(path),
   );
   /** Only for the agent whose hooks wait for the person: any other one says that they are there as it starts. */
-  const listen = (path: string) => {
-    if (adapters[agents.of(path)].toApprove) hearing.listen(path);
-  };
+  const isToHear = (path: string) => adapters[agents.of(path)].toApprove !== undefined;
   const holdBack = (path: string) => {
     if (!sessions.open.includes(path) || agents.waiting.has(path)) return;
     sessions.stop(path);
@@ -582,7 +580,7 @@ function serveSessions(
     const lead = leads && !isWaiting ? await workspaces.firstLead(path) : undefined;
     const chosen = choiceFor(path, await workspaces.stage(path));
     wait(path, isWaiting);
-    if (lead) listen(path);
+    if (lead && isToHear(path)) hearing.listen(path);
     return { lead, chosen };
   };
   answer('session:start', async (project, start, box) => {
@@ -656,12 +654,17 @@ function serveSessions(
   answer('project:gauges', (project) => gauges.of(list.check(project)));
   answer('session:printed', (project) => sessions.printed(list.check(project)));
   answer('session:resize', (project, size) => sessions.resize(list.check(project), checkSize(size)));
-  answer('session:type', (project, keys) => sessions.type(list.check(project), checkKeys(keys)));
+  answer('session:type', (project, typed) => {
+    const [path, keys] = [list.check(project), checkKeys(typed)];
+    sessions.type(path, keys);
+    // Nothing is given to an agent without this key, in a conversation that goes on as in a new one.
+    if (keys.includes('\r') && isToHear(path)) hearing.listen(path);
+  });
   answer('session:send', (project, text) => {
     const path = list.check(project);
     // It would work before anything holds it.
     if (agents.waiting.has(path) || !sessions.send(path, checkText(text))) return false;
-    listen(path);
+    if (isToHear(path)) hearing.listen(path);
     return true;
   });
   answer('session:press', (project, button) => workspaces.press(list.check(project), checkQuick(button)));

@@ -4068,6 +4068,15 @@ test('another agent whose hooks do not run is stopped, and the person is told on
   await window.getByRole('button', { name: 'Resume' }).click();
   await expect(screen(window)).toContainText('goes on with');
   await expect(hooks).toBeHidden();
+  // The person gives it something to do themselves, in its terminal.
+  await tell(window, 'work');
+  await expect(screen(window)).toContainText('working');
+  await expect(hooks).toBeVisible({ timeout: 30_000 });
+  await expect(screen(window)).toContainText('interrupted');
+  await hooks.getByRole('button').click();
+  await expect(hooks).toBeHidden();
+  await expect(screen(window)).not.toContainText('interrupted');
+  await expect(screen(window)).toContainText('goes on with');
   // Nothing is proven, it is told why, and the person too.
   await tell(window, JSON.stringify({ call: 'state' }));
   await expect(screen(window)).toContainText('do not run in this session');

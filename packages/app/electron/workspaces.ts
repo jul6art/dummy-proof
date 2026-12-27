@@ -1923,6 +1923,13 @@ export class Workspaces {
     return project ? connectionsOf(project) : { hooks: false, server: false };
   }
 
+  /** The same, from a time on. Nothing when the hooks could not say it: they write nothing over a state they cannot read. */
+  async heardOf(path: string, since?: string): Promise<Connections | undefined> {
+    const project = await this.open(path).catch(() => undefined);
+    if (!project || !(await readState(project).catch(() => undefined))) return undefined;
+    return connectionsOf(project, since);
+  }
+
   /** Nothing for a folder without a state: it waits for its kickoff. */
   private async open(path: string): Promise<Project | undefined> {
     try {

@@ -836,6 +836,17 @@ describe('the hooks', () => {
     expect(await parts()).toEqual({ hooks: true, server: true });
     await note(project, 'start');
     expect(await parts()).toEqual({ hooks: false, server: false });
+    // The one before can be late to say that it left. Any other word of a hook says that they run, the first one or not.
+    await play(project.root, [{ event: 'SessionEnd', with: { reason: 'other' } }]);
+    expect(await parts()).toEqual({ hooks: false, server: false });
+    await play(project.root, [{ event: 'UserPromptSubmit', with: { prompt: 'Go on' } }]);
+    expect(await parts()).toEqual({ hooks: true, server: false });
+    // They have to be heard of each message.
+    const since = new Date(Date.now() + 1).toISOString();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(await connectionsOf(project, since)).toEqual({ hooks: false, server: false });
+    await play(project.root, [{ event: 'UserPromptSubmit', with: { prompt: 'Go on' } }]);
+    expect(await connectionsOf(project, since)).toEqual({ hooks: true, server: false });
   });
 
   it('leave a folder without a project alone', async () => {

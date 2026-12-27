@@ -5,32 +5,46 @@ interface Answered {
 }
 
 /** How often it is looked at, and how long nothing is heard before it is said that the hooks do not run. */
-export const hearing = { every: 5_000, afterServer: 10_000, atAll: 60_000 };
+export const hearing = { every: 5_000, afterServer: 10_000, atAll: 5 * 60_000 };
 
 /**
  * Listens for the hooks of an agent that says nothing to the app when they do not run: it would work without anything that
- * holds it. One that is slow to start is waited for: the time counts from the answer of the server of the state, that it
- * starts before it works.
+ * holds it. One that is slow to start, or that asks something first, is waited for: the time counts from the answer of the
+ * server of the state, that it starts before it works.
  */
 export class Hearing {
   private readonly timers = new Map<string, NodeJS.Timeout>();
-  private readonly answered: (path: string) => Promise<Answered>;
+  private readonly answered: (path: string, since?: string) => Promise<Answered | undefined>;
   private readonly unheard: (path: string) => void;
 
-  constructor(answered: (path: string) => Promise<Answered>, unheard: (path: string) => void) {
+  /** `answered`: what is heard since the agent was started, or since a time. Nothing when it cannot be known. */
+  constructor(
+    answered: (path: string, since?: string) => Promise<Answered | undefined>,
+    unheard: (path: string) => void,
+  ) {
     this.answered = answered;
     this.unheard = unheard;
   }
 
-  /** The agent of a project was given something to do: its hooks have to be heard from now on. */
+  /** The agent of a project may have something to do: its hooks have to be heard since it was started. */
   listen(path: string): void {
+    if (!this.timers.has(path)) this.wait(path);
+  }
+
+  /** The app has just typed a message that it reads: they have to be heard of this one. */
+  listenAfter(path: string): void {
+    this.wait(path, new Date().toISOString());
+  }
+
+  private wait(path: string, message?: string): void {
     this.forget(path);
     const since = performance.now();
     let from: number | undefined;
     const look = async () => {
-      const { hooks, server } = await this.answered(path);
-      // Another agent may have started meanwhile, or the person given it something else to do.
-      if (this.timers.get(path) !== timer) return;
+      const heard = await this.answered(path, message);
+      // Another agent may have started meanwhile, or been told something else.
+      if (!heard || this.timers.get(path) !== timer) return;
+      const { hooks, server } = heard;
       const now = performance.now();
       if (server) from ??= now;
       const isLate = now - (from ?? now) >= hearing.afterServer || now - since >= hearing.atAll;

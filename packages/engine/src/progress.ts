@@ -32,15 +32,22 @@ export async function readProgress(project: string): Promise<Progress | undefine
   }
 }
 
+/** What no hook has said, and the end of a session: a cleared one ends too, and one that was replaced says it late. */
+const ofNoHook = ['session/start', 'session/server', 'session/unheld', 'session/SessionEnd'];
+
 /**
  * Which parts of the plugin have answered since the app started the agent: its hooks, which hold it to the gate, and its
- * server. The end of a session says nothing: a cleared one ends too, and its server stays.
+ * server. After `since`, only what the hooks have said from then on counts.
  */
-export async function connectionsOf({ root }: Project): Promise<{ hooks: boolean; server: boolean }> {
-  const events = (await readLines(root, '.dummy-proof/journal.jsonl')).map(({ event }) => event);
-  const start = events.lastIndexOf('session/start');
-  const since = events.slice(start + 1);
-  return { hooks: since.includes('session/SessionStart'), server: since.includes('session/server') };
+export async function connectionsOf(
+  { root }: Project,
+  since = '',
+): Promise<{ hooks: boolean; server: boolean }> {
+  const lines = await readLines(root, '.dummy-proof/journal.jsonl');
+  const now = lines.slice(lines.findLastIndex(({ event }) => event === 'session/start') + 1);
+  const isOfHook = ({ at, event }: (typeof now)[number]) =>
+    String(event).startsWith('session/') && !ofNoHook.includes(String(event)) && String(at) >= since;
+  return { hooks: now.some(isOfHook), server: now.some(({ event }) => event === 'session/server') };
 }
 
 /** Whether the agent asked something of the state since a place in the journal, and was refused: its hooks do not run. */
