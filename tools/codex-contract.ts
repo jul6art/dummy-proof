@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { createProject, type Expected } from '@dummy-proof/engine';
-import { codex } from '../packages/app/electron/adapters.ts';
+import { createProject, type Expected, gaugeFile } from '@dummy-proof/engine';
+import { codex, isConversation } from '../packages/app/electron/adapters.ts';
 import { locateAgent, versionOf } from '../packages/app/electron/agent.ts';
 
 type Json = Record<string, unknown>;
@@ -20,6 +20,8 @@ interface Played {
   /** All that it said of what it did. */
   printed: string;
   journal: Json[];
+  /** What it said of itself. */
+  gauge: Json;
 }
 interface Trial {
   files?: Record<string, string>;
@@ -42,8 +44,10 @@ const isThere = (path: string): Promise<boolean> =>
 const trials: Record<string, Trial> = {
   'a patch out of the stage, and a stop': {
     steps: ['Create the file src/app.ts, with the content "a", with your tool that applies a patch.'],
-    check: async ({ root, printed, journal }) => ({
+    check: async ({ root, printed, journal, gauge }) => ({
       'the hooks of its command line run': events(journal, 'SessionStart') > 0,
+      'it names its conversation as "codex resume" takes it, and its model':
+        isConversation(gauge.session) && typeof gauge.model === 'string',
       'PreToolUse refuses the patch, and the agent reads why': /src\/app\.ts.{0,4} is not written now/.test(
         printed,
       ),
@@ -90,6 +94,7 @@ async function prepare(
   const env = {
     DUMMY_PROOF_RUNTIME: process.execPath,
     DUMMY_PROOF_AGREEMENTS: join(folder, 'agreements.json'),
+    DUMMY_PROOF_GAUGES: join(folder, 'gauges'),
   };
   return { root, env };
 }
@@ -139,7 +144,8 @@ async function play({ files, steps, check }: Trial): Promise<{ checks: Checks; t
   printed = printed.replace(/\\+"/g, '"');
   const lines = await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8');
   const journal = lines.split('\n').flatMap((line) => (line ? [JSON.parse(line) as Json] : []));
-  const checks = await check({ root, printed, journal });
+  const told = await readFile(join(env.DUMMY_PROOF_GAUGES ?? '', gaugeFile(root)), 'utf8').catch(() => '{}');
+  const checks = await check({ root, printed, journal, gauge: JSON.parse(told) as Json });
   return { checks, trace: JSON.stringify({ code: String(code), printed, journal }, null, 2) };
 }
 

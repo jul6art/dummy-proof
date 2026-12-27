@@ -13,9 +13,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type BoxTemplate, createProject, type Project } from '@dummy-proof/engine';
+import { type BoxTemplate, createProject, gaugeFile, type Project } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type Adapter, type Beginning, claudeCode, codex } from '../electron/adapters.ts';
+import { type Adapter, type Beginning, claudeCode, codex, isConversation } from '../electron/adapters.ts';
 import { findAgent, versionOf } from '../electron/agent.ts';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -45,6 +45,7 @@ function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): str
   const env = {
     DUMMY_PROOF_RUNTIME: process.execPath,
     DUMMY_PROOF_AGREEMENTS: join(work, 'agreements.json'),
+    DUMMY_PROOF_GAUGES: join(work, 'gauges'),
   };
   // The app of the person can be in a folder whose name has a space.
   const files = { plugin: here('../../plugin'), settings: join(work, 'session.json'), env };
@@ -83,6 +84,20 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
     expect(said[3]).toBe('done');
     expect(readFileSync(join(project.root, 'docs/history.md'), 'utf8')).toBe('# The idea\nA clinic\n');
     expect(said[4]).toMatch(/^refused: [\s\S]*- history: /);
+  });
+
+  it('says the name of its conversation and its model, for the app to go on with it', () => {
+    const gauge = () => JSON.parse(readFileSync(join(work, 'gauges', gaugeFile(project.root)), 'utf8'));
+    play(codex, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    expect(gauge()).toEqual({ session: expect.any(String), model: 'fake' });
+    expect(isConversation(gauge().session)).toBe(true);
+    // They changed it in the middle, or began another one.
+    play(codex, [{ event: 'UserPromptSubmit', with: { model: 'gpt-6-luna', session_id: 'another' } }]);
+    expect(gauge()).toEqual({ session: 'another', model: 'gpt-6-luna' });
+    // The one that has a status line says it there, and nowhere else.
+    rmSync(join(work, 'gauges'), { recursive: true });
+    play(claudeCode, [{ event: 'SessionStart', with: { source: 'startup' } }]);
+    expect(existsSync(join(work, 'gauges'))).toBe(false);
   });
 
   it('is told of what a command left where the stage writes nothing', () => {

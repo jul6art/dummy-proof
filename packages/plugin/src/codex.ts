@@ -3,6 +3,7 @@
 // answers have the same form.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { type Gauge, gaugeIn } from '@dummy-proof/engine';
 import type { HookInput } from './hooks.ts';
 
 /** The name of the server "state" in its settings, that the app gives it for a session. */
@@ -132,3 +133,12 @@ export function answerFor(input: HookInput, said: object | string | undefined): 
   if (input.hook_event_name === 'PreToolUse' && its.permissionDecision !== 'deny') return undefined;
   return { ...said, hookSpecificOutput: { ...its, hookEventName: input.hook_event_name } };
 }
+
+/**
+ * What it says of itself, for the app: the name of its conversation, to go on with it, and its model. It has no status line
+ * that a program can read: the rest of the gauges is not known.
+ */
+export const gaugeOf = ({ hook_event_name: event, session_id, model }: HookInput): Gauge | undefined =>
+  event === 'SessionStart' || event === 'UserPromptSubmit'
+    ? gaugeIn({ session: session_id, model })
+    : undefined;

@@ -1,12 +1,20 @@
 // The program of every hook: one event on its input, one answer on its output.
+import { realpath } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
-import { answerFor, eventsOf } from './codex.ts';
+import { keepGauge } from '@dummy-proof/engine';
+import { answerFor, eventsOf, gaugeOf } from './codex.ts';
 import { answer, type HookInput } from './hooks.ts';
 import { isCodex } from './project.ts';
 
 const said = await text(process.stdin);
 
+/** Where the app reads what the agent says of itself. */
+const gauges = process.env.DUMMY_PROOF_GAUGES;
+
 async function answerOfCodex(input: HookInput, folder: string): Promise<object | undefined> {
+  const gauge = gaugeOf(input);
+  // Nothing is held back when it cannot be written.
+  if (gauge && gauges) await keepGauge(gauges, await realpath(folder), gauge).catch(() => {});
   for (const event of await eventsOf(input)) {
     const one = answerFor(input, await answer(event, folder));
     // One of its files is refused: the patch is.
