@@ -57,7 +57,10 @@ export async function turnOf(project: Project): Promise<Turn | undefined> {
   return turn;
 }
 
-/** What the agent does: it reads a message, it works, or it asks for a permission in its terminal. */
+/**
+ * What the agent does: it reads a message, it works, or it asks for a permission in its terminal. There, a text and the
+ * Enter key would answer in the place of the person.
+ */
 export type Doing = 'reading' | 'working' | 'asking' | 'unknown';
 
 export function doingOf(turn: Turn | undefined): Doing {
@@ -68,11 +71,3 @@ export function doingOf(turn: Turn | undefined): Doing {
 
 /** Whether the agent is at work, or stopped in the middle of it by a question of its own. */
 export const isInside = (turn: Turn | undefined): boolean => inside.includes(turn?.event ?? '');
-
-/**
- * Whether the agent the app started reads a message, and nothing else. In the middle of a turn it could be asking for a
- * permission: a text and the Enter key would then answer in the place of the person.
- */
-export async function isAtRest(project: Project): Promise<boolean> {
-  return doingOf(await turnOf(project)) === 'reading';
-}

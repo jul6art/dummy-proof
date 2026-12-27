@@ -18,11 +18,11 @@ import { join, relative } from 'node:path';
 import {
   ask,
   connectionsOf,
+  doingOf,
   fieldsOfOnline,
   fieldsOfStack,
   fieldsToAsk,
   gateOf,
-  isAtRest,
   licenses,
   note,
   pendingOf,
@@ -452,7 +452,7 @@ describe('the hooks', () => {
     await note(project, 'start');
     const turn = async (...steps: object[]) => {
       await play(project.root, steps);
-      return isAtRest(project);
+      return doingOf(await turnOf(project)) === 'reading';
     };
     expect(await turn({ event: 'SessionStart', with: { source: 'startup' } })).toBe(true);
     expect(await turn({ event: 'UserPromptSubmit', with: { prompt: 'a secret' } })).toBe(false);

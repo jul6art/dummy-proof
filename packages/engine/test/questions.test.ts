@@ -2,8 +2,8 @@ import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ask,
+  doingOf,
   gateOf,
-  isAtRest,
   note,
   noteStrays,
   noteTold,
@@ -16,6 +16,7 @@ import {
   requestWaiver,
   rulingsOf,
   toSign,
+  turnOf,
   untold,
 } from '@dummy-proof/engine';
 import { answerWaiver, rule, signBox } from '@dummy-proof/engine/person';
@@ -306,7 +307,7 @@ describe('the agent reads a message', () => {
   const after = async (...events: [string, object?][]) => {
     const project = await start();
     for (const [event, about] of events) await note(project, event, about);
-    return isAtRest(project);
+    return doingOf(await turnOf(project)) === 'reading';
   };
 
   it('once its session is there, its turn is over, or it was interrupted', async () => {
