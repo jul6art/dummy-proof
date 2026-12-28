@@ -4194,6 +4194,11 @@ for (const [theme, language] of [
     await act({ call: 'prove', input: { box: 'variables' } });
     await seen();
     await expect(variables).toContainText(said('12 of 12 filled in', '12 sur 12 renseignées'));
+    // It may have been told to go on with that box, once the app had looked up the workarounds: it takes what it is told, as
+    // the real one does, and nothing else is typed before.
+    await act({ event: 'UserPromptSubmit' });
+    await act({ event: 'Interrupt' });
+    await seen();
 
     // What nobody but the person can say: each step they do by hand, and the files they read.
     const read = async (label: string) => {
