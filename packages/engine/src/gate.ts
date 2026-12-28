@@ -17,6 +17,7 @@ import type { Expected } from './expected.ts';
 import { alone, append, read, readLines } from './files.ts';
 import type { Project } from './project.ts';
 import { isMoved, linesOfMoved, type Moved, movedIn } from './seals.ts';
+import { inOneReading, once } from './shared.ts';
 import { ofAppIn } from './signed.ts';
 import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
 import { hasReference, straysOf, takeReference } from './strays.ts';
@@ -217,7 +218,10 @@ export async function boxOfGate(
 }
 
 /** Reads all the boxes, and the files that nobody let go. */
-export async function gateOf(project: Project, place: Place): Promise<Gate> {
+export const gateOf = (project: Project, place: Place): Promise<Gate> =>
+  inOneReading(() => once(['gate', project, place], () => readGate(project, place)));
+
+async function readGate(project: Project, place: Place): Promise<Gate> {
   const { root } = project;
   const { boxes: all, ...known } = await toRead(project, place);
   // The first ones: they say what is known of each file, and the boxes do not read it again.

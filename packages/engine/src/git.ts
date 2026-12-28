@@ -3,6 +3,7 @@ import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { EngineError } from './errors.ts';
+import { once } from './shared.ts';
 import { startOf } from './start.ts';
 
 /**
@@ -221,15 +222,23 @@ async function checkWritten(
   }
 }
 
+/** What changes nothing in a repository, however it is asked here: a reading asks it once. Starting git is what takes time. */
+const asking = ['diff', 'for-each-ref', 'log', 'ls-files', 'ls-tree', 'rev-list', 'rev-parse', 'status'];
+
 /** The answer of git, or nothing when it has none to give: no git, or no repository here. */
 export const git = (root: string, ...args: string[]): Promise<string | undefined> => gitWith({}, root, args);
 
 /** The same, with variables of its own: a hook of git is given the index of the commit that is being made. */
-export async function gitWith(
+export function gitWith(
   own: Record<string, string>,
   root: string,
   args: string[],
 ): Promise<string | undefined> {
+  if (!asking.includes(commandIn(args).command)) return ask(own, root, args);
+  return once(['git', root, own, args], () => ask(own, root, args));
+}
+
+async function ask(own: Record<string, string>, root: string, args: string[]): Promise<string | undefined> {
   const its = await settingsOf(root);
   // This is no repository of the project: the files there are not the ones of the project.
   if (!its || its.isElsewhere) return undefined;

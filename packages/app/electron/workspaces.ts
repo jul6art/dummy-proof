@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type FSWatcher, watch } from 'node:fs';
 import { basename, join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import {
   type Answer,
@@ -31,9 +32,11 @@ import {
   gateOf,
   gatesCheck,
   gatesOf,
+  hasChanged,
   hasTalked,
   identityOf,
   imagesShown,
+  inSharedReading,
   isCopy,
   isLeft,
   isLookDue,
@@ -223,6 +226,7 @@ import type {
   Waiting,
 } from './api.ts';
 import { awayText, isTheirs, type Phones } from './away.ts';
+import { rootOf } from './files.ts';
 import { Images } from './images.ts';
 import type { OwnRules } from './own-rules.ts';
 import { checkText } from './sessions.ts';
@@ -346,6 +350,62 @@ const passing = /^proofs[\\/]raw[\\/](?!(running|message|away)\.json$)|\.tmp$|(^
 const isPassing = (event: string, name: string): boolean =>
   passing.test(name) || (event === 'change' && /^proofs[\\/]raw$/.test(name));
 
+/** What the agent asked, and that waits for the person, each waiver with what failed. */
+async function askedIn(project: Project): Promise<Asked> {
+  const waiting: Request[] = [];
+  const pending = await pendingOf(project);
+  for (const one of pending) {
+    if ('question' in one) waiting.push({ id: one.id, question: one.question });
+    if (!('waiver' in one)) continue;
+    const { place, why, ...what } = one.waiver;
+    if ('file' in what) {
+      const { file, files, secret } = what;
+      const about = { file, files: Object.keys(files) };
+      const places = secret ? { secret: await secretPlaces(project, about.files) } : {};
+      waiting.push({ id: one.id, waiver: { place, why, ...about, ...places } });
+      continue;
+    }
+    const box = (await gateOf(project, place)).boxes.find(({ id }) => id === what.box);
+    if (box) waiting.push({ id: one.id, waiver: { place, why, box } });
+  }
+  const toSign = pending.flatMap((one) =>
+    'signature' in one && !one.signature.early
+      ? [{ place: one.signature.place, box: one.signature.box }]
+      : [],
+  );
+  const [toChoose = 0] = pending.flatMap((one) => ('mockups' in one ? [one.mockups.elements] : []));
+  const [toAccept = 0] = pending.flatMap((one) =>
+    'records' in one && !one.records.early ? [one.records.count] : [],
+  );
+  const toChange = pending.filter((one) => 'change' in one).length;
+  const [toDeliver] = pending.flatMap((one) =>
+    'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
+  );
+  const [toSee] = pending.flatMap((one) =>
+    'screens' in one && 'batch' in one.screens.place
+      ? [{ batch: one.screens.place.batch, images: one.screens.images }]
+      : [],
+  );
+  const isToAgree = pending.some((one) => 'agreement' in one) || (await strangersOf(project)) !== undefined;
+  const toKeep = pending.filter((one) => 'rule' in one).length;
+  const isHeld = (await untold(project)).length > 0;
+  const state = await readState(project);
+  const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
+  return {
+    waiting,
+    isHeld,
+    toSign,
+    toChoose,
+    toAccept,
+    toChange,
+    ...(toDeliver ? { toDeliver } : {}),
+    ...(toSee ? { toSee } : {}),
+    ...(isToStart ? { isToStart } : {}),
+    ...(isToAgree ? { isToAgree } : {}),
+    ...(toKeep > 0 ? { toKeep } : {}),
+  };
+}
+
 const refusals: Outcome[] = [
   'changed',
   'damaged',
@@ -430,6 +490,8 @@ const hearing = 60_000;
 const mostPages = 10;
 /** How long what happens in a project is gathered before it is told. */
 const settling = 700;
+/** Past it, the next change is told without waiting for the one before to be read. */
+const longestGlance = 5_000;
 
 /** What the person can already look at, in a gate that the agent still fills. */
 const isEarly = (one: Pending): boolean => Object.values(one).some((about) => Object(about).early === true);
@@ -532,23 +594,42 @@ export class Workspaces {
     this.changed = changed;
   }
 
+  /** The gate at work, that all that follows a change reads: they share it, and none of them waits for one that does not end. */
+  private async glance(path: string): Promise<void> {
+    const read = async () => {
+      const project = await this.open(path);
+      if (!project) return;
+      const place = placeAtWork(await readState(project));
+      await inSharedReading(project.root, () => gateOf(project, place));
+    };
+    // What cannot be read is said by the ones that show it.
+    await Promise.race([read().catch(() => {}), pause(longestGlance, undefined, { ref: false })]);
+  }
+
   /** Follows the state of a project, that the agent changes from its own process. */
   private follow(path: string): void {
     if (this.watchers.has(path)) return;
     let isTold = false;
+    let glance: Promise<void> = Promise.resolve();
     const tell = () => {
       isTold = false;
+      glance = this.glance(path);
       this.changed(path);
       this.listen(path).catch(console.error);
       this.speak(path);
       this.fetch(path);
     };
     try {
-      const watcher = watch(join(path, '.dummy-proof'), { recursive: true, persistent: false }, (event, name) => {
+      const at = join(path, '.dummy-proof');
+      const root = rootOf(path);
+      const watcher = watch(at, { recursive: true, persistent: false }, (event, name) => {
+        if (name && isPassing(event, name)) return;
+        hasChanged(root);
         // Several files change for one box: they are told once.
-        if (isTold || (name && isPassing(event, name))) return;
+        if (isTold) return;
         isTold = true;
-        setTimeout(tell, 100);
+        // Told faster than it is read, a slow computer would read it many times at once, and never be done.
+        setTimeout(() => glance.then(tell), 100);
       });
       watcher.on('error', () => this.leave(path));
       this.watchers.set(path, watcher);
@@ -672,7 +753,7 @@ export class Workspaces {
     const state = await readState(project);
     const now = placeAtWork(state);
     const place = stage === undefined || stage === state.stage ? now : { stage };
-    const gate = await gateOf(project, place);
+    const gate = await inSharedReading(project.root, () => gateOf(project, place));
     const isBeingRead = place === now && this.isToRead(path, gate, state);
     const batch = 'batch' in place ? place.batch : undefined;
     const position = state.batches.findIndex(({ id }) => id === batch) + 1;
@@ -742,7 +823,8 @@ export class Workspaces {
       const state = await readState(project);
       const place = placeAtWork(state);
       // One that cannot be read is said by what comes next.
-      const gate = await gateOf(project, place).catch(() => undefined);
+      const look = () => gateOf(project, place);
+      const gate = await (isSure ? look() : inSharedReading(project.root, look)).catch(() => undefined);
       if (!gate || !(this.isToRead(path, gate, state) || (isSure && gate.open))) return;
       if (await this.isToWait(path, project)) return;
       look.hasRead = true;
@@ -812,7 +894,7 @@ export class Workspaces {
    */
   async waiting(path: string): Promise<Waiting | undefined> {
     const project = await this.open(path);
-    const found = project && (await waitingIn(project, this.packs));
+    const found = project && (await inSharedReading(project.root, () => waitingIn(project, this.packs)));
     if (!found) return undefined;
     const { pack, commands, launch, print } = found;
     if (!pack) return { commands, print, ...(launch ? { launch: launch.command } : {}) };
@@ -854,65 +936,14 @@ export class Workspaces {
 
   async where(path: string): Promise<Where | undefined> {
     const project = await this.open(path);
+    // The person asks for this instant: a reading that has begun can be of before a commit made in another terminal.
     return project && whereOf(project, { hasAgent: this.hasAgent(path) });
   }
 
-  /** What the agent asked, and that waits for the person, each waiver with what failed. */
   async asked(path: string): Promise<Asked> {
     const project = await this.open(path);
     if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
-    const waiting: Request[] = [];
-    const pending = await pendingOf(project);
-    for (const one of pending) {
-      if ('question' in one) waiting.push({ id: one.id, question: one.question });
-      if (!('waiver' in one)) continue;
-      const { place, why, ...what } = one.waiver;
-      if ('file' in what) {
-        const { file, files, secret } = what;
-        const about = { file, files: Object.keys(files) };
-        const places = secret ? { secret: await secretPlaces(project, about.files) } : {};
-        waiting.push({ id: one.id, waiver: { place, why, ...about, ...places } });
-        continue;
-      }
-      const box = (await gateOf(project, place)).boxes.find(({ id }) => id === what.box);
-      if (box) waiting.push({ id: one.id, waiver: { place, why, box } });
-    }
-    const toSign = pending.flatMap((one) =>
-      'signature' in one && !one.signature.early
-        ? [{ place: one.signature.place, box: one.signature.box }]
-        : [],
-    );
-    const [toChoose = 0] = pending.flatMap((one) => ('mockups' in one ? [one.mockups.elements] : []));
-    const [toAccept = 0] = pending.flatMap((one) =>
-      'records' in one && !one.records.early ? [one.records.count] : [],
-    );
-    const toChange = pending.filter((one) => 'change' in one).length;
-    const [toDeliver] = pending.flatMap((one) =>
-      'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
-    );
-    const [toSee] = pending.flatMap((one) =>
-      'screens' in one && 'batch' in one.screens.place
-        ? [{ batch: one.screens.place.batch, images: one.screens.images }]
-        : [],
-    );
-    const isToAgree = pending.some((one) => 'agreement' in one) || (await strangersOf(project)) !== undefined;
-    const toKeep = pending.filter((one) => 'rule' in one).length;
-    const isHeld = (await untold(project)).length > 0;
-    const state = await readState(project);
-    const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
-    return {
-      waiting,
-      isHeld,
-      toSign,
-      toChoose,
-      toAccept,
-      toChange,
-      ...(toDeliver ? { toDeliver } : {}),
-      ...(toSee ? { toSee } : {}),
-      ...(isToStart ? { isToStart } : {}),
-      ...(isToAgree ? { isToAgree } : {}),
-      ...(toKeep > 0 ? { toKeep } : {}),
-    };
+    return inSharedReading(project.root, () => askedIn(project));
   }
 
   /** Whether the person is away, and the ways that the packs of the project bring to tell them. */
@@ -1532,7 +1563,8 @@ export class Workspaces {
   private async lookIfDue(path: string): Promise<void> {
     if (this.looks.has(path) || this.blind.has(path)) return;
     const project = await this.open(path);
-    if (!project || !(await isLookDue(project).catch(() => false))) return;
+    if (!project) return;
+    if (!(await inSharedReading(project.root, () => isLookDue(project)).catch(() => false))) return;
     await this.lookUp(path).catch((error: unknown) => {
       this.blind.add(path);
       throw error;

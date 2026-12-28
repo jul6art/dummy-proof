@@ -20,6 +20,7 @@ import { type Project, readSheet } from './project.ts';
 import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
 import { askedFile, askedIn, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
+import { inOneReading } from './shared.ts';
 import { saidIn } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
@@ -273,7 +274,9 @@ async function toChoose(project: Project): Promise<number> {
  * What waits for the person: what they were asked, the oldest first, then the commands they have not agreed to, and the
  * boxes they can sign. A waiver of a box that is not empty any more waits for nobody.
  */
-export async function pendingOf(project: Project): Promise<Pending[]> {
+export const pendingOf = (project: Project): Promise<Pending[]> => inOneReading(() => readPending(project));
+
+async function readPending(project: Project): Promise<Pending[]> {
   const { root } = project;
   const place = placeAtWork(await readState(project));
   const { boxes, strays: names } = await gateOf(project, place);

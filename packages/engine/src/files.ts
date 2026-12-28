@@ -19,6 +19,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parse } from 'yaml';
 import { EngineError } from './errors.ts';
+import { hasChanged } from './shared.ts';
 
 /** Far more than a state needs: past it, the file is something else. */
 const longest = 1024 * 1024;
@@ -441,6 +442,7 @@ export async function alone<T>(
     });
   } finally {
     clearInterval(beating);
+    hasChanged(root);
     if ((await heldBy(lock))?.token === token) await rm(lock, { force: true });
   }
 }

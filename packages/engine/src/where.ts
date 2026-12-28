@@ -5,6 +5,7 @@ import { git } from './git.ts';
 import type { Project } from './project.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { runningOf } from './running.ts';
+import { inOneReading } from './shared.ts';
 import { type BatchStatus, placeAtWork, readState } from './state.ts';
 import { isInside, turnOf } from './turn.ts';
 
@@ -75,10 +76,10 @@ async function repositoryOf(root: string): Promise<Repository | undefined> {
 }
 
 /** Where the project is. All of it is read again, and nothing is written. */
-export async function whereOf(
-  project: Project,
-  { hasAgent = true }: { hasAgent?: boolean } = {},
-): Promise<Where> {
+export const whereOf = (project: Project, { hasAgent = true }: { hasAgent?: boolean } = {}): Promise<Where> =>
+  inOneReading(() => readWhere(project, hasAgent));
+
+async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
   const state = await readState(project);
   const { stage, batches, blocked } = state;
   const place = placeAtWork(state);
