@@ -360,7 +360,7 @@ test('opening a project starts the agent in its folder, with three options and n
       DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
       // The public one: what an agent starts can read a signature, and make none.
       DUMMY_PROOF_PERSON: expect.stringMatching(/^[\w-]{43}$/),
-      DUMMY_PROOF_HEADS: join(data(), 'heads'),
+      DUMMY_PROOF_HEADS: join(data(), 'heads.json'),
       DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
       DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
@@ -1235,7 +1235,7 @@ for (const [theme, language] of [
       await take(card);
     });
     // Nothing of it is asked twice. What the app remembers can be erased too: it says so.
-    await rm(join(data(), 'heads'), { recursive: true });
+    await rm(join(data(), 'heads.json'));
     await card(async (card, window) => {
       await expect(card.getByRole('listitem')).toContainText(
         said('does not remember where this project was', "ne se souvient pas d'où en était ce projet"),

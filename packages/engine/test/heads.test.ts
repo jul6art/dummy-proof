@@ -1,6 +1,6 @@
 // The end of what the app signed. A program can cut the last lines of a file, or put an older one back: between the lines that
 // are left, nothing is missing.
-import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   addWorkaround,
@@ -11,6 +11,7 @@ import {
   noteStrays,
   openProject,
   type Project,
+  rememberHeads,
   strangersOf,
   useKeys,
 } from '@dummy-proof/engine';
@@ -27,7 +28,7 @@ let ours: Keys;
 let heads: string;
 
 beforeEach(async () => {
-  heads = join(await folder(), 'heads');
+  heads = join(await folder(), 'heads.json');
   ours = { ...installation(), heads };
   useKeys(ours);
 });
@@ -114,11 +115,47 @@ describe('the last lines that the app signed', () => {
 
   it('are the ones that the app knows since it is open, whatever is put back beside', async () => {
     const project = await start();
-    const before = [await text(project, person), await headsNow()] as const;
+    const [before, older] = [await text(project, person), await readFile(heads, 'utf8')];
     await waive(project, stage, 'one', 'Not for this one');
-    await put(project, person, before[0]);
-    for (const [name, words] of before[1]) await writeFile(join(heads, name), words);
+    await put(project, person, before);
+    await writeFile(heads, older);
     expect(await strangersOf(project)).toMatchObject({ gone: ['.dummy-proof/person.jsonl 3'] });
+  });
+
+  it('are the ones that it knew when it opened, before it looks at the project', async () => {
+    const project = await start();
+    const [before, older] = [await text(project, person), await readFile(heads, 'utf8')];
+    await waive(project, stage, 'one', 'Not for this one');
+    again();
+    await rememberHeads();
+    await put(project, person, before);
+    await writeFile(heads, older);
+    expect(await strangersOf(project)).toMatchObject({ gone: ['.dummy-proof/person.jsonl 3'] });
+  });
+
+  it('are all of the ones that were written together', async () => {
+    const project = await start();
+    const question = { text: 'Which one?', options: ['Yes', 'No'], recommended: 'Yes', why: 'It is simpler' };
+    const ids = await ask(project, [question, { ...question, text: 'And this one?' }]);
+    await rule(
+      project,
+      ids.map((id) => ({ id, answer: 'No' })),
+    );
+    expect(await linesOf(project, rulings)).toHaveLength(2);
+    await cut(project, 1, rulings);
+    again();
+    expect(await strangersOf(project)).toMatchObject({ gone: ['.dummy-proof/rulings.jsonl 2'] });
+  });
+
+  it('are kept for each project, when they are written at the same time', async () => {
+    const projects = await Promise.all([start(), start(), start()]);
+    await Promise.all(projects.map((one) => waive(one, stage, 'one', 'Not for this one')));
+    again();
+    for (const one of projects) {
+      expect(await strangersOf(one)).toBeUndefined();
+      await cut(one, 1);
+      expect(await strangersOf(one)).toMatchObject({ gone: ['.dummy-proof/person.jsonl 3'] });
+    }
   });
 
   it('are not missed when the change that wrote them was undone', async () => {
@@ -145,16 +182,16 @@ describe('the last lines that the app signed', () => {
   });
 });
 
-const headsNow = async () =>
-  Promise.all(
-    (await readdir(heads)).map(async (name) => [name, await readFile(join(heads, name), 'utf8')] as const),
-  );
+interface List {
+  heads: { project: string; root: string; lines: Record<string, number>; reference: number }[];
+}
+const listNow = async () => JSON.parse(await readFile(heads, 'utf8')) as List;
 
 describe('a project whose end the app does not know', () => {
   it('is taken on once, and by nothing else than that', async () => {
     const project = await start();
     await waive(project, stage, 'one', 'Not for this one');
-    await rm(heads, { recursive: true });
+    await rm(heads);
     again();
     expect(await strangersOf(project)).toMatchObject({ lines: [], head: true });
     // What they do meanwhile does not say that they saw it.
@@ -174,30 +211,77 @@ describe('a project whose end the app does not know', () => {
   });
 
   it.each([
-    ['another program', (head: object) => ({ ...head, lines: {} })],
-    ['another project', (head: object) => ({ ...head, root: '/elsewhere' })],
+    [
+      'another program',
+      (list: List) => ({ ...list, heads: list.heads.map((one) => ({ ...one, lines: {} })) }),
+    ],
+    ['somebody who takes it out', (list: List) => ({ ...list, heads: [] })],
+    ['somebody without a key', ({ heads }: List) => ({ heads })],
     ['nobody', () => 'nothing'],
   ])('is one whose end was written by %s', async (_, by) => {
     const project = await start();
     await waive(project, stage, 'one', 'Not for this one');
-    for (const [name, words] of await headsNow())
-      await writeFile(join(heads, name), JSON.stringify(by(JSON.parse(words) as object)));
+    await writeFile(heads, JSON.stringify(by(await listNow())));
     again();
     expect(await strangersOf(project)).toMatchObject({ head: true });
   });
 
-  it('is one that has the end of another in the place of its own', async () => {
+  it('is each of them, when somebody takes out what the app knows of one', async () => {
     const [project, other] = [await start(), await start()];
     await waive(project, stage, 'one', 'Not for this one');
-    const all = await headsNow();
-    const of = ({ root }: Project) => all.find(([, words]) => (JSON.parse(words) as Project).root === root);
-    await writeFile(join(heads, of(project)?.[0] ?? ''), of(other)?.[1] ?? '');
+    // It moved, and the app still has where it was: what it knew of it then says less than what was signed since.
+    const to = join(await folder(), 'moved');
+    await rename(project.root, to);
     again();
-    // What the person said here is still theirs.
-    expect(await strangersOf(project)).toMatchObject({ lines: [], head: true });
-    await take(project);
+    const moved = await openProject(to);
+    await waive(moved, stage, 'two', 'Neither this one');
+    const list = await listNow();
+    expect(list.heads.filter(({ project: name }) => name === list.heads.at(-1)?.project)).toHaveLength(2);
+    await writeFile(heads, JSON.stringify({ ...list, heads: list.heads.filter(({ root }) => root !== to) }));
+    await cut(moved, 1);
     again();
-    for (const one of [project, other]) expect(await strangersOf(one)).toBeUndefined();
+    // What the person said is still theirs.
+    for (const one of [moved, other]) expect(await strangersOf(one)).toMatchObject({ lines: [], head: true });
+    for (const one of [moved, other]) await take(one);
+    again();
+    for (const one of [moved, other]) expect(await strangersOf(one)).toBeUndefined();
+  });
+
+  it('is not one that took the folder of another, nor the one that was there', async () => {
+    const [first, second] = [await start(), await start()];
+    await waive(first, stage, 'one', 'Said in the first one');
+    const aside = join(await folder(), 'aside');
+    await rename(first.root, aside);
+    await rename(second.root, first.root);
+    again();
+    const [here, there] = [await openProject(first.root), await openProject(aside)];
+    for (const one of [here, there]) expect(await strangersOf(one)).toBeUndefined();
+    expect((await gateOf(here, stage)).boxes.map(({ status }) => status)).toEqual(['empty', 'empty']);
+    expect((await gateOf(there, stage)).boxes.map(({ status }) => status)).toEqual(['waived', 'empty']);
+    for (const one of [here, there]) await waive(one, stage, 'two', 'Now this one too');
+    again();
+    for (const [one, last] of [
+      [here, 3],
+      [there, 4],
+    ] as const) {
+      expect(await strangersOf(one)).toBeUndefined();
+      await cut(one, 1);
+      expect(await strangersOf(one)).toMatchObject({ gone: [`.dummy-proof/person.jsonl ${last}`] });
+    }
+  });
+
+  it('is not a copy that goes on less far than another one', async () => {
+    const project = await start();
+    const to = join(await folder(), 'copy');
+    await cp(project.root, to, { recursive: true });
+    const copy = await openProject(to);
+    await waive(copy, stage, 'one', 'Not in this one');
+    for (const id of ['one', 'two']) await waive(project, stage, id, 'Not here either');
+    again();
+    for (const one of [project, copy]) expect(await strangersOf(one)).toBeUndefined();
+    await cut(project, 1);
+    expect(await strangersOf(project)).toMatchObject({ gone: ['.dummy-proof/person.jsonl 4'] });
+    expect(await strangersOf(copy)).toBeUndefined();
   });
 
   it('is not one that has another folder now, nor one that starts where another was', async () => {
@@ -241,8 +325,7 @@ describe('a project whose end the app does not know', () => {
     await waive(project, stage, 'one', 'Not for this one');
     await cut(project, 1);
     expect(await strangersOf(project)).toBeUndefined();
-    await mkdir(heads, { recursive: true });
-    expect(await readdir(heads)).toEqual([]);
+    await expect(access(heads)).rejects.toThrow();
   });
 });
 
@@ -261,7 +344,7 @@ describe('the reference of the files of a stage', () => {
     await noteStrays(project);
     const reference = 'proofs/raw/reference.json';
     expect(await strangersOf(project)).toBeUndefined();
-    const before = await text(project, reference);
+    const [before, older] = [await text(project, reference), await readFile(heads, 'utf8')];
     await addWorkaround(project, workaround);
     const now = await text(project, reference);
     expect(now).not.toBe(before);
@@ -272,6 +355,12 @@ describe('the reference of the files of a stage', () => {
     }
     await put(project, reference, now);
     expect(await strangersOf(project)).toBeUndefined();
+    // By the app that is open, whatever is put back beside.
+    useKeys(ours);
+    await rememberHeads();
+    await writeFile(heads, older);
+    await put(project, reference, before);
+    expect(await strangersOf(project)).toMatchObject({ reference: true });
   });
 
   it('is still the last one when the clock of the computer went back', async () => {

@@ -44,7 +44,7 @@ function signAs(userData?: string): void {
   useKeys({
     key: String(createPublicKey(key).export({ format: 'jwk' }).x),
     sign: (text) => sign(null, Buffer.from(text), key).toString('base64url'),
-    ...(userData ? { heads: join(userData, 'heads') } : {}),
+    ...(userData ? { heads: join(userData, 'heads.json') } : {}),
   });
 }
 signAs();

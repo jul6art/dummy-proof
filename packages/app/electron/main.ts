@@ -12,6 +12,7 @@ import {
   placeAtWork,
   readProgress,
   readState,
+  rememberHeads,
   type Signal,
   sessionFile,
   useKeys,
@@ -788,9 +789,10 @@ async function open(): Promise<void> {
     app.focus({ steal: true });
   });
   const data = app.getPath('userData');
-  const own = { file: join(data, 'person.key'), heads: join(data, 'heads') };
+  const own = { file: join(data, 'person.key'), heads: join(data, 'heads.json') };
   const { keys, keyIs } = await keysIn(own, vault);
   useKeys(keys);
+  await rememberHeads();
   const projects = serveProjects(windows, language);
   projects.workspaces.keyIs = keyIs;
   images = projects.workspaces.images;

@@ -209,7 +209,7 @@ export type { Moved } from './seals.ts';
 export { isNeverThere, type SecretRule, secretsIn } from './secrets.ts';
 export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
 export { type Signal, signals, signalsIn, signalsSince } from './signals.ts';
-export { canSign as isSigning, isSignedBy, type Keys, useKeys } from './signed.ts';
+export { canSign as isSigning, isSignedBy, type Keys, rememberHeads, useKeys } from './signed.ts';
 export {
   advance,
   type BatchPlan,

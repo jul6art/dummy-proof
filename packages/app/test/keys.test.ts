@@ -10,7 +10,7 @@ let file: string;
 let heads: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'keys-'));
-  [file, heads] = [join(folder, 'person.key'), join(folder, 'heads')];
+  [file, heads] = [join(folder, 'person.key'), join(folder, 'heads.json')];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
