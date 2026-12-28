@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+/* Where they take a place in the page, as on Windows and Linux, they take the least that they can. */
+* {
+  scrollbar-width: thin;
+}
+
 body {
   margin: 0;
   background: var(--ground);
@@ -1035,6 +1040,26 @@ button.project {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
+}
+
+/* On a small screen, each line of the terminal counts. */
+@media (max-height: 760px) {
+  .session {
+    gap: 8px;
+  }
+
+  .quick-bar {
+    gap: 0;
+    padding: 8px 16px;
+  }
+
+  .quick-bar .overline {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .quick-buttons {
