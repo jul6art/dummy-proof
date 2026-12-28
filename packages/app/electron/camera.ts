@@ -145,6 +145,8 @@ async function takeOne({ address, steps, signIn, device, theme, tool }: Take): P
     height,
     webPreferences: {
       session: sessionOfScreens(),
+      // A window that is only hidden is never drawn on Linux: its image does not come.
+      offscreen: true,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -182,6 +184,8 @@ async function takeOne({ address, steps, signIn, device, theme, tool }: Take): P
         mobile: isPhone,
       });
       await tell('Emulation.setTouchEmulationEnabled', { enabled: isPhone });
+      // Some systems give them a place in the page, and the image would be of a narrower one.
+      await tell('Emulation.setScrollbarsHidden', { hidden: true });
       await tell('Emulation.setEmulatedMedia', {
         features: [
           { name: 'prefers-color-scheme', value: theme ?? 'light' },

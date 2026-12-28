@@ -1,5 +1,5 @@
 import type { Page } from '@dummy-proof/engine/person';
-import { BrowserWindow, type NativeImage, type Session, session } from 'electron';
+import { BrowserWindow, type Session, session } from 'electron';
 
 const scheme = 'mockup';
 /** A session of its own, that nothing keeps: neither a cookie nor a file of one page is there for the next one. */
@@ -62,15 +62,17 @@ async function drawOne({ html, width, height, density, isClear }: Page): Promise
     page.on('will-frame-navigate', (event) => event.preventDefault());
     const drawn = (async () => {
       await page.loadURL(address);
-      // What was painted before the end of the page is not it.
-      const image = new Promise<NativeImage>((done) => {
-        page.on('paint', (_event, _dirty, image) => {
-          const { width: wide, height: high } = image.getSize();
-          if (wide === width * density && high === height * density) done(image);
-        });
+      page.debugger.attach('1.3');
+      const tell = (command: string, about: object) => page.debugger.sendCommand(command, about);
+      await tell('Emulation.setScrollbarsHidden', { hidden: true });
+      if (isClear)
+        await tell('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+      // Asked for, and not taken as it is painted: the first one that comes can be the window before the page.
+      const { data } = await tell('Page.captureScreenshot', {
+        format: 'png',
+        clip: { x: 0, y: 0, width, height, scale: 1 },
       });
-      page.invalidate();
-      return (await image).toPNG();
+      return Buffer.from(data, 'base64');
     })();
     const late = new Promise<never>((_, fail) => {
       clock = setTimeout(() => fail(new Error('This page takes too long to draw')), longest);
