@@ -68,9 +68,13 @@ const orNone =
 const isFolder: Check = (value) =>
   isLine(value) && !/^([\\/]|[a-z]:)|(^|[\\/])\.\.([\\/]|$)/i.test(value as string);
 
-/** Where the code goes: neither the documents, nor what is of git or of the engine. */
+/** What the app writes itself goes neither in what is of git, nor in what is of the engine. */
+const isOfProject: Check = (value) =>
+  isFolder(value) && !/^(\.[\\/]+)*(\.git|\.dummy-proof)([\\/]|$)/i.test(value as string);
+
+/** Where the code goes: not in the documents either. */
 const isOfCode: Check = (value) =>
-  isFolder(value) && !/^(\.\/)*(\.|docs|\.git|\.dummy-proof)([\\/]|$)/i.test(value as string);
+  isOfProject(value) && !/^(\.[\\/]+)*(\.|docs)([\\/]|$)/i.test(value as string);
 
 /** Names that have nothing of a test: a pattern that takes one of them would take the code for tests. */
 const anyFile = ['a', 'a.b', 'a/b', 'a/b.c', 'a/b/c.d', 'src/a', 'src/a.b', 'src/a/b.c', 'src/a/b/c.d'];
@@ -166,7 +170,7 @@ const fields: Record<IdentityField, Field> = {
   commit: { holds: isLine, usual: 'One commit for each batch, named after it' },
   push: { holds: when, usual: 'on-request' },
   tag: { holds: when, usual: 'on-request' },
-  brand: { holds: isFolder, usual: 'assets/brand/' },
+  brand: { holds: isOfProject, usual: 'assets/brand/' },
   packs: { holds: listOf(isLine), usual: ['core'] },
   work: { holds: oneOf('sub-agents', 'in-series'), usual: 'sub-agents' },
   // What to take after, as it is asked. The sheet has what the person opened, one by one: see readings.ts.
