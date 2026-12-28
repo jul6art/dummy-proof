@@ -1047,10 +1047,11 @@ const faults: Read<'faults'> = async (root, { tool }, { batch }) => {
     return { reason: 'take-failed', screens: [nameOf(failed.screen)], failure: failed.why, ...about, ...its };
   }
   const found = measuredBy(tool, look.taken);
-  if (!found) {
-    const isThere = (await read(root, tool, longestTool).catch(() => undefined)) !== undefined;
-    return { reason: isThere ? 'not-measured' : 'no-tool', files: [tool], ...its };
-  }
+  const text = await read(root, tool, longestTool).catch(() => undefined);
+  if (text === undefined) return { reason: 'no-tool', files: [tool], ...its };
+  // Measured by another file, that was put there for a while, they are not measured.
+  if (!found || found.print !== digest(Buffer.from(text)))
+    return { reason: 'not-measured', files: [tool], ...its };
   // Which one it was: it is only a file of the project.
   const by = { ...its, version: found.version, report: found.print };
   if (found.faults.length === 0) return { screens: names, tree: look.taken.tree, ...by };

@@ -604,6 +604,19 @@ describe('what a tool of the project finds on the screens of a batch', () => {
     }
   });
 
+  it('is not what another file found, that was there for a while', async () => {
+    const project = await ready([home]);
+    const good = await readFile(join(project.root, tool), 'utf8');
+    await write(project, tool, 'one that finds nothing');
+    await takeScreens(project, camera(finding()));
+    expect((await prove(project, place, 'access')).passed).toBe(true);
+    await write(project, tool, good);
+    expect((await gateOf(project, place)).boxes.find(({ id }) => id === 'access')).toMatchObject({
+      stale: true,
+    });
+    expect((await prove(project, place, 'access')).reason).toBe('not-measured');
+  });
+
   it('is looked for by a tool of any library, and not once the person let its box go', async () => {
     const project = await ready([home]);
     const whole = 'x'.repeat(2 * 1024 * 1024);
