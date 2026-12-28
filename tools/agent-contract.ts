@@ -20,7 +20,9 @@ import {
 } from '@dummy-proof/engine';
 import { fillIdentity, openReading, rule } from '@dummy-proof/engine/person';
 import { spawn as spawnInTerminal } from 'node-pty';
+import { claudeCode } from '../packages/app/electron/adapters.ts';
 import { messageOf } from '../packages/app/electron/answers.ts';
+import type { Display } from '../packages/app/electron/api.ts';
 import { asPaste } from '../packages/app/electron/sessions.ts';
 import { speechOf } from '../packages/app/electron/speech.ts';
 import { chooseYes } from './trust.ts';
@@ -333,7 +335,8 @@ async function prepare({
   opens,
   isInSeries,
   roles = {},
-}: Omit<Scenario, 'prompt' | 'check'>) {
+  display = 'classic',
+}: Omit<Scenario, 'prompt' | 'check'> & { display?: Display }) {
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'contract-')));
   made.push(folder);
   const root = join(folder, 'project');
@@ -389,7 +392,11 @@ async function prepare({
       ],
     },
   ];
-  await writeFile(settings, JSON.stringify({ disableAllHooks: false, env, hooks: { PreToolUse: listens } }));
+  const looks = claudeCode.looksOf(display);
+  await writeFile(
+    settings,
+    JSON.stringify({ disableAllHooks: false, env, hooks: { PreToolUse: listens }, ...looks }),
+  );
   const base = ['--plugin-dir', plugin, '--settings', settings, '--setting-sources', 'project'];
   return { root, base, own: [...base, '--model', model] };
 }
@@ -522,6 +529,7 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
   // It has "No" chosen. The folder is ours, made a second ago, and thrown away.
   if (await until(() => /trust this folder/i.test(plain()), 15)) await chooseYes(terminal, plain);
   checks['it starts, and takes a paste'] = await until(() => printed.includes('\x1b[?2004h'));
+  checks['it prints line after line, as its settings ask'] = !isSet(printed, 1049);
   checks['SessionStart is in the journal'] = await until(async () => (await count('SessionStart')) > 0);
   await wait(3_000);
   await send(
@@ -551,6 +559,80 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
   const trace = JSON.stringify({ journal: await journalOf(root), screen: plain().slice(-3_000) }, null, 2);
   terminal.kill();
   return { name: 'in a terminal', checks, trace };
+}
+
+/** Whether what was printed turns a mode of the terminal on. */
+const isSet = (printed: string, mode: number) =>
+  [...printed.matchAll(/\?([\d;]+)h/g)].some(([, modes]) => modes?.split(';').includes(String(mode)));
+
+/** The display that the app asks for, unless the person chose the other one: all over the terminal, with our theme. */
+async function draw(): Promise<Trial> {
+  const { root, own } = await prepare({ boxes: brief, display: 'modern' });
+  const terminal = spawnInTerminal(
+    'claude',
+    [...own, '--permission-mode', 'manual', '--session-id', randomUUID()],
+    {
+      name: 'xterm-256color',
+      cols: 120,
+      rows: 40,
+      cwd: root,
+      env: { ...environment, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+    },
+  );
+  let printed = '';
+  terminal.onData((data) => {
+    printed += data;
+  });
+  const ended = new Promise((done) => terminal.onExit(done));
+  const plain = (from = 0) =>
+    stripVTControlCharacters(printed.slice(from).replaceAll('\x1b[', ' \x1b[')).replace(/\s+/g, ' ');
+  const until = async (is: () => boolean | Promise<boolean>, seconds = 40) => {
+    for (let i = 0; i < seconds * 5; i++) {
+      if (await is()) return true;
+      await wait(200);
+    }
+    return false;
+  };
+  const sent = async () => events(await journalOf(root), 'UserPromptSubmit').length;
+  const checks: Checks = {};
+  if (await until(() => /trust this folder/i.test(plain()), 15)) await chooseYes(terminal, plain);
+  checks['it draws on the second screen, and has the mouse'] = await until(
+    () => isSet(printed, 1049) && isSet(printed, 1006) && isSet(printed, 2004),
+  );
+  await wait(3_000);
+  terminal.write(asPaste('Answer with the word PONG, and use no tool.\nWrite it once.'));
+  terminal.write('\r');
+  checks['a paste of two lines and Enter is one message there too'] = await until(
+    async () => (await sent()) === 1,
+  );
+  // The number of our theme for what is behind a message, and not a colour of the agent.
+  checks['its colours are the numbers of the theme of the plugin'] = await until(() =>
+    /\b48;5;236[;m]/.test(printed),
+  );
+  await until(async () => events(await journalOf(root), 'blocked').length > 0, 60);
+  await wait(2_000);
+  const before = [printed.length, await sent()] as const;
+  // As the button of the app presses them.
+  terminal.write('\x0f');
+  await wait(1_000);
+  checks['Ctrl+O opens the whole conversation'] = /transcript/i.test(plain(before[0]));
+  terminal.write('/');
+  await wait(500);
+  terminal.write('PONG');
+  await wait(500);
+  terminal.write('\r');
+  await wait(3_000);
+  checks['/ opens its search there, and Enter sends nothing'] =
+    (await sent()) === before[1] && !/unknown/i.test(plain(before[0]));
+  terminal.write('q');
+  await wait(1_000);
+  terminal.write(asPaste('/exit'));
+  terminal.write('\r');
+  await Promise.race([ended, wait(10_000)]);
+  checks['it gives the terminal back as it was'] = /\?[\d;]*1049[\d;]*l/.test(printed);
+  const trace = JSON.stringify({ journal: await journalOf(root), screen: plain().slice(-4_000) }, null, 2);
+  terminal.kill();
+  return { name: 'all over the terminal, with our theme', checks, trace };
 }
 
 /** What each person writes, and what shows that they are answered in their language: words that are of no other here. */
@@ -683,6 +765,7 @@ console.log(`# The contract with ${version || 'no agent'}, ${model}, ${new Date(
 type Trial = { name: string; checks: Checks; trace: string };
 const trials: [string, () => Promise<Trial>][] = [
   ['in a terminal', talk],
+  ['all over the terminal, with our theme', draw],
   ['a conversation that goes on with another model', goOn],
   ...Object.entries(people).map(([name, words]): (typeof trials)[number] => [
     `who writes in ${name}`,
