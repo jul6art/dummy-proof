@@ -139,9 +139,7 @@ The first release is the smallest product that proves the whole chain on a real 
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
 - Codex, then other agents, checked one by one;
-- logos from an image provider of yours, next to the ones the agent draws;
 - packs for other stacks, and more optional gates;
-- packs for the places where a project goes online, and a showcase card you can publish;
 - signed updates.
 
 Nothing on this list is in the first release. It is here so that you know what the first release
