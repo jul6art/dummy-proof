@@ -1238,7 +1238,7 @@ for (const [theme, language] of [
     await rm(join(data(), 'heads.json'));
     await card(async (card, window) => {
       await expect(card.getByRole('listitem')).toContainText(
-        said('does not remember where this project was', "ne se souvient pas d'où en était ce projet"),
+        said('does not know how far this project went', "ne sait pas jusqu'où ce projet était allé"),
       );
       await photograph(window, `cut-head-${theme}.png`);
       await take(card);

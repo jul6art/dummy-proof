@@ -437,7 +437,7 @@ export const en = {
   'strangers.reference': 'What the files were when this stage started is not what the app wrote',
   'strangers.gone': 'Lines that you wrote here are missing: {count}',
   'strangers.head':
-    'The app does not remember where this project was: it comes from a backup or another folder, or somebody erased that',
+    'The app does not know how far this project went: it began before this version, or what the app knew of it was erased',
   'strangers.more': 'And {count} more, before these.',
   'strangers.closed': 'The gate stays closed as long as this is not settled.',
   'strangers.key':

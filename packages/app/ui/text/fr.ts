@@ -444,7 +444,7 @@ export const fr: Catalogue = {
     "Ce qu'étaient les fichiers au début de cette étape n'est pas ce que l'application a écrit",
   'strangers.gone': 'Des lignes que vous avez écrites ici manquent : {count}',
   'strangers.head':
-    "L'application ne se souvient pas d'où en était ce projet : il vient d'une sauvegarde ou d'un autre dossier, ou quelqu'un l'a effacé",
+    "L'application ne sait pas jusqu'où ce projet était allé : il a commencé avant cette version, ou ce qu'elle en savait a été effacé",
   'strangers.more': 'Et {count} de plus, avant celles-ci.',
   'strangers.closed': "La porte reste fermée tant que ce n'est pas réglé.",
   'strangers.key':

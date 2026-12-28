@@ -119,7 +119,7 @@ describe('what was not done from the app', () => {
     expect(page.textContent).toContain('The batch 0003-reminders will not be made');
     expect(page.textContent).toContain('What the files were when this stage started');
     expect(page.textContent).toContain('are missing: 2');
-    expect(page.textContent).toContain('does not remember where this project was');
+    expect(page.textContent).toContain('does not know how far this project went');
     expect(page.textContent).toContain('And 3 more');
     expect(page.textContent).toContain('The gate stays closed');
     expect(page.textContent).toContain('does not keep the key');
