@@ -13,25 +13,30 @@ const [back, end] = [13, 10];
 /** The signs without a drawing that a text has all the same, with the ends of its lines: \b, \t, \f and the escape. */
 const usual = [8, 9, 12, 27, back, end];
 
-/** Whether git takes a content for a text: it changes the ends of lines of no other. */
-function isText(content: Uint8Array): boolean {
+/**
+ * Whether git can have written these ends of lines: it changes the ones of a text alone, and all of them. A script that
+ * another system than Windows would not start any more is not the same one.
+ */
+function isByGit(content: Uint8Array): boolean {
+  if (process.platform !== 'win32' && content[0] === 35 && content[1] === 33) return false;
+  if (content[0] === end) return false;
   let strange = 0;
   for (let i = 0; i < content.length; i++) {
     const sign = content[i] ?? 0;
-    if (sign === 0 || (sign === back && content[i + 1] !== end)) return false;
+    if (sign === 0 || (sign === back) !== (content[i + 1] === end)) return false;
     if (sign === 127 || (sign < 32 && !usual.includes(sign))) strange++;
   }
   return strange <= content.length >> 7;
 }
 
-/** The mark of a content, that is the same whatever the ends of lines of a text are. */
+/** The mark of a content, that is the same when git has written its ends of lines in the way of another system. */
 export function digestOfContent(content: string | Uint8Array): string {
   const bytes =
     typeof content === 'string'
       ? Buffer.from(content)
       : Buffer.from(content.buffer, content.byteOffset, content.length);
   const hash = createHash('sha256');
-  if (!bytes.includes('\r\n') || !isText(bytes)) return hash.update(bytes).digest('hex');
+  if (!bytes.includes('\r\n') || !isByGit(bytes)) return hash.update(bytes).digest('hex');
   // Byte by byte: what is not of any alphabet stays as it is.
   return hash.update(plain(bytes.toString('latin1')), 'latin1').digest('hex');
 }

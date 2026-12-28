@@ -618,9 +618,7 @@ const command: Read<'command'> = async (root, expected, context) => {
   if (!done) return evidence;
   if (done.exitCode !== 0) return { ...evidence, reason: 'exit-code' };
   if (expected.prints === undefined) return evidence;
-  const printed = stripVTControlCharacters(
-    plain((await content(root, context.output))?.toString('utf8') ?? ''),
-  );
+  const printed = stripVTControlCharacters((await content(root, context.output))?.toString('utf8') ?? '');
   return holds(expected.prints, printed) ? evidence : { ...evidence, reason: 'not-printed' };
 };
 
