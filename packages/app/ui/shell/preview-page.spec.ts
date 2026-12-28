@@ -150,6 +150,18 @@ describe('the page that the person looks at', () => {
     expect(bridge.actOnPreview).toHaveBeenLastCalledWith('/work/clinic', 'leave');
   });
 
+  it('says why it asks again for a site that they had said yes to', async () => {
+    const { page, say } = await show({ status: 'asks', sites: ['shop.example'] });
+    const why = 'the app cannot tell that it wrote the list';
+    expect(page.textContent).not.toContain(why);
+    await say({ status: 'asks', sites: ['shop.example'], isStrange: true });
+    expect(page.textContent).toContain(why);
+    await say({ sites: ['cdn.example'], isStrange: true });
+    expect(page.textContent).toContain(why);
+    await say({ isStrange: true });
+    expect(page.textContent).not.toContain(why);
+  });
+
   it('names what a page takes elsewhere, and lets them allow each one', async () => {
     const { bridge, page, press } = await show({ sites: ['fonts.example', 'maps.example'] });
     expect(page.querySelectorAll('.preview-room')).toHaveLength(2);

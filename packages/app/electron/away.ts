@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Asked, ChannelChosen, Language } from './api.ts';
-import { readJson, writeJson } from './files.ts';
+import { OwnByProject } from './own-file.ts';
 
 const isTexts = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((one) => typeof one === 'string');
@@ -17,29 +17,19 @@ export function checkChannel(message: unknown): ChannelChosen {
  * The program that tells the person, for each project, as they read it when they chose it. In a file of the app: written in
  * a project, anybody could choose it.
  */
-export class Phones {
-  private readonly file: string;
-
+export class Phones extends OwnByProject<ChannelChosen> {
   constructor(file: string) {
-    this.file = file;
-  }
-
-  private all(): Record<string, unknown> {
-    return { ...Object(readJson(this.file)) };
-  }
-
-  of(path: string): ChannelChosen | undefined {
-    try {
-      return checkChannel(this.all()[path]);
-    } catch {
-      return undefined;
-    }
+    super(file, 'channels', (said) => {
+      try {
+        return checkChannel(said);
+      } catch {
+        return undefined;
+      }
+    });
   }
 
   choose(path: string, chosen: ChannelChosen | undefined): void {
-    if (isDeepStrictEqual(this.of(path), chosen)) return;
-    const { [path]: _, ...others } = this.all();
-    writeJson(this.file, chosen ? { ...others, [path]: chosen } : others);
+    if (!isDeepStrictEqual(this.of(path), chosen)) this.keep(path, chosen);
   }
 }
 

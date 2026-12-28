@@ -6,6 +6,7 @@ import { alone, follow, isIn, read, write } from './files.ts';
 import { isCommand } from './forms.ts';
 import { fieldIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
+import { canSign, isListOfApp, isWatched, keyInUse, nameHere, signList } from './signed.ts';
 import { filesAt } from './tree.ts';
 
 /** What the person agreed to for a project, on this machine. */
@@ -14,17 +15,43 @@ export interface Agreement {
   pack?: string;
   /** The commands its files can have run, to the last argument. */
   commands: string[][];
-  /** The ones it can have run one time, that the person has just agreed to: see launch.ts. */
-  launches: string[][];
+  /** The one it can have run one time, that the person has just agreed to: see launch.ts. */
+  launch?: Launch;
   /** The folders and the files out of the project that its agent can read. */
   reads: string[];
 }
 
-function readAll(text: string | undefined): Record<string, unknown> {
+/** A deployment that the agent asked for. */
+export interface Launch {
+  box: string;
+  command: string[];
+  /** When it was asked: the person agrees to this one. */
+  at: string;
+}
+
+/**
+ * All the agreements of the person, by the folder of each project. A program can write in this file: the app signs the whole
+ * list, with its rank, so nobody adds to it, gives one project what was said of another, or takes the list back unseen.
+ */
+interface Listed {
+  n: number;
+  projects: Record<string, unknown>;
+}
+const listName = 'agreements';
+const none: Listed = { n: 0, projects: {} };
+
+/** The last list that this program has seen, for the key it looks for: an older one, put back meanwhile, is not read. */
+const last = new Map<string, Listed>();
+const nameOf = (file: string): string => `${keyInUse()} ${file}`;
+
+function readAll(text: string | undefined): Listed {
   try {
-    return Object(JSON.parse(text ?? '')) as Record<string, unknown>;
+    const list = Object(JSON.parse(text ?? '')) as Partial<Listed>;
+    const { n, projects } = list;
+    const isList = typeof n === 'number' && typeof projects === 'object' && projects !== null;
+    return isList && isListOfApp(list, listName) ? { n, projects } : none;
   } catch {
-    return {};
+    return none;
   }
 }
 
@@ -37,41 +64,77 @@ export async function agreementsFile({ root, agreements }: Project): Promise<str
   return file && !isIn(root, file) ? file : undefined;
 }
 
-/** All the agreements of the person, by the folder of each project. */
-const agreementsIn = async (file: string): Promise<Record<string, unknown>> =>
-  readAll(await read(dirname(file), basename(file)));
+const written = async (file: string): Promise<Listed> =>
+  readAll(await read(dirname(file), basename(file)).catch(() => undefined));
+
+/** The agreements as far as this program knows them. By hand, they are what is in the file. */
+async function agreementsIn(file: string): Promise<Listed> {
+  const found = await written(file);
+  if (!isWatched()) return found;
+  // What was seen while the file was read is there too.
+  const known = last.get(nameOf(file));
+  const now = known && known.n >= found.n ? known : found;
+  last.set(nameOf(file), now);
+  return now;
+}
+
+const writeAll = (file: string, list: Listed): Promise<void> =>
+  write(dirname(file), basename(file), `${JSON.stringify(signList(list, listName), null, 2)}\n`);
+
+/** The other projects have theirs in the same file. */
+const oneByOne = <T>(file: string, work: () => Promise<T>): Promise<T> =>
+  alone(dirname(file), work, { path: `${basename(file)}.lock` });
+
+/**
+ * Has the app remember what is agreed to, from its start, and write it again when another program has changed the file since.
+ * The plugin reads this file at each call.
+ */
+export async function keepAgreements(path: string): Promise<void> {
+  const file = await follow(resolve(path));
+  if (!file || !canSign()) return;
+  const { n } = await agreementsIn(file);
+  if (n === 0 || (await written(file)).n === n) return;
+  await oneByOne(file, async () => writeAll(file, await agreementsIn(file)));
+}
+
+const isLaunch = (value: unknown): value is Launch => {
+  const { box, command, at } = Object(value) as Partial<Launch>;
+  return typeof box === 'string' && isCommand(command) && typeof at === 'string';
+};
 
 /** Without a place to look, or when it cannot be read, there is no agreement. */
 export async function agreementOf(project: Project): Promise<Agreement> {
   const { root } = project;
   const file = await agreementsFile(project).catch(() => undefined);
-  const all = file ? await agreementsIn(file).catch((): Record<string, unknown> => ({})) : {};
-  const found = Object(Object.hasOwn(all, root) ? all[root] : {}) as Record<string, unknown>;
-  const { pack, commands, launches, reads } = found;
+  const { projects } = file ? await agreementsIn(file) : none;
+  const found = Object(Object.hasOwn(projects, root) ? projects[root] : {}) as Record<string, unknown>;
+  // Another project has taken its place in this folder since.
+  const isOther = isWatched() && found.project !== undefined && found.project !== (await nameHere(root));
+  const { pack, commands, launch, reads } = isOther ? {} : found;
   return {
     ...(typeof pack === 'string' ? { pack } : {}),
     commands: Array.isArray(commands) ? commands.filter(isCommand) : [],
-    launches: Array.isArray(launches) ? launches.filter(isCommand) : [],
+    ...(isLaunch(launch) ? { launch } : {}),
     reads: Array.isArray(reads) ? reads.filter((one) => typeof one === 'string') : [],
   };
 }
 
-/** Changes what the person agreed to for a project. Says no when there is no place to keep it. */
+/** Changes what the person agreed to for a project. Says no when there is no place to keep it, or when it is not the app. */
 export async function changeAgreement(
   project: Project,
   change: (before: Agreement) => Agreement,
 ): Promise<boolean> {
   const file = await agreementsFile(project);
-  if (!file) return false;
-  // The other projects have theirs in the same file.
-  await alone(
-    dirname(file),
-    async () => {
-      const all = { ...(await agreementsIn(file)), [project.root]: change(await agreementOf(project)) };
-      await write(dirname(file), basename(file), `${JSON.stringify(all, null, 2)}\n`);
-    },
-    { path: `${basename(file)}.lock` },
-  );
+  if (!file || (isWatched() && !canSign())) return false;
+  const { root } = project;
+  await oneByOne(file, async () => {
+    const [before, name] = [await agreementOf(project), await nameHere(root)];
+    const { n, projects } = await agreementsIn(file);
+    const its = { ...(name === undefined ? {} : { project: name }), ...change(before) };
+    const list = { n: n + 1, projects: { ...projects, [root]: its } };
+    await writeAll(file, list);
+    if (isWatched()) last.set(nameOf(file), list);
+  });
   return true;
 }
 

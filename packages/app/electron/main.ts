@@ -1,3 +1,4 @@
+import { watch } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,7 @@ import {
   costsFile,
   demoOf,
   type Keys,
+  keepAgreements,
   markOfLine,
   modelsFile,
   type PackSources,
@@ -50,7 +52,7 @@ import type { Agent, AgentName, Begun, Language, Project, Settings } from './api
 import { checkChannel, Phones } from './away.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
-import { checkCosts, readCosts } from './costs.ts';
+import { checkCosts, OwnCosts } from './costs.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { actOnDemo, checkDemoAct, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
@@ -63,6 +65,7 @@ import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { checkModels, isOther, Models } from './models.ts';
+import type { OwnFile } from './own-file.ts';
 import { OwnRules } from './own-rules.ts';
 import { origin, scheme, serve } from './page.ts';
 import { checkPlaces, checkPreviewAct, Previews } from './preview.ts';
@@ -145,18 +148,23 @@ const modelsPath = () => join(app.getPath('userData'), modelsFile);
 const agentsHere = () => offered(app.isPackaged ? '' : process.env.DUMMY_PROOF_AGENTS);
 
 /** Gives what a session starts with: the file as the person left it, whatever was written there since, and its mark. */
-function serveCosts(): () => string {
-  let costs = readCosts(costsPath());
-  answer('costs:read', () => costs);
-  answer('costs:save', (message) => {
-    const asked = checkCosts(message);
-    writeJson(costsPath(), asked);
-    costs = asked;
-  });
+function serveCosts(costs: OwnCosts): () => string {
+  answer('costs:read', () => ({ costs: costs.get(), isStrange: costs.isStrange }));
+  answer('costs:save', (message) => costs.set(checkCosts(message)));
   return () => {
-    writeJson(costsPath(), costs);
-    return markOfLine(costs.statusLine);
+    costs.putRight();
+    return markOfLine(costs.get().statusLine);
   };
+}
+
+/** What the app alone writes in its folder is written again as soon as another program has changed it. */
+function keepOwn(folder: string, files: Record<string, OwnFile<object>>): void {
+  const agreements = agreementsFile();
+  const watcher = watch(folder, { persistent: false }, (_, name) => {
+    if (name === basename(agreements)) keepAgreements(agreements).catch(console.error);
+    else if (name !== null && Object.hasOwn(files, name)) files[name]?.putRight();
+  });
+  watcher.on('error', console.error);
 }
 
 /** Tells the interface what happens in a project, and the system when the person looks elsewhere. */
@@ -189,6 +197,7 @@ function ringIn(
 function serveProjects(
   windows: Windows,
   language: () => Language,
+  costs: OwnCosts,
 ): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models; agents: Agents } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
@@ -238,11 +247,18 @@ function serveProjects(
       const done = state?.batches.flatMap(({ id, status }) => (status === 'done' ? [id] : []));
       return state && { stage: state.stage, ...placeAtWork(state), done: done ?? [] };
     },
-    () => readCosts(costsPath()),
+    () => costs.get(),
     (path) => windows.tell('all', 'project:gauged', path),
   );
-  workspaces.ownRules = new OwnRules(join(data, 'rules.json'));
+  const [rules, sites] = [new OwnRules(join(data, 'rules.json')), new Sites(join(data, 'sites.json'))];
   const phones = new Phones(join(data, 'channels.json'));
+  keepOwn(data, {
+    [costsFile]: costs,
+    'rules.json': rules,
+    'sites.json': sites,
+    'channels.json': phones,
+  });
+  workspaces.ownRules = rules;
   workspaces.phones = phones;
   workspaces.language = language;
   workspaces.draw = draw;
@@ -256,7 +272,7 @@ function serveProjects(
     return environment;
   };
   windows.main.on('closed', closeRecord);
-  const previews = new Previews(windows, new Sites(join(data, 'sites.json')), (path, seen) =>
+  const previews = new Previews(windows, sites, (path, seen) =>
     windows.tell({ where: path }, 'project:previewed', path, seen),
   );
   answer('costs:measured', () => gauges.measured());
@@ -793,11 +809,13 @@ async function open(): Promise<void> {
   const { keys, keyIs } = await keysIn(own, vault);
   useKeys(keys);
   await rememberHeads();
-  const projects = serveProjects(windows, language);
+  await keepAgreements(agreementsFile());
+  const costs = new OwnCosts(costsPath());
+  const projects = serveProjects(windows, language, costs);
   projects.workspaces.keyIs = keyIs;
   images = projects.workspaces.images;
   projects.workspaces.ring = ringIn(windows, projects.list, { language, hasNotices: serveAlerts() });
-  const lineOf = serveCosts();
+  const lineOf = serveCosts(costs);
   askBeforeLeaving(windows, serveSessions(windows, projects, { language, lineOf, keys }), language);
   // The base components have a page of their own. An installed app never goes to it.
   const screen = app.isPackaged ? '' : (process.env.DUMMY_PROOF_SCREEN ?? '');

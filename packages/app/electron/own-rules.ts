@@ -1,19 +1,11 @@
-import { readJson, writeJson } from './files.ts';
+import { OwnFile } from './own-file.ts';
 
 /** The document that the person named for the rules of all their projects: the app keeps its place, and nothing of it. */
-export class OwnRules {
-  private readonly file: string;
-
+export class OwnRules extends OwnFile<{ path?: string }> {
   constructor(file: string) {
-    this.file = file;
-  }
-
-  get(): string | undefined {
-    const { path } = Object(readJson(this.file)) as { path?: unknown };
-    return typeof path === 'string' ? path : undefined;
-  }
-
-  set(path: string): void {
-    writeJson(this.file, { path });
+    super(file, 'rules', (said, isOurs) => {
+      const { path } = Object(said) as { path?: unknown };
+      return isOurs && typeof path === 'string' ? { path } : {};
+    });
   }
 }

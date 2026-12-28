@@ -49,15 +49,22 @@ permissions you gave it. Dummy-Proof constrains the stages of a project; it is n
 The app signs what you sign, waive or answer, with a key that the system keeps for it. A line that a program writes in
 your place, an older journal put back, or the last lines cut off one, is shown to you, and the gate stays closed
 until you answer. A proof that the app signed once is another matter: put back, it is believed as long as the files that
-it is about are the ones that it names. This is there for a cheat to be seen. It does not stop a program that is after the key itself, and runs
-as you:
+it is about are the ones that it names. This is there for a cheat to be seen.
+
+What you agree to is signed the same way: the commands of a project, a deployment, the folders you open, the sites you let
+the preview load, the document of your own rules, the command of your status line, and the one that tells your phone. What
+another program writes there starts nothing, and you are asked again. A deployment that you agreed to starts once. An older
+copy of one of these files is not seen when it is put back while the app is closed, or read before the app has put its own
+back.
+
+None of this stops a program that is after the key itself, and runs as you:
 
 - **macOS** — the keychain knows a program by its signature. The app also runs its own plugin, as Node.js would: a script
   that is started that way, with a native library of its own, has the same signature and reads the key without a question. As
   long as the packages are not signed with a certificate, a library can be put in the app from its environment too.
 - **Windows** — the key is locked for the other people of the computer, and not for the other programs of yours.
 - **Linux** — it is as safe as your keyring, and a library can be put in the app from its environment. Without a keyring, the
-  key lasts as long as the app is open.
+  key lasts as long as the app is open: you agree to each command again the next time.
 - **Everywhere** — a program that you let use the accessibility tools of the system can press the buttons. One that keeps an
   older copy of a project and of the folder of the app, and puts both back while the app is closed, is not seen.
 

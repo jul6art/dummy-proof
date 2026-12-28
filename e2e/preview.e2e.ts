@@ -8,6 +8,7 @@ import { createProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { launch, type Options, photograph, quit, stateOf } from './app.ts';
+import { allowIn } from './keys.ts';
 
 // The page of the product, in the app. No test goes on the network: the sites of other machines are this one, under a name
 // that nobody has.
@@ -71,7 +72,7 @@ async function open({
   const path = known[0]?.path ?? '';
   await mkdir(data(), { recursive: true });
   await writeFile(join(data(), 'projects.json'), JSON.stringify(known));
-  if (allowed.length > 0) await writeFile(join(data(), 'sites.json'), JSON.stringify({ [path]: allowed }));
+  if (allowed.length > 0) await allowIn(data(), path, allowed);
   const app = await launch(data(), {
     ...options,
     // Every name of another machine is this one.
@@ -214,7 +215,7 @@ test('another machine is reached once the person says yes, and only in this proj
   await window.getByRole('button', { name: 'Allow cdn.example' }).click();
   await expect.poll(() => inPages(app, 'document.title')).toEqual(['Product+a', 'Product+a']);
   await expect(window.getByRole('button', { name: /^Allow / })).toHaveCount(0);
-  expect(JSON.parse(await readFile(join(data(), 'sites.json'), 'utf8'))).toEqual({
+  expect(JSON.parse(await readFile(join(data(), 'sites.json'), 'utf8')).projects).toEqual({
     [path]: ['shop.example', 'cdn.example'],
   });
   await quit(app);
@@ -276,7 +277,7 @@ for (const [theme, language] of [
     await expect(asks).toContainText('shop.example');
     await expect(line).toBeFocused();
     await expect(line).toContainText(said('Allowed sites: 1', 'Sites accordés : 1'));
-    const kept = async () => JSON.parse(await readFile(join(data(), 'sites.json'), 'utf8'));
+    const kept = async () => JSON.parse(await readFile(join(data(), 'sites.json'), 'utf8')).projects;
     expect(await kept()).toEqual({ [path]: ['cdn.example'] });
     expect(await cookies()).toEqual(['ours']);
     await window.getByRole('button', { name: said('Not now', 'Pas maintenant') }).click();

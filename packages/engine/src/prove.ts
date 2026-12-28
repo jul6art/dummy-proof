@@ -7,19 +7,16 @@ import { type Box, boxOf, format, type Place, readChecklist } from './checklist.
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign, type Suites } from './evidence.ts';
 import type { Expected } from './expected.ts';
-import { alone, endOf, inside, isLocked, read, write } from './files.ts';
+import { alone, endOf, inside, read, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, unsigned } from './gate.ts';
-import { checkOrder, takeLaunch } from './launch.ts';
+import { askedIn, checkOrder, takeLaunch } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
+import { lock, raw, running } from './running.ts';
 import { canSign, isOfApp, signedHere } from './signed.ts';
 import { acceptTests } from './stages.ts';
 import { checkName, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
 import { wordsOf } from './words.ts';
-
-const raw = '.dummy-proof/proofs/raw';
-const lock = `${raw}/lock`;
-const running = `${raw}/running.json`;
 
 const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
 
@@ -123,6 +120,15 @@ export async function prove(
     checklist,
   } = await boxAtWork(project, place, id);
   const isOnce = expected.type === 'command' && expected.once === true;
+  /** Asked again before it starts: stopped on its way, it waits for another word of the person. */
+  const mayLaunch = async (command: string[]): Promise<boolean> => {
+    const last = (await gateOf(project, place)).boxes.find((one) => one.id === id)?.last;
+    if (!(await takeLaunch(project, askedIn(id, command, last)))) return false;
+    const at = new Date().toISOString();
+    const reason = 'not-agreed' as const;
+    await record(project, { place, box: id, expected, at, passed: false, reason, command }, false);
+    return true;
+  };
   const work = async (): Promise<Proof> => {
     const at = new Date().toISOString();
     const evidence: Evidence = await evidenceOf(root, expected, {
@@ -138,7 +144,7 @@ export async function prove(
         const box = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
         return box?.status === 'ticked' ? box.last?.at : undefined;
       },
-      isAgreed: (command) => (isOnce ? takeLaunch : isAgreed)(project, command),
+      isAgreed: (command) => (isOnce ? mayLaunch(command) : isAgreed(project, command)),
       isSigned: async (print) =>
         (await wordsOf(root, place, checklist)).some(
           ({ act, box, files }) => act === 'sign' && box === id && files === print,
@@ -171,19 +177,6 @@ export async function prove(
     return work();
   };
   return alone(root, run, { path: lock, wait: Number.POSITIVE_INFINITY });
-}
-
-/** The proof that runs now, whichever program takes it. */
-export async function runningOf({
-  root,
-}: Project): Promise<{ place: Place; box: string; at: string } | undefined> {
-  if (!(await isLocked(root, lock))) return undefined;
-  try {
-    const { place, box, at } = JSON.parse((await read(root, running)) ?? '');
-    return typeof box === 'string' && typeof at === 'string' ? { place, box, at } : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 const signatureOf = ({ id, expects }: Box): string[] | undefined => {

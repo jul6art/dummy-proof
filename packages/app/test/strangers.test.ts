@@ -23,6 +23,7 @@ import {
   type Project,
   prove,
   readState,
+  signList,
   strangersOf,
   useKeys,
 } from '@dummy-proof/engine';
@@ -74,7 +75,8 @@ beforeEach(async () => {
   mkdirSync(join(root, 'docs'), { recursive: true });
   writeFileSync(join(root, 'docs/history.md'), 'A clinic');
   const agreements = join(work, 'agreements.json');
-  writeFileSync(agreements, JSON.stringify({ [root]: { commands: [command] } }));
+  const list = { n: 1, projects: { [root]: { commands: [command] } } };
+  writeFileSync(agreements, JSON.stringify(signList(list, 'agreements')));
   project = { ...project, agreements };
   changed = vi.fn<(path: string) => void>();
   workspaces = new Workspaces(agreements, { core, packs: join(work, 'packs') }, changed);

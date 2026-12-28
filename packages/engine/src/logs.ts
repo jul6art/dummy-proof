@@ -4,7 +4,7 @@ import { type Place, placeName, readChecklist } from './checklist.ts';
 import { alone, appendText, endOf, inside, read, readLines, write } from './files.ts';
 import { type BoxSeen, lastRunOf, proofIn } from './gate.ts';
 import type { Project } from './project.ts';
-import { runningOf } from './prove.ts';
+import { runningOf } from './running.ts';
 import { type Named, readNamed, stepOf, threadIn, unlocked } from './thread.ts';
 import { lastSession } from './turn.ts';
 

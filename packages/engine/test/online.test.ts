@@ -131,7 +131,7 @@ describe('a step of the go-live', () => {
 
     expect(await proven()).toMatchObject({ passed: false, reason: 'not-agreed', command });
     expect(await pendingOf(known)).toEqual([{ agreement: { place: stage, box: 'one', command } }]);
-    expect(await waits()).toMatchObject({ commands: [], launch: command });
+    expect(await waits()).toMatchObject({ commands: [], launch: { box: 'one', command } });
     const asked = (await waits())?.print ?? '';
     expect(await accept()).toBe(true);
     expect(await waits()).toBeUndefined();
@@ -171,7 +171,11 @@ describe('a step of the go-live', () => {
       useKeys({ key: ours.key });
       expect(await prove(known, stage, 'one')).toMatchObject({ passed: true });
       expect((await prove(known, stage, 'two')).reason).toBe('not-agreed');
-      await agree(known, sources, (await waitingIn(known, sources))?.print ?? '');
+      const { print = '' } = (await waitingIn(known, sources)) ?? {};
+      expect(await agree(known, sources, print)).toBe(false);
+      useKeys(ours);
+      expect(await agree(known, sources, print)).toBe(true);
+      useKeys({ key: ours.key });
       expect(await prove(known, stage, 'two')).toMatchObject({ passed: true });
       useKeys(ours);
       expect((await gateOf(known, stage)).open).toBe(true);

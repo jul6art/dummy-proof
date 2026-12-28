@@ -15,6 +15,7 @@ import {
   prove,
   readState,
   rulingsOf,
+  signList,
   strangersOf,
   toSign,
   useKeys,
@@ -41,7 +42,7 @@ import {
 } from './helpers/developed.ts';
 import { installation } from './helpers/keys.ts';
 import { box, file, put, start, text } from './helpers/project.ts';
-import { git, node, repository, tests } from './helpers/repository.ts';
+import { agreeAgain, git, node, repository, tests } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
 const ready = { type: 'file', path: 'ready.md' } as const;
@@ -465,6 +466,7 @@ describe('a project that was begun before the app signed anything', () => {
     const found = await strangersOf(project);
     await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
     expect(await strangersOf(project)).toBeUndefined();
+    await agreeAgain(project);
     return project;
   }
   const reference = 'proofs/raw/reference.json';
@@ -511,6 +513,7 @@ describe('a project that was begun before the app signed anything', () => {
     await runBatches(project, ['slots'], inBatch);
     useKeys(ours);
     await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+    await agreeAgain(project);
     expect((await proveAsAgent(project, { batch: 'slots' }, 'red')).passed).toBe(true);
     await write(project, 'src/slots.js', 'slots\n');
     await finishSlots(project);
@@ -588,6 +591,7 @@ describe('a project that was begun before the app signed anything', () => {
     await noteStrays(project);
     useKeys(ours);
     await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+    await agreeAgain(project);
     await runBatches(project, ['booking'], inBatch);
     const place = { batch: 'booking' };
     const strays = async () => (await gateOf(project, place)).strays;
@@ -781,7 +785,8 @@ describe('the proofs of a gate', () => {
     await writeFile(join(project.root, 'check.mjs'), 'console.log(0);\n');
     const agreed = { ...project, agreements: join((await start()).root, 'agreements.json') };
     const command = [node, 'check.mjs'];
-    await writeFile(agreed.agreements, JSON.stringify({ [project.root]: { commands: [command] } }));
+    const projects = { [project.root]: { commands: [command] } };
+    await writeFile(agreed.agreements, JSON.stringify(signList({ n: 1, projects }, 'agreements')));
     const boxes = [box('check', { type: 'command', command, prints: '1' })];
     await runBatches(agreed, ['base'], boxes);
     const batch = { batch: 'base' };

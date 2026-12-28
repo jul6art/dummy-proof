@@ -161,6 +161,9 @@ function roomOf(frame: HTMLElement): Room {
         <div class="preview-say" role="status">
           <p>{{ 'preview.asks' | t: { site: seen().sites[0] ?? '' } }}</p>
           <p class="hint">{{ 'preview.asks.hint' | t }}</p>
+          @if (seen().isStrange) {
+            <p class="hint">{{ 'preview.strange' | t }}</p>
+          }
           <p class="preview-acts">
             <button dpButton="primary" (click)="allow(seen().sites[0] ?? '')">{{ 'preview.allow' | t }}</button>
             <button dpButton (click)="act('leave')">{{ 'preview.leave' | t }}</button>
@@ -188,6 +191,9 @@ function roomOf(frame: HTMLElement): Room {
         @if (seen().sites.length) {
           <div class="preview-sites" role="status">
             <p>{{ 'preview.sites' | t }}</p>
+            @if (seen().isStrange) {
+              <p class="hint">{{ 'preview.strange' | t }}</p>
+            }
             @for (site of seen().sites; track site) {
               <button dpButton (click)="allow(site)">{{ 'preview.allow.site' | t: { site } }}</button>
             }

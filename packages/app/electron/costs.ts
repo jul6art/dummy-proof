@@ -1,17 +1,26 @@
 import { costsIn, depths, proposalsToAsk } from '@dummy-proof/engine';
 import type { CostSettings } from './api.ts';
 import { readJson } from './files.ts';
+import { OwnFile } from './own-file.ts';
 
 /** More than any command, and less than a script. */
 const longest = 2_000;
 const isLine = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= longest && !value.includes('\0');
 
-/** Reads what it can of the file: a damaged one keeps nothing from starting. */
-export function readCosts(file: string): CostSettings {
-  const saved = readJson(file);
-  const { statusLine } = Object(saved) as Record<string, unknown>;
-  return { ...costsIn(saved), statusLine: isLine(statusLine) ? statusLine : '' };
+/**
+ * What the person lets the agent use. It is read as it can be: a damaged file keeps nothing from starting. Their status line
+ * is a command, and runs when the app wrote it only. The rest starts nothing, whoever wrote it.
+ */
+export class OwnCosts extends OwnFile<CostSettings> {
+  constructor(file: string) {
+    super(file, 'costs', (said, isOurs) => {
+      const { statusLine } = Object(said) as Record<string, unknown>;
+      return { ...costsIn(said), statusLine: isOurs && isLine(statusLine) ? statusLine : '' };
+    });
+    // Without a command in it, the person has nothing to say again.
+    if (!Object(readJson(file)).statusLine) this.isStrange = false;
+  }
 }
 
 /** Accepts exactly that: the interface is not a trusted source. */

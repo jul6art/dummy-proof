@@ -61,6 +61,19 @@ export function isSignedBy(line: object, key: unknown): boolean {
   return isGood;
 }
 
+/** The key that this program looks for, whether it can sign with it or not. */
+export const keyInUse = (): string | undefined => own?.key;
+
+/** Signs what the app keeps of its own, out of any project, under a name. By hand, it is as it was. */
+export const signList = <T extends object>(list: T, name: string): T => signed(list, name) as T;
+
+/** Whether the app wrote what is kept under this name. Always by hand, when nobody looks after it. */
+export function isListOfApp(list: unknown, name: string): boolean {
+  if (!own) return true;
+  const said = Object(list) as Line;
+  return said.project === name && isSignedBy(said, own.key);
+}
+
 /** The mark of a line, for the person to take it on as it is. */
 export const printOfLine = (line: object): string =>
   createHash('sha256').update(JSON.stringify(line)).digest('hex').slice(0, 32);
@@ -86,10 +99,9 @@ export const rankOf = ({ n }: Line): number => (typeof n === 'number' ? n : 0);
 /** What the app knows of its projects, with what is written: that can only be behind, or of one that it has not met yet. */
 async function allHeads(): Promise<Head[]> {
   if (!own?.heads) return [];
-  const { heads: file, key } = own;
+  const { heads: file } = own;
   const found = await readHeads(file);
-  const isOurList = found?.project === listName && isSignedBy(found, key);
-  const all = together(heads, isOurList ? found.heads : []);
+  const all = together(heads, found && isListOfApp(found, listName) ? found.heads : []);
   // The app remembers it, in case an older one is put back.
   if (canSign()) heads = all;
   return all;
@@ -217,6 +229,8 @@ export async function linesOf(root: string, file: string): Promise<{ lines: Line
   return { lines, known: await knownIn(root, words, all) };
 }
 const knownOf = async (root: string): Promise<Known> => (await linesOf(root, personFile)).known;
+/** The name that the app gave to the project of a folder, once it has signed something there. */
+export const nameHere = async (root: string): Promise<string | undefined> => (await knownOf(root)).project;
 
 /** Whether the app has signed this project, and does not know how far it went: its folder comes from elsewhere. */
 export async function isHeadless(root: string): Promise<boolean> {

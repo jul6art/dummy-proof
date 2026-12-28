@@ -789,7 +789,7 @@ export class Workspaces {
     const found = project && (await waitingIn(project, this.packs));
     if (!found) return undefined;
     const { pack, commands, launch, print } = found;
-    if (!pack) return { commands, print, ...(launch ? { launch } : {}) };
+    if (!pack) return { commands, print, ...(launch ? { launch: launch.command } : {}) };
     const { name, version, description } = pack;
     return { pack: { name, version, description }, commands, print };
   }
@@ -909,7 +909,7 @@ export class Workspaces {
       sample,
       ...(since ? { since } : {}),
       ...(chosen && isThere ? { channel: chosen.id } : {}),
-      ...(chosen && !isThere ? { isGone: true } : {}),
+      ...((chosen && !isThere) || this.phones?.isLost(path) ? { isGone: true } : {}),
       ...(this.unsent.has(path) ? { hasFailed: true } : {}),
     };
   }
@@ -1346,13 +1346,13 @@ export class Workspaces {
 
   /** The document of the rules of all their projects, when it is still there. */
   private async ownRulesNow(): Promise<string | undefined> {
-    const named = this.ownRules?.get();
+    const named = this.ownRules?.get().path;
     return named === undefined ? undefined : checkRulesFile(named).catch(() => undefined);
   }
 
   /** Kept by the name that they chose: a link in the folder of an agent can lead somewhere else tomorrow. */
   async nameRules(chosen: string): Promise<Outcome> {
-    return outcomeOf(checkRulesFile(chosen).then(() => this.ownRules?.set(chosen)));
+    return outcomeOf(checkRulesFile(chosen).then(() => this.ownRules?.set({ path: chosen })));
   }
 
   async keeping(path: string): Promise<Keeping | undefined> {
@@ -1364,7 +1364,11 @@ export class Workspaces {
       throw error;
     };
     const read = await ruleToRead(project, own).catch(isMissing);
-    const where = { project: projectRules, ...(own ? { own: await rulesFileName(own) } : {}) };
+    const where = {
+      project: projectRules,
+      ...(own ? { own: await rulesFileName(own) } : {}),
+      ...(this.ownRules?.isStrange ? { isStrange: true as const } : {}),
+    };
     if (read === 'lost') return { ...where, isLost: true };
     if (!read) return where;
     const { remark, rule, box, file, before, after, line, print } = read;

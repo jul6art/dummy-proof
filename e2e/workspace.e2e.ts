@@ -16,6 +16,7 @@ import {
 import { waive } from '@dummy-proof/engine/person';
 import { expect, type Page, test } from '@playwright/test';
 import { launch, type Options, photograph, quit } from './app.ts';
+import { agreeIn } from './keys.ts';
 
 const data = () => test.info().outputPath('data');
 const name = 'Clinic bookings';
@@ -56,7 +57,7 @@ async function project(checklist: BoxTemplate[], folder: string = name): Promise
   const commands = checklist.flatMap(({ expects }) =>
     'command' in expects && expects.command ? [expects.command] : [],
   );
-  await writeFile(agreements, JSON.stringify({ [root]: { commands } }));
+  await agreeIn(data(), root, commands);
   return { ...(await createProject(root, { documents: 'repository', checklist })), agreements };
 }
 

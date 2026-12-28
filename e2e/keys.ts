@@ -1,12 +1,12 @@
 // The keys of the installation that the tests start: known here, for a project that a test makes to be of the same person.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openProject, strangersOf, useKeys } from '@dummy-proof/engine';
+import { openProject, signList, strangersOf, useKeys } from '@dummy-proof/engine';
 import { answerStrangers } from '@dummy-proof/engine/person';
 import { _electron as electron } from '@playwright/test';
 
@@ -68,4 +68,18 @@ export async function settleIn(userData: string): Promise<void> {
   const list = await readFile(join(userData, 'projects.json'), 'utf8').catch(() => '[]');
   for (const one of JSON.parse(list) as (string | { path: string })[])
     await takeOn(typeof one === 'string' ? one : one.path);
+}
+
+/** What the person agreed to have run in a project, as the app keeps it. */
+export async function agreeIn(userData: string, root: string, commands: string[][]): Promise<void> {
+  const file = join(userData, 'agreements.json');
+  const { n = 0, projects = {} } = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
+  const all = { ...projects, [await realpath(root)]: { commands } };
+  await writeFile(file, JSON.stringify(signList({ n: n + 1, projects: all }, 'agreements')));
+}
+
+/** The sites that they said yes to for a project, as the app keeps them. */
+export async function allowIn(userData: string, path: string, sites: string[]): Promise<void> {
+  const list = signList({ projects: { [path]: sites } }, 'sites');
+  await writeFile(join(userData, 'sites.json'), JSON.stringify(list));
 }

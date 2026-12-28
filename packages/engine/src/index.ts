@@ -4,6 +4,7 @@ import manifest from '../package.json' with { type: 'json' };
 export const engineVersion: string = manifest.version;
 
 export { type Adoption, adoptionOf, codeIn, licenseThere } from './adoption.ts';
+export { keepAgreements } from './agreements.ts';
 export {
   type Amendment,
   amendmentsOf,
@@ -145,7 +146,7 @@ export {
 export { addressOf, askPreview, previewSince } from './previews.ts';
 export { connectionsOf, type Progress, readProgress, unheldSince } from './progress.ts';
 export { createProject, type Documents, isCopy, openProject, type Project, pathInside } from './project.ts';
-export { filesToSign, outputOf, printedFor, prove, runningOf, type ToRead, toSign } from './prove.ts';
+export { filesToSign, outputOf, printedFor, prove, type ToRead, toSign } from './prove.ts';
 export {
   type Answer,
   ask,
@@ -192,6 +193,7 @@ export {
   writableNow,
 } from './rules.ts';
 export { isToWrite, type Ruling, rulingsOf } from './rulings.ts';
+export { runningOf } from './running.ts';
 export {
   type Device,
   type Fault,
@@ -209,7 +211,15 @@ export type { Moved } from './seals.ts';
 export { isNeverThere, type SecretRule, secretsIn } from './secrets.ts';
 export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
 export { type Signal, signals, signalsIn, signalsSince } from './signals.ts';
-export { canSign as isSigning, isSignedBy, type Keys, rememberHeads, useKeys } from './signed.ts';
+export {
+  canSign as isSigning,
+  isListOfApp,
+  isSignedBy,
+  type Keys,
+  rememberHeads,
+  signList,
+  useKeys,
+} from './signed.ts';
 export {
   advance,
   type BatchPlan,

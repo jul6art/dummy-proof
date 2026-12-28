@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { adoptionOf } from './adoption.ts';
-import { agreementOf, commandsToAgree } from './agreements.ts';
+import { agreementOf, commandsToAgree, type Launch } from './agreements.ts';
 import type { Badges } from './badges.ts';
 import { type Channels, isChannel } from './channels.ts';
 import { adoptedBoxes, type BoxTemplate, instantiate } from './checklist.ts';
@@ -596,7 +596,7 @@ export interface Waiting {
   pack?: Pack;
   commands: string[][];
   /** A deployment that is about to start, once the person agrees to it, this time. It waits for the rest. */
-  launch?: string[];
+  launch?: Launch;
   /** The mark of all this: the person agrees to what they were shown, and nothing else. */
   print: string;
 }
@@ -610,10 +610,10 @@ export async function waitingIn(project: Project, sources: PackSources): Promise
   }
   if (!pack && commands.length === 0) {
     const { boxes } = await gateOf(project, placeAtWork(await readState(project)));
-    const launch = launchIn(boxes, await agreementOf(project));
+    const launch = await launchIn(project, boxes, await agreementOf(project));
     if (!launch) return undefined;
     const print = printOf(new Map([[launch.at, JSON.stringify(launch)]]));
-    return { commands, launch: launch.command, print };
+    return { commands, launch, print };
   }
   return {
     ...(pack ? { pack } : {}),

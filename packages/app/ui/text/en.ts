@@ -163,6 +163,8 @@ export const en = {
     'In your sessions here, Dummy-Proof reads its gauges from it, and shows the model and the context. You had one of your own? Give its command: it is run as it is, and shown in its place, from the next session on.',
   'costs.line.command': 'Your command',
   'costs.line.keep': 'Use it',
+  'costs.line.strange':
+    'A command was kept here, and it does not run: the app cannot tell that it wrote it. Another program may have, or a version of before. Give yours again.',
   'gauges.title': 'Gauges',
   'gauges.plan': 'Plan',
   'gauges.used': '{part} used',
@@ -1231,6 +1233,8 @@ export const en = {
   'remember.written': 'The rule is written in {file}, at line {line}.',
   'remember.lost':
     'A rule for all your projects waits for you, and the document of your own rules is not there any more. Choose it again.',
+  'remember.strange':
+    'A document was kept for all your projects, and the app cannot tell that it wrote its name: another program may have, or a version of before. Choose yours again.',
   'remember.changed':
     'Nothing was written: the file or the rule has changed since you read it. Here is what it is now.',
   'tabs.demo': 'Addresses',
@@ -1262,6 +1266,8 @@ export const en = {
   'preview.asks': 'This page is on another machine: {site}. Load it?',
   'preview.asks.hint': 'Nothing has left this computer yet. Your answer is kept for this project.',
   'preview.allow': 'Load it',
+  'preview.strange':
+    'You are asked again: the app cannot tell that it wrote the list of the sites that you allowed. Another program may have, or a version of before.',
   'preview.leave': 'Not now',
   'preview.refused': 'This site does not let another product show its pages.',
   'preview.failed': 'Nothing answers at this address. Is the product started?',

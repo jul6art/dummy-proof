@@ -166,6 +166,8 @@ export const fr: Catalogue = {
     'Dans vos sessions ici, Dummy-Proof y lit ses jauges, et affiche le modèle et le contexte. Vous en aviez une à vous ? Donnez sa commande : elle est lancée telle quelle, et affichée à la place, dès la prochaine session.',
   'costs.line.command': 'Votre commande',
   'costs.line.keep': "L'utiliser",
+  'costs.line.strange':
+    'Une commande était gardée ici, et ne se lance pas : l’application ne reconnaît pas ce qu’elle a écrit. Un autre programme a pu l’écrire, ou une version d’avant. Donnez à nouveau la vôtre.',
   'gauges.title': 'Jauges',
   'gauges.plan': 'Forfait',
   'gauges.used': '{part} utilisés',
@@ -1250,6 +1252,8 @@ export const fr: Catalogue = {
   'remember.written': 'La règle est écrite dans {file}, à la ligne {line}.',
   'remember.lost':
     'Une règle pour tous vos projets vous attend, et le document de vos propres règles n’est plus là. Choisissez-le à nouveau.',
+  'remember.strange':
+    'Un document était gardé pour tous vos projets, et l’application ne reconnaît pas ce qu’elle a écrit : un autre programme a pu l’écrire, ou une version d’avant. Choisissez à nouveau le vôtre.',
   'remember.changed':
     'Rien n’a été écrit : le fichier ou la règle a changé depuis votre lecture. Voici où ils en sont.',
   'tabs.demo': 'Adresses',
@@ -1281,6 +1285,8 @@ export const fr: Catalogue = {
   'preview.asks': 'Cette page est sur une autre machine : {site}. La charger ?',
   'preview.asks.hint': 'Rien n’a encore quitté cet ordinateur. Votre réponse est retenue pour ce projet.',
   'preview.allow': 'La charger',
+  'preview.strange':
+    'La question vous est reposée : l’application ne reconnaît pas la liste des sites que vous aviez accordés. Un autre programme a pu l’écrire, ou une version d’avant.',
   'preview.leave': 'Pas maintenant',
   'preview.refused': 'Ce site ne laisse pas un autre produit afficher ses pages.',
   'preview.failed': 'Rien ne répond à cette adresse. Le produit est-il démarré ?',

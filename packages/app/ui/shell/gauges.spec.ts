@@ -177,8 +177,16 @@ describe('the page of the gauges', () => {
 });
 
 describe('what the person lets the agents use', () => {
-  async function show(saveCosts = vi.fn().mockResolvedValue(undefined), measured: Measured = { depths: {} }) {
-    set({ readCosts: async () => usual, saveCosts, measuredCosts: async () => measured });
+  async function show(
+    saveCosts = vi.fn().mockResolvedValue(undefined),
+    measured: Measured = { depths: {} },
+    isStrange = false,
+  ) {
+    set({
+      readCosts: async () => ({ costs: usual, isStrange }),
+      saveCosts,
+      measuredCosts: async () => measured,
+    });
     const fixture = TestBed.createComponent(CostsSettings);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
@@ -257,6 +265,19 @@ describe('what the person lets the agents use', () => {
     await settle();
     expect(line.value).toBe('my-line --short');
     expect(button?.disabled).toBe(true);
+  });
+
+  it('says that a command was there and does not run, until they give theirs again', async () => {
+    const { page, input, settle } = await show(undefined, undefined, true);
+    const why = 'the app cannot tell that it wrote it';
+    expect(page.querySelector('[role=status]')?.textContent).toContain(why);
+    const line = input('input[type=text]');
+    line.value = 'my-line';
+    line.dispatchEvent(new Event('input'));
+    await settle();
+    page.querySelector('button')?.click();
+    await settle();
+    expect(page.textContent).not.toContain(why);
   });
 
   it('says that a choice was not saved, and shows the one before', async () => {

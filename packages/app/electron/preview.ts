@@ -80,7 +80,7 @@ class Preview {
     this.path = path;
     this.sites = sites;
     this.tell = tell;
-    const allowed = [...sites.of(path)];
+    const allowed = [...(sites.of(path) ?? [])];
     this.seen = { address: '', status: 'empty', sites: [], allowed, canGoBack: false, wanted: '' };
   }
 
@@ -189,7 +189,7 @@ class Preview {
       (one) => !needed.has(one) && !this.sites.isAllowed(this.path, hostOf(one)),
     );
     const names = [...new Set([site, ...left.map(hostOf)])];
-    const stay = [...this.sites.of(this.path), ...[...needed].map(hostOf)];
+    const stay = [...(this.sites.of(this.path) ?? []), ...[...needed].map(hostOf)];
     for (const { name, domain = '', path = '/', secure } of await own.cookies.get({})) {
       if (!goesWith(domain, names, stay)) continue;
       await own.cookies.remove(`${secure ? 'https' : 'http'}://${domain.replace(/^\./, '')}${path}`, name);
@@ -252,8 +252,9 @@ class Preview {
   }
 
   private change(some: Partial<PreviewSeen>): void {
-    const allowed = [...this.sites.of(this.path)];
-    this.seen = { ...this.seen, allowed, canGoBack: this.canGoBack(), ...some };
+    const allowed = [...(this.sites.of(this.path) ?? [])];
+    const isStrange = this.sites.isLost(this.path);
+    this.seen = { ...this.seen, allowed, isStrange, canGoBack: this.canGoBack(), ...some };
     this.lay();
     this.tell(this.seen);
   }
@@ -468,7 +469,7 @@ class Preview {
   /** From a page of this computer, the only ways are the ones to it, and to the sites that the person said yes to. */
   private async openWays(): Promise<void> {
     const known = await Promise.all([...this.here].map(async ([name, is]) => ((await is) ? [name] : [])));
-    const names = [...known.flat(), ...this.sites.of(this.path)].toSorted();
+    const names = [...known.flat(), ...(this.sites.of(this.path) ?? [])].toSorted();
     const ways = this.isInside ? names.join(';') : 'all';
     if (ways !== this.ways) {
       this.ways = ways;

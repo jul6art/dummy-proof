@@ -45,6 +45,9 @@ type MeanKey = `costs.measured.${'proposals' | 'batch' | 'drafters' | 'alone'}`;
         <p class="hint">{{ 'costs.estimated' | t: { date: day } }}@if (isMeasured()) { {{ 'costs.measured' | t }}}</p>
         <h2 class="overline settings-rule">{{ 'costs.line' | t }}</h2>
         <p class="hint">{{ 'costs.line.hint' | t }}</p>
+        @if (isStrange()) {
+          <p class="failed" role="status">{{ 'costs.line.strange' | t }}</p>
+        }
         <div class="settings-line settings-command">
           <dp-field [label]="'costs.line.command' | t" [value]="typed() ?? said.statusLine" (valueChange)="typed.set($event)" />
           <button dpButton [disabled]="(typed() ?? said.statusLine) === said.statusLine" (click)="keepLine()">
@@ -61,6 +64,8 @@ export class CostsSettings {
   private readonly translator = inject(Translator);
   protected readonly costs = signal<CostSettings | undefined>(undefined);
   protected readonly hasFailed = signal(false);
+  /** A status line was kept, and the app does not know it for one of theirs. */
+  protected readonly isStrange = signal(false);
   /** A command that is half typed is not one to run. */
   protected readonly typed = signal<string | undefined>(undefined);
   protected readonly proposals = computed((): Choice[] => {
@@ -130,7 +135,10 @@ export class CostsSettings {
 
   constructor() {
     this.bridge.measuredCosts().then((measured) => this.measured.set(measured), console.error);
-    this.bridge.readCosts().then((costs) => this.costs.set(costs), console.error);
+    this.bridge.readCosts().then(({ costs, isStrange }) => {
+      this.costs.set(costs);
+      this.isStrange.set(isStrange);
+    }, console.error);
   }
 
   protected get day(): string {
@@ -143,7 +151,9 @@ export class CostsSettings {
 
   protected async keepLine(): Promise<void> {
     await this.change({ statusLine: (this.typed() ?? '').trim() });
-    if (!this.hasFailed()) this.typed.set(undefined);
+    if (this.hasFailed()) return;
+    this.typed.set(undefined);
+    this.isStrange.set(false);
   }
 
   protected async change(part: Partial<CostSettings>): Promise<void> {

@@ -202,4 +202,19 @@ describe('the rule that the agent made of it', () => {
     await press('Choose the document of my rules');
     expect(page.textContent).toContain('~/rules.md, line 7');
   });
+
+  it('says that the one it kept may be of another program', async () => {
+    const strange = { project: 'CLAUDE.md', isStrange: true } as const;
+    const { change, words, press } = await show(strange, { chooseRules: async () => 'kept' as const });
+    expect(words()).toContain('the app cannot tell that it wrote its name');
+    change({ project: 'CLAUDE.md', own: '~/rules.md' });
+    await press('Choose the document of my rules');
+    expect(words()).not.toContain('cannot tell');
+  });
+
+  it('says so of the one that a rule waits for', async () => {
+    const { words } = await show({ project: 'CLAUDE.md', isStrange: true, isLost: true });
+    expect(words()).toContain('the app cannot tell that it wrote its name');
+    expect(words()).not.toContain('is not there any more');
+  });
 });

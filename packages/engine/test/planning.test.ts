@@ -184,8 +184,8 @@ describe('the stack', () => {
     });
     expect(await prove(project, stage, 'stack-fields')).toMatchObject({ passed: true });
     // They have read these commands and chosen them.
-    const kept = JSON.parse(await readFile(project.agreements ?? '', 'utf8'));
-    expect(kept[project.root].commands).toEqual([
+    const { projects } = JSON.parse(await readFile(project.agreements ?? '', 'utf8'));
+    expect(projects[project.root].commands).toEqual([
       ['npm', 'test', '--', '--outputFile', 'var/my report.xml'],
       ['docker', 'compose', 'up', '--wait'],
     ]);

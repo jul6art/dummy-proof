@@ -327,10 +327,8 @@ export async function agree(project: Project, sources: PackSources, print: strin
   if (waiting?.print !== print) return false;
   const { launch } = waiting;
   if (launch)
-    return changeAgreement(project, ({ launches, ...rest }) => ({
-      ...rest,
-      launches: [...launches, launch],
-    }));
+    // There is one at a time: the one before has started, or is not asked for any more.
+    return changeAgreement(project, (before) => ({ ...before, launch }));
   return changeAgreement(project, ({ pack, commands, ...rest }) => {
     const others = commands.filter((one) => !waiting.commands.some((other) => isDeepStrictEqual(one, other)));
     const taken = waiting.pack?.print ?? pack;

@@ -302,7 +302,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     return Object.keys(files).length > 0 ? [{ ...one, waiver: { ...waiver, files } }] : [];
   });
   const agreement = await agreementOf(project);
-  const launch = launchIn(boxes, agreement);
+  const launch = await launchIn(project, boxes, agreement);
   const sheet = await readSheet(root);
   const toAgree = empty.flatMap(({ id: box, expects }): Pending[] => {
     const command = commandFor(expects, sheet);

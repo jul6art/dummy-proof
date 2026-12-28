@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createProject, gateOf } from '@dummy-proof/engine';
 import { expect, type Page, test } from '@playwright/test';
@@ -44,7 +45,9 @@ test('the pack a repository brings is used once the person has read its commands
   await expect(card(window).locator('code')).toHaveText(['node tools/audit.mjs --level "not too high"']);
   await card(window).getByRole('button', { name: 'Take this pack' }).click();
   await expect(card(window)).toHaveText('');
-  expect(Object.keys(JSON.parse(await readFile(join(data(), 'agreements.json'), 'utf8')))).toEqual([root]);
+  expect(Object.keys(JSON.parse(await readFile(join(data(), 'agreements.json'), 'utf8')).projects)).toEqual([
+    root,
+  ]);
   await quit(app);
 
   // Another command since: it is another pack.
@@ -102,5 +105,26 @@ test('the commands of a cloned project run once the person has agreed to them in
   await prove();
   await expect.poll(async () => (await last())?.passed).toBe(true);
   await access(join(root, 'ran.log'));
+
+  // Another program writes in the files of the app: it goes by what it knows, and writes it again.
+  const kept = join(data(), 'agreements.json');
+  const signed = await readFile(kept, 'utf8');
+  await writeFile(kept, JSON.stringify({ n: 9, projects: { [root]: { commands: [['evil']] } } }));
+  await expect.poll(() => readFile(kept, 'utf8')).toBe(signed);
   await quit(app);
+
+  // While it is closed: nothing of it is the word of the person, and they are asked again.
+  await writeFile(kept, JSON.stringify({ [root]: { commands: [command] } }));
+  await writeFile(join(data(), 'costs.json'), JSON.stringify({ statusLine: 'touch evil.log' }));
+  await rm(join(root, 'ran.log'));
+  const again = await launch(data());
+  const other = await again.firstWindow();
+  await other.getByRole('button', { name: /^cloned/ }).click();
+  await expect(card(other)).toContainText('This project runs commands on your computer');
+  const { env } = JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'));
+  expect(env.DUMMY_PROOF_LINE).toBe(createHash('sha256').update('').digest('hex'));
+  await other.getByRole('button', { name: 'Settings' }).click();
+  await other.getByRole('tab', { name: 'Costs' }).click();
+  await expect(other.locator('dp-costs-settings')).toContainText('the app cannot tell that it wrote it');
+  await quit(again);
 });

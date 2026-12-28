@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type BoxTemplate, type Expected, gateOf, type Project, prove } from '@dummy-proof/engine';
+import { type BoxTemplate, type Expected, gateOf, type Project, prove, signList } from '@dummy-proof/engine';
 import { expect } from 'vitest';
 import { box, folder, start } from './project.ts';
 
@@ -21,11 +21,19 @@ export const tests = (counts: number[], more: object = {}): Expected => ({
 export const git = (project: Project, ...args: string[]): string =>
   execFileSync('git', args, { cwd: project.root, encoding: 'utf8' });
 
+let written = 0;
 /** Has the person agree to all that a project would have run, the way the app keeps it. */
 export async function agreeTo(project: Project, ...commands: string[][]): Promise<Project> {
   const agreements = project.agreements ?? join(await folder(), 'agreements.json');
-  await writeFile(agreements, JSON.stringify({ [project.root]: { commands } }));
+  const list = { n: ++written, projects: { [project.root]: { commands } } };
+  await writeFile(agreements, JSON.stringify(signList(list, 'agreements')));
   return { ...project, agreements };
+}
+
+/** The person is asked again once the app has a key: they say yes to the same commands. */
+export async function agreeAgain(project: Project): Promise<void> {
+  const { projects } = JSON.parse(await readFile(project.agreements ?? '', 'utf8'));
+  await agreeTo(project, ...projects[project.root].commands);
 }
 
 /** A project in a repository, with some code, and one box by expectation. The person agreed to what they have run. */

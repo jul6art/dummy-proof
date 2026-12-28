@@ -65,7 +65,7 @@ import {
   quit,
   stateOf,
 } from './app.ts';
-import { takeOn } from './keys.ts';
+import { agreeIn, takeOn } from './keys.ts';
 
 const closed = {
   text: 'Without an account?',
@@ -2491,10 +2491,7 @@ for (const [theme, language] of [
     const sheet = { tests: { command, report: 'report.xml' } };
     await appendFile(join(root, '.dummy-proof/project.yaml'), `tests: ${JSON.stringify(sheet.tests)}\n`);
     await mkdir(data(), { recursive: true });
-    await writeFile(
-      join(data(), 'agreements.json'),
-      JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
-    );
+    await agreeIn(data(), root, [command]);
     const app = await launch(data(), { settings: { theme, language } });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
@@ -2702,10 +2699,7 @@ for (const [theme, language] of [
     await startBatch(made, 'booking', (await readPack(join(appFolder, '../pack-core'))).batch);
     await rm(join(root, '.dummy-proof/proofs/raw/reference.json'), { force: true });
     await mkdir(data(), { recursive: true });
-    await writeFile(
-      join(data(), 'agreements.json'),
-      JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
-    );
+    await agreeIn(data(), root, [command]);
     const upstream = await published('1.0');
     const app = await launch(data(), { settings: { theme, language }, env: upstream.env });
     const window = await app.firstWindow();
@@ -2948,8 +2942,7 @@ for (const [theme, language] of [
       }),
     );
     await mkdir(data(), { recursive: true });
-    const agreements = JSON.stringify({ [await realpath(root)]: { commands: [command] } });
-    await writeFile(join(data(), 'agreements.json'), agreements);
+    await agreeIn(data(), root, [command]);
     const app = await launch(data(), {
       settings: { theme, language },
       env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
@@ -3111,10 +3104,7 @@ for (const [theme, language] of [
         "Je m'absente un moment": [begins, ...booking],
       }),
     );
-    await writeFile(
-      join(data(), 'agreements.json'),
-      JSON.stringify({ [await realpath(root)]: { commands: [command] } }),
-    );
+    await agreeIn(data(), root, [command]);
     const app = await launch(data(), {
       settings: { theme, language },
       env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
@@ -3262,8 +3252,7 @@ for (const [theme, language] of [
       }),
     );
     await mkdir(data(), { recursive: true });
-    const agreements = JSON.stringify({ [await realpath(root)]: { commands: [command] } });
-    await writeFile(join(data(), 'agreements.json'), agreements);
+    await agreeIn(data(), root, [command]);
     const app = await launch(data(), {
       settings: { theme, language },
       env: { DUMMY_PROOF_FAKE_AGENT_OWN: own },
@@ -3985,10 +3974,7 @@ for (const [theme, language] of [
     git('commit', '-qm', 'chore: the deployment');
     const look = ['git', 'ls-remote', '--tags', '--refs', upstream.address];
     const commands = [count, [process.execPath, 'run-tests.mjs'], look];
-    await writeFile(
-      join(data(), 'agreements.json'),
-      JSON.stringify({ [await realpath(root)]: { commands } }),
-    );
+    await agreeIn(data(), root, commands);
     const app = await launch(data(), {
       settings: { theme, language },
       env: upstream.env,

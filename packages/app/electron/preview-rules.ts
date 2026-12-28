@@ -1,5 +1,5 @@
 // What a page shown in the app can reach. Nothing here needs the browser: the rules are read, and tested, on their own.
-import { readJson, writeJson } from './files.ts';
+import { OwnByProject } from './own-file.ts';
 
 /** Whether the system gives this address to this computer alone. */
 export const isLoopback = (address: string): boolean =>
@@ -78,52 +78,33 @@ export function goesWith(domain: string, gone: readonly string[], stay: readonly
 }
 
 /** The sites that the person said yes to, for each project. */
-export class Sites {
-  private readonly file: string;
-  private readonly allowed: Map<string, string[]>;
-
+export class Sites extends OwnByProject<string[]> {
   constructor(file: string) {
-    this.file = file;
-    const saved = Object.entries(Object(readJson(file)) as Record<string, unknown>);
-    this.allowed = new Map(
-      saved.map(([path, sites]) => [
-        path,
-        Array.isArray(sites) ? sites.filter((site) => typeof site === 'string') : [],
-      ]),
+    super(file, 'sites', (said) =>
+      Array.isArray(said) ? said.filter((site) => typeof site === 'string') : undefined,
     );
   }
 
-  of(path: string): readonly string[] {
-    return this.allowed.get(path) ?? [];
-  }
-
   isAllowed(path: string, site: string): boolean {
-    return this.of(path).includes(site);
+    return this.of(path)?.includes(site) === true;
   }
 
   allow(path: string, site: string): void {
-    if (this.isAllowed(path, site)) return;
-    this.allowed.set(path, [...this.of(path), site]);
-    this.write();
+    if (!this.isAllowed(path, site)) this.keep(path, [...(this.of(path) ?? []), site]);
   }
 
   /** Says whether they had said yes to it. */
   takeBack(path: string, site: string): boolean {
     if (!this.isAllowed(path, site)) return false;
-    this.allowed.set(
+    this.keep(
       path,
-      this.of(path).filter((one) => one !== site),
+      this.of(path)?.filter((one) => one !== site),
     );
-    this.write();
     return true;
   }
 
   /** The project is off the list. */
   forget(path: string): void {
-    if (this.allowed.delete(path)) this.write();
-  }
-
-  private write(): void {
-    writeJson(this.file, Object.fromEntries(this.allowed));
+    if (this.of(path)) this.keep(path, undefined);
   }
 }

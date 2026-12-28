@@ -269,6 +269,8 @@ export interface Keeping {
   rule?: RuleSeen;
   /** A rule waits for all their projects, and nobody knows where: they name the document. */
   isLost?: boolean;
+  /** They had named a document, and the app cannot tell that it kept it. */
+  isStrange?: true;
 }
 export type RuleSeen = Pick<RuleRead, 'rule' | 'box' | 'file' | 'before' | 'after' | 'line' | 'print'> & {
   /** What they had said. */
@@ -605,6 +607,8 @@ export interface PreviewSeen {
   sites: string[];
   /** The ones that they said yes to in this project: they can take it back. */
   allowed: string[];
+  /** They had said yes to some, and the app cannot tell that it kept them: they are asked again. */
+  isStrange?: boolean;
   canGoBack: boolean;
   /** The page that the agent asked them to look at, or nothing. It is not loaded before they open it. */
   wanted: string;
@@ -653,7 +657,8 @@ export interface Bridge {
   saveSettings(settings: Settings): Promise<void>;
   readAlerts(): Promise<Alerts>;
   saveAlerts(alerts: Alerts): Promise<void>;
-  readCosts(): Promise<CostSettings>;
+  /** `isStrange`: a status line is there, and the app cannot tell that it kept it. It does not run. */
+  readCosts(): Promise<{ costs: CostSettings; isStrange: boolean }>;
   saveCosts(costs: CostSettings): Promise<void>;
   gauges(path: string): Promise<GaugesSeen>;
   /** What the costs of the projects say of each choice. */

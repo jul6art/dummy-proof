@@ -78,7 +78,7 @@ import { Workbench } from './workbench';
             </button>
           </div>
         } @else if (keeping.isLost) {
-          <p>{{ 'remember.lost' | t }}</p>
+          <p>{{ (keeping.isStrange ? 'remember.strange' : 'remember.lost') | t }}</p>
           <div class="remembering-acts">
             <button dpButton (click)="over.emit()">{{ 'sign.back' | t }}</button>
             <button dpButton="primary" (click)="choose()">{{ 'remember.choose' | t }}</button>
@@ -93,6 +93,9 @@ import { Workbench } from './workbench';
               {{ (keeping.own ? 'remember.choose.other' : 'remember.choose') | t }}
             </button>
           </p>
+          @if (keeping.isStrange) {
+            <p class="hint">{{ 'remember.strange' | t }}</p>
+          }
           <dp-toggle [label]="'remember.box' | t" [hint]="'remember.box.hint' | t" [(on)]="wantsBox" />
           <p class="hint">{{ 'remember.then' | t }}</p>
           <div class="remembering-acts">

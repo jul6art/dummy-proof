@@ -6,6 +6,7 @@ import { createProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
 import { launch, photograph, quit } from './app.ts';
+import { allowIn } from './keys.ts';
 
 // The addresses of the product on this computer, and the accounts of demonstration, at hand.
 
@@ -69,7 +70,7 @@ async function open(
   await createProject(path, { documents: 'local', checklist: [box] });
   const known = [{ path, name: 'clinic', lastOpened: '2026-01-09T00:00:00.000Z' }];
   await writeFile(join(data, 'projects.json'), JSON.stringify(known));
-  await writeFile(join(data, 'sites.json'), JSON.stringify({ [path]: allowed }));
+  await allowIn(data, path, allowed);
   // A browser knows the first name by itself. Here, no name is one that is not said.
   const network = [
     '--host-resolver-rules=MAP clinic.localhost 127.0.0.1, MAP *.example 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { usualCosts } from '@dummy-proof/engine';
 import { expect, it, onTestFinished } from 'vitest';
-import { checkCosts, readCosts } from '../electron/costs.ts';
+import { checkCosts, OwnCosts } from '../electron/costs.ts';
 import { writeJson } from '../electron/files.ts';
 
 const usual = { ...usualCosts, statusLine: '' };
@@ -12,6 +12,7 @@ it('comes back as it was written, and keeps what is readable of a damaged file',
   const folder = mkdtempSync(join(tmpdir(), 'costs-'));
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
   const file = join(folder, 'costs.json');
+  const readCosts = (from: string) => new OwnCosts(from).get();
   expect(readCosts(file)).toEqual(usual);
   const said = { proposals: 4, depth: 'deep', hasDrafters: false, statusLine: 'my-line --short' };
   writeJson(file, said);

@@ -56,6 +56,11 @@ async function beside(): Promise<Work> {
   return { project, model, name: '../model' };
 }
 
+/** What the app keeps for a project. */
+async function agreedIn({ root, agreements = '' }: Project): Promise<{ reads: string[] }> {
+  return JSON.parse(await readFile(agreements, 'utf8')).projects[root];
+}
+
 describe('what the agent reads out of the project', () => {
   it('is nothing, then the folder the person opens, and it alone', async () => {
     const { project, model } = await beside();
@@ -148,12 +153,12 @@ describe('what the agent reads out of the project', () => {
     expect(after).not.toContain(dirname(model));
     expect(await readingsOf(project)).toEqual([{ path: name, as: 'model', state: 'open' }]);
     expect(await isOpened(project, join(model, 'CLAUDE.md'))).toBe(true);
-    expect(JSON.parse(await readFile(project.agreements ?? '', 'utf8'))[project.root].reads).toEqual([model]);
+    expect((await agreedIn(project)).reads).toEqual([model]);
 
     await closeReading(project, name);
     expect(await readingsOf(project)).toEqual([]);
     expect(await refusalToRead(project, '../model/CLAUDE.md')).toBeDefined();
-    expect(JSON.parse(await readFile(project.agreements ?? '', 'utf8'))[project.root].reads).toEqual([]);
+    expect((await agreedIn(project)).reads).toEqual([]);
   });
 
   it('is not what a repository names in its own sheet', async () => {
@@ -301,14 +306,17 @@ describe('what the agent reads out of the project', () => {
     const { agreements = '' } = project;
     await writeFile(
       agreements,
-      JSON.stringify({ '/elsewhere': { commands: [['make']] }, [project.root]: { commands: [['npm']] } }),
+      JSON.stringify({
+        n: 1,
+        projects: { '/elsewhere': { commands: [['make']] }, [project.root]: { commands: [['npm']] } },
+      }),
     );
     await Promise.all([
       openReading(project, model, 'model'),
       openReading(project, join(model, 'docs'), 'rules'),
       openReading({ ...other, agreements }, model, 'model'),
     ]);
-    const all = JSON.parse(await readFile(agreements, 'utf8'));
+    const { projects: all } = JSON.parse(await readFile(agreements, 'utf8'));
     expect(all['/elsewhere']).toEqual({ commands: [['make']] });
     expect(all[project.root].commands).toEqual([['npm']]);
     expect(all[project.root].reads.toSorted()).toEqual([model, join(model, 'docs')]);
