@@ -122,6 +122,20 @@ it('runs the proofs of an open gate by itself, once, before the person signs it'
   expect(runs()).toBe(2);
 });
 
+it('reads a document once more when the person signs, and runs nothing again', async () => {
+  await proveAll();
+  await workspaces.checklist(root);
+  await vi.waitFor(async () => expect((await workspaces.checklist(root))?.beingRead).toBeUndefined(), soon);
+  const { print } = await gateOf(project, stage);
+  // It was good when the app read it. Nothing on the way says that it is another one.
+  writeFileSync(join(root, 'docs/history.md'), 'Nothing of what is asked');
+  expect(await workspaces.checklist(root)).toMatchObject({ open: true, print });
+  expect(await workspaces.sign(root, print)).toBe(false);
+  expect(await workspaces.checklist(root)).toMatchObject({ open: false, missing: ['brief'] });
+  expect((await readState(project)).stage).toBe(0);
+  expect(runs()).toBe(2);
+});
+
 it('reads a proof that another program wrote while it was running the others', async () => {
   const list = join(root, '.dummy-proof/stages/0.yaml');
   await proveAll();

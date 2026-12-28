@@ -696,7 +696,7 @@ export class Workspaces {
    * An open gate rests on what the agent had run: the app runs it once more by itself, before it ends a batch, and before
    * the person signs a stage. Never under an agent at work, that changes the files meanwhile.
    */
-  private readAgain(path: string): Promise<void> {
+  private readAgain(path: string, { isSure = false } = {}): Promise<void> {
     const running = this.atRead.get(path);
     if (running) return running.done;
     const stop = new AbortController();
@@ -706,7 +706,7 @@ export class Workspaces {
       const place = placeAtWork(await readState(project));
       // One that cannot be read is said by what comes next.
       const gate = await gateOf(project, place).catch(() => undefined);
-      if (!gate || !this.isToRead(path, gate)) return;
+      if (!gate || !(this.isToRead(path, gate) || (isSure && gate.open))) return;
       if (await this.isToWait(path, project)) return;
       this.changed(path);
       const options = { env: await this.environment(), signal: stop.signal };
@@ -753,9 +753,10 @@ export class Workspaces {
     const next = stage < 7 ? (await packsOf(project, this.packs)).stages[stage + 1] : undefined;
     const gate = await gateOf(project, { stage });
     if (!gate.open || gate.print !== print || leftIn(state) > 0) return false;
-    // Between the last box and its reading, the person can be quicker than the app.
-    if (this.isToRead(path, gate)) {
-      await this.readAgain(path);
+    if (isSigning()) {
+      // The person can be quicker than the app. And a file that was read an hour ago can say something else now: what is
+      // only read is read once more, and what ran for this same code does not run again.
+      await this.readAgain(path, { isSure: true });
       const now = await gateOf(project, { stage });
       if (now.print !== print || this.isToRead(path, now)) return false;
     }
