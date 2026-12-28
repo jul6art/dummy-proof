@@ -37,7 +37,7 @@ it('leaves out what is not a number that can be, and never says zero for it', ()
 
 it('is one file for each folder, whole at any time', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'gauges-'));
-  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 10 }));
   const inside = join(folder, 'new');
   await Promise.all([1, 2, 3, 4].map((cost) => keepGauge(inside, '/work/clinic', { ...whole, cost })));
   await keepGauge(inside, '/work/garden', whole);

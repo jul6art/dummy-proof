@@ -130,8 +130,8 @@ export async function endOf(root: string, path: string, most: number): Promise<s
   }
 }
 
-/** On Windows, a file cannot be replaced while an antivirus or an indexer looks at it. */
-async function replace(draft: string, file: string): Promise<void> {
+/** On Windows, a file cannot be replaced while an antivirus, an indexer or another reader looks at it. */
+export async function replace(draft: string, file: string): Promise<void> {
   for (let left = 20; ; left--) {
     try {
       return await rename(draft, file);

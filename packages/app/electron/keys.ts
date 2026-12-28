@@ -8,9 +8,10 @@ import {
   type KeyObject,
   sign as signWith,
 } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Keys } from '@dummy-proof/engine';
 import type { KeyState } from './api.ts';
+import { replace } from './files.ts';
 
 /** What the system does for the app: the keychain, or what stands for it. */
 export interface Vault {
@@ -35,7 +36,7 @@ async function keep(file: string, vault: Vault, secret: KeyObject): Promise<void
   const locked = await vault.lock(text);
   const draft = `${file}.new`;
   writeFileSync(draft, locked, { mode: 0o600 });
-  renameSync(draft, file);
+  replace(draft, file);
 }
 
 /**

@@ -17,8 +17,8 @@ const soon = { timeout: 5_000, interval: 20 };
 
 /** A project, and the gauges of the app that looks at it. */
 function place() {
-  const data = realpathSync(mkdtempSync(join(tmpdir(), 'gauges-')));
-  onTestFinished(() => rmSync(data, { recursive: true, force: true }));
+  const data = realpathSync.native(mkdtempSync(join(tmpdir(), 'gauges-')));
+  onTestFinished(() => rmSync(data, { recursive: true, force: true, maxRetries: 10 }));
   const project = join(data, 'clinic');
   mkdirSync(project);
   const at: { stage: number | undefined; batch?: string; done: string[]; costs: Costs } = {

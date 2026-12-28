@@ -9,17 +9,35 @@ export function readJson(file: string): unknown {
   }
 }
 
+/**
+ * Puts a file in place of another one. Windows refuses it for as long as another program reads the first one, like the
+ * agent, its plugin or an antivirus: that is an instant.
+ */
+export function replace(draft: string, file: string): void {
+  for (let left = 40; ; left--) {
+    try {
+      renameSync(draft, file);
+      return;
+    } catch (error) {
+      const { code } = Object(error) as { code?: string };
+      const isHeld = process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '');
+      if (!isHeld || left === 0) throw error;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+  }
+}
+
 /** Writes beside, then moves: a crash leaves the old file or the new one, never half of one. */
 export function writeJson(file: string, value: unknown): void {
   const draft = `${file}.new`;
   writeFileSync(draft, `${JSON.stringify(value, null, 2)}\n`);
-  renameSync(draft, file);
+  replace(draft, file);
 }
 
 /** The folder of a project as the plugin names it. One that is gone keeps its name. */
 export function rootOf(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return path;
   }

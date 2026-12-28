@@ -77,8 +77,8 @@ export class Gauges {
   private readonly followed = new Map<string, string>();
   private readonly seen = new Map<string, Gauge>();
   private spent: Record<string, Spent>;
-  /** When each file was read last. */
-  private readonly times = new Map<string, number>();
+  /** Which file was read last for each of them. */
+  private readonly marks = new Map<string, string>();
   private timer: NodeJS.Timeout | undefined;
   private counting: Promise<void> = Promise.resolve();
 
@@ -114,7 +114,8 @@ export class Gauges {
 
   /** An agent starts in a project: what the one before said is not true any more. */
   start(path: string): void {
-    const name = gaugeFile(realpathSync(path));
+    // As the plugin does: the other one leaves the short names of Windows as they are.
+    const name = gaugeFile(realpathSync.native(path));
     this.followed.set(name, path);
     this.seen.delete(path);
     rmSync(join(this.folder, name), { force: true });
@@ -180,9 +181,11 @@ export class Gauges {
   /** Asked for, rather than waited for: the system can lose what is written just after it starts to watch. */
   private look(): void {
     for (const [name, path] of this.followed) {
-      const at = statSync(join(this.folder, name), { throwIfNoEntry: false })?.mtimeMs;
-      if (at === undefined || at === this.times.get(name)) continue;
-      this.times.set(name, at);
+      const file = statSync(join(this.folder, name), { throwIfNoEntry: false });
+      // A time is not enough: two files can be written in one tick of the clock, that is long on Windows.
+      const mark = file && `${file.mtimeMs} ${file.ino} ${file.size}`;
+      if (mark === undefined || mark === this.marks.get(name)) continue;
+      this.marks.set(name, mark);
       this.read(path, name);
     }
   }

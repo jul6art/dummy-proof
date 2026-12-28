@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { replace } from './files.ts';
 
 /** A part of what a plan allows, from 0 to 100, and when it starts again, in milliseconds. */
 export interface Used {
@@ -66,5 +67,5 @@ export async function keepGauge(folder: string, project: string, gauge: Gauge): 
   await mkdir(folder, { recursive: true });
   const draft = join(folder, `${randomUUID()}.new`);
   await writeFile(draft, JSON.stringify(gauge));
-  await rename(draft, join(folder, gaugeFile(project)));
+  await replace(draft, join(folder, gaugeFile(project)));
 }

@@ -67,7 +67,6 @@ import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { checkModels, isOther, Models } from './models.ts';
-import type { OwnFile } from './own-file.ts';
 import { OwnRules } from './own-rules.ts';
 import { origin, scheme, serve } from './page.ts';
 import { checkPlaces, checkPreviewAct, Previews } from './preview.ts';
@@ -162,7 +161,12 @@ function serveCosts(costs: OwnCosts): () => string {
 /** What the app alone writes in its folder is written again as soon as another program has changed it. */
 function keepOwn(folder: string, files: Record<string, { putRight(): unknown }>): void {
   const watcher = watch(folder, { persistent: false }, (_, name) => {
-    if (name !== null && Object.hasOwn(files, name)) files[name]?.putRight();
+    try {
+      if (name !== null && Object.hasOwn(files, name)) files[name]?.putRight();
+    } catch (error) {
+      // Windows, when another program holds it for long. It is said again once that one lets it go.
+      console.error(error);
+    }
   });
   watcher.on('error', console.error);
 }
