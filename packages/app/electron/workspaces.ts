@@ -391,6 +391,9 @@ type Message =
 
 const cardFile = 'docs/showcase.md';
 
+/** How long after it starts to follow a project the app reads it once more. */
+const starting = 1_000;
+
 /** The skills that lead the stages, in their order. The agent has no part in the delivery record. */
 const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch', '', 'go-live', 'showcase'];
 
@@ -517,21 +520,26 @@ export class Workspaces {
   private follow(path: string): void {
     if (this.watchers.has(path)) return;
     let isTold = false;
+    const tell = () => {
+      isTold = false;
+      this.changed(path);
+      this.listen(path).catch(console.error);
+      this.speak(path);
+      this.fetch(path);
+    };
     try {
       const watcher = watch(join(path, '.dummy-proof'), { recursive: true, persistent: false }, (_, name) => {
         // Several files change for one box: they are told once.
         if (isTold || (name && passing.test(name))) return;
         isTold = true;
-        setTimeout(() => {
-          isTold = false;
-          this.changed(path);
-          this.listen(path).catch(console.error);
-          this.speak(path);
-          this.fetch(path);
-        }, 100);
+        setTimeout(tell, 100);
       });
       watcher.on('error', () => this.leave(path));
       this.watchers.set(path, watcher);
+      // The system can miss what is written as it starts to look: nothing would say it before the next change.
+      setTimeout(() => {
+        if (this.watchers.get(path) === watcher) tell();
+      }, starting);
       // What happened before is no news.
       this.listen(path).catch(console.error);
       // What was asked while the app was closed.
