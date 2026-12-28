@@ -87,7 +87,8 @@ export const en = {
   'commands.waits': 'None of them runs until you agree. A new one will be asked about.',
   'launch.title': 'The project is about to go online',
   'launch.command': 'It would run this command, once:',
-  'launch.waits': 'Nothing starts until you agree, and you will be asked again each time.',
+  'launch.waits':
+    'Nothing starts until you agree, and you will be asked again each time, or when a file changes before it starts.',
   'launch.agree': 'Put it online now',
   'commands.agree': 'Agree to these commands',
   'pack.commands.none': 'It runs nothing on your computer.',

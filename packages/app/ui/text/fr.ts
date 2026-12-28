@@ -89,7 +89,8 @@ export const fr: Catalogue = {
   'commands.waits': 'Aucune ne tourne sans votre accord. Pour une nouvelle, la question reviendra.',
   'launch.title': 'Le projet est sur le point de partir en ligne',
   'launch.command': 'Il lancerait cette commande, une fois :',
-  'launch.waits': 'Rien ne démarre sans votre accord, et il vous sera redemandé à chaque fois.',
+  'launch.waits':
+    'Rien ne démarre sans votre accord, et il vous sera redemandé à chaque fois, ou si un fichier change avant le départ.',
   'launch.agree': 'Mettre en ligne maintenant',
   'commands.agree': 'Accepter ces commandes',
   'pack.commands.none': 'Il ne lance rien sur votre ordinateur.',

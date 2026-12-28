@@ -56,10 +56,11 @@ or when there is no file again where you signed that there was none. This is the
 
 What you agree to is signed the same way: the commands of a project, a deployment, the folders you open, the sites you let
 the preview load, the document of your own rules, the command of your status line, and the one that tells your phone. What
-another program writes there starts nothing, and you are asked again. A deployment that you agreed to starts once, and only
-with the code that was there when you said yes: the app takes your word back as soon as it sees that it started. An older
-copy of one of these files is not seen when it is put back while the app is closed, or read before the app has put its own
-back.
+another program writes there starts nothing, and you are asked again. A deployment that you agreed to starts only with the
+code that was there when you said yes, and the app takes your word back when it sees that it started: this is what makes it
+start once. A program that puts the files of the engine back at that very moment hides it from the app, and the same code
+can be put online again without a question. An older copy of one of these files is not seen when it is put back while the
+app is closed, or read before the app has put its own back.
 
 None of this stops a program that is after the key itself, and runs as you:
 
