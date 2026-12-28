@@ -2,7 +2,7 @@ import { type SpawnOptions, spawn } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { startOf } from '@dummy-proof/engine';
+import { around, startOf } from '@dummy-proof/engine';
 import { type Adapter, claudeCode } from './adapters.ts';
 import type { Found } from './api.ts';
 
@@ -106,7 +106,7 @@ export async function versionOf(
   timeout = 10_000,
   { version }: Pick<Adapter, 'version'> = claudeCode,
 ): Promise<string | undefined> {
-  const printed = await outputOf(file, ['--version'], { env, timeout });
+  const printed = await outputOf(file, ['--version'], { env: { ...env, ...around }, timeout });
   return printed?.match(version)?.[1];
 }
 

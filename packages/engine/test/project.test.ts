@@ -329,6 +329,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       // They take a program and its arguments: see start.test.ts.
       'startOf',
       'ofWindows',
+      'around',
       // The address of a page, that the app opens as one: see previews.test.ts.
       'addressOf',
       'askPreview',

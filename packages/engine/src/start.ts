@@ -25,6 +25,13 @@ const isFile = (path: string): boolean => {
 export const ofWindows = (name: string, env: NodeJS.ProcessEnv = process.env): string =>
   join(variableOf(env, 'SYSTEMROOT') || 'C:\\Windows', 'System32', name);
 
+/**
+ * What a program is given around it, for the ones that it starts by their name. Windows looks in the current folder first,
+ * and a program of npm is a script that starts "node": it would be the one that came with a project.
+ */
+export const around: NodeJS.ProcessEnv =
+  process.platform === 'win32' ? { NoDefaultCurrentDirectoryInExePath: '1' } : {};
+
 /** What Windows starts by itself, then the scripts that only its shell reads: the programs of npm are among these. */
 const ends = ['.exe', '.com', '.cmd', '.bat'];
 

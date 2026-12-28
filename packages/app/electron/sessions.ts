@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { startOf } from '@dummy-proof/engine';
+import { around, startOf } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
 import { type Adapter, type Beginning, type Files, isConversation, type Lead } from './adapters.ts';
 import type { Installed } from './agent.ts';
@@ -71,6 +71,7 @@ function environmentOf(env: NodeJS.ProcessEnv, told: Record<string, string>): No
   const own = Object.entries(env).filter(([name]) => !ofOthers.test(name));
   return {
     ...Object.fromEntries(own),
+    ...around,
     COLORTERM: 'truecolor',
     ...told,
     TERM_PROGRAM: 'Dummy-Proof',

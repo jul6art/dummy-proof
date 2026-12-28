@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { constants } from 'node:os';
 import { dirname } from 'node:path';
 import { inside } from './files.ts';
-import { ofWindows, startOf } from './start.ts';
+import { around, ofWindows, startOf } from './start.ts';
 
 export interface Run {
   /** Missing when the program did not start, or was stopped. */
@@ -76,7 +76,7 @@ export async function run(
       const child = spawn(file, args, {
         ...how,
         cwd: root,
-        env: options.env,
+        env: { ...options.env, ...around },
         // Through the engine: a program that got away would write in the file for as long as it wants.
         stdio: ['ignore', 'pipe', 'pipe'],
         // At the head of a group, which can be stopped whole.

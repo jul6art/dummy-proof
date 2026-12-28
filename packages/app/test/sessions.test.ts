@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -195,6 +195,18 @@ describe('the sessions', () => {
     await until('ready');
     sessions.type(path, 'where\r');
     await until('"terminal":["Dummy-Proof","","truecolor",null]');
+  });
+
+  // Windows looks in the current folder first, and an agent of npm is a script that starts "node" by its name.
+  it.runIf(process.platform === 'win32')('start no program that is in the project', async () => {
+    const [path = '', bin = ''] = folders;
+    writeFileSync(join(path, 'node.cmd'), '@echo planted\r\n');
+    const file = join(bin, 'claude.cmd');
+    const program = fileURLToPath(new URL('../../../e2e/fake-agent/agent.ts', import.meta.url));
+    writeFileSync(file, `@node "${program}" %*\r\n`);
+    sessions.start(path, 'open', size, { ...agent, file });
+    await vi.waitFor(() => expect(said()).toMatch(/ready|planted/), { timeout: 8_000 });
+    expect(said()).not.toContain('planted');
   });
 
   it('receive a text of several lines as one message', async () => {

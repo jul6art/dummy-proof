@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { gateOf, prove } from '@dummy-proof/engine';
-import { describe, expect, it, vi } from 'vitest';
-import { file } from './helpers/project.ts';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { file, folder } from './helpers/project.ts';
 import { reasonFor, repository, script } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
@@ -20,6 +20,17 @@ describe('a program the engine runs', () => {
     expect(await prove(project, stage, 'it')).toMatchObject({ passed: true });
     expect(await readdir(project.root)).not.toContain('out');
     await access(join(project.root, 'code/a.ts'));
+  });
+
+  it.runIf(process.platform === 'win32')('starts none of the project by its name', async () => {
+    const bin = await folder();
+    // As npm writes them, for a program that is not beside "node".
+    await writeFile(join(bin, 'said.cmd'), '@node -p "6*7"\r\n');
+    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const project = await repository({ it: { type: 'command', command: ['said'], prints: '^42$' } });
+    await writeFile(join(project.root, 'node.cmd'), '@echo planted\r\n');
+    expect(await prove(project, stage, 'it')).toMatchObject({ passed: true });
   });
 
   it('is stopped when it takes too long, with the ones it started', async () => {
