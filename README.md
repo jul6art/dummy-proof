@@ -108,7 +108,7 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   projects, the settings say what each choice has cost you, by what was measured on your computer;
 - the model and the effort, chosen by their names for a project, for each of its stages and for each role handed
   to a sub-agent, without touching your own settings;
-- the logs: what a proof prints while it runs, the sub-agents from their start to their last words, and the
+- the logs: what a proof prints while it runs, each tool that a sub-agent uses, then all that it said, and the
   programs that the agent left at work;
 - several projects side by side, each with its own agent. A button writes from one to the other: your agent
   proposes the text, you change it, and only you send it. It arrives as information, never as an order. A
@@ -117,9 +117,10 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   can tell you that something waits, through a channel that a pack of yours brings. The name of the project and one
   sentence leave your computer, and nothing of what is asked;
 - what you sign, waive and answer is signed with a key that your system keeps, and the app runs the proofs of a gate
-  by itself before it closes: a program that writes in your place, or writes a green proof, opens nothing. What was
-  not done from your app is shown to you, to take on or to leave out. The delivery record is signed too: whoever gets
-  it runs `node tools/verify.ts <folder> <key>`, and knows whether one letter has changed;
+  by itself before it closes: a program that writes in your place, or writes a green proof, opens nothing. What
+  happens once is not run again: a deployment, or the tests seen red before the code. What was not done from your app
+  is shown to you, to take on or to leave out. The delivery record is signed too: whoever gets it runs
+  `node tools/verify.ts <folder> <key>`, and knows whether one letter has changed;
 - once the project is online, one click takes its page, on a computer and on a phone, for you to sign what you saw. The
   app opens the address that the button says, and no other;
 - a project that already has code can be taken on: its code stays as it is, the stages are filled from what is
@@ -140,7 +141,7 @@ the eight stages, gates and proof, the delivery record. What follows it is alrea
 - Codex, then other agents, checked one by one;
 - logos from an image provider of yours, next to the ones the agent draws;
 - packs for other stacks, and more optional gates;
-- a measured go-live, and a showcase card you can publish;
+- packs for the places where a project goes online, and a showcase card you can publish;
 - signed updates.
 
 Nothing on this list is in the first release. It is here so that you know what the first release
