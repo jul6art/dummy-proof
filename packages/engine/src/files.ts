@@ -280,7 +280,12 @@ async function release(lock: string): Promise<void> {
 }
 
 /** The lock the change at work runs under. */
-const held = new AsyncLocalStorage<{ lock: string; token: string; before?: Before }>();
+const held = new AsyncLocalStorage<{
+  lock: string;
+  token: string;
+  before?: Before;
+  after?: (() => Promise<void>)[];
+}>();
 
 /** Stopped for a while, as by a computer that sleeps, a program can have lost its lock: it writes nothing more. */
 async function stillAlone(): Promise<void> {
@@ -337,10 +342,14 @@ export async function wholly<T>(root: string, change: () => Promise<T>): Promise
   const mine = held.getStore();
   if (!mine) throw new Error('A change of several files runs alone');
   mine.before = {};
+  const after: (() => Promise<void>)[] = [];
+  mine.after = after;
   try {
     const done = await change();
     await stillAlone();
     await rm(await inside(root, unfinished), { force: true });
+    delete mine.before;
+    for (const act of after) await act();
     return done;
   } catch (error) {
     delete mine.before;
@@ -350,7 +359,15 @@ export async function wholly<T>(root: string, change: () => Promise<T>): Promise
     throw error;
   } finally {
     delete mine.before;
+    delete mine.after;
   }
+}
+
+/** Does something of what the change at work has written once it is there to stay, and never when it is undone. */
+export async function afterwards(act: () => Promise<void>): Promise<void> {
+  const after = held.getStore()?.after;
+  if (after) after.push(act);
+  else await act();
 }
 
 /** Undoes a change whose program was killed in the middle, for the ones that only read. */

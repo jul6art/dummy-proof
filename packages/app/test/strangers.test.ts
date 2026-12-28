@@ -36,7 +36,7 @@ const box = (id: string, expects: Expected): BoxTemplate => ({ id, label: { en: 
 
 let work: string;
 let root: string;
-let keys: Required<Keys>;
+let keys: Keys & Required<Pick<Keys, 'sign'>>;
 let project: Project;
 let workspaces: Workspaces;
 let changed: ReturnType<typeof vi.fn<(path: string) => void>>;

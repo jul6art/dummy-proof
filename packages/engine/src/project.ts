@@ -5,6 +5,7 @@ import { keepAdoption } from './adoption.ts';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, inside, read, whole, write } from './files.ts';
+import { forgetHead } from './signed.ts';
 import { findState, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
 import { filesAt, git } from './tree.ts';
@@ -123,6 +124,7 @@ export async function createProject(
   await mkdir(await inside(root, '.dummy-proof'), { recursive: true });
   await alone(root, async () => {
     if (await findState(root)) throw new EngineError('exists', `There is a project here already: ${root}`);
+    await forgetHead(root);
     for (const path of ['batches', 'mockups', 'proofs/raw', 'stages']) {
       await mkdir(await inside(root, `.dummy-proof/${path}`), { recursive: true });
     }

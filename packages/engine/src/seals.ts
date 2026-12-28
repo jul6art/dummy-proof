@@ -5,7 +5,7 @@ import { type Document, parseDocument } from 'yaml';
 import { type Checklist, fileOf, type Place } from './checklist.ts';
 import { read } from './files.ts';
 import { rulingsFile } from './rulings.ts';
-import { canSign, goneFrom, isWatched, personFile, saidIn, sayOfApp } from './signed.ts';
+import { canSign, goneFrom, isHeadless, isWatched, personFile, saidIn, sayOfApp } from './signed.ts';
 import { placeAtWork, type State } from './state.ts';
 import { isReferenceMoved } from './strays.ts';
 
@@ -50,6 +50,8 @@ export interface Moved {
   reference?: true;
   /** What the app signed, and that is not in its files any more. */
   gone?: string[];
+  /** The app does not know how far it went here: the last lines can be missing, and nothing says so. */
+  head?: true;
 }
 
 const listIn = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -107,17 +109,19 @@ export async function movedIn(
     ...(out.length > 0 ? { out } : {}),
     ...((await isReferenceMoved(root)) ? { reference: true as const } : {}),
     ...(gone.length > 0 ? { gone } : {}),
+    ...((await isHeadless(root)) ? { head: true as const } : {}),
   };
 }
 
 /** In one line each, for who reads them in a terminal or in a message to the agent. */
-export const linesOfMoved = ({ stages, batches, checklist, out, reference, gone }: Moved): string[] => [
+export const linesOfMoved = ({ stages, batches, checklist, out, reference, gone, head }: Moved): string[] => [
   ...stages.map((stage) => `the stage ${stage} is not signed`),
   ...batches.map((id) => `the batch ${id} was not closed`),
   ...(checklist ? ['its checklist was changed'] : []),
   ...(out ?? []).map((id) => `the batch ${id} is out of the breakdown`),
   ...(reference ? ['the reference of its files was changed'] : []),
   ...(gone ? [`${gone.length} lines of the app were taken out`] : []),
+  ...(head ? ['the app does not know how far it went here'] : []),
 ];
 
 export const isMoved = (moved: Moved): boolean => linesOfMoved(moved).length > 0;

@@ -32,8 +32,8 @@ export const skillOf = (name: string): string =>
 const agreements = process.env.DUMMY_PROOF_AGREEMENTS;
 
 /** With what a word of the person is told from one that another program writes. By hand, there is nothing to tell. */
-const { DUMMY_PROOF_PERSON: person } = process.env;
-useKeys(person ? { key: person } : undefined);
+const { DUMMY_PROOF_PERSON: person, DUMMY_PROOF_HEADS: heads } = process.env;
+useKeys(person ? { key: person, ...(heads ? { heads } : {}) } : undefined);
 
 const { DUMMY_PROOF_CORE: core, DUMMY_PROOF_PACKS: packs } = process.env;
 /** Where the app has the packs. By hand, there is none to start a project from. */

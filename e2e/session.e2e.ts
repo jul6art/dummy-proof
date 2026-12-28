@@ -53,7 +53,7 @@ import {
   takeScreens,
   waive,
 } from '@dummy-proof/engine/person';
-import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
+import { type ElectronApplication, expect, type Locator, type Page, test } from '@playwright/test';
 import type { Bridge, Settings } from '../packages/app/electron/api.ts';
 import {
   appFolder,
@@ -360,6 +360,7 @@ test('opening a project starts the agent in its folder, with three options and n
       DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
       // The public one: what an agent starts can read a signature, and make none.
       DUMMY_PROOF_PERSON: expect.stringMatching(/^[\w-]{43}$/),
+      DUMMY_PROOF_HEADS: join(data(), 'heads'),
       DUMMY_PROOF_CORE: join(appFolder, '../pack-core'),
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
       DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
@@ -1194,6 +1195,55 @@ for (const [theme, language] of [
     await expect(card.getByRole('button')).toHaveCount(1);
     await photograph(window, `forged-state-${theme}.png`);
     await quit(app);
+  });
+}
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the last thing that the person said is missed when it goes, also the next day: ${theme}`, async () => {
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const cut = await kickoff('cut');
+    const file = join(cut.root, '.dummy-proof/person.jsonl');
+    const settings = { theme, language };
+    const card = async (work: (card: Locator, window: Page) => Promise<void>) => {
+      const app = await launch(data(), { settings });
+      const window = await app.firstWindow();
+      await window.setViewportSize({ width: 1440, height: 1200 });
+      await project(window, 'cut').click();
+      await expect(screen(window)).toContainText('ready');
+      await work(window.locator('dp-strangers-card'), window);
+      await quit(app);
+    };
+    const take = async (card: Locator) => {
+      await card.getByRole('button').click();
+      await expect(card).toHaveText('');
+    };
+    const isOpen = async () => (await gateOf(cut, { stage: 0 })).open;
+    await card(async (card) => expect(card).toHaveText(''));
+    await waive(cut, { stage: 0 }, 'brief', 'Written on paper');
+    expect(await isOpen()).toBe(true);
+    const lines = (await readFile(file, 'utf8')).trim().split('\n');
+    await writeFile(file, `${lines.slice(0, -1).join('\n')}\n`);
+    await card(async (card, window) => {
+      await expect(card.getByRole('listitem')).toHaveText(
+        said('Lines that you wrote here are missing: 1', 'Des lignes que vous avez écrites ici manquent : 1'),
+      );
+      expect(await isOpen()).toBe(false);
+      await photograph(window, `cut-${theme}.png`);
+      await take(card);
+    });
+    // Nothing of it is asked twice. What the app remembers can be erased too: it says so.
+    await rm(join(data(), 'heads'), { recursive: true });
+    await card(async (card, window) => {
+      await expect(card.getByRole('listitem')).toContainText(
+        said('does not remember where this project was', "ne se souvient pas d'où en était ce projet"),
+      );
+      await photograph(window, `cut-head-${theme}.png`);
+      await take(card);
+    });
+    await card(async (card) => expect(card).toHaveText(''));
   });
 }
 

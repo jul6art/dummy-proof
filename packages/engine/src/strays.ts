@@ -4,7 +4,16 @@ import { longestLines, read, write } from './files.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import { documents, type Project } from './project.ts';
 import { allowedNow, isAllowed, settingsOf } from './rules.ts';
-import { canSign, isOfApp, isWatched, saidIn, sayOfApp, signedHere } from './signed.ts';
+import {
+  canSign,
+  isOfApp,
+  isWatched,
+  lastReference,
+  saidIn,
+  sayOfApp,
+  signedHere,
+  wentTo,
+} from './signed.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
 import { register } from './workarounds.ts';
 
@@ -73,15 +82,20 @@ async function isSealed(root: string, reference: Reference): Promise<boolean> {
  */
 export async function isReferenceMoved(root: string): Promise<boolean> {
   if (!isWatched() || !(await wasKnown(root))) return false;
+  // Before the file: the app can have signed another one meanwhile.
+  const last = await lastReference(root);
   const reference = await readReference(root);
-  return !reference || !(await isSealed(root, reference));
+  if (!reference || !(await isSealed(root, reference))) return true;
+  return Number((reference.seal as { n?: unknown }).n ?? 0) < last;
 }
 
 /** Keeps a reference that the app has just made, or that it knew, with what it says of it. */
 async function saveOurs(root: string, { at, files }: Reference): Promise<void> {
   const reference = { at, files };
   if (!canSign()) return save(root, reference);
-  await save(root, { ...reference, seal: await signedHere(root, marksOf(reference)) });
+  const n = Math.max(Date.now(), (await lastReference(root)) + 1);
+  await save(root, { ...reference, seal: await signedHere(root, { ...marksOf(reference), n }) });
+  await wentTo(root, n);
   if (!(await wasKnown(root))) await sayOfApp(root, 'known');
 }
 

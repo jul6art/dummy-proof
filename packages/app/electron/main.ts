@@ -494,6 +494,8 @@ function serveSessions(
     DUMMY_PROOF_AGREEMENTS: agreementsFile(),
     // It tells what the person did from what another program writes. The key that signs stays here.
     DUMMY_PROOF_PERSON: keys.key,
+    // Without the last lines of what they did, nothing in the project says that some are missing.
+    DUMMY_PROOF_HEADS: keys.heads ?? '',
     // The starter kit is read there, for the agent to propose its own words.
     DUMMY_PROOF_CORE: packSources().core,
     DUMMY_PROOF_PACKS: packSources().packs,
@@ -779,7 +781,9 @@ async function open(): Promise<void> {
     window.loadURL(`${origin}/index.html#project=${encodeURIComponent(path)}`).catch(console.error);
     return window;
   });
-  const { keys, keyIs } = await keysIn(join(app.getPath('userData'), 'person.key'), vault);
+  const data = app.getPath('userData');
+  const own = { file: join(data, 'person.key'), heads: join(data, 'heads') };
+  const { keys, keyIs } = await keysIn(own, vault);
   useKeys(keys);
   const projects = serveProjects(windows, language);
   projects.workspaces.keyIs = keyIs;

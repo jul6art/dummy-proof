@@ -7,9 +7,10 @@ import { keysIn, type Vault } from '../electron/keys.ts';
 
 let folder: string;
 let file: string;
+let heads: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'keys-'));
-  file = join(folder, 'person.key');
+  [file, heads] = [join(folder, 'person.key'), join(folder, 'heads')];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -30,9 +31,10 @@ const signed = ({ key, sign }: { key: string; sign: (text: string) => string }) 
 };
 
 it('makes the keys once, and has the system keep the one that signs', async () => {
-  const first = await keysIn(file, vault);
-  const again = await keysIn(file, vault);
+  const first = await keysIn({ file, heads }, vault);
+  const again = await keysIn({ file, heads }, vault);
   expect(first.keyIs).toBe('kept');
+  expect([first, again].map(({ keys }) => keys.heads)).toEqual([heads, heads]);
   expect(again.keys.key).toBe(first.keys.key);
   expect(isSignedBy(signed(again.keys), first.keys.key)).toBe(true);
   const kept = readFileSync(file);
@@ -43,33 +45,35 @@ it('makes the keys once, and has the system keep the one that signs', async () =
 });
 
 it('has other keys for as long as it is open when the system does not give them, and loses nothing', async () => {
-  const { keys } = await keysIn(file, vault);
+  const { keys } = await keysIn({ file, heads }, vault);
   const before = readFileSync(file);
   const closed = { ...vault, open: async () => Promise.reject(new Error('The person said no')) };
   for (const [one, keyIs] of [
     [closed, 'closed'],
     [{ ...vault, isThere: async () => false }, 'not-kept'],
   ] as const) {
-    const other = await keysIn(file, one);
+    const other = await keysIn({ file, heads }, one);
     expect(other.keyIs).toBe(keyIs);
     expect(other.keys.key).not.toBe(keys.key);
+    // They would write over what the ones that stay have signed.
+    expect(other.keys).not.toHaveProperty('heads');
     expect(isSignedBy(signed(other.keys), other.keys.key)).toBe(true);
     expect(readFileSync(file)).toEqual(before);
   }
-  expect((await keysIn(file, vault)).keys.key).toBe(keys.key);
+  expect((await keysIn({ file, heads }, vault)).keys.key).toBe(keys.key);
   writeFileSync(file, 'Something else');
-  expect((await keysIn(file, vault)).keyIs).toBe('closed');
+  expect((await keysIn({ file, heads }, vault)).keyIs).toBe('closed');
   expect(readFileSync(file, 'utf8')).toBe('Something else');
 });
 
 it('locks them again when the system asks for it', async () => {
-  const { keys } = await keysIn(file, vault);
+  const { keys } = await keysIn({ file, heads }, vault);
   const lock = vi.fn(vault.lock);
   const old = {
     ...vault,
     lock,
     open: async (locked: Buffer) => ({ ...(await vault.open(locked)), isOld: true }),
   };
-  expect((await keysIn(file, old)).keys.key).toBe(keys.key);
+  expect((await keysIn({ file, heads }, old)).keys.key).toBe(keys.key);
   expect(lock).toHaveBeenCalledOnce();
 });

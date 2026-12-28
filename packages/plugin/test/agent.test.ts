@@ -1043,6 +1043,7 @@ describe('the server', () => {
       'DUMMY_PROOF_AGREEMENTS',
       'DUMMY_PROOF_CORE',
       'DUMMY_PROOF_COSTS',
+      'DUMMY_PROOF_HEADS',
       'DUMMY_PROOF_MODELS',
       'DUMMY_PROOF_PACKS',
       'DUMMY_PROOF_PERSON',

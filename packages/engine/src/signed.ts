@@ -1,7 +1,8 @@
 // Who wrote a line. The agent works under the account of the person: a program that it starts can write what they never
 // said. The app signs what they do, with a key that the system keeps for it, and what is not signed counts for nothing.
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto';
-import { append, readLines } from './files.ts';
+import { afterwards, append, readLines } from './files.ts';
+import { farthest, further, type Head, readHead, readHeads, removeHead, writeHead } from './heads.ts';
 
 /** What the person did, one line for each: they signed, waived, refused, or approved. What the app closed is there too. */
 export const personFile = '.dummy-proof/person.jsonl';
@@ -11,15 +12,20 @@ export interface Keys {
   key: string;
   /** Only the app has the other one. */
   sign?: (text: string) => string;
+  /** The folder where the app keeps how far it went in each project. Without it, nobody knows. */
+  heads?: string;
 }
 
 /** The keys of this installation. By hand there are none, and what is written is believed: only the app opens a gate. */
 let own: Keys | undefined;
 const verified = new Map<string, boolean>();
+/** What the app knows since it is open: an older file, put back meanwhile, does not change it. */
+const heads = new Map<string, Head>();
 
 export function useKeys(keys: Keys | undefined): void {
   own = keys;
   verified.clear();
+  heads.clear();
 }
 
 /** Whether this program can say what the person does, or what the app has seen by itself. */
@@ -59,6 +65,8 @@ export const printOfLine = (line: object): string =>
 export interface Known {
   /** Signed for another project, a line says nothing of this one. */
   project?: string;
+  /** How far the app went in it. */
+  head?: Head;
   /** Where each of them goes: after which line of this app, by its rank, and in which order. */
   taken: Map<string, { after: number; order: number }>;
   /** The lines that they were shown, and left out. */
@@ -71,9 +79,59 @@ export interface Known {
 const wordsOf = ({ signature: _, ...said }: Line): string => JSON.stringify(said);
 export const rankOf = ({ n }: Line): number => (typeof n === 'number' ? n : 0);
 
-function knownIn(lines: Line[]): Known {
+function isHead(value: object | undefined): value is Head {
+  const { project, root, lines, reference } = (value ?? {}) as Partial<Head>;
+  return (
+    [project, root].every((one) => typeof one === 'string') &&
+    typeof reference === 'number' &&
+    Object.values(Object(lines)).every((rank) => typeof rank === 'number') &&
+    isSignedBy(value as object, own?.key)
+  );
+}
+
+/** How far the app went in the project of a folder. It is read before the project: this one can only be further since. */
+async function headAt(root: string): Promise<Head | undefined> {
+  if (!own?.heads) return undefined;
+  const known = heads.get(root);
+  if (known) return known;
+  const found = await readHead(own.heads, root);
+  if (!isHead(found) || found.root !== root) return undefined;
+  if (canSign()) heads.set(root, found);
+  return found;
+}
+
+/** The same, for a project that was somewhere else, or that is a copy. */
+async function headFrom(root: string, project: string): Promise<Head | undefined> {
+  if (!own?.heads) return undefined;
+  const all = (await readHeads(own.heads)).filter(isHead);
+  const its = farthest(all.filter((one) => one.project === project));
+  return its && { ...its, root };
+}
+
+/** Keeps that the app went further. A change that is undone has gone nowhere. */
+async function goFurther(head: Head, to: Partial<Pick<Head, 'lines' | 'reference'>>): Promise<void> {
+  const { heads: folder } = own ?? {};
+  if (!folder) return;
+  await afterwards(async () => {
+    const { project, root, lines, reference } = further(heads.get(head.root) ?? head, to);
+    heads.set(root, { project, root, lines, reference });
+    // What was said is said. Not kept, the person is asked about it the next time.
+    await writeHead(folder, root, signed({ root, lines, reference }, project)).catch(() => {});
+  });
+}
+
+/** Nothing of a project that was there before is known of the one that starts in this folder. */
+export async function forgetHead(root: string): Promise<void> {
+  if (!own?.heads || !canSign()) return;
+  heads.delete(root);
+  await removeHead(own.heads, root);
+}
+
+async function knownIn(root: string, lines: Line[], head: Head | undefined): Promise<Known> {
   const mine = lines.filter((line) => isSignedBy(line, own?.key));
-  const project = mine.find(({ act }) => act === 'begin')?.project;
+  const begun = mine.find(({ act }) => act === 'begin')?.project;
+  const project = head?.project ?? begun;
+  const its = head ?? (typeof project === 'string' ? await headFrom(root, project) : undefined);
   const taken: Known['taken'] = new Map();
   const [left, gone] = [new Set<string>(), new Set<string>()];
   for (const { act, project: its, lines: prints, after, gone: ranks } of mine) {
@@ -85,7 +143,13 @@ function knownIn(lines: Line[]): Known {
     }
     if (act === 'own' && Array.isArray(ranks)) for (const one of ranks) gone.add(one);
   }
-  return { ...(typeof project === 'string' ? { project } : {}), taken, left, gone };
+  return {
+    ...(typeof project === 'string' ? { project } : {}),
+    ...(its ? { head: its } : {}),
+    taken,
+    left,
+    gone,
+  };
 }
 
 export const isOurs = (line: Line, { project }: Known): boolean =>
@@ -100,18 +164,17 @@ function oursIn(lines: Line[], known: Known): Line[] {
 
 /** The first rank that is given to a line. The ones before it were written without one. */
 const firstRank = (ours: Line[]): number => ours.filter((line) => rankOf(line) === 0).length + 1;
-const lastRank = (ours: Line[]): number => Math.max(firstRank(ours) - 1, ...ours.map(rankOf));
+/** The last one that was given, whether its line is still there or not. */
+const lastRank = (ours: Line[], file: string, { head }: Known): number =>
+  Math.max(firstRank(ours) - 1, head?.lines[file] ?? 0, ...ours.map(rankOf));
 
-/**
- * The lines of this app that somebody took out of a file, by their ranks, and that the person was not told of. The last ones
- * are not among them: nothing comes after them to say that they were there.
- */
+/** The lines of this app that somebody took out of a file, by their ranks, and that the person was not told of. */
 export async function goneFrom(root: string, file: string): Promise<string[]> {
   if (!own) return [];
   const { lines, known } = await linesOf(root, file);
   const ours = oursIn(lines, known);
   const there = new Set(ours.map(rankOf));
-  const [first, last] = [firstRank(ours), lastRank(ours)];
+  const [first, last] = [firstRank(ours), lastRank(ours, file, known)];
   return Array.from({ length: last - first + 1 }, (_, i) => first + i)
     .filter((rank) => !there.has(rank))
     .map((rank) => `${file} ${rank}`)
@@ -120,8 +183,18 @@ export async function goneFrom(root: string, file: string): Promise<string[]> {
 
 /** All the lines of a file, and what is known of them. */
 export async function linesOf(root: string, file: string): Promise<{ lines: Line[]; known: Known }> {
+  const head = await headAt(root);
   const lines = await readLines(root, file);
-  return { lines, known: knownIn(file === personFile ? lines : await readLines(root, personFile)) };
+  const words = file === personFile ? lines : await readLines(root, personFile);
+  return { lines, known: await knownIn(root, words, head) };
+}
+const knownOf = async (root: string): Promise<Known> => (await linesOf(root, personFile)).known;
+
+/** Whether the app has signed this project, and does not know how far it went: its folder comes from elsewhere. */
+export async function isHeadless(root: string): Promise<boolean> {
+  if (!own?.heads) return false;
+  const { project, head } = await knownOf(root);
+  return project !== undefined && !head;
 }
 
 /**
@@ -157,10 +230,11 @@ function signed(line: object, project: string): object {
 
 /** The name of the project in all that is signed for it. The first line of this app gives it. */
 async function projectOf(root: string): Promise<string> {
-  const { project } = knownIn(await readLines(root, personFile));
+  const { project } = await knownOf(root);
   if (project !== undefined) return project;
   const name = randomUUID();
   await append(root, personFile, signed({ at: now(), by: 'the app', act: 'begin', n: 1 }, name));
+  await goFurther({ project: name, root, lines: {}, reference: 0 }, { lines: { [personFile]: 1 } });
   return name;
 }
 
@@ -169,8 +243,22 @@ export async function say(root: string, file: string, ...lines: object[]): Promi
   if (!canSign()) return append(root, file, ...lines);
   const project = await projectOf(root);
   const { lines: all, known } = await linesOf(root, file);
-  const last = lastRank(oursIn(all, known));
+  const last = lastRank(oursIn(all, known), file, known);
   await append(root, file, ...lines.map((line, i) => signed({ ...line, n: last + 1 + i }, project)));
+  // Without one, the person has to be told first: see `startHead`.
+  if (known.head) await goFurther(known.head, { lines: { [file]: last + lines.length } });
+}
+
+/** Keeps how far a project went that the person takes on as it is. */
+export async function startHead(root: string, files: string[]): Promise<void> {
+  const { project, head } = await knownOf(root);
+  if (!canSign() || project === undefined || head) return;
+  const lines: Record<string, number> = {};
+  for (const file of files) {
+    const { lines: all, known } = await linesOf(root, file);
+    lines[file] = lastRank(oursIn(all, known), file, known);
+  }
+  await goFurther({ project, root, lines, reference: 0 }, {});
 }
 
 /**
@@ -190,10 +278,20 @@ export async function signedHere<T extends object>(root: string, thing: T): Prom
   return canSign() ? (signed(thing, await projectOf(root)) as T) : thing;
 }
 
+/** When the app signed the last reference of the files. One that is older was put back by somebody else. */
+export const lastReference = async (root: string): Promise<number> =>
+  (await knownOf(root)).head?.reference ?? 0;
+
+/** Keeps that a reference was signed, once it is there. */
+export async function wentTo(root: string, reference: number): Promise<void> {
+  const { head } = await knownOf(root);
+  if (head) await goFurther(head, { reference });
+}
+
 /** What says whether this app wrote a thing, for this project. Always, when nobody looks after it. */
 export async function ofAppIn(root: string): Promise<(thing: object) => boolean> {
   if (!own) return () => true;
-  const known = knownIn(await readLines(root, personFile));
+  const known = await knownOf(root);
   return (thing) => isOurs(thing as Line, known);
 }
 

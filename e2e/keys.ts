@@ -37,13 +37,17 @@ export default async function setup(): Promise<void> {
 
 const said = process.env[variable];
 const { secret, locked } = JSON.parse(said ?? '{}') as { secret?: string; locked?: string };
-if (secret) {
+/** Has the test sign as an installation does. `userData`: where this one keeps how far it went in each project. */
+function signAs(userData?: string): void {
+  if (!secret) return;
   const key = createPrivateKey({ key: Buffer.from(secret, 'base64'), format: 'der', type: 'pkcs8' });
   useKeys({
     key: String(createPublicKey(key).export({ format: 'jwk' }).x),
     sign: (text) => sign(null, Buffer.from(text), key).toString('base64url'),
+    ...(userData ? { heads: join(userData, 'heads') } : {}),
   });
 }
+signAs();
 
 /** Takes on what a test wrote by hand in a project, as the person does. */
 export async function takeOn(root: string): Promise<void> {
@@ -57,6 +61,7 @@ export async function takeOn(root: string): Promise<void> {
 /** Gives an installation these keys, unless it has some, and has its projects be of the same person. */
 export async function settleIn(userData: string): Promise<void> {
   const file = join(userData, 'person.key');
+  signAs(userData);
   if (!locked || existsSync(file)) return;
   await mkdir(userData, { recursive: true });
   await writeFile(file, Buffer.from(locked, 'base64'));

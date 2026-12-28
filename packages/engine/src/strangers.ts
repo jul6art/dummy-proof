@@ -8,7 +8,17 @@ import { follow, log } from './gate.ts';
 import type { Project } from './project.ts';
 import { rulingsFile } from './rulings.ts';
 import { isMoved, type Moved, movedIn, seal, sealFirst } from './seals.ts';
-import { isOurs, isSignedBy, isWatched, linesOf, personFile, printOfLine, rankOf, say } from './signed.ts';
+import {
+  isOurs,
+  isSignedBy,
+  isWatched,
+  linesOf,
+  personFile,
+  printOfLine,
+  rankOf,
+  say,
+  startHead,
+} from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
 import { sealReference, takeReference } from './strays.ts';
 
@@ -141,6 +151,7 @@ export async function answerStrangers(
       // From now on the batches are the ones that they see: one that goes away is told.
       const plan = state.batches.map(({ id }) => id);
       await say(root, personFile, { ...by, act: 'own', lines: prints, after, places, plan, ...rest });
+      await startHead(root, [personFile, rulingsFile]);
       if (reference) await takeReference(project);
       else await sealReference(root, { isTaken });
     } else {

@@ -240,7 +240,8 @@ test('the person signs an open gate, and the project goes to its next stage', as
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-  const theirs = lines.filter(({ by }) => by === 'the person');
+  // The test took on the project for them before: it wrote its brief by hand.
+  const theirs = lines.filter(({ by, act }) => by === 'the person' && act !== 'own');
   expect(theirs).toMatchObject([{ act: 'sign', place: { stage: 0 }, signature: expect.any(String) }]);
 
   // The gate behind can be read again, and not signed again.

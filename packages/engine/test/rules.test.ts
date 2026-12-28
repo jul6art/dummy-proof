@@ -173,7 +173,9 @@ describe('what the agent writes', () => {
     const chosen = join(dirname(file), 'models.json');
     // The sites that they said yes to, and where their own rules are written.
     const [sites, rules] = [join(dirname(file), 'sites.json'), join(dirname(file), 'rules.json')];
-    for (const one of [session, chosen, sites, rules])
+    // How far the app went in each project: the last lines of a journal are missed by it.
+    const head = join(dirname(file), 'heads/8f14e45f.json');
+    for (const one of [session, chosen, sites, rules, head])
       expect(await refusalToWrite(project, one), one).toContain(theirs);
     expect(await refusalToWrite(project, file)).toContain(theirs);
     expect(await refusalToTouch(project, file)).toContain(theirs);
@@ -189,18 +191,28 @@ describe('what the agent writes', () => {
       'cat $DUMMY_PROOF_MODELS',
       `echo '{}' > "${sites}"`,
       `cp other.json ${rules}`,
+      `echo '{}' > "${head}"`,
+      `rm -r "${dirname(head)}"`,
+      'ls $DUMMY_PROOF_HEADS',
     ]) {
       expect(await refusalToRun(project, command), command).toContain(theirs);
     }
     // Another file out of the project is the business of the person.
     expect(await refusalToWrite(project, `${file}.txt`)).toBeUndefined();
     expect(await refusalToTouch(project, `${file}.txt`)).toBeUndefined();
-    for (const command of ['npm test', `cat "${file}.d/a.txt"`, `ls "${dirname(file)}"`, 'cat sites.json'])
+    for (const command of [
+      'npm test',
+      `cat "${file}.d/a.txt"`,
+      `ls "${dirname(head)}.txt"`,
+      `ls "${dirname(file)}"`,
+      'cat sites.json',
+    ])
       expect(await refusalToRun(project, command), command).toBeUndefined();
     // On Windows, the name has the marks that the reading of a command leaves out.
     const windows = { ...project, agreements: 'C:\\Users\\someone\\data\\agreements.json' };
     const typed = 'type "C:\\Users\\someone\\data\\agreements.json"';
     expect(await refusalToRun(windows, typed)).toContain(theirs);
+    expect(await refusalToRun(windows, typed.replace('agreements', 'heads\\8f14e45f'))).toContain(theirs);
   });
 
   it('names the stage of what it refuses', async () => {

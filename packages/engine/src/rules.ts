@@ -135,10 +135,11 @@ const theirs =
 
 /**
  * What the app keeps for the person, beside what they agreed to: a command of theirs, what holds the agent when it starts,
- * the sites that they said yes to, the document of their own rules. All of it, for the next file to be kept too.
+ * the sites that they said yes to, the document of their own rules, and how far it went in each project. All of it, for the
+ * next file to be kept too.
  */
 const besideIt = (agreements: string): string => agreements.replace(/[^\\/]*$/, '');
-const isKeptThere = (rest: string): boolean => /^[^\\/\s]*\.json(?![\w./-])/i.test(rest);
+const isKeptThere = (rest: string): boolean => /^((heads\/)?[^\\/\s]*\.json|heads\/?)(?![\w./-])/i.test(rest);
 
 /** Whether a path leads to what the person agreed to. It is out of the project, and the app tells where to its plugin. */
 async function isAgreements(project: Project, path: unknown): Promise<boolean> {
@@ -147,7 +148,8 @@ async function isAgreements(project: Project, path: unknown): Promise<boolean> {
   const real = await follow(resolve(project.root, path)).catch(() => undefined);
   if (real === undefined) return false;
   const folder = folded(besideIt(file));
-  return folded(besideIt(real)) === folder && /\.json$/i.test(real);
+  const at = folded(besideIt(real));
+  return at.startsWith(folder) && /^(heads[\\/])?$/.test(at.slice(folder.length)) && /\.json$/i.test(real);
 }
 
 /** The words of a decision that was taken, in English and in French, from their start. */
@@ -385,7 +387,7 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   const files = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const folders = files.flatMap((file) => (file ? [plain(besideIt(file))] : []));
   const isTheirs =
-    /DUMMY_PROOF_(AGREEMENTS|COSTS|LINE|MODELS)/i.test(said) ||
+    /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS)/i.test(said) ||
     folders.some((folder) => said.split(folder).slice(1).some(isKeptThere));
   if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);

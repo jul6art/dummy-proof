@@ -101,6 +101,7 @@ describe('what was not done from the app', () => {
       out: ['0003-reminders'],
       reference: true,
       gone: ['person.jsonl 4', 'person.jsonl 5'],
+      head: true,
     } as const;
     const { page, buttons } = await card(async () => ({
       ...found,
@@ -112,12 +113,13 @@ describe('what was not done from the app', () => {
       lines: [hidden, said, ...many],
       keyIs: 'not-kept',
     }));
-    expect(page.querySelectorAll('li')).toHaveLength(2 + 12 + 6);
+    expect(page.querySelectorAll('li')).toHaveLength(2 + 12 + 7);
     expect(page.textContent).toContain('the one that matters');
     expect(page.textContent).toContain('Which hours?');
     expect(page.textContent).toContain('The batch 0003-reminders will not be made');
     expect(page.textContent).toContain('What the files were when this stage started');
     expect(page.textContent).toContain('are missing: 2');
+    expect(page.textContent).toContain('does not remember where this project was');
     expect(page.textContent).toContain('And 3 more');
     expect(page.textContent).toContain('The gate stays closed');
     expect(page.textContent).toContain('does not keep the key');

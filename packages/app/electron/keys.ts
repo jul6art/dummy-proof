@@ -20,7 +20,10 @@ export interface Vault {
   open(locked: Buffer): Promise<{ text: string; isOld: boolean }>;
 }
 
-const keysOf = (secret: KeyObject): Required<Keys> => ({
+/** The two keys: the plugin has only the first one. */
+export type OwnKeys = Keys & Required<Pick<Keys, 'sign'>>;
+
+const keysOf = (secret: KeyObject): OwnKeys => ({
   key: String(createPublicKey(secret).export({ format: 'jwk' }).x),
   sign: (text) => signWith(null, Buffer.from(text), secret).toString('base64url'),
 });
@@ -37,20 +40,24 @@ async function keep(file: string, vault: Vault, secret: KeyObject): Promise<void
 
 /**
  * The keys of this installation, made the first time. When the system does not open the ones that are there, or keeps
- * nothing, they last as long as the app is open: the file stays as it is, for the day when it opens again.
+ * nothing, they last as long as the app is open: the file stays as it is, for the day when it opens again. `heads`: where the
+ * app keeps how far it went in each project. It is signed too, so it is for the keys that stay.
  */
-export async function keysIn(file: string, vault: Vault): Promise<{ keys: Required<Keys>; keyIs: KeyState }> {
+export async function keysIn(
+  { file, heads }: { file: string; heads: string },
+  vault: Vault,
+): Promise<{ keys: OwnKeys; keyIs: KeyState }> {
   try {
     if (!(await vault.isThere())) return { keys: keysOf(make()), keyIs: 'not-kept' };
     if (!existsSync(file)) {
       const secret = make();
       await keep(file, vault, secret);
-      return { keys: keysOf(secret), keyIs: 'kept' };
+      return { keys: { ...keysOf(secret), heads }, keyIs: 'kept' };
     }
     const { text, isOld } = await vault.open(readFileSync(file));
     const secret = createPrivateKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'pkcs8' });
     if (isOld) await keep(file, vault, secret).catch(console.error);
-    return { keys: keysOf(secret), keyIs: 'kept' };
+    return { keys: { ...keysOf(secret), heads }, keyIs: 'kept' };
   } catch (error) {
     console.error(error);
     return { keys: keysOf(make()), keyIs: existsSync(file) ? 'closed' : 'not-kept' };

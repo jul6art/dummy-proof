@@ -123,7 +123,7 @@ export class StrangersCard {
   );
   protected readonly more = computed(() => (this.strangers()?.lines.length ?? 0) - this.read().length);
   protected readonly state = computed(() => {
-    const { stages = [], batches = [], checklist, out = [], reference, gone } = this.strangers() ?? {};
+    const { stages = [], batches = [], checklist, out = [], reference, gone, head } = this.strangers() ?? {};
     return [
       ...stages.map((stage) => this.translator.text('strangers.stage', { stage: this.stage(stage) })),
       ...batches.map((batch) => this.translator.text('strangers.batch', { batch: drawn(batch) })),
@@ -131,6 +131,7 @@ export class StrangersCard {
       ...out.map((batch) => this.translator.text('strangers.out', { batch: drawn(batch) })),
       ...(reference ? [this.translator.text('strangers.reference')] : []),
       ...(gone ? [this.translator.text('strangers.gone', { count: gone.length })] : []),
+      ...(head ? [this.translator.text('strangers.head')] : []),
     ];
   });
 

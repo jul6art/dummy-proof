@@ -443,6 +443,8 @@ export const fr: Catalogue = {
   'strangers.reference':
     "Ce qu'étaient les fichiers au début de cette étape n'est pas ce que l'application a écrit",
   'strangers.gone': 'Des lignes que vous avez écrites ici manquent : {count}',
+  'strangers.head':
+    "L'application ne se souvient pas d'où en était ce projet : il vient d'une sauvegarde ou d'un autre dossier, ou quelqu'un l'a effacé",
   'strangers.more': 'Et {count} de plus, avant celles-ci.',
   'strangers.closed': "La porte reste fermée tant que ce n'est pas réglé.",
   'strangers.key':

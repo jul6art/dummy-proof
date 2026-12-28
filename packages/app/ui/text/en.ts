@@ -436,6 +436,8 @@ export const en = {
   'strangers.out': 'The batch {batch} will not be made, and you did not take it out',
   'strangers.reference': 'What the files were when this stage started is not what the app wrote',
   'strangers.gone': 'Lines that you wrote here are missing: {count}',
+  'strangers.head':
+    'The app does not remember where this project was: it comes from a backup or another folder, or somebody erased that',
   'strangers.more': 'And {count} more, before these.',
   'strangers.closed': 'The gate stays closed as long as this is not settled.',
   'strangers.key':
