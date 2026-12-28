@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { startOf } from '@dummy-proof/engine';
 import { type IPty, spawn } from 'node-pty';
 import { type Adapter, type Beginning, type Files, isConversation, type Lead } from './adapters.ts';
 import type { Installed } from './agent.ts';
@@ -230,9 +231,13 @@ export class Sessions {
       stopped: Number.NEGATIVE_INFINITY,
       chosen: { ...beginning.chosen },
     };
+    const words = agent.adapter.argumentsOf(this.files, session.id, resumed, { ...beginning, current });
+    const begun = startOf([agent.file, ...words], { env: agent.env });
+    if (!begun) throw new Error('The agent is not there any more');
     const terminal = spawn(
-      agent.file,
-      agent.adapter.argumentsOf(this.files, session.id, resumed, { ...beginning, current }),
+      begun.file,
+      // A line that is written for the shell of Windows goes as it is.
+      begun.windowsVerbatimArguments ? begun.args.join(' ') : begun.args,
       {
         name: 'xterm-256color',
         cwd: path,

@@ -228,6 +228,7 @@ export {
   reopenBatch,
   startBatch,
 } from './stages.ts';
+export { ofWindows, type Start, startOf } from './start.ts';
 export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
 export { leftForAgent, movedElsewhere, refusalToStop, strayed } from './stop.ts';
 export { type Stranger, type Strangers, strangersOf } from './strangers.ts';

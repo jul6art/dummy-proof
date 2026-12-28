@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { constants } from 'node:os';
 import { dirname } from 'node:path';
 import { inside } from './files.ts';
+import { ofWindows, startOf } from './start.ts';
 
 export interface Run {
   /** Missing when the program did not start, or was stopped. */
@@ -30,7 +31,7 @@ process.on('exit', () => running.forEach(stop));
 function stop(child: ChildProcess): void {
   if (!child.pid) return;
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {});
+    execFile(ofWindows('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], () => {});
     return;
   }
   try {
@@ -49,7 +50,7 @@ const last = 1_000;
  */
 export async function run(
   root: string,
-  [file = '', ...args]: string[],
+  command: string[],
   options: {
     env: NodeJS.ProcessEnv;
     minutes: number;
@@ -68,8 +69,12 @@ export async function run(
   let stopped: Run['stopped'];
   let left = output === undefined ? mostUnkept : most;
   try {
+    const begun = startOf(command, { env: options.env, root });
     const exitCode = await new Promise<number | undefined>((done, fail) => {
+      if (!begun) return done(undefined);
+      const { file, args, ...how } = begun;
       const child = spawn(file, args, {
+        ...how,
         cwd: root,
         env: options.env,
         // Through the engine: a program that got away would write in the file for as long as it wants.

@@ -3,6 +3,7 @@ import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { EngineError } from './errors.ts';
+import { startOf } from './start.ts';
 
 /**
  * What the settings of a repository can have git run, and what it runs without them. A folder can come with its settings,
@@ -45,11 +46,14 @@ function run(
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   // What is not on this computer is not fetched: a setting can name a program for that, and nothing goes out.
   const alone = { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' };
+  const start = startOf(['git', ...always, ...args], { env });
   return new Promise((done) => {
+    if (!start) return done(undefined);
+    const { file, args: given, ...how } = start;
     const child = execFile(
-      'git',
-      [...always, ...args],
-      { cwd: root, env: { ...env, ...own, ...alone }, maxBuffer: most, windowsHide: true, encoding },
+      file,
+      given,
+      { ...how, cwd: root, env: { ...env, ...own, ...alone }, maxBuffer: most, windowsHide: true, encoding },
       (error, printed) => done(error ? undefined : printed),
     );
     // It can end before it has read all of it.

@@ -2,17 +2,26 @@ import { type SpawnOptions, spawn } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { startOf } from '@dummy-proof/engine';
 import { type Adapter, claudeCode } from './adapters.ts';
 import type { Found } from './api.ts';
 
 const longest = 1024 * 1024;
 
 /** Runs a program with no input. Nothing comes back when it fails, says too much or takes too long. */
-function outputOf(file: string, args: string[], options: SpawnOptions): Promise<string | undefined> {
+function outputOf(
+  program: string,
+  words: string[],
+  options: SpawnOptions & { env: NodeJS.ProcessEnv },
+): Promise<string | undefined> {
   return new Promise((done) => {
     try {
+      const start = startOf([program, ...words], options);
+      if (!start) return done(undefined);
+      const { file, args, ...how } = start;
       const child = spawn(file, args, {
         ...options,
+        ...how,
         stdio: ['ignore', 'pipe', 'ignore'],
         killSignal: 'SIGKILL',
         windowsHide: true,
