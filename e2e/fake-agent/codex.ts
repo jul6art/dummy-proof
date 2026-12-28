@@ -38,6 +38,10 @@ for (const [i, option] of process.argv.entries()) {
   settings.set(name, read(value));
 }
 
+/** What reads its lines: on Windows, the shell of the system, that is given them as they are, between quotes. */
+const shell = (line: string): [file: string, args: string[]] =>
+  process.platform === 'win32' ? ['cmd.exe', ['/C', `"${line}"`]] : ['/bin/sh', ['-c', line]];
+
 interface Hook {
   matcher?: string;
   hooks: { type: string; command: string; timeout?: number }[];
@@ -68,8 +72,11 @@ async function tell(event: string, about: Json): Promise<{ refused?: string; con
   for (const { matcher, hooks } of (settings.get(`hooks.${event}`) ?? []) as Hook[]) {
     if (matcher && !new RegExp(matcher).test(String(about.tool_name))) continue;
     for (const { command, timeout = 600 } of hooks) {
-      const how = { cwd: process.cwd(), env: process.env, timeout: timeout * 1_000 };
-      const { printed, errors, code } = await run('/bin/sh', ['-c', command], how, input);
+      const how = {
+        ...{ cwd: process.cwd(), env: process.env, timeout: timeout * 1_000 },
+        windowsVerbatimArguments: true,
+      };
+      const { printed, errors, code } = await run(...shell(command), how, input);
       if (code === 2) outcome.refused = errors;
       // It lets the tool go on when a hook fails.
       if (code !== 0 || !printed) continue;
@@ -88,8 +95,11 @@ let client: Client | undefined;
 function server(): Client {
   const its = (name: string) => settings.get(`mcp_servers.dummy_proof.${name}`);
   // A server has the variables that its settings name, and what a program needs to start.
-  const names = ['PATH', 'HOME', ...((its('env_vars') ?? []) as string[])];
-  const env = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const names = ['PATH', 'HOME', 'SYSTEMROOT', 'TEMP', ...((its('env_vars') ?? []) as string[])];
+  const env = {
+    ...Object.fromEntries(names.map((name) => [name, process.env[name]])),
+    ...Object(its('env')),
+  };
   client ??= new Client(String(its('command')), its('args') as string[], { cwd: process.cwd(), env });
   return client;
 }

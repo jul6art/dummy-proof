@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { agentsOn, appFolder, electronPath, environment, fakeAgent, launch } from './app.ts';
+import { patience } from './patience.ts';
 
 test('the app opens its window and closes it', async () => {
   const app = await launch(test.info().outputPath('data'));
@@ -99,7 +100,7 @@ async function copyApp(folder: string, parts: string[]): Promise<string> {
 
 test('an app that cannot show its interface says so and ends', async () => {
   // A machine at work on something else starts it slowly, and that is no error of the app.
-  test.setTimeout(30_000);
+  test.setTimeout(30_000 * patience);
   const broken = await copyApp('app', ['dist/electron']);
   const args = ['--use-mock-keychain', broken, `--user-data-dir=${test.info().outputPath('data')}`];
   // In a group of its own: when it does not end, nothing of what it started stays.

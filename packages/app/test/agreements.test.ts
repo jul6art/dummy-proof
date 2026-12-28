@@ -15,14 +15,14 @@ const keeper = () =>
   new Workspaces(join(work, 'agreements.json'), { core, packs: join(work, 'packs') }, () => {});
 
 beforeEach(async () => {
-  work = realpathSync(mkdtempSync(join(tmpdir(), 'packs-')));
+  work = realpathSync.native(mkdtempSync(join(tmpdir(), 'packs-')));
   root = join(work, 'clinic');
   mkdirSync(root);
   const label = { en: 'The brief', fr: 'Le brief' };
   const expects = { type: 'file' as const, path: 'docs/history.md' };
   await createProject(root, { documents: 'repository', checklist: [{ id: 'brief', label, expects }] });
 });
-afterEach(() => rmSync(work, { recursive: true, force: true }));
+afterEach(() => rmSync(work, { recursive: true, force: true, maxRetries: 10 }));
 
 it('shows the pack of a project with its commands until it is taken, as it was shown', async () => {
   expect(await keeper().waiting(root)).toBeUndefined();

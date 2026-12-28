@@ -92,5 +92,5 @@ describe('the count of a JUnit report', () => {
     expect(countTests(`<testsuite>${'<testcase name="'.repeat(100_000)}`)).toBeUndefined();
     // A way back takes minutes. A machine that does something else takes a few seconds.
     expect(performance.now() - start).toBeLessThan(8_000);
-  }, 20_000);
+  });
 });

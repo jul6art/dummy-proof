@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { doingOf, openProject, readState, turnOf } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
+import { patience } from './patience.ts';
 import {
   about,
   allFromHere,
@@ -341,8 +342,7 @@ for (const [title, how] of [
   ['the same tool goes to its end when the app is closed in the middle of what the agent does', 'cut'],
 ] as const)
   test(title, async () => {
-    test.setTimeout(240_000);
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+    test.setTimeout(240_000 * patience);
     const work = await folderOfItsOwn();
     const root = join(work, 'creneaux');
     await mkdir(root);
@@ -357,7 +357,7 @@ for (const [title, how] of [
       });
       const window = await app.firstWindow();
       await window.setViewportSize({ width: 1440, height: 900 });
-      window.setDefaultTimeout(10_000);
+      window.setDefaultTimeout(10_000 * patience);
       return window;
     };
     const person = await Person.at(await opens(), 'fr');
@@ -378,7 +378,7 @@ for (const [title, how] of [
           before = now;
           return isSame && doingOf(await turnOf(await openProject(root))) === 'reading';
         };
-        await expect.poll(isAtRest, { timeout: 20_000, intervals: [600] }).toBe(true);
+        await expect.poll(isAtRest, { timeout: 20_000 * patience, intervals: [600] }).toBe(true);
         return opensAgain();
       };
     let [isOver, stops] = [false, 0];
@@ -492,7 +492,7 @@ for (const [title, how] of [
       .locator('dp-waiver-card')
       .getByRole('button', { name: said('waiver.give'), exact: true })
       .click();
-    await expect.poll(statuses, { timeout: 45_000 }).toBe('done done');
+    await expect.poll(statuses, { timeout: 45_000 * patience }).toBe('done done');
 
     // Everything is written, and they want something else.
     await person.tab('session').click();
@@ -518,7 +518,7 @@ for (const [title, how] of [
     await board()
       .getByRole('button', { name: said('records.run', { batches: '' }).trim() })
       .click();
-    await expect.poll(statuses, { timeout: 45_000 }).toBe('done done');
+    await expect.poll(statuses, { timeout: 45_000 * patience }).toBe('done done');
     // They sign again the part of the specs that is not the one they had signed.
     await person.open('sign.open');
     await expect(word()).toBeVisible();
@@ -537,7 +537,7 @@ for (const [title, how] of [
     await person.readRecord();
     await delivery()
       .getByRole('button', { name: said('sign.act') })
-      .click({ timeout: 30_000 });
+      .click({ timeout: 30_000 * patience });
     await person.sign(6);
     await expect.poll(stage).toBe(6);
 

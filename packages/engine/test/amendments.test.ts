@@ -54,7 +54,7 @@ import {
   statusOf,
   write,
 } from './helpers/developed.ts';
-import { put, text } from './helpers/project.ts';
+import { killed, put, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
 describe('a change of decision', () => {
@@ -250,14 +250,14 @@ describe('a change of decision', () => {
       process.execPath,
       [
         '--import',
-        here('killed.ts'),
+        new URL('./helpers/killed.ts', import.meta.url).href,
         here('accept.ts'),
         project.root,
         JSON.stringify(await marks(project, change)),
       ],
       { stdio: 'inherit' },
     );
-    expect((await once(child, 'exit'))[1]).toBe('SIGKILL');
+    expect(await once(child, 'exit')).toEqual(killed);
     expect(await text(project, 'person.jsonl')).toContain('change-0009');
     // Whoever opens it next, even to read, has it as it was.
     const again = await openProject(project.root);

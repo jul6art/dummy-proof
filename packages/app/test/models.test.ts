@@ -15,9 +15,9 @@ import { checkModels, isOther, Models } from '../electron/models.ts';
 
 let [folder, file] = ['', ''];
 beforeEach(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'models-')));
+  folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'models-')));
   file = join(folder, 'models.json');
-  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
 });
 const nothing = { session: {}, stages: {}, roles: {} };
 const opus: ModelsChosen = {

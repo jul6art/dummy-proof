@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { patience } from './patience.ts';
 
 // No retry: a test that passes on its second run says the app is unstable, and a retry would hide it.
 export default defineConfig({
@@ -10,8 +11,8 @@ export default defineConfig({
   updateSnapshots: 'none',
   outputDir: '../test-results',
   // A machine that is busy is slow, and that is not a failure: nothing passes for having been waited for longer.
-  timeout: 30_000,
-  expect: { timeout: 10_000 },
+  timeout: 30_000 * patience,
+  expect: { timeout: 10_000 * patience },
   // Each test starts its own app, on its own data.
   fullyParallel: true,
   retries: 0,

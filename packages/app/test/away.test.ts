@@ -62,7 +62,7 @@ const sent = (): unknown[] =>
 const settled = () => new Promise((done) => setTimeout(done, 400));
 
 beforeEach(async () => {
-  work = realpathSync(mkdtempSync(join(tmpdir(), 'away-')));
+  work = realpathSync.native(mkdtempSync(join(tmpdir(), 'away-')));
   root = join(work, 'clinic');
   said = join(work, 'said.txt');
   mkdirSync(root);
@@ -75,7 +75,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   workspaces.leave(root);
-  rmSync(work, { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true, maxRetries: 10 });
 });
 
 it(

@@ -2,11 +2,11 @@ import { join } from 'node:path';
 import { test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
 import { clinic, lead } from './clinic.ts';
+import { patience } from './patience.ts';
 import { allFromHere, folderOfItsOwn, Person } from './whole.ts';
 
 test('a project goes from an empty folder to its end, by the person and the agent alone', async () => {
-  test.setTimeout(240_000);
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
+  test.setTimeout(240_000 * patience);
   const work = await folderOfItsOwn();
   const { root, server, own } = await clinic(work);
   const app = await launch(test.info().outputPath('data'), {
@@ -18,7 +18,7 @@ test('a project goes from an empty folder to its end, by the person and the agen
   const window = await app.firstWindow();
   await window.setViewportSize({ width: 1440, height: 900 });
   // What does not come says so soon.
-  window.setDefaultTimeout(10_000);
+  window.setDefaultTimeout(10_000 * patience);
   /** What they pick in the window of the system. */
   const pick = (path: string) =>
     app.evaluate(({ dialog }, picked) => {

@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   useKeys(undefined);
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
 });
 
 const channel = { id: 'push', command: ['push', '{project}', '{text}'] };

@@ -836,8 +836,7 @@ describe('what the engine does not trust', () => {
     }
   });
 
-  // Windows asks for a privilege to make a link.
-  it.skipIf(process.platform === 'win32')('follows no link out of the project', async () => {
+  it('follows no link out of the project', async () => {
     const outside = await folder();
     const root = await folder();
     await symlink(outside, join(root, '.dummy-proof'));

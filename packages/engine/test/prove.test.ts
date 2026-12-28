@@ -103,7 +103,7 @@ describe('a proof by tests', () => {
     );
   });
 
-  it.skipIf(process.platform === 'win32')('removes nothing behind a link', async () => {
+  it('removes nothing behind a link', async () => {
     const project = await repository({
       file: tests([12], { report: 'reports/junit.xml' }),
       folder: tests([12], { report: 'linked/junit.xml' }),
@@ -493,19 +493,19 @@ describe('a project in no repository', () => {
   });
 });
 
-it.skipIf(process.platform === 'win32')('looks at a repository without running anything of it', async () => {
+it('looks at a repository without running anything of it', async () => {
   const project = await repository({ it: tests([12]) });
   await writeFile(join(project.root, 'spy.sh'), '#!/bin/sh\ntouch "$(dirname "$0")/out/seen"\n', {
     mode: 0o755,
   });
   await mkdir(join(project.root, 'out'));
-  git(project, 'config', 'core.fsmonitor', join(project.root, 'spy.sh'));
+  git(project, 'config', 'core.fsmonitor', join(project.root, 'spy.sh').replaceAll('\\', '/'));
   await prove(project, stage, 'it');
   await gateOf(project, stage);
   expect(await readdir(join(project.root, 'out'))).toEqual([]);
 });
 
-it.skipIf(process.platform === 'win32')('covers a link by where it leads, not by what is there', async () => {
+it('covers a link by where it leads, not by what is there', async () => {
   const project = await repository({ it: tests([12]) });
   await symlink('/etc/hosts', join(project.root, 'code/link'));
   await prove(project, stage, 'it');

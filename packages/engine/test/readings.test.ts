@@ -184,12 +184,10 @@ describe('what the agent reads out of the project', () => {
     await openReading(project, model, 'model');
     await rename(model, `${model}-before`);
     expect(await readingsOf(project)).toEqual([{ path: name, as: 'model', state: 'gone' }]);
-    if (process.platform !== 'win32') {
-      await symlink('/etc', model);
-      expect(await readingsOf(project)).toEqual([{ path: name, as: 'model', state: 'gone' }]);
-      expect(await refusalToRead(project, '../model/hosts')).toBeDefined();
-      await rm(model);
-    }
+    await symlink('/etc', model);
+    expect(await readingsOf(project)).toEqual([{ path: name, as: 'model', state: 'gone' }]);
+    expect(await refusalToRead(project, '../model/hosts')).toBeDefined();
+    await rm(model);
     await closeReading(project, name);
     expect(await readingsOf(project)).toEqual([]);
   });
@@ -237,14 +235,12 @@ describe('what the agent reads out of the project', () => {
     ]) {
       await expect(open(path), path).rejects.toMatchObject({ code: 'outside' });
     }
-    if (process.platform !== 'win32') {
-      await symlink(join(home, '.agent'), join(model, 'agent'));
-      await symlink(model, join(home, '.model'));
-      await expect(openReading(project, join(model, 'agent'), 'rules')).rejects.toMatchObject({
-        code: 'outside',
-      });
-      await expect(open('.model')).rejects.toMatchObject({ code: 'outside' });
-    }
+    await symlink(join(home, '.agent'), join(model, 'agent'));
+    await symlink(model, join(home, '.model'));
+    await expect(openReading(project, join(model, 'agent'), 'rules')).rejects.toMatchObject({
+      code: 'outside',
+    });
+    await expect(open('.model')).rejects.toMatchObject({ code: 'outside' });
     expect(await readingsOf(project)).toEqual([]);
     await open('.agent/RULES.md');
     expect(await refusalToRead(project, '../home/.agent/RULES.md')).toBeUndefined();
@@ -290,7 +286,6 @@ describe('what the agent reads out of the project', () => {
     ]) {
       expect(await refusalToRead(project, `../model/${path}`), path).toBeUndefined();
     }
-    if (process.platform === 'win32') return;
     await symlink(join(model, '.env'), join(model, 'notes.md'));
     expect(await refusalToRead(project, '../model/notes.md')).toMatch(/keeps keys/);
     await symlink(project.agreements ?? '', join(model, 'out.md'));

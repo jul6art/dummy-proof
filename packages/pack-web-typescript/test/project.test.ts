@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { devNull, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -47,7 +47,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !n
 
 async function folder(): Promise<string> {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'pack-')));
-  onTestFinished(() => rm(path, { recursive: true, force: true }));
+  onTestFinished(() => rm(path, { recursive: true, force: true, maxRetries: 10 }));
   return path;
 }
 const git = (root: string, ...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
@@ -67,7 +67,8 @@ async function repository(): Promise<string> {
   };
   for (const [name, value] of Object.entries({ ...settings, 'maintenance.auto': 'false' }))
     git(root, 'config', name, value);
-  git(root, 'config', 'core.excludesFile', devNull);
+  git(root, 'config', 'core.excludesFile', '/dev/null');
+  git(root, 'config', 'core.autocrlf', 'false');
   return root;
 }
 

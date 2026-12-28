@@ -67,7 +67,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`what the person wants kept is a rule once they have read it in its file: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const { app, window, path } = await open({ theme, language });
     const page = window.locator('dp-remember-page');

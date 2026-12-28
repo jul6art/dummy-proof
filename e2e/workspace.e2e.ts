@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   ask,
@@ -46,7 +45,7 @@ async function project(checklist: BoxTemplate[], folder: string = name): Promise
   const root = test.info().outputPath('work', folder);
   await mkdir(root, { recursive: true });
   execFileSync('git', ['init', '-q'], { cwd: root });
-  execFileSync('git', ['config', 'core.excludesFile', devNull], { cwd: root });
+  execFileSync('git', ['config', 'core.excludesFile', '/dev/null'], { cwd: root });
   await writeFile(join(root, 'runner.mjs'), runner);
   await writeFile(join(root, '.gitignore'), 'out/\n');
   await writeFile(join(root, 'plan.md'), 'The plan\n');
@@ -311,7 +310,6 @@ const clock = setInterval(() => {
 
 for (const theme of ['dark', 'light'] as const) {
   test(`what runs is read as it prints it, and so is what the agent has beside it: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (theme === 'light' ? french : english);
     const slow: Expected = {
       type: 'command',
@@ -400,7 +398,6 @@ for (const theme of ['dark', 'light'] as const) {
 
 for (const theme of ['dark', 'light'] as const) {
   test(`the person writes to the agent of another project, and it lets nothing go there: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (theme === 'light' ? french : english);
     const plan = [box('plan', 'The plan is written', 'Le plan est écrit', { type: 'file', path: 'plan.md' })];
     const missing = [box('notes', 'The notes', 'Les notes', { type: 'file', path: 'notes.md' })];
@@ -513,7 +510,6 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test('a project taken out in a window of its own keeps its agent, its buttons and its sounds', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const plan = [box('plan', 'The plan is written', 'Le plan est écrit', { type: 'file', path: 'plan.md' })];
   const [stock, clinic] = [await inBatch(plan, 'Stock tool'), await inBatch(plan)];
   const known = [clinic, stock].map(({ root }, i) => ({
@@ -585,11 +581,14 @@ test('a project taken out in a window of its own keeps its agent, its buttons an
   await type(own, JSON.stringify({ event: 'StopFailure' }));
   await expect.poll(() => heard(own)).toBe(2);
   expect(await heard(window)).toBe(0);
+  // One after the other: until it is seen, the button is still the one of the turn before, and what it sends does not leave.
+  const go = own.getByRole('button', { name: 'Continue', exact: true });
+  await expect(go).toBeEnabled();
   await type(own, JSON.stringify({ event: 'UserPromptSubmit' }));
+  await expect(go).toBeDisabled();
   await type(own, JSON.stringify({ event: 'Interrupt' }));
-  // Before it is written, the button is still the one of the turn before, and what it sends does not leave.
-  await expect(rows(own)).toContainText('"Interrupt"}told');
-  await own.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(go).toBeEnabled();
+  await go.click();
   await expect(rows(own)).toContainText('received ["Continue');
 
   // From the one of the app, its name brings its window in front. The other project is there, and can write to it.
@@ -615,7 +614,9 @@ test('a project taken out in a window of its own keeps its agent, its buttons an
   const again = app.waitForEvent('window');
   await window.getByRole('button', { name: 'Open in a window of its own' }).click();
   const drawn = rows(await again);
-  await expect(drawn).toContainText('The booking page is ready');
+  // As high on a small screen too: what the agent opens has to be in it.
+  await (await again).setViewportSize({ width: 1440, height: 900 });
+  await expect(drawn).toContainText('12 + const slots');
   const fold = await drawn.locator('div').filter({ hasText: 'click to open them' }).boundingBox();
   // Layers of the terminal lie over its rows.
   await (await again).mouse.click((fold?.x ?? 0) + 60, (fold?.y ?? 0) + 8);
@@ -699,7 +700,6 @@ test('all of it is done from the keyboard, and each state has a word', async () 
 });
 
 test('the header says which parts of the plugin have answered', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const { root } = await project([brief]);
   // The ones of an agent that was there before say nothing of this one.
   const before = ['start', 'SessionStart', 'server'].map((one) =>

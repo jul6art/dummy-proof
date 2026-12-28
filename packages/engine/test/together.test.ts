@@ -5,7 +5,7 @@ import { readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gateOf, openProject, type Project, prove, readState } from '@dummy-proof/engine';
 import { expect, it, onTestFinished } from 'vitest';
-import { box, file, put, start, text } from './helpers/project.ts';
+import { box, file, killed, put, start, text } from './helpers/project.ts';
 
 const here = (name: string) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url));
 const stage = { stage: 0 };
@@ -56,12 +56,19 @@ it('a program killed while it writes leaves the file as it was, and stops nobody
   // Killed at the worst moment: the new text is written beside, and not in place yet.
   const child = spawn(
     process.execPath,
-    ['--import', here('killed.ts'), here('once.ts'), project.root, 'one', project.agreements ?? ''],
+    [
+      '--import',
+      new URL('./helpers/killed.ts', import.meta.url).href,
+      here('once.ts'),
+      project.root,
+      'one',
+      project.agreements ?? '',
+    ],
     {
       stdio: 'inherit',
     },
   );
-  expect((await once(child, 'exit'))[1]).toBe('SIGKILL');
+  expect(await once(child, 'exit')).toEqual(killed);
   expect(await text(project, 'stages/0.yaml')).toBe(before);
   expect(await readdir(file(project, '.'))).toContain('lock');
   const started = performance.now();

@@ -10,7 +10,7 @@ let project: string;
 beforeEach(async () => {
   project = await mkdtemp(join(tmpdir(), 'project-'));
 });
-afterEach(() => rm(project, { recursive: true, force: true }));
+afterEach(() => rm(project, { recursive: true, force: true, maxRetries: 10 }));
 
 const state = async (text: string) => {
   await mkdir(join(project, '.dummy-proof'), { recursive: true });
@@ -88,14 +88,13 @@ it('gives nothing for a state no project could need', async () => {
   expect(await readProgress(project)).toBeUndefined();
 });
 
-// Windows has no pipe in its folders, and asks for a privilege to make a link.
-describe.skipIf(process.platform === 'win32')('a state that is not a plain file of the project', () => {
+describe('a state that is not a plain file of the project', () => {
   let outside: string;
   beforeEach(async () => {
     outside = await mkdtemp(join(tmpdir(), 'outside-'));
     await writeFile(join(outside, 'state.json'), at(6));
   });
-  afterEach(() => rm(outside, { recursive: true, force: true }));
+  afterEach(() => rm(outside, { recursive: true, force: true, maxRetries: 10 }));
 
   it('is not followed out of the project', async () => {
     await symlink(outside, join(project, '.dummy-proof'));
@@ -117,9 +116,13 @@ describe.skipIf(process.platform === 'win32')('a state that is not a plain file 
     expect(await readProgress(join(outside, 'link'))).toEqual({ stage: 5 });
   });
 
-  it('is not waited for when it is a pipe nobody writes to', async () => {
-    await mkdir(join(project, '.dummy-proof'));
-    execFileSync('mkfifo', [join(project, '.dummy-proof/state.json')]);
-    expect(await readProgress(project)).toBeUndefined();
-  });
+  // Windows has no pipe in its folders.
+  it.skipIf(process.platform === 'win32')(
+    'is not waited for when it is a pipe nobody writes to',
+    async () => {
+      await mkdir(join(project, '.dummy-proof'));
+      execFileSync('mkfifo', [join(project, '.dummy-proof/state.json')]);
+      expect(await readProgress(project)).toBeUndefined();
+    },
+  );
 });

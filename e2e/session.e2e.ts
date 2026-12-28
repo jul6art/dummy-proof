@@ -16,7 +16,7 @@ import {
 } from 'node:fs/promises';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { type AddressInfo, createServer as createListener, type Server as Listener } from 'node:net';
-import { devNull, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -66,6 +66,7 @@ import {
   stateOf,
 } from './app.ts';
 import { agreeIn, takeOn } from './keys.ts';
+import { patience } from './patience.ts';
 
 const closed = {
   text: 'Without an account?',
@@ -81,7 +82,7 @@ const listeners: Listener[] = [];
 test.afterEach(async () => {
   for (const server of servers.splice(0)) server.close().closeAllConnections();
   for (const listener of listeners.splice(0)) listener.close();
-  for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true });
+  for (const folder of left.splice(0)) await rm(folder, { recursive: true, force: true, maxRetries: 10 });
 });
 
 /** Projects the app already knows. */
@@ -347,7 +348,7 @@ test('opening a project starts the agent in its folder, with three options and n
   expect(cwd).toBe(paths[0]);
   expect(args).toEqual([
     '--plugin-dir',
-    join(appFolder, '../plugin'),
+    join(appFolder, process.platform === 'win32' ? '../plugin/dist/windows' : '../plugin'),
     '--settings',
     join(data(), 'session.json'),
     '--session-id',
@@ -374,9 +375,14 @@ test('opening a project starts the agent in its folder, with three options and n
     },
     statusLine: {
       type: 'command',
-      command: ['launcher/run', 'dist/status.mjs']
-        .map((file) => `'${join(appFolder, '../plugin', file)}'`)
-        .join(' '),
+      command:
+        process.platform === 'win32'
+          ? expect.stringMatching(
+              /^\. [A-Z]:\/.*\/plugin\/dist\/windows\/launcher\/on' 'windows\.cmd status$/,
+            )
+          : ['launcher/run', 'dist/status.mjs']
+              .map((file) => `'${join(appFolder, '../plugin', file)}'`)
+              .join(' '),
     },
   });
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
@@ -391,7 +397,6 @@ test('opening a project starts the agent in its folder, with three options and n
 });
 
 test('the plugin holds the agent to the gate, with no other runtime than the app', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const held = await kickoff('held');
   const { root } = held;
   // The person opened a folder to the agent, out of the project.
@@ -403,6 +408,7 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   const broken = test.info().outputPath('bin');
   await mkdir(broken, { recursive: true });
   await writeFile(join(broken, 'node'), '#!/bin/sh\nexit 1\n');
+  await writeFile(join(broken, 'node.cmd'), '@exit /b 1\r\n');
   await chmod(join(broken, 'node'), 0o755);
 
   const app = await launch(data(), { env: { PATH: [broken, environment().PATH].join(delimiter) } });
@@ -562,7 +568,7 @@ test('the terminal follows what the agent says, when the person comes back to it
     await window.getByRole('tab', { name: 'Session' }).click();
     await expect(screen(window)).toBeVisible();
   }
-  await expect(screen(window)).toContainText('flow 2000', { timeout: 8_000 });
+  await expect(screen(window)).toContainText('flow 2000', { timeout: 8_000 * patience });
   // Up there because they went, it stays where they read.
   await keys(window).focus();
   for (let page = 0; page < 3; page++) await window.keyboard.press('Shift+PageUp');
@@ -576,7 +582,6 @@ test('the terminal follows what the agent says, when the person comes back to it
 });
 
 test('a batch that was cut goes on to its end, and the person only says to continue', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const root = test.info().outputPath('clinic');
   await cutting(root);
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -620,6 +625,7 @@ test('a batch that was cut goes on to its end, and the person only says to conti
   );
   const app = await launch(data(), { env: { DUMMY_PROOF_FAKE_AGENT_OWN: own } });
   const window = await app.firstWindow();
+  await window.setViewportSize({ width: 1440, height: 900 });
   await project(window, 'clinic').click();
   const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
   const rereads = 'Readdocs/handoff.mdbeforeanythingelse';
@@ -638,7 +644,7 @@ test('a batch that was cut goes on to its end, and the person only says to conti
   expect(await printed()).toContain('-handoff:Thehandoffwaswrittenagain');
   await window.getByRole('button', { name: 'Continue', exact: true }).click();
   const gate = async () => gateOf(made, { batch: 'booking' });
-  await expect.poll(async () => (await gate()).missing, { timeout: 15_000 }).toEqual([]);
+  await expect.poll(async () => (await gate()).missing, { timeout: 15_000 * patience }).toEqual([]);
   expect((await gate()).open).toBe(true);
   await quit(app);
 });
@@ -719,7 +725,7 @@ test('what the agent prints cannot reach the clipboard, the title or an unsafe a
       await window.mouse.move(x - 2, y);
       if (text === 'safe-one')
         await expect(window.getByTitle('https://outside.example/page')).toBeVisible({ timeout: 500 });
-    }).toPass({ timeout: 10_000 });
+    }).toPass({ timeout: 10_000 * patience });
     await window.mouse.click(x, y);
     if (text !== 'safe-one')
       await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
@@ -1037,7 +1043,6 @@ test('the person has the agent draw line after line, from the next time that it 
 });
 
 test('the person answers what the agent asks, and it is told once, between two turns', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const asked = await kickoff('asked');
   const app = await launch(data());
   const window = await app.firstWindow();
@@ -1154,7 +1159,6 @@ for (const { writes, screen: language, says, ends, ...more } of people) {
   const sheet = 'sheet' in more ? more.sheet : undefined;
   const known = sheet ? 'that the project knows' : 'that nobody told';
   test(`who writes in ${writes}, ${known}, on a screen in ${language}, has the agent answer in that one`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const { root } = await kickoff('spoken');
     if (sheet) await appendFile(join(root, '.dummy-proof/project.yaml'), `conversation: ${sheet}\n`);
     const app = await launch(data(), { settings: { theme: 'dark', language } });
@@ -1185,7 +1189,6 @@ for (const { writes, screen: language, says, ends, ...more } of people) {
 }
 
 test('a quick button types for the person, from its keys too, when the agent reads a message', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const { root } = await kickoff('quick');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
   git('init', '-q');
@@ -1256,7 +1259,6 @@ test('a quick button types for the person, from its keys too, when the agent rea
 });
 
 test('only the person waives a box, for a reason that stays written', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const waived = await kickoff('waived');
   const app = await launch(data());
   const window = await app.firstWindow();
@@ -1395,7 +1397,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`a key does not go in a commit before the person says it is none: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const { root } = await kickoff('keys');
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
@@ -1450,7 +1451,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the gauges follow the agent, and the person says how much it uses: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     await kickoff('clinic');
     // What is in the home of the person is neither read nor changed, their own settings least of all.
@@ -1576,7 +1576,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the person changes the model and the effort of a session, and of each role: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const shop = await kickoff('shop');
     await appendFile(join(shop.root, '.dummy-proof/project.yaml'), 'work: in-series\n');
@@ -1770,7 +1769,6 @@ for (const [theme, language] of [
 }
 
 test('a stage with a model of its own is led by it, in the same conversation, and once', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const clinic = await kickoff('clinic');
   const { root } = clinic;
   await writeFile(join(root, 'docs/history.md'), 'A booking tool\n');
@@ -1865,7 +1863,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the app tells what happens by a sound, a mark and a notification: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     await kickoff('garden');
     const garden = JSON.parse(await readFile(join(data(), 'projects.json'), 'utf8'));
@@ -1956,7 +1953,6 @@ for (const [theme, language] of [
 }
 
 test('where we are is read at this instant, and asks the agent nothing', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const root = test.info().outputPath('seen');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const commit = (subject: string) =>
@@ -1974,7 +1970,7 @@ test('where we are is read at this instant, and asks the agent nothing', async (
   // The repository first: the project is compared with what it had as it started.
   await mkdir(root);
   git('init', '-q');
-  git('config', 'core.excludesFile', devNull);
+  git('config', 'core.excludesFile', '/dev/null');
   const seen = await kickoff('seen');
   commit('The first one');
   await writeFile(join(root, 'plan.md'), 'The plan\n');
@@ -2052,7 +2048,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the agent takes after a model project, and reads nothing else: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const isFrench = language === 'fr';
     const work = await realpath(await mkdtemp(join(tmpdir(), 'model-')));
     left.push(work);
@@ -2154,7 +2149,6 @@ for (const [theme, language] of [
 ] as const) {
   test(`the specs are written, read and signed, and then they hold: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const isFrench = language === 'fr';
     const said = (english: string, french: string) => (isFrench ? french : english);
     const root = test.info().outputPath('clinic');
@@ -2287,7 +2281,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`a product with nothing to draw goes through its mockups by one answer: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const root = test.info().outputPath('clinic');
     await mocking(root);
     const said = (english: string, french: string) => (language === 'en' ? english : french);
@@ -2335,7 +2328,6 @@ for (const [theme, language] of [
 
   test(`the screens that a project had are taken by the app, and kept as they are: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     await mkdir(root, { recursive: true });
@@ -2393,7 +2385,7 @@ for (const [theme, language] of [
     // Nothing more from the agent: the app takes them, and the box of the proposals is proven by that.
     await expect(banner).toContainText(
       said('Waiting for you: 1 choice of mockup', 'Vous attend : 1 maquette à choisir'),
-      { timeout: 30_000 },
+      { timeout: 30_000 * patience },
     );
     await banner.getByRole('button', { name: said('See the proposals', 'Voir les propositions') }).click();
     const choosing = window.locator('dp-mockups-page');
@@ -2402,11 +2394,11 @@ for (const [theme, language] of [
     ).toHaveCount(2);
     const large = choosing.locator('.choosing-view img');
     const width = () => large.evaluate((image: HTMLImageElement) => image.naturalWidth);
-    await expect.poll(width, { timeout: 15_000 }).toBe(2880);
+    await expect.poll(width, { timeout: 15_000 * patience }).toBe(2880);
     await photograph(window, `there-${theme}.png`);
     for (const box of await choosing.getByRole('checkbox').all()) await box.check();
     await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
-    await expect(choosing).toBeHidden({ timeout: 15_000 });
+    await expect(choosing).toBeHidden({ timeout: 15_000 * patience });
     const kept = await readdir(join(root, '.dummy-proof/mockups/kept'));
     expect(kept.filter((name) => name.endsWith('.png'))).toHaveLength(4);
     await quit(app);
@@ -2415,7 +2407,6 @@ for (const [theme, language] of [
   test(`the logo and the screens are chosen by boxes, drawn away from all, and signed: ${theme}`, async () => {
     // It draws some thirty images, one after the other.
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const site = 'http://rivermount.invalid';
     const root = test.info().outputPath('clinic');
@@ -2540,7 +2531,7 @@ for (const [theme, language] of [
         return { size: [image.naturalWidth, image.naturalHeight], ground: at(1400, 880), first: at(20, 20) };
       });
     // Drawn as it is, twice as dense, and its script did not turn it red.
-    const patient = { timeout: 15_000 };
+    const patient = { timeout: 15_000 * patience };
     await expect
       .poll(seen, patient)
       .toEqual({ size: [1440, 900], ground: [250, 250, 250], first: [10, 125, 90] });
@@ -2554,7 +2545,7 @@ for (const [theme, language] of [
     await photograph(window, `mockups-${theme}.png`);
     await confirm.click();
     // The images of what is kept are made before it says that it is done.
-    await expect(choosing).toBeHidden({ timeout: 15_000 });
+    await expect(choosing).toBeHidden({ timeout: 15_000 * patience });
 
     // The agent reads all of it in one message, and draws again.
     const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, '') ?? '';
@@ -2650,7 +2641,6 @@ for (const [theme, language] of [
 ] as const) {
   test(`the batches are planned, their tests seen red, and their records accepted by the person: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     await cutting(root);
@@ -2836,7 +2826,6 @@ for (const [theme, language] of [
   test(`the code of a batch waits for its red tests, then it is reviewed: ${theme}`, async () => {
     // A whole batch, from its red tests to its review.
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     await cutting(root);
@@ -3064,7 +3053,6 @@ for (const [theme, language] of [
   test(`batches follow each other, wait for an answer, and can be returned to: ${theme}`, async () => {
     // Three whole batches, each one from its red tests to its commit.
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     const titles = said(
@@ -3148,7 +3136,7 @@ for (const [theme, language] of [
     await board.getByRole('button', { name: said('Run batches 1 to 3', 'Lancer les lots 1 à 3') }).click();
 
     // The first one goes to its commit by itself, then the second one starts, and asks.
-    await expect(window.locator('.banner')).toContainText(question.text, { timeout: 45_000 });
+    await expect(window.locator('.banner')).toContainText(question.text, { timeout: 45_000 * patience });
     await expect(screen(window)).toContainText('/dummy-proof:batch');
     expect(await statuses()).toBe('done in-progress todo');
     expect(git('log', '--format=%s').trim().split('\n')).toEqual(['feat: the batch base', 'The breakdown']);
@@ -3167,8 +3155,10 @@ for (const [theme, language] of [
     await banner.getByRole('button', { name: said('Yes', 'Oui') }).click();
 
     // The rest follows by itself, up to the boxes of the stage.
-    await expect.poll(statuses, { timeout: 60_000 }).toBe('done done done');
-    await expect.poll(async () => (await readState(made)).status, { timeout: 30_000 }).toBe('gate-ready');
+    await expect.poll(statuses, { timeout: 60_000 * patience }).toBe('done done done');
+    await expect
+      .poll(async () => (await readState(made)).status, { timeout: 30_000 * patience })
+      .toBe('gate-ready');
     expect(git('log', '--format=%s').trim().split('\n').slice(0, 3)).toEqual(
       ['booking', 'slots', 'base'].map((id) => `feat: the batch ${id}`),
     );
@@ -3188,7 +3178,9 @@ for (const [theme, language] of [
     await expect(board).toContainText(said('To be done again: 2, 3.', 'À refaire : 2, 3.'));
     await picture('return');
     // The gate is ready before the agent has ended its turn, and the project does not go back under its hands.
-    await expect.poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 }).toBe('reading');
+    await expect
+      .poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 * patience })
+      .toBe('reading');
     await board.getByRole('button', { name: said('Return to batch 1', 'Revenir au lot 1') }).click();
     await expect.poll(statuses).toBe('done todo todo');
     expect(existsSync(join(root, 'src/base.js'))).toBe(true);
@@ -3210,7 +3202,6 @@ for (const [theme, language] of [
 ] as const) {
   test(`the person steps away, and another batch takes the place of the one that waits for them: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     // In English, they leave first, and are told on their phone. In French, a question waits already, and nothing leaves.
     const isTold = language === 'en';
@@ -3324,13 +3315,15 @@ for (const [theme, language] of [
       await leave();
     }
     const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
-    await expect.poll(statuses, { timeout: 30_000 }).toBe('done todo in-progress');
+    await expect.poll(statuses, { timeout: 30_000 * patience }).toBe('done todo in-progress');
     // What was half done is out of the way, and in no commit.
-    await expect.poll(() => existsSync(join(root, 'src/booking.js')), { timeout: 30_000 }).toBe(true);
+    await expect
+      .poll(() => existsSync(join(root, 'src/booking.js')), { timeout: 30_000 * patience })
+      .toBe(true);
     expect(existsSync(join(root, 'src/half.js'))).toBe(false);
     expect(git('stash', 'list')).toContain('dummy-proof: slots');
     if (isTold) {
-      await expect.poll(() => existsSync(sent), { timeout: 15_000 }).toBe(true);
+      await expect.poll(() => existsSync(sent), { timeout: 15_000 * patience }).toBe(true);
       expect(await readFile(sent, 'utf8')).toBe(
         'clinic|The agent is waiting for an answer: 1 question in the queue.\n',
       );
@@ -3364,7 +3357,6 @@ for (const [theme, language] of [
 ] as const) {
   test(`a change of decision is read, accepted, and has its batch done again, and another one is refused: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     const titles = said(
@@ -3466,7 +3458,9 @@ for (const [theme, language] of [
     ]);
     await picture('read');
     // Accepted before the agent has ended its turn, what it prints next would hide what the app tells it.
-    await expect.poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 }).toBe('reading');
+    await expect
+      .poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 * patience })
+      .toBe('reading');
     await board.getByRole('button', { name: said('I have read it', "Je l'ai lue") }).click();
 
     // The agent is told, and writes what follows from it: the specs where the change says, and nowhere else.
@@ -3497,7 +3491,9 @@ for (const [theme, language] of [
     );
     await banner.getByRole('button', { name: said('See the decision records', 'Voir les ADR') }).click();
     await board.getByRole('button', { name: /0005/ }).click();
-    await expect.poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 }).toBe('reading');
+    await expect
+      .poll(async () => doingOf(await turnOf(made)), { timeout: 30_000 * patience })
+      .toBe('reading');
     const before = await statuses();
     await board.getByRole('button', { name: said('Refuse it', 'La refuser') }).click();
     const why = said('One clinic is enough for now', "Un seul cabinet suffit pour l'instant");
@@ -3599,7 +3595,6 @@ for (const [theme, language] of [
 ] as const) {
   test(`the app takes the screens of a batch by itself, and the person says what is wrong: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     await cutting(root);
@@ -3677,7 +3672,7 @@ for (const [theme, language] of [
         'Waiting for you: your eyes on 8 screenshots of the batch booking',
         'Vous attend : 8 captures du lot booking à regarder',
       ),
-      { timeout: 30_000 },
+      { timeout: 30_000 * patience },
     );
     const folder = join(root, '.dummy-proof/batches/booking/captures');
     const sizes = await Promise.all(
@@ -3743,7 +3738,7 @@ for (const [theme, language] of [
     correct();
     await writeFile(join(root, 'booking.js'), 'export {};\n');
     await review();
-    await expect(banner).toContainText('booking', { timeout: 30_000 });
+    await expect(banner).toContainText('booking', { timeout: 30_000 * patience });
     await banner.getByRole('button', { name: said('See the screens', 'Voir les écrans') }).click();
     for (let i = 0; i < 3; i++) await next.click();
     await right.click();
@@ -3761,7 +3756,6 @@ for (const [theme, language] of [
 }
 
 test('a new session is for what the person has in mind: it does not lead the stage by itself', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const work = await realpath(await mkdtemp(join(tmpdir(), 'kickoff-')));
   left.push(work);
   const app = await launch(data());
@@ -3783,7 +3777,6 @@ test('a new session is for what the person has in mind: it does not lead the sta
 
 for (const theme of ['dark', 'light'] as const) {
   test(`a project is started, and its identity sheet fills in with the answers: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     // Out of this repository, which it would be a part of.
     const work = await realpath(await mkdtemp(join(tmpdir(), 'kickoff-')));
     left.push(work);
@@ -3889,7 +3882,7 @@ for (const theme of ['dark', 'light'] as const) {
     git('config', 'user.email', 'somebody@example.com');
     git('config', 'commit.gpgsign', 'false');
     git('config', 'maintenance.auto', 'false');
-    git('config', 'core.excludesFile', devNull);
+    git('config', 'core.excludesFile', '/dev/null');
     await kit.getByRole('button', { name: 'Approve and commit' }).click();
     await expect(panel).toContainText('The starter kit is in the repository.');
     expect(git('log', '--format=%B')).toBe('first blood\n\n');
@@ -3927,7 +3920,6 @@ for (const theme of ['dark', 'light'] as const) {
   });
 
   test(`what the agent asks, where we are and the buttons are drawn in both languages: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const drawn = await kickoff('drawn');
     execFileSync('git', ['init', '-q'], { cwd: drawn.root });
     const app = await launch(data(), { settings: { theme, language: 'en' } });
@@ -4092,7 +4084,6 @@ for (const [theme, language] of [
 ] as const) {
   test(`the project goes online, has its card, and is delivered: ${theme}`, async () => {
     test.slow();
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const root = test.info().outputPath('clinic');
     const { git, made } = await delivering(root, 'The first page,The slots,Booking an appointment');
@@ -4407,7 +4398,6 @@ async function giveToCodex(app: ElectronApplication, folder: string, idea = 'You
 
 test('another agent whose hooks do not run is stopped, and the person is told once more', async () => {
   test.slow();
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const folder = test.info().outputPath('Clinic');
   await mkdir(folder);
   const app = await launchCodex({ theme: 'dark', language: 'en' });
@@ -4419,7 +4409,7 @@ test('another agent whose hooks do not run is stopped, and the person is told on
   await expect(hooks).toBeHidden();
   await tell(window, 'work');
   await expect(screen(window)).toContainText('working');
-  await expect(hooks).toBeVisible({ timeout: 30_000 });
+  await expect(hooks).toBeVisible({ timeout: 30_000 * patience });
   await expect(screen(window)).toContainText('interrupted');
   // Done this time, it is held from its first turn.
   await tell(window, '/hooks');
@@ -4438,7 +4428,7 @@ test('another agent whose hooks do not run is stopped, and the person is told on
   // The person gives it something to do themselves, in its terminal.
   await tell(window, 'work');
   await expect(screen(window)).toContainText('working');
-  await expect(hooks).toBeVisible({ timeout: 30_000 });
+  await expect(hooks).toBeVisible({ timeout: 30_000 * patience });
   await expect(screen(window)).toContainText('interrupted');
   await hooks.getByRole('button').click();
   await expect(hooks).toBeHidden();
@@ -4457,7 +4447,6 @@ for (const [theme, language] of [
 ] as const) {
   // Until its contract is played with the real one, an installed app does not offer it.
   test(`a project is given to another agent, that is held and found again as the first one: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const folder = test.info().outputPath('Clinic');
     await mkdir(folder);
@@ -4475,7 +4464,7 @@ for (const [theme, language] of [
     await expect(hooks).toBeHidden();
     // It has no skill of the plugin: it is given the file.
     await expect(screen(window)).toContainText(
-      /begins with "Read the file \S+skills\/kickoff\/SKILL\.md and follow it/,
+      /begins with "Read the file \S+skills\W+kickoff\W+SKILL\.md and follow it/,
     );
     const act = async (step: object) => {
       await keys(window).focus();

@@ -48,6 +48,9 @@ npm run gate
 `npm run gate` is the bar for every commit. You need Node 24 or later; nothing in it runs a real agent or
 uses anyone's plan. Its first run downloads Electron, once.
 
+On Windows, you also need [Git for Windows](https://git-scm.com/download/win) in its usual folder, and the developer mode of the system
+turned on: some tests make links, that Windows keeps for it.
+
 | Command          | What it runs                                                                  |
 | ---------------- | ----------------------------------------------------------------------------- |
 | `npm run check`  | Format and lint, types, templates, unit tests — while you work                |

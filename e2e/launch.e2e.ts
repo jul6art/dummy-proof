@@ -4,9 +4,9 @@ import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createProject, gateOf, openProject } from '@dummy-proof/engine';
+import { createProject, gateOf, openProject, startOf } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
-import { appFolder, fakeAgent, fakeShell, launch, photograph, quit, stateOf } from './app.ts';
+import { appFolder, environment, fakeAgent, fakeShell, launch, photograph, quit, stateOf } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 
@@ -381,7 +381,10 @@ test('nothing is read outside the data of the app before a folder is chosen', as
     process.platform === 'win32' ? [] : [[fakeShell, '-ilc', "/usr/bin/printf '\\0'; /usr/bin/env -0"]];
   const before = await seen();
   expect(before.outside).toEqual(agents);
-  expect(before.started).toEqual([...shell, [agents.at(-1), '--version']]);
+  // On Windows, its own shell starts a script: this one asks for its version, and nothing else.
+  const { file = '', args = [] } = startOf([agents.at(-1) ?? '', '--version'], { env: environment() }) ?? {};
+  expect([file, ...args].join(' ')).toMatch(/claude(\.cmd)?\W+--version\W*$/);
+  expect(before.started).toEqual([...shell, [file, ...args]]);
 
   await idea(window).press('Enter');
   await expect(window.getByRole('heading', { name: 'New thing' })).toBeVisible();

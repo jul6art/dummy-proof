@@ -61,7 +61,6 @@ test('the pack a repository brings is used once the person has read its commands
 });
 
 test('the commands of a cloned project run once the person has agreed to them in the app', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const root = test.info().outputPath('cloned');
   await mkdir(root, { recursive: true });
   execFileSync('git', ['init', '-q'], { cwd: root });

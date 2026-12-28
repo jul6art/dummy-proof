@@ -6,7 +6,7 @@ import { piecesOf } from '../electron/brief.ts';
 
 async function given(name: string, content: string | Uint8Array): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), 'brief-'));
-  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 10 }));
   await writeFile(join(folder, name), content);
   return join(folder, name);
 }

@@ -7,7 +7,7 @@ import { type Project, refusalToRun } from '@dummy-proof/engine';
 import { waive } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, start } from './helpers/project.ts';
-import { git } from './helpers/repository.ts';
+import { git, shell } from './helpers/repository.ts';
 
 /** All that the engine keeps, as it is: what it says of each file, and nothing of the ones that are gone. */
 async function kept(project: Project): Promise<Record<string, string>> {
@@ -118,7 +118,7 @@ const leaving = [
 ];
 
 const play = ({ root }: Project, command: string) =>
-  execFileSync('sh', ['-c', command], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  execFileSync(shell, ['-c', command], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 describe('a command that puts files back', () => {
   it.each(taking)('is refused when it takes back what the engine keeps: %s', async (command) => {

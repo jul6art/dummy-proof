@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { isSigning, openProject, strangersOf } from '@dummy-proof/engine';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appFolder, photograph } from './app.ts';
+import { patience } from './patience.ts';
 
 // What the projects that go from an empty folder to their end have in common: the steps of the agent, and the person.
 
@@ -27,7 +28,7 @@ test.afterEach(async () => {
     // What is left of it says why.
     if (test.info().status !== 'passed')
       await cp(folder, test.info().outputPath('left'), { recursive: true, verbatimSymlinks: true });
-    await rm(folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true, maxRetries: 10 });
   }
 });
 
@@ -71,7 +72,7 @@ export class Person {
       .locator('dp-delivery-page')
       .getByRole('button', { name: this.said('delivery.preview') });
     // Once it is made: the window that prints it is one too.
-    await button.waitFor({ timeout: 30_000 });
+    await button.waitFor({ timeout: 30_000 * patience });
     const [record] = await Promise.all([this.window.context().waitForEvent('page'), button.click()]);
     await expect(record.locator('h1')).toBeVisible();
     await record.close();
@@ -94,7 +95,7 @@ export class Person {
   }
   /** Until it is so, on the window that is there then: the app may be closed and opened again meanwhile. */
   async until(isSo: () => Promise<boolean>): Promise<void> {
-    await expect.poll(() => isSo().catch(() => false), { timeout: 45_000 }).toBe(true);
+    await expect.poll(() => isSo().catch(() => false), { timeout: 45_000 * patience }).toBe(true);
   }
   async sees(text: string): Promise<void> {
     await this.until(async () => ((await this.banner.textContent(soon)) ?? '').includes(text));
@@ -112,7 +113,7 @@ export class Person {
   async open(key: string): Promise<void> {
     const name = this.said(key);
     const button = await this.wait('session', () => this.banner.getByRole('button', { name }));
-    await button.click({ timeout: 20_000 });
+    await button.click({ timeout: 20_000 * patience });
   }
   /** Goes to a tab. To the session when something waits there: they may be on another one, that says so. */
   private async isOn(name: 'session' | 'stages'): Promise<boolean> {
@@ -148,7 +149,7 @@ export class Person {
   async choose(option: string): Promise<void> {
     const name = new RegExp(`^${option}`);
     await (await this.wait('session', () => this.banner.getByRole('button', { name }))).click({
-      timeout: 20_000,
+      timeout: 20_000 * patience,
     });
   }
   async sign(stage: number): Promise<void> {

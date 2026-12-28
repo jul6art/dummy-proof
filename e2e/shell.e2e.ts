@@ -486,10 +486,13 @@ for (const theme of themes) {
       const window = await app.firstWindow();
       await expect(window.getByRole('heading', { level: 1 })).toBeVisible();
       await window.screenshot({ path: test.info().outputPath(`shell-${theme}-${language}.png`) });
-      await app.evaluate(({ BrowserWindow }) => {
+      const [width = 0, height = 0] = await app.evaluate(({ BrowserWindow }) => {
         const [window] = BrowserWindow.getAllWindows();
         window?.setSize(...(window.getMinimumSize() as [number, number]));
+        return window?.getContentSize() ?? [];
       });
+      // A page that was given a size keeps it.
+      await window.setViewportSize({ width, height });
       await window.waitForFunction(() => innerWidth <= 800);
       await window.screenshot({ path: test.info().outputPath(`shell-small-${theme}-${language}.png`) });
       const cut = await window.evaluate(() =>

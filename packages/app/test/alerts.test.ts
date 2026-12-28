@@ -8,7 +8,7 @@ import { writeJson } from '../electron/files.ts';
 
 function place(): string {
   const folder = mkdtempSync(join(tmpdir(), 'alerts-'));
-  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
   return join(folder, 'alerts.json');
 }
 

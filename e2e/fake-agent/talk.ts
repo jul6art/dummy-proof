@@ -124,9 +124,13 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
       print(Array.from({ length: Number(rest) }, (_, i) => `line ${i + 1}`).join('\r\n'));
     } else if (word === 'flows') {
       let line = 0;
+      const began = performance.now();
+      // On Windows, the clock has longer steps: as many lines as there would have been.
       const flow = setInterval(() => {
-        print(`flow ${++line}`);
-        if (line === Number(rest)) clearInterval(flow);
+        const last = Math.min(Number(rest), performance.now() - began);
+        do print(`flow ${++line}`);
+        while (line < last);
+        if (line >= Number(rest)) clearInterval(flow);
       }, 1);
     } else if (message.startsWith('{')) {
       const step = JSON.parse(message) as Record<string, unknown>;

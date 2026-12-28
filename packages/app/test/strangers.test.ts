@@ -59,7 +59,7 @@ beforeEach(async () => {
     sign: (text) => signWith(null, Buffer.from(text), privateKey).toString('base64url'),
   };
   useKeys(keys);
-  work = realpathSync(mkdtempSync(join(tmpdir(), 'strangers-')));
+  work = realpathSync.native(mkdtempSync(join(tmpdir(), 'strangers-')));
   root = join(work, 'clinic');
   mkdirSync(root);
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -84,7 +84,7 @@ beforeEach(async () => {
 afterEach(() => {
   workspaces.leave(root);
   useKeys(undefined);
-  rmSync(work, { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true, maxRetries: 10 });
 });
 
 /** What the server of the agent does: it has the key to read with, and not the one to sign. */

@@ -124,7 +124,9 @@ describe('what is read again each time', () => {
     // By another program, in another terminal.
     await writeFile(join(project.root, 'code/a.ts'), 'export default 1;\n');
     git(project, 'mv', 'ready.md', 'done.md');
-    await writeFile(join(project.root, 'new\nfile.ts'), '');
+    // Windows has no file with an end of a line in its name.
+    const added = process.platform === 'win32' ? 'new file.ts' : 'new\nfile.ts';
+    await writeFile(join(project.root, added), '');
     await note(project, 'server');
     expect(await seen()).toMatchObject({ commit: { subject: 'The first one' }, changed: 3 });
     commit(project, 'The "second" one\u0007');

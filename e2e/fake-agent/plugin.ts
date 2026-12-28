@@ -32,6 +32,8 @@ interface How {
   cwd: string;
   env: NodeJS.ProcessEnv;
   timeout?: number;
+  /** On Windows, the arguments are the line as it is. */
+  windowsVerbatimArguments?: boolean;
 }
 
 /** Runs the program of a hook on what it is told, and reads all that it says. */

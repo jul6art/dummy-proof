@@ -1,3 +1,4 @@
+import { type ChildProcess, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -85,10 +86,16 @@ export interface Options {
   network?: string[];
 }
 
+/** With all that it started: Windows leaves these alone, and a test waits for them before it ends. */
+function stop(app: ChildProcess): void {
+  if (process.platform !== 'win32') app.kill('SIGKILL');
+  else spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f'], { stdio: 'ignore' });
+}
+
 const running = new Set<ElectronApplication>();
 // A test that failed leaves its app open, on the question it asks before it closes.
 test.afterEach(() => {
-  for (const app of running) app.process().kill('SIGKILL');
+  for (const app of running) stop(app.process());
   running.clear();
 });
 
@@ -137,5 +144,11 @@ export async function launch(userData: string, options: Options = {}): Promise<E
   });
   running.add(app);
   app.once('close', () => running.delete(app));
+  // The screen of a Windows machine that nobody sits at is smaller than the window: it would be cut, and its terminal too.
+  if (process.platform === 'win32')
+    app
+      .firstWindow()
+      .then((window) => window.setViewportSize({ width: 1440, height: 900 }))
+      .catch(() => {});
   return app;
 }

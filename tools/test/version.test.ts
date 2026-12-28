@@ -15,7 +15,7 @@ beforeEach(async () => {
     await cp(join(here, file), join(root, file));
   }
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
 
 describe('the version', () => {
   it('is one, for the app, the plugin and the packs', async () => {

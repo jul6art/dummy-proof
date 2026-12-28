@@ -96,7 +96,9 @@ describe('a program the engine runs', () => {
     const project = await repository({
       it: { type: 'command', command: script("process.kill(process.pid, 'SIGKILL')"), prints: '.' },
     });
-    expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'exit-code', exitCode: 137 });
+    // Windows has no signal: it is an end like any other.
+    const exitCode = process.platform === 'win32' ? 1 : 137;
+    expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'exit-code', exitCode });
   });
 
   it('leaves its box as it was when nobody waits for it any more', async () => {
@@ -136,5 +138,5 @@ describe('a program the engine runs', () => {
     });
     await writeFile(join(project.root, 'out/go'), '');
     expect([await one, await two].map(({ passed }) => passed)).toEqual([true, true]);
-  }, 20_000);
+  });
 });

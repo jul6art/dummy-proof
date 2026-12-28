@@ -7,6 +7,7 @@ import { type ElectronApplication, expect, type Page, test } from '@playwright/t
 import type { Settings } from '../packages/app/electron/api.ts';
 import { launch, photograph, quit } from './app.ts';
 import { allowIn } from './keys.ts';
+import { patience } from './patience.ts';
 
 // The addresses of the product on this computer, and the accounts of demonstration, at hand.
 
@@ -105,7 +106,6 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the addresses and the accounts of the product are at hand while it answers: ${theme}`, async () => {
-    test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const { port, stop } = await product(theme === 'light');
     const { app, window, path } = await open({ theme, language });
@@ -132,7 +132,7 @@ for (const [theme, language] of [
     const tab = window.getByRole('tab', { name: said('Addresses', 'Adresses') });
     await expect(tab).toHaveCount(0);
     await say(window, { call: 'demo_set', input });
-    await tab.click({ timeout: 20_000 });
+    await tab.click({ timeout: 20_000 * patience });
     const page = window.locator('dp-demo-page');
     await expect(page.locator('strong')).toHaveCount(6);
     await photograph(window, `demo-${theme}.png`);
@@ -174,11 +174,13 @@ for (const [theme, language] of [
     const file = join(path, '.dummy-proof/demo.yaml');
     await writeFile(file, (await readFile(file, 'utf8')).replace('press: Log in', 'press: Open the door'));
     await press('Patient', 'Sign in', 'Se connecter');
-    await expect(page.getByRole('alert')).toContainText('Patient', { timeout: 20_000 });
+    await expect(page.getByRole('alert')).toContainText('Patient', { timeout: 20_000 * patience });
 
     // It stops: they are told, where they are.
     stop();
-    await expect(page).toContainText(said('Nothing answers', 'Plus rien ne répond'), { timeout: 20_000 });
+    await expect(page).toContainText(said('Nothing answers', 'Plus rien ne répond'), {
+      timeout: 20_000 * patience,
+    });
     await window.getByRole('tab', { name: 'Session' }).click();
     await expect(tab).toHaveCount(0);
     await quit(app);
@@ -186,7 +188,6 @@ for (const [theme, language] of [
 }
 
 test('a password goes in no page of another machine, even one that the product leads to', async () => {
-  test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
   const { port, entered } = await product(false);
   const { app, window } = await open({ theme: 'dark', language: 'en' }, ['shop.example']);
   const site = `http://clinic.localhost:${port}/`;
@@ -198,7 +199,7 @@ test('a password goes in no page of another machine, even one that the product l
       signIn: [{ address: `${site}away`, login: 'Email', password: 'Password', press: 'Log in' }],
     },
   });
-  await window.getByRole('tab', { name: 'Addresses' }).click({ timeout: 20_000 });
+  await window.getByRole('tab', { name: 'Addresses' }).click({ timeout: 20_000 * patience });
   const page = window.locator('dp-demo-page');
   await page
     .getByRole('group', { name: 'Patient', exact: true })
@@ -206,7 +207,7 @@ test('a password goes in no page of another machine, even one that the product l
     .click();
   // The form is there, on the other machine, and stays empty.
   await expect.poll(async () => (await shown(app)).join()).toContain('Log in');
-  await expect(page.getByRole('alert')).toContainText('Patient', { timeout: 20_000 });
+  await expect(page.getByRole('alert')).toContainText('Patient', { timeout: 20_000 * patience });
   const [filled] = await app.evaluate(({ BrowserWindow, WebContentsView }) => {
     const views = BrowserWindow.getAllWindows()[0]?.contentView.children ?? [];
     return Promise.all(

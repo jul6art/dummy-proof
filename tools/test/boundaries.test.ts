@@ -15,7 +15,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'boundaries-'));
   await copyFile(config, join(root, 'biome.json'));
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => rm(root, { recursive: true, force: true, maxRetries: 10 }));
 
 const lint = async (file: string, imported: string) => {
   await mkdir(dirname(join(root, file)), { recursive: true });

@@ -11,12 +11,15 @@ import { answerStrangers } from '@dummy-proof/engine/person';
 import { _electron as electron } from '@playwright/test';
 
 const variable = 'DUMMY_PROOF_E2E_KEY';
+/** Where Chromium keeps its part of the key on Windows. */
+const kept = 'Local State';
 const app = createRequire(fileURLToPath(new URL('../packages/app/package.json', import.meta.url)));
 const { productName } = app('./package.json') as { productName: string };
 
 /**
  * Once for all the tests: the key as the app writes it. On macOS, by the keychain that Chromium pretends to have. Elsewhere,
- * by the one of the machine: on Linux, a keyring gives it by the name of the app, and Windows keeps a part of it in a file.
+ * by the one of the machine: on Linux, a keyring gives it by the name of the app, and Windows keeps a part of it in a file
+ * of the data of the app, that goes with what it locked.
  */
 export default async function setup(): Promise<void> {
   const secret = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' });
@@ -33,15 +36,22 @@ export default async function setup(): Promise<void> {
       await app.whenReady();
       return (await safeStorage.encryptStringAsync(text)).toString('base64');
     }, secret.toString('base64'));
-    process.env[variable] = JSON.stringify({ secret: secret.toString('base64'), locked });
+    await one.close();
+    const state = process.platform === 'win32' ? await readFile(join(folder, 'data', kept), 'utf8') : '{}';
+    const { os_crypt } = JSON.parse(state) as { os_crypt?: object };
+    process.env[variable] = JSON.stringify({ secret: secret.toString('base64'), locked, os_crypt });
   } finally {
     await one.close();
-    await rm(folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 
 const said = process.env[variable];
-const { secret, locked } = JSON.parse(said ?? '{}') as { secret?: string; locked?: string };
+const { secret, locked, os_crypt } = JSON.parse(said ?? '{}') as {
+  secret?: string;
+  locked?: string;
+  os_crypt?: object;
+};
 /** Has the test sign as an installation does. `userData`: where this one keeps how far it went in each project. */
 function signAs(userData?: string): void {
   if (!secret) return;
@@ -70,6 +80,7 @@ export async function settleIn(userData: string): Promise<void> {
   if (!locked || existsSync(file)) return;
   await mkdir(userData, { recursive: true });
   await writeFile(file, Buffer.from(locked, 'base64'));
+  if (os_crypt) await writeFile(join(userData, kept), JSON.stringify({ os_crypt }));
   const list = await readFile(join(userData, 'projects.json'), 'utf8').catch(() => '[]');
   for (const one of JSON.parse(list) as (string | { path: string })[])
     await takeOn(typeof one === 'string' ? one : one.path);

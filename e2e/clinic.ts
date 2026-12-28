@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { openProject, readState } from '@dummy-proof/engine';
 import { expect, test } from '@playwright/test';
 import { appFolder } from './app.ts';
+import { patience } from './patience.ts';
 import { about, ask, begins, ends, neverBlocked, type Person, prove, state } from './whole.ts';
 
 // The project of a clinic, from an empty folder to its end, and nothing in between that somebody made for the test: the
@@ -307,7 +308,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await expect(async () => {
     if (await approve.isVisible()) await approve.click();
     await expect(sheet).toContainText('The starter kit is in the repository.', { timeout: 5_000 });
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 20_000 * patience });
   await person.sign(1);
   await expect.poll(stage).toBe(1);
 
@@ -316,7 +317,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await person.choose('Yes');
   await person.answer('stack-questions');
   await person.look();
-  await expect(person.banner).toContainText('2 signatures', { timeout: 20_000 });
+  await expect(person.banner).toContainText('2 signatures', { timeout: 20_000 * patience });
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   const signing = window.locator('dp-sign-page');
   const word = signing.getByRole('button', { name: 'I have read it, and I sign' });
@@ -332,7 +333,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   // 2. What is drawn, one choice for each, and the images.
   await person.answer('mockups-questions');
   await person.look();
-  await expect(person.banner).toContainText('2 choices of mockups', { timeout: 30_000 });
+  await expect(person.banner).toContainText('2 choices of mockups', { timeout: 30_000 * patience });
   await person.banner.getByRole('button', { name: 'See the proposals' }).click();
   const choosing = window.locator('dp-mockups-page');
   for (const title of ['Logo 2', 'The calendar first']) {
@@ -340,7 +341,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
     await person.picture(`mockups-${title.slice(0, 4)}`);
     await choosing.getByRole('button', { name: 'Confirm the choice' }).click();
   }
-  await expect(choosing).toBeHidden({ timeout: 20_000 });
+  await expect(choosing).toBeHidden({ timeout: 20_000 * patience });
   await signing.getByRole('button', { name: 'I have seen them, and I sign' }).click();
   await expect(signing).toBeHidden();
   await person.sign(3);
@@ -349,7 +350,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   // 3. The batches, their records, and nothing left to guess.
   await person.answer('breakdown-questions');
   await person.look();
-  await expect(person.banner).toContainText('2 decision records to accept', { timeout: 30_000 });
+  await expect(person.banner).toContainText('2 decision records to accept', { timeout: 30_000 * patience });
   await person.banner.getByRole('button', { name: 'See the decision records' }).click();
   const board = window.locator('dp-records-page');
   for (const title of ['The foundation', 'Booking a slot'])
@@ -365,7 +366,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   for (const title of ['The foundation', 'Booking a slot'])
     await board.getByRole('checkbox', { name: new RegExp(title) }).click();
   await board.getByRole('button', { name: /^Run batches/ }).click();
-  await expect(person.banner).toContainText('your eyes on', { timeout: 45_000 });
+  await expect(person.banner).toContainText('your eyes on', { timeout: 45_000 * patience });
   await person.banner.getByRole('button', { name: 'See the screens' }).click();
   const looking = window.locator('dp-screens-page');
   // The mockup that they kept under this name is beside the screen, and all three are drawn.
@@ -396,7 +397,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await person.banner.getByRole('button', { name: 'Open the delivery record' }).click();
   const delivery = window.locator('dp-delivery-page');
   await delivery.getByRole('button', { name: 'Make the record' }).click();
-  await expect(delivery).toContainText('waivers: 0', { timeout: 30_000 });
+  await expect(delivery).toContainText('waivers: 0', { timeout: 30_000 * patience });
   await person.readRecord();
   await delivery.getByRole('button', { name: 'I have read it, and I sign' }).click();
   await person.sign(6);
@@ -404,7 +405,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
 
   // 6. Online, one step after the other.
   await person.answer('online-questions');
-  await expect(person.banner).toContainText('2 signatures', { timeout: 20_000 });
+  await expect(person.banner).toContainText('2 signatures', { timeout: 20_000 * patience });
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   for (const text of ['workarounds', 'server']) {
     await expect(signing).toContainText(text);
@@ -416,7 +417,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   const launching = window.locator('dp-waiting-card');
   await launching.getByRole('button', { name: 'Put it online now' }).click();
   await expect.poll(() => readFile(server, 'utf8').catch(() => '')).toBe('deployed\n');
-  await expect(person.banner).toContainText('2 signatures', { timeout: 20_000 });
+  await expect(person.banner).toContainText('2 signatures', { timeout: 20_000 * patience });
   await person.picture('online');
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   await expect(signing).toContainText('The domain answers');
@@ -430,13 +431,15 @@ export async function lead(person: Person, work: Work): Promise<void> {
 
   // 7. The card, and the version.
   await person.choose('1.0.0');
-  await expect(person.banner).toContainText('signature', { timeout: 20_000 });
+  await expect(person.banner).toContainText('signature', { timeout: 20_000 * patience });
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   await expect(signing.locator('.signing-shown img')).toBeVisible();
   await person.picture('card');
   await word.click();
   await person.tab('stages').click();
-  await window.getByRole('button', { name: 'Sign and end the project' }).click({ timeout: 20_000 });
+  await window
+    .getByRole('button', { name: 'Sign and end the project' })
+    .click({ timeout: 20_000 * patience });
   await expect.poll(async () => (await readState(await openProject(root))).status).toBe('signed');
   await expect(window.locator('.project-line')).toContainText('Delivered');
   await person.picture('end');

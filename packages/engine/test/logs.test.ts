@@ -133,7 +133,7 @@ it('keeps no file for a name that is a path, and cuts what is long', async () =>
   }
   expect(await seen(project)).toEqual([]);
   expect((await files()).filter((one) => !before.includes(one))).toEqual([
-    '.dummy-proof/proofs/raw/beside.json',
+    join('.dummy-proof/proofs/raw/beside.json'),
   ]);
   // Long words are cut: a log is not the memory of a model.
   await note(project, 'SubagentStart', { agent: 'Explore', id: 'a-1' });

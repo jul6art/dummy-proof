@@ -78,15 +78,17 @@ export function drawWhole(
   return {
     draw,
     takes(keys) {
-      const mouse = keys.startsWith('\x1b') && keys.slice(1).match(/^\[<0;(\d+);(\d+)([Mm])$/);
-      if (mouse) {
-        const place = `${mouse[1]};${mouse[2]}`;
-        if (mouse[3] === 'M') pressed = place;
-        else if (place === pressed) isOpen = !isOpen;
-        // It copies what was selected, by the terminal: there is nothing else for it on this system.
-        else {
-          write(`\x1b]52;c;${Buffer.from('const slots = freeOf(day)').toString('base64')}\x07`);
-          isCopied = true;
+      // Pressed and let go in one instant, both can come at once.
+      const mouse = [...keys.matchAll(/\[<0;(\d+;\d+)([Mm])/g)];
+      if (mouse.length > 0) {
+        for (const [, place, end] of mouse) {
+          if (end === 'M') pressed = place;
+          else if (place === pressed) isOpen = !isOpen;
+          // It copies what was selected, by the terminal: there is nothing else for it on this system.
+          else {
+            write(`\x1b]52;c;${Buffer.from('const slots = freeOf(day)').toString('base64')}\x07`);
+            isCopied = true;
+          }
         }
       } else if (keys === search.opens) {
         transcript = !transcript;

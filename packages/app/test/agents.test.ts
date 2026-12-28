@@ -17,9 +17,9 @@ import { installation } from './installation.ts';
 const both = () => offered('codex');
 let [folder, file] = ['', ''];
 beforeEach(() => {
-  folder = realpathSync(mkdtempSync(join(tmpdir(), 'agents-')));
+  folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'agents-')));
   file = join(folder, 'agents.json');
-  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
 });
 
 it('are chosen once for each project, and found again when the app starts again', () => {

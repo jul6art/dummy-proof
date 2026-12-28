@@ -19,7 +19,7 @@ it('is as usual until the person chooses, and never under what the gate asks for
 
 it('is read where the app keeps it, and by hand there is none', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'costs-'));
-  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 10 }));
   const file = join(folder, costsFile);
   expect(await costsAt(undefined)).toEqual(usualCosts);
   expect(await costsAt(file)).toEqual(usualCosts);

@@ -20,7 +20,7 @@ import {
 import { answerWaiver } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, put, text } from './helpers/project.ts';
-import { git, repository } from './helpers/repository.ts';
+import { git, repository, shell } from './helpers/repository.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 async function write({ root }: Project, path: string, content: string | Buffer): Promise<void> {
@@ -118,7 +118,8 @@ describe('a commit that holds a key', () => {
     const project = await made();
     await rm(join(project.root, '.git'), { recursive: true });
     git(project, 'init', '-q');
-    const names = ['code/é t.ts', 'code/+++ b.ts', 'code/"q".ts'];
+    // Windows has no file with a quote in its name.
+    const names = ['code/é t.ts', 'code/+++ b.ts', ...(process.platform === 'win32' ? [] : ['code/"q".ts'])];
     for (const name of names) await write(project, name, `++ 1\nconst pay = "${key}";\n-- 2\n`);
     git(project, 'add', '-A');
     const refused = await refusalToRun(project, commit);
@@ -307,7 +308,7 @@ describe('something that looks like a key, and is none', () => {
 describe('a commit that nobody could read before', () => {
   /** One line of a shell, as the agent runs it. */
   const run = ({ root }: Project, line: string) =>
-    execFileSync('sh', ['-c', line], { cwd: root, stdio: 'ignore' });
+    execFileSync(shell, ['-c', line], { cwd: root, stdio: 'ignore' });
 
   it.each([
     [

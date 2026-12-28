@@ -239,7 +239,7 @@ it('leaves a box that waits for their signature empty, and stops the range there
   expect(await whereOf(signed)).toMatchObject({ status: 'waiting', for: 'answer' });
 });
 
-describe.skipIf(process.platform === 'win32')('a program that the settings of a repository name', () => {
+describe('a program that the settings of a repository name', () => {
   it('does not run for a repository inside of this one', async () => {
     const project = await held();
     const { spy, seen } = await spies();

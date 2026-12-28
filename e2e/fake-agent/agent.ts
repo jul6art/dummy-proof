@@ -4,8 +4,8 @@
 //   { "say": "text" }     prints a line
 //   { "expect": "text" }  waits for a line, and fails if it is another one
 //   and what an agent does with the plugin of its command line, see act()
-import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -30,6 +30,13 @@ const after = (option: string) => {
   return at < 0 ? undefined : process.argv[at + 1];
 };
 
+/** The shell of its lines, and of its commands: on Windows, the one of Git when it is there, or PowerShell. */
+function shell(line: string): [file: string, args: string[]] {
+  if (process.platform !== 'win32') return ['/bin/sh', ['-c', line]];
+  const bash = 'C:\\Program Files\\Git\\bin\\bash.exe';
+  return existsSync(bash) ? [bash, ['-c', line]] : ['powershell.exe', ['-NoProfile', '-Command', line]];
+}
+
 /** What the line of the settings of its command line prints, after its documentation (statusline, read on 2026-12-27). */
 function statusLine(numbers: object): string {
   const { statusLine } = JSON.parse(readFileSync(after('--settings') ?? '', 'utf8'));
@@ -40,7 +47,10 @@ function statusLine(numbers: object): string {
     workspace: { current_dir: folder, project_dir: folder },
     ...numbers,
   };
-  return execSync(statusLine.command, { input: JSON.stringify(said), encoding: 'utf8' }).trimEnd();
+  return execFileSync(...shell(statusLine.command), {
+    input: JSON.stringify(said),
+    encoding: 'utf8',
+  }).trimEnd();
 }
 
 /** How the settings of its command line have it draw. A theme of a plugin is a file of it, by its name. */
@@ -75,7 +85,7 @@ async function act(step: Record<string, unknown>): Promise<string> {
       await mkdir(dirname(String(input.file_path)), { recursive: true });
       await writeFile(String(input.file_path), String(input.content));
     }
-    if (step.use === 'Bash') execSync(String(input.command), { stdio: 'ignore' });
+    if (step.use === 'Bash') execFileSync(...shell(String(input.command)), { stdio: 'ignore' });
     // Nobody is started: it says with what one would have been.
     if (step.use === 'Agent') return `started ${JSON.stringify(outcome.input ?? input)}`;
     const done = outcome.isAllowed ? 'done, and nobody was asked' : 'done';

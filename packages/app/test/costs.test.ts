@@ -10,7 +10,7 @@ const usual = { ...usualCosts, statusLine: '' };
 
 it('comes back as it was written, and keeps what is readable of a damaged file', () => {
   const folder = mkdtempSync(join(tmpdir(), 'costs-'));
-  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
   const file = join(folder, 'costs.json');
   const readCosts = (from: string) => new OwnCosts(from).get();
   expect(readCosts(file)).toEqual(usual);

@@ -1,19 +1,24 @@
 import { defineConfig } from 'vitest/config';
 
-const project = (name: string, root: string, more: { testTimeout?: number } = {}) => ({
-  test: { name, root, include: ['test/**/*.test.ts'], ...more },
+/** A program takes ten times longer to start on Windows, and most of these tests start many. */
+const patience = process.platform === 'win32' ? 4 : 1;
+const project = (name: string, root: string, testTimeout = 5_000) => ({
+  test: {
+    ...{ name, root, include: ['test/**/*.test.ts'] },
+    ...{ testTimeout: testTimeout * patience, hookTimeout: 10_000 * patience },
+  },
 });
 
 export default defineConfig({
   test: {
     projects: [
       // Each step starts git, or an agent: many programs, on a machine that does something else.
-      project('engine', 'packages/engine', { testTimeout: 20_000 }),
-      project('plugin', 'packages/plugin', { testTimeout: 20_000 }),
+      project('engine', 'packages/engine', 20_000),
+      project('plugin', 'packages/plugin', 20_000),
       project('pack-core', 'packages/pack-core'),
       // The real tools read a project, several times.
-      project('pack-web-typescript', 'packages/pack-web-typescript', { testTimeout: 60_000 }),
-      project('desktop', 'packages/app', { testTimeout: 20_000 }),
+      project('pack-web-typescript', 'packages/pack-web-typescript', 60_000),
+      project('desktop', 'packages/app', 20_000),
       project('tools', 'tools'),
     ],
   },

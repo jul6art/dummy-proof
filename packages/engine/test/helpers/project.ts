@@ -17,9 +17,12 @@ export const box = (id: string, expects: Expected = { type: 'file', path: 'ready
   expects,
 });
 
+/** How a program that is killed ends, with its code and its signal: Windows has none. */
+export const killed: unknown[] = process.platform === 'win32' ? [1, null] : [null, 'SIGKILL'];
+
 export async function folder(): Promise<string> {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'engine-')));
-  onTestFinished(() => rm(path, { recursive: true, force: true }));
+  onTestFinished(() => rm(path, { recursive: true, force: true, maxRetries: 10 }));
   return path;
 }
 

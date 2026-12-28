@@ -7,11 +7,12 @@ export async function spies(): Promise<{
   spy: (name: string, then?: string) => Promise<string>;
   seen: () => Promise<string[]>;
 }> {
-  const ran = join(await folder(), 'ran');
+  // Git gives them to its own shell, on Windows too: a place is written there as it is anywhere else.
+  const ran = join(await folder(), 'ran').replaceAll('\\', '/');
   await mkdir(ran);
   const spy = async (name: string, then = 'cat') => {
-    const path = join(dirname(ran), `${name}.sh`);
-    await writeFile(path, `#!/bin/sh\ntouch "${join(ran, name)}"\n${then}\n`);
+    const path = `${dirname(ran)}/${name}.sh`;
+    await writeFile(path, `#!/bin/sh\ntouch "${ran}/${name}"\n${then}\n`);
     await chmod(path, 0o755);
     return path;
   };
