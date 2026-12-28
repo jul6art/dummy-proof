@@ -48,7 +48,12 @@ function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): str
     DUMMY_PROOF_GAUGES: join(work, 'app/gauges'),
   };
   // The app of the person can be in a folder whose name has a space.
-  const files = { plugin: here('../../plugin'), settings: join(work, 'app/session.json'), env };
+  const files = {
+    plugin: here('../../plugin'),
+    settings: join(work, 'app/session.json'),
+    env,
+    display: 'modern' as const,
+  };
   writeFileSync(files.settings, JSON.stringify({ env }));
   const scenario = join(work, 'scenario.json');
   writeFileSync(scenario, JSON.stringify(steps.flatMap((step) => [step, { say: '\u001e' }])));
@@ -147,7 +152,12 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
 });
 
 it('is given the names of its own models, and never one of another agent', () => {
-  const files = { plugin: '/app/plugin', settings: '/data/session.json', env: {} };
+  const files = {
+    plugin: '/app/plugin',
+    settings: '/data/session.json',
+    env: {},
+    display: 'modern' as const,
+  };
   for (const adapter of [claudeCode, codex]) {
     const usual = adapter.argumentsOf(files, 'some-id', false);
     for (const other of [claudeCode, codex])
@@ -164,11 +174,25 @@ it('is given the names of its own models, and never one of another agent', () =>
   }
 });
 
+it('has the first agent draw with the theme of the plugin, or as it did, in the settings of its session', () => {
+  expect(claudeCode.looksOf('modern')).toEqual({
+    tui: 'fullscreen',
+    theme: 'custom:dummy-proof:dummy-proof',
+    maxProseWidth: 100,
+  });
+  expect(claudeCode.looksOf('classic')).toEqual({ tui: 'default' });
+  // Its name is the one of the plugin, and of a file that is there.
+  const manifest = JSON.parse(readFileSync(here('../../plugin/.claude-plugin/plugin.json'), 'utf8'));
+  expect(manifest.name).toBe('dummy-proof');
+  expect(existsSync(here('../../plugin/themes/dummy-proof.json'))).toBe(true);
+});
+
 describe('the command line of Codex', () => {
   const files = {
     plugin: '/app/plugin',
     settings: '/data/session.json',
     env: { DUMMY_PROOF_RUNTIME: '/app/run' },
+    display: 'modern' as const,
   };
   const settingsIn = (args: string[]) =>
     args.flatMap((one, i) => (args[i - 1] === '-c' ? [one.slice(0, one.indexOf('='))] : []));
@@ -177,11 +201,27 @@ describe('the command line of Codex', () => {
     const args = codex.argumentsOf(files, 'some-id', false);
     expect(args.filter((_, i) => i % 2 === 0)).toEqual(args.map(() => '-c').slice(args.length / 2));
     const names = settingsIn(args);
-    expect(names.every((name) => /^(mcp_servers\.dummy_proof|hooks)\./.test(name))).toBe(true);
+    expect(names.every((name) => /^(mcp_servers\.dummy_proof|hooks|tui)\./.test(name))).toBe(true);
     expect(names).toEqual(expect.arrayContaining(['hooks.PreToolUse', 'hooks.Stop']));
     expect(args).toContain('mcp_servers.dummy_proof.env_vars=["DUMMY_PROOF_RUNTIME", "DUMMY_PROOF_AGENT"]');
     // Its permissions, its sandbox and its trust in the hooks are for the person.
     expect(args.join(' ')).not.toMatch(/dangerously|yolo|bypass|trust|sandbox|approval|api_key|token|auth/i);
+  });
+
+  it('draws as the person chose: over the whole terminal in its colours, or line after line in their own', () => {
+    const [modern, classic] = (['modern', 'classic'] as const).map((display) =>
+      codex.argumentsOf({ ...files, display }, 'some-id', false),
+    );
+    const looks = (args: string[] = []) => args.filter((one) => one.startsWith('tui.'));
+    expect(looks(modern)).toEqual([
+      'tui.alternate_screen="always"',
+      'tui.theme="ansi"',
+      'tui.max_conversation_width=100',
+    ]);
+    // The theme is the one that they chose in it.
+    expect(looks(classic)).toEqual(['tui.alternate_screen="never"']);
+    const others = (args: string[] = []) => args.filter((one) => one !== '-c' && !one.startsWith('tui.'));
+    expect(others(modern)).toEqual(others(classic));
   });
 
   it('has the conversation that it says and the message, and no model of the other agent', () => {

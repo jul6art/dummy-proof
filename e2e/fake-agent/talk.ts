@@ -1,5 +1,6 @@
 // The conversation that a fake agent holds in a terminal, the same for each of them.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { drawWhole, type Look } from './whole-screen.ts';
 
 // What a terminal puts around a paste once it is asked to.
 const pasteStart = '\x1b[200~';
@@ -14,12 +15,14 @@ interface Talker {
   close: () => void;
   /** What it does of its own commands, like "/hooks". */
   commands?: Record<string, () => string>;
+  /** How its settings have it draw. */
+  look: () => Look;
 }
 
 /**
  * Reads keys the way the real one does: a paste is one block, Enter validates, Escape interrupts, and both
  * together make a new line. It says what its command line has it begin with, repeats every message it receives, and
- * knows ten:
+ * knows eleven:
  *   {"stop":true}  does one thing with its plugin, see act()
  *   where         prints its command line, its folder, the terminal it believes to be in and its process
  *   say "\\u001b"  prints a JSON string as it is, control characters included
@@ -27,18 +30,20 @@ interface Talker {
  *   has NAME      says whether this variable is in its environment
  *   lines 300     prints that many numbered lines
  *   flows 300     prints that many numbered lines, one every millisecond or so
+ *   draw          draws as its settings ask: all over the terminal until q, or says that it goes on line after line
  *   work          works until it is interrupted
  *   deaf          stays when its terminal closes, until it is stopped
  *   bye           leaves
  * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by how the message that has it do so begins, and at its
  * "start". A step {"wait":true} has it stay there until it is started again, and do the rest then. A list of lists: the first time, the second time…
  */
-export function talk({ act, prompt, resumed, close, commands = {} }: Talker): void {
+export function talk({ act, prompt, resumed, close, look, commands = {} }: Talker): void {
   const { stdin, stdout } = process;
   const print = (text: string) => stdout.write(`${text}\r\n`);
   let keys = '';
   let message = '';
   let working = false;
+  let whole: ReturnType<typeof drawWhole> | undefined;
   const file = process.env.DUMMY_PROOF_FAKE_AGENT_OWN;
   const own = Object(file ? JSON.parse(readFileSync(file, 'utf8')) : {}) as Record<string, object[]>;
   const keep = () => {
@@ -126,6 +131,18 @@ export function talk({ act, prompt, resumed, close, commands = {} }: Talker): vo
     } else if (message.startsWith('{')) {
       const step = JSON.parse(message) as Record<string, unknown>;
       inTurn(async () => print(await act(step)));
+    } else if (message === 'draw') {
+      const asked = look();
+      if (asked.isWhole)
+        whole = drawWhole(
+          asked,
+          (text) => stdout.write(text),
+          () => [stdout.columns, stdout.rows],
+          () => {
+            whole = undefined;
+          },
+        );
+      else print('line after line');
     } else if (message === 'work') {
       working = true;
       print('working');
@@ -150,6 +167,10 @@ export function talk({ act, prompt, resumed, close, commands = {} }: Talker): vo
   inTurn(() => goOn([...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]));
   stdin.setRawMode(true).setEncoding('utf8');
   stdin.on('data', (typed: string) => {
+    if (whole) {
+      whole.takes(typed);
+      return;
+    }
     keys += typed;
     while (keys) {
       const end = keys.startsWith(pasteStart) ? keys.indexOf(pasteEnd) : 0;
@@ -175,7 +196,7 @@ export function talk({ act, prompt, resumed, close, commands = {} }: Talker): vo
       }
     }
   });
-  stdout.on('resize', () => print(`${stdout.columns}x${stdout.rows}`));
+  stdout.on('resize', () => (whole ? whole.draw() : print(`${stdout.columns}x${stdout.rows}`)));
   // Asks the terminal to mark its pastes.
   print('\x1b[?2004hready');
   if (prompt) print(`begins with ${JSON.stringify(prompt)}`);

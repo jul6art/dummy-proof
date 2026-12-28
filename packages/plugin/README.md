@@ -11,6 +11,8 @@ settings of the agent or of the person.
   has the person decide the stack. What the person signed there stays as they read it, until they decide something else.
 - **A command**, `/dummy-proof:where`, has the agent say where the project is. While it answers, it writes, commits and
   starts nothing. A project can have a shorter name for it, `/?`, in a file of its own.
+- **A theme**, `Dummy-Proof`, whose colours are numbers of the terminal and nothing else: the app gives them their values,
+  in light and in dark, and changes them at once. In another terminal, they are the ones of that terminal.
 
 The hooks read the events of Codex too, with `DUMMY_PROOF_AGENT=codex`: a patch is checked file by file, each role is
 played in the session, and the skills are read as files. This follows its documentation, and was not tried with the real

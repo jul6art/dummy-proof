@@ -10,10 +10,11 @@ export const BRIDGE = new InjectionToken<Bridge>('bridge', {
 @Injectable({ providedIn: 'root' })
 export class Preferences {
   private readonly bridge = inject(BRIDGE);
-  private readonly settings = signal<Settings>({ theme: 'system', language: 'en' });
+  private readonly settings = signal<Settings>({ theme: 'system', language: 'en', display: 'modern' });
 
   readonly language = computed(() => this.settings().language);
   readonly theme = computed(() => this.settings().theme);
+  readonly display = computed(() => this.settings().display);
 
   constructor() {
     effect(() => {

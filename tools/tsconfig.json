@@ -8,6 +8,6 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": false
   },
-  "include": [".", "../vitest.config.ts"],
+  "include": [".", "../vitest.config.ts", "../packages/app/ui/shell/numbered.ts"],
   "references": [{ "path": "../packages/app/electron" }]
 }

@@ -54,7 +54,7 @@ import {
   waive,
 } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Locator, type Page, test } from '@playwright/test';
-import type { Bridge, Settings } from '../packages/app/electron/api.ts';
+import type { Bridge } from '../packages/app/electron/api.ts';
 import {
   appFolder,
   electronPath,
@@ -355,6 +355,10 @@ test('opening a project starts the agent in its folder, with three options and n
   ]);
   expect(JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'))).toEqual({
     disableAllHooks: false,
+    // How it draws, unless the person chose otherwise.
+    tui: 'fullscreen',
+    theme: 'custom:dummy-proof:dummy-proof',
+    maxProseWidth: 100,
     env: {
       DUMMY_PROOF_RUNTIME: electronPath,
       DUMMY_PROOF_AGREEMENTS: join(data(), 'agreements.json'),
@@ -916,6 +920,121 @@ for (const theme of ['dark', 'light'] as const) {
     await quit(app);
   });
 }
+
+/** The colour behind these words of the agent, and the one of a token. */
+const behind = (window: Page, words: string) =>
+  screen(window)
+    .locator('span')
+    .filter({ hasText: words })
+    .first()
+    .evaluate((span) => getComputedStyle(span).backgroundColor);
+const token = (window: Page, name: string) =>
+  window.evaluate((name) => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = `var(--${name})`;
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  }, name);
+
+test('an agent that draws all over the terminal has our colours, its own search, and what the person selects', async () => {
+  const { app, window, paths, refused } = await open(['clinic'], {
+    settings: { theme: 'dark', language: 'en' },
+  });
+  const heights = () =>
+    screen(window)
+      .locator('> div')
+      .first()
+      .evaluate((row) => row.getBoundingClientRect().height);
+  const before = await heights();
+  await tell(window, 'draw');
+  await expect(screen(window)).toContainText('The booking page is ready');
+  // Its frames are drawn from one row to the next, without a gap, and more rows fit.
+  await expect.poll(heights).toBeLessThan(before);
+  const dark = await token(window, 'terminal-added');
+  expect(await behind(window, '12 + const slots')).toBe(dark);
+  await photograph(window, 'session-whole-dark.png');
+
+  // The theme of the window changes what is there already: the agent has nothing to do for it.
+  await window.getByRole('button', { name: 'Change the theme' }).click();
+  await expect.poll(() => behind(window, '12 + const slots')).not.toBe(dark);
+  expect(await behind(window, '12 + const slots')).toBe(await token(window, 'terminal-added'));
+  await photograph(window, 'session-whole-light.png');
+
+  // The mouse is for the agent: it opens what is folded.
+  await window.mouse.click(...(await inside(window, /5 lines, click to open them/)));
+  await expect(screen(window)).toContainText('books the slot 5');
+
+  // Every way a page has to write in the clipboard, replaced: the one of the person is none of the tests' business.
+  await window.evaluate(() => {
+    const written: string[] = [];
+    Object.assign(globalThis, { written });
+    document.execCommand = () => {
+      const clipboardData = new DataTransfer();
+      document.body.dispatchEvent(
+        new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }),
+      );
+      return written.push(clipboardData.getData('text/plain')) > 0;
+    };
+  });
+  const written = () => window.evaluate(() => (globalThis as unknown as { written: string[] }).written);
+  // It asks for a copy with no gesture of the person: they pressed nothing since a while.
+  await window.waitForTimeout(1_200);
+  await window.evaluate(async (path) => {
+    const { dummyProof } = globalThis as unknown as { dummyProof: Bridge };
+    await dummyProof.typeInSession(path, '\u001b[<0;1;1m');
+    await dummyProof.typeInSession(path, 'x');
+  }, paths[0] as string);
+  await expect(screen(window)).toContainText('copied');
+  expect(await written()).toEqual([]);
+  const [x, y] = await inside(window, /The booking page is ready/);
+  await window.mouse.move(x, y);
+  await window.mouse.down();
+  await window.mouse.move(x + 120, y, { steps: 4 });
+  await window.mouse.up();
+  await expect.poll(written).toEqual(['const slots = freeOf(day)']);
+
+  // What it said is not here any more: its own search has it, by the button and by the keys of the person.
+  const search = window.getByRole('button', { name: 'Search', exact: true });
+  await expect(search).toHaveAttribute('title', 'Opens the search of Claude Code: Ctrl+O, /');
+  await search.click();
+  await expect(screen(window)).toContainText('search:');
+  await expect(keys(window)).toBeFocused();
+  await window.keyboard.type('slot');
+  await expect(screen(window)).toContainText('search: slot');
+  await expect(window.getByRole('searchbox', { name: 'Search in the session' })).toBeHidden();
+
+  expect(refused).toEqual([]);
+  await quit(app);
+});
+
+test('the person has the agent draw line after line, from the next time that it starts', async () => {
+  const { app, window } = await open(['clinic'], { settings: { theme: 'light', language: 'en' } });
+  await window.getByRole('button', { name: 'Settings', exact: true }).click();
+  const classic = window.getByRole('radio', { name: /^Classic/ });
+  await window.getByRole('radio', { name: /^Modern/ }).focus();
+  await window.keyboard.press('ArrowDown');
+  await expect(classic).toBeChecked();
+  await photograph(window, 'settings-display-light.png');
+  await window.getByRole('button', { name: 'Close the settings' }).click();
+  // The one that runs goes on as it was started.
+  await keys(window).focus();
+  await tell(window, 'bye');
+  await window.getByRole('button', { name: 'New session' }).click();
+  await expect(screen(window)).toContainText('ready');
+  await tell(window, 'draw');
+  await expect(screen(window)).toContainText('line after line');
+  const settings = JSON.parse(await readFile(join(data(), 'session.json'), 'utf8'));
+  expect(settings).toMatchObject({ tui: 'default', disableAllHooks: false });
+  // Its theme is the one that they chose in it.
+  expect(settings).not.toHaveProperty('theme');
+  await quit(app);
+  const again = await launch(data());
+  const back = await again.firstWindow();
+  await back.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(back.getByRole('radio', { name: /^Classic/ })).toBeChecked();
+  await quit(again);
+});
 
 test('the person answers what the agent asks, and it is told once, between two turns', async () => {
   test.skip(process.platform === 'win32', 'The launcher of the plugin is a script of the other systems');
@@ -4262,7 +4381,7 @@ for (const [theme, language] of [
 }
 
 /** With the other agent offered. A file says that the person trusts its hooks: they are not trusted at first. */
-const launchCodex = (settings: Settings) =>
+const launchCodex = (settings: NonNullable<Options['settings']>) =>
   launch(data(), {
     settings,
     env: { DUMMY_PROOF_AGENTS: 'codex', DUMMY_PROOF_FAKE_CODEX_TRUST: test.info().outputPath('trusted') },
@@ -4392,6 +4511,13 @@ for (const [theme, language] of [
     await project(other, 'Clinic').click();
     await expect(screen(other)).toContainText('begins with "Read the file ');
     await expect(other.locator('.session-hooks')).toHaveCount(0);
+    // It draws all over the terminal too, by its own settings, and has its own key to search.
+    await tell(other, 'draw');
+    await expect(screen(other)).toContainText('The booking page is ready');
+    expect(await behind(other, '12 + const slots')).toBe(await token(other, 'terminal-added'));
+    await other.getByRole('button', { name: said('Search', 'Rechercher'), exact: true }).click();
+    await expect(screen(other)).toContainText('search:');
+    await photograph(other, `codex-whole-${theme}.png`);
     await quit(again);
   });
 }

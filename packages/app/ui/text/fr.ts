@@ -118,6 +118,13 @@ export const fr: Catalogue = {
   'settings.theme.dark': 'Sombre',
   'settings.theme.light': 'Clair',
   'settings.language': 'Langue',
+  'settings.display': "Affichage de la session de l'agent",
+  'settings.display.modern': 'Moderne',
+  'settings.display.modern.about':
+    'Sur tout le terminal, aux couleurs de Dummy-Proof : les longs résultats sont repliés, et la souris les ouvre.',
+  'settings.display.classic': 'Classique',
+  'settings.display.classic.about': "Ligne après ligne, avec le thème que vous avez choisi dans l'agent.",
+  'settings.display.when': "Il compte à partir du prochain démarrage de l'agent.",
   'settings.sounds': 'Sons et notifications',
   'settings.sounds.on': 'Sons actifs',
   'settings.volume': 'Volume',

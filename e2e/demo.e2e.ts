@@ -60,7 +60,7 @@ async function product(isInPlace: boolean): Promise<{ port: number; entered: str
 
 /** `allowed`: the other machines that the person said yes to. */
 async function open(
-  settings: Settings,
+  settings: Partial<Settings>,
   allowed: string[] = [],
 ): Promise<{ app: ElectronApplication; window: Page; path: string }> {
   const [data, path] = [test.info().outputPath('data'), test.info().outputPath('work', 'clinic')];

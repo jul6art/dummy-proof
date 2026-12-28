@@ -345,7 +345,13 @@ test('a message with the wrong shape is refused, and the app goes on', async () 
   const answers = await window.evaluate(() => {
     const bridge = (globalThis as unknown as { dummyProof: { saveSettings(value: unknown): Promise<void> } })
       .dummyProof;
-    const wrong = [undefined, null, 'dark', { theme: 'sepia', language: 'en' }, { theme: 'dark' }];
+    const wrong = [
+      undefined,
+      null,
+      'dark',
+      { theme: 'sepia', language: 'en', display: 'modern' },
+      { theme: 'dark' },
+    ];
     return Promise.all(
       wrong.map((value) =>
         bridge.saveSettings(value).then(

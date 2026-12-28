@@ -130,7 +130,12 @@ if (!found) {
 }
 const { file, env: own } = found;
 const argumentsWith = (env: Record<string, string>, current?: string) =>
-  codex.argumentsOf({ plugin, settings: '', env }, '', current !== undefined, current ? { current } : {});
+  codex.argumentsOf(
+    { plugin, settings: '', env, display: 'modern' },
+    '',
+    current !== undefined,
+    current ? { current } : {},
+  );
 const isHook = (one: string | undefined) => one?.startsWith('hooks.');
 const withoutHooks = (args: string[]) =>
   args.filter((one, i) => !isHook(one) && !(one === '-c' && isHook(args[i + 1])));
@@ -242,7 +247,7 @@ async function reviewed(): Promise<string[]> {
     'Wait ten seconds, without a key.',
     'Type /status, and wait ten seconds more.',
     'Write a word, press Ctrl+J, write another word, then press Enter. Wait for its answer.',
-    'Ask for a long text, and press Escape while it answers.',
+    'See that it draws all over the terminal, and that its colours follow the ones of yours. Ask for a long text, press Escape while it answers, then press F3: its search opens. Leave it with Escape.',
     'Leave with /quit.',
   ];
   await open('A new conversation, with its hooks', steps);

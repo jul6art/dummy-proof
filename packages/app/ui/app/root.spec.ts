@@ -107,27 +107,27 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('the shell', () => {
   it('speaks the language of the settings and changes it in place', async () => {
-    const { page, press, saveSettings } = await open({ theme: 'dark', language: 'en' });
+    const { page, press, saveSettings } = await open({ theme: 'dark', language: 'en', display: 'modern' });
     expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
     await press('FR · Passer en français');
     expect(page.querySelector('h1')?.textContent).toBe("Que construisons-nous aujourd'hui ?");
     expect(document.documentElement.lang).toBe('fr');
-    expect(saveSettings).toHaveBeenCalledWith({ theme: 'dark', language: 'fr' });
+    expect(saveSettings).toHaveBeenCalledWith({ theme: 'dark', language: 'fr', display: 'modern' });
     await press('EN · Switch to English');
     expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
   });
 
   it('leaves the theme of the system for the opposite one', async () => {
-    const { press, saveSettings } = await open({ theme: 'system', language: 'en' });
+    const { press, saveSettings } = await open({ theme: 'system', language: 'en', display: 'modern' });
     await press('Change the theme');
-    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'dark', language: 'en' });
+    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'dark', language: 'en', display: 'modern' });
     await press('Change the theme');
-    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'light', language: 'en' });
+    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'light', language: 'en', display: 'modern' });
   });
 
   it('goes back to the previous choice when it cannot be saved', async () => {
     const { page, press } = await open(
-      { theme: 'dark', language: 'en' },
+      { theme: 'dark', language: 'en', display: 'modern' },
       vi.fn().mockRejectedValue(new Error('disk full')),
     );
     await press('FR · Passer en français');
@@ -135,7 +135,7 @@ describe('the shell', () => {
   });
 
   it('signs the same way in both languages', async () => {
-    const { page, press } = await open({ theme: 'dark', language: 'en' });
+    const { page, press } = await open({ theme: 'dark', language: 'en', display: 'modern' });
     const signature = () => page.querySelector('footer a')?.outerHTML;
     const english = signature();
     expect(english).toContain('https://devinthehood.com');
@@ -145,13 +145,13 @@ describe('the shell', () => {
 });
 
 describe('the projects', () => {
-  const settings: Settings = { theme: 'dark', language: 'en' };
+  const settings: Settings = { theme: 'dark', language: 'en', display: 'modern' };
   const listProjects = async () => [clinic, gone];
 
   it('look for the agent once at a time, and again when they come back without one', async () => {
     let found: (agent: Agent) => void = () => {};
     const detectAgent = vi.fn(() => new Promise<Agent>((done) => (found = done)));
-    await open({ theme: 'dark', language: 'en' }, undefined, { detectAgent });
+    await open({ theme: 'dark', language: 'en', display: 'modern' }, undefined, { detectAgent });
     // They come back to the window before the answer.
     dispatchEvent(new Event('focus'));
     dispatchEvent(new Event('focus'));
@@ -493,7 +493,7 @@ describe('the projects', () => {
 describe('the card of the agent', () => {
   it('is chosen once the agent is found, not while it is looked for', async () => {
     let answer = (_: Agent) => {};
-    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+    const { page } = await open({ theme: 'dark', language: 'en', display: 'modern' }, undefined, {
       detectAgent: () => new Promise((done) => (answer = done)),
     });
     expect(page.querySelector('.agents')?.textContent).toContain('Looking for it…');
@@ -507,7 +507,7 @@ describe('the card of the agent', () => {
     [...page.querySelectorAll('.agent')].map((one) => one.textContent?.replace(/\s+/g, ' ').trim());
 
   it('says that another one comes later, as long as it is not offered', async () => {
-    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+    const { page } = await open({ theme: 'dark', language: 'en', display: 'modern' }, undefined, {
       detectAgent: async () => ({ found: true, version: '2.1.7' }),
     });
     expect(cards(page)).toEqual(['Claude Code2.1.7 · Your own sign-in', 'CodexComing next']);
@@ -518,7 +518,7 @@ describe('the card of the agent', () => {
     ['en', 'version 2.1.328 or a later one, and before 3.0.0'],
     ['fr', 'la version 2.1.328 ou une plus récente, et avant la 3.0.0'],
   ] as const)('says when a version may not hold a project to its stages: %s', async (language, words) => {
-    const { page } = await open({ theme: 'dark', language }, undefined, {
+    const { page } = await open({ theme: 'dark', language, display: 'modern' }, undefined, {
       detectAgent: async () => ({
         found: true,
         version: '2.0.1',
@@ -531,7 +531,7 @@ describe('the card of the agent', () => {
 
   it('has a project start with the one that is picked, and with the usual one otherwise', async () => {
     const openProject = vi.fn(async () => clinic);
-    const { page, press } = await open({ theme: 'dark', language: 'en' }, undefined, {
+    const { page, press } = await open({ theme: 'dark', language: 'en', display: 'modern' }, undefined, {
       detectAgent: async () => ({
         found: true,
         version: '2.1.7',
@@ -558,7 +558,7 @@ describe('the card of the agent', () => {
   });
 
   it('is the one that is there when the usual one is not, and says where to find each', async () => {
-    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+    const { page } = await open({ theme: 'dark', language: 'en', display: 'modern' }, undefined, {
       detectAgent: async () => ({ found: false, others: { codex: { found: true } } }),
     });
     expect(page.querySelector('.agent[aria-pressed=true]')?.textContent).toContain('Codex');
@@ -576,7 +576,7 @@ describe('the window of one project', () => {
   it('has this project alone, and its name for the system', async () => {
     location.hash = `#project=${encodeURIComponent(clinic.path)}`;
     const openProject = vi.fn(async () => clinic);
-    const { page } = await open({ theme: 'dark', language: 'en' }, undefined, {
+    const { page } = await open({ theme: 'dark', language: 'en', display: 'modern' }, undefined, {
       listProjects: async () => [{ ...clinic, isApart: true }, gone],
       openProject,
     });
@@ -592,7 +592,7 @@ describe('the window of one project', () => {
   it('is brought in front from the one of the app, that keeps what it shows', async () => {
     const showWindow = vi.fn(async () => {});
     const openProject = vi.fn(async () => clinic);
-    const { page } = await open({ theme: 'dark', language: 'fr' }, undefined, {
+    const { page } = await open({ theme: 'dark', language: 'fr', display: 'modern' }, undefined, {
       listProjects: async () => [{ ...clinic, isApart: true }],
       openProject,
       showWindow,

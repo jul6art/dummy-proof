@@ -116,6 +116,13 @@ export const en = {
   'settings.theme.dark': 'Dark',
   'settings.theme.light': 'Light',
   'settings.language': 'Language',
+  'settings.display': 'How the agent draws its session',
+  'settings.display.modern': 'Modern',
+  'settings.display.modern.about':
+    'Over the whole terminal, in the colours of Dummy-Proof: long results are folded, and the mouse opens them.',
+  'settings.display.classic': 'Classic',
+  'settings.display.classic.about': 'Line after line, with the theme that you chose in the agent.',
+  'settings.display.when': 'It counts from the next time that the agent starts.',
   'settings.sounds': 'Sounds and notifications',
   'settings.sounds.on': 'Sounds enabled',
   'settings.volume': 'Volume',

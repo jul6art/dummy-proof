@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import type { GateSeen, Language, Signal, Theme } from '../../electron/api';
+import type { Display, GateSeen, Language, Signal, Theme } from '../../electron/api';
 import { Button } from '../kit/button';
 import { type Choice, Choices, Slider, Toggle } from '../kit/inputs';
 import { Card } from '../kit/surfaces';
@@ -47,6 +47,13 @@ import { Workbench } from './workbench';
                 [value]="preferences.language()"
                 (valueChange)="setLanguage($event)"
               />
+              <dp-choices
+                [label]="'settings.display' | t"
+                [options]="displays()"
+                [value]="preferences.display()"
+                (valueChange)="setDisplay($event)"
+              />
+              <p class="hint">{{ 'settings.display.when' | t }}</p>
             </dp-card>
           }
           @case ('sounds') {
@@ -175,6 +182,18 @@ export class SettingsPage {
     { value: 'dark', label: this.translator.text('settings.theme.dark') },
     { value: 'light', label: this.translator.text('settings.theme.light') },
   ]);
+  protected readonly displays = computed((): Choice[] => [
+    {
+      value: 'modern',
+      label: this.translator.text('settings.display.modern'),
+      about: this.translator.text('settings.display.modern.about'),
+    },
+    {
+      value: 'classic',
+      label: this.translator.text('settings.display.classic'),
+      about: this.translator.text('settings.display.classic.about'),
+    },
+  ]);
   /** The ones of a project are there when one is behind. */
   protected readonly tabs = computed((): Tab[] => {
     const t = (key: PlainKey) => this.translator.text(key);
@@ -219,6 +238,10 @@ export class SettingsPage {
 
   protected setLanguage(language: string): void {
     void this.preferences.change({ language: language as Language });
+  }
+
+  protected setDisplay(display: string): void {
+    void this.preferences.change({ display: display as Display });
   }
 
   protected async turn({ name }: GateSeen, isOn: boolean): Promise<void> {

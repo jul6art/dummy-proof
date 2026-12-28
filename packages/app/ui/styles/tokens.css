@@ -27,6 +27,18 @@
   --terminal-magenta: light-dark(#8b2a9b, #e3a1f0);
   --terminal-cyan: light-dark(#0e6674, #7bdcea);
   --terminal-yellow: light-dark(#7a5600, #ffc400);
+  --terminal-glow: light-dark(#946200, #ffe08a);
+  --terminal-edge: light-dark(#8f99a5, #4b5866);
+  --terminal-side: light-dark(#f5f6f7, #11161b);
+  --terminal-command: light-dark(#f0f2f4, #161b22);
+  --terminal-message: light-dark(#e9ecf0, #1c232c);
+  --terminal-message-over: light-dark(#dde2e8, #263039);
+  --terminal-added: light-dark(#d6f2e2, #10301f);
+  --terminal-added-before: light-dark(#e9f5ee, #0e211a);
+  --terminal-added-word: light-dark(#9edfbd, #1c5a3a);
+  --terminal-removed: light-dark(#fde0dc, #3a1719);
+  --terminal-removed-before: light-dark(#f9ecea, #241416);
+  --terminal-removed-word: light-dark(#f7b5ad, #6d2529);
   --title: "Archivo", sans-serif;
   --body: "Inter", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;

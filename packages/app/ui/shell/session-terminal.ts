@@ -5,6 +5,7 @@ import { addressesOn } from './addresses';
 import { copy, textToCopy } from './copied';
 import { find, type Place } from './find';
 import { withItsStyles } from './inline-styles';
+import { numbered } from './numbered';
 import { rankOf } from './quick-keys';
 import { widths } from './widths';
 
@@ -56,6 +57,11 @@ function palette(): ITheme {
     brightMagenta: of('terminal-magenta'),
     brightCyan: of('terminal-cyan'),
     brightWhite: of('text'),
+    // From the seventeenth. The ones that are not here stay as every terminal has them.
+    extendedAnsi: Object.entries(numbered).reduce<string[]>((all, [number, name]) => {
+      all[Number(number) - 16] = of(name);
+      return all;
+    }, []),
   };
   probe.remove();
   return colours;

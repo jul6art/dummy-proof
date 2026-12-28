@@ -2,7 +2,7 @@
 // hooks, the state and the gates are the same behind each of them.
 import { join } from 'node:path';
 import { effortsOf, modelsOf } from '@dummy-proof/engine';
-import type { NamedChoice } from './api.ts';
+import type { Display, NamedChoice } from './api.ts';
 
 export interface Files {
   /** The plugin the agent loads for the session, and only for it. */
@@ -11,6 +11,7 @@ export interface Files {
   settings: string;
   /** What the app tells the plugin. It is in the settings too, above the ones of the project. */
   env: Record<string, string>;
+  display: Display;
 }
 
 /** The name of a conversation, as the app makes them and as the agents say them. It goes on a command line. */
@@ -52,6 +53,8 @@ export interface Adapter {
   models: readonly string[];
   efforts: readonly string[];
   argumentsOf(files: Files, id: string, isResumed: boolean, beginning?: Beginning): string[];
+  /** Its own settings for how it draws, by their names. */
+  looksOf(display: Display): Record<string, string | number>;
   /** What the person approves in it before it runs it: another text is another approval. Missing when it asks for none. */
   toApprove?(files: Pick<Files, 'plugin'>): string;
   /** The message that has it lead something. */
@@ -67,6 +70,9 @@ export function ofIts(
   const hasEffort = effort !== undefined && its.efforts.includes(effort);
   return { ...(model === undefined ? {} : { model }), ...(hasEffort ? { effort } : {}) };
 }
+
+/** A longer line is hard to read, in a large window. */
+const mostColumns = 100;
 
 const commandOf = ({ skill, about }: Lead): string => `/dummy-proof:${skill}${about ? ` ${about}` : ''}`;
 
@@ -93,6 +99,11 @@ export const claudeCode: Adapter = {
     const own = ['--plugin-dir', plugin, '--settings', settings, ...chosen, ...start];
     return lead ? [...own, commandOf(lead)] : own;
   },
+  // After its documentation (fullscreen and settings, read on 2026-12-28). They go in the settings of the session.
+  looksOf: (display) =>
+    display === 'classic'
+      ? { tui: 'default' }
+      : { tui: 'fullscreen', theme: 'custom:dummy-proof:dummy-proof', maxProseWidth: mostColumns },
   wordsOf: commandOf,
 };
 
@@ -150,7 +161,7 @@ export const codex: Adapter = {
   env: { DUMMY_PROOF_AGENT: 'codex' },
   models: modelsOf.codex,
   efforts: effortsOf.codex,
-  argumentsOf({ plugin, env }, _id, isResumed, { lead, current, chosen: all } = {}) {
+  argumentsOf({ plugin, env, display }, _id, isResumed, { lead, current, chosen: all } = {}) {
     const { model, effort } = ofIts(codex, all);
     const chosen = [
       ...(model ? ['--model', model] : []),
@@ -168,11 +179,21 @@ export const codex: Adapter = {
     const settings = [
       ...Object.entries(server).map(([name, value]) => [`mcp_servers.dummy_proof.${name}`, value]),
       ...hooksOf({ plugin }),
+      ...Object.entries(codex.looksOf(display)),
     ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
     // It names its conversations by itself: without the name of the last one, another begins.
     const start = isResumed && isConversation(current) ? ['resume', current] : [];
     return [...start, ...chosen, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
   },
+  // After the schema of its settings (0.180.0, read on 2026-12-28).
+  looksOf: (display): Record<string, string | number> =>
+    display === 'classic'
+      ? { 'tui.alternate_screen': 'never' }
+      : {
+          'tui.alternate_screen': 'always',
+          'tui.theme': 'ansi',
+          'tui.max_conversation_width': mostColumns,
+        },
   toApprove: (files) => JSON.stringify(hooksOf(files)),
   wordsOf: fileOf,
 };

@@ -69,7 +69,8 @@ export function environment(
 export interface Options {
   /** Where the built app is. */
   folder?: string;
-  settings?: Settings;
+  /** What the person chose. The rest is as on a first launch. */
+  settings?: Partial<Settings>;
   /** What the app tells when the person looks elsewhere. In a test, the system shows nothing unless it is said. */
   alerts?: object;
   /** The page of the base components, which only a development build can open. */

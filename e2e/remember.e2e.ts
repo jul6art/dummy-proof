@@ -12,7 +12,9 @@ const label = { en: 'The brief', fr: 'Le brief' };
 const checklist = [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } } as const];
 
 /** A project whose starter kit is there, with an agent that waits for a message. */
-async function open(settings: Settings): Promise<{ app: ElectronApplication; window: Page; path: string }> {
+async function open(
+  settings: Partial<Settings>,
+): Promise<{ app: ElectronApplication; window: Page; path: string }> {
   const data = test.info().outputPath('data');
   const path = test.info().outputPath('work', 'clinic');
   await mkdir(path, { recursive: true });

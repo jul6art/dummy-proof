@@ -142,7 +142,24 @@ if (process.argv.includes('--version')) {
   const resumed = words[0] === 'resume' ? `${conversation}${what}` : undefined;
   // It starts its servers before anything else.
   if (settings.has('mcp_servers.dummy_proof.command')) server();
-  talk({ act, prompt, resumed, commands, close: () => client?.close() });
+  // Its theme has the sixteen first colours of the terminal, and it chooses the ones behind a text by itself.
+  const theme = settings.get('tui.theme') === 'ansi' ? 'ansi' : 'none';
+  const [quiet, own] = [`${theme}:blackBright`, `${theme}:cyan`];
+  const look = () => ({
+    isWhole: settings.get('tui.alternate_screen') === 'always',
+    colours: {
+      claude: own,
+      inactive: quiet,
+      promptBorder: quiet,
+      success: `${theme}:green`,
+      userMessageBackground: 'ansi256(236)',
+      diffRemoved: 'ansi256(52)',
+      diffAdded: 'ansi256(22)',
+      diffAddedWord: 'ansi256(28)',
+    },
+    search: { key: '\x1bOR' },
+  });
+  talk({ act, prompt, resumed, commands, look, close: () => client?.close() });
 } else {
   const steps = JSON.parse(
     await readFile(String(process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO), 'utf8'),

@@ -62,7 +62,16 @@ async function stageApp(): Promise<void> {
 
 /** What the agent reads: files like any others, out of the archive of the app. */
 async function stageResources(): Promise<void> {
-  const plugin = ['.claude-plugin', '.mcp.json', 'agents', 'hooks', 'launcher', 'skills', 'README.md'];
+  const plugin = [
+    '.claude-plugin',
+    '.mcp.json',
+    'agents',
+    'hooks',
+    'launcher',
+    'skills',
+    'themes',
+    'README.md',
+  ];
   await gather(
     join(from, 'plugin'),
     [...plugin, 'dist/*.mjs', 'dist/*.LEGAL.txt'],

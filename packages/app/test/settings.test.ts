@@ -19,12 +19,13 @@ describe('the settings of the app', () => {
     [['de-DE', 'fr-FR'], 'en'],
     [[], 'en'],
   ])('start in the language of the system when it is one of the two: %j', (languages, expected) => {
-    expect(defaultSettings(languages)).toEqual({ theme: 'system', language: expected });
+    expect(defaultSettings(languages)).toEqual({ theme: 'system', language: expected, display: 'modern' });
   });
 
   it('come back as they were written, and leave no other file', () => {
-    writeSettings(file, { theme: 'light', language: 'fr' });
-    expect(readSettings(file, defaultSettings([]))).toEqual({ theme: 'light', language: 'fr' });
+    const chosen = { theme: 'light', language: 'fr', display: 'classic' } as const;
+    writeSettings(file, chosen);
+    expect(readSettings(file, defaultSettings([]))).toEqual(chosen);
     expect(readdirSync(folder)).toEqual(['settings.json']);
   });
 
@@ -38,8 +39,12 @@ describe('the settings of the app', () => {
   });
 
   it('keep what is readable in a file with a value they do not know', () => {
-    writeFileSync(file, JSON.stringify({ theme: 'sepia', language: 'fr', later: true }));
-    expect(readSettings(file, defaultSettings([]))).toEqual({ theme: 'system', language: 'fr' });
+    writeFileSync(file, JSON.stringify({ theme: 'sepia', language: 'fr', display: 'ancient', later: true }));
+    expect(readSettings(file, defaultSettings([]))).toEqual({
+      theme: 'system',
+      language: 'fr',
+      display: 'modern',
+    });
   });
 
   it.each([
@@ -48,16 +53,20 @@ describe('the settings of the app', () => {
     'dark',
     {},
     { theme: 'dark' },
-    { theme: 'sepia', language: 'en' },
-    { theme: 'dark', language: 'de' },
-    { theme: 'dark', language: 'en', path: '/' },
-    { theme: ['dark'], language: 'en' },
+    { theme: 'dark', language: 'en' },
+    { theme: 'sepia', language: 'en', display: 'modern' },
+    { theme: 'dark', language: 'de', display: 'modern' },
+    { theme: 'dark', language: 'en', display: 'fullscreen' },
+    { theme: 'dark', language: 'en', display: 'modern', path: '/' },
+    { theme: ['dark'], language: 'en', display: 'modern' },
   ])('refuse a message that is not settings: %j', (value) => {
     expect(() => checkSettings(value)).toThrow('Not settings');
   });
 
   it('are written as text a person can read', () => {
-    writeSettings(file, { theme: 'dark', language: 'en' });
-    expect(readFileSync(file, 'utf8')).toBe('{\n  "theme": "dark",\n  "language": "en"\n}\n');
+    writeSettings(file, { theme: 'dark', language: 'en', display: 'modern' });
+    expect(readFileSync(file, 'utf8')).toBe(
+      '{\n  "theme": "dark",\n  "language": "en",\n  "display": "modern"\n}\n',
+    );
   });
 });

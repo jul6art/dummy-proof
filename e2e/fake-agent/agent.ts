@@ -7,10 +7,11 @@
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { type Outcome, Plugin } from './plugin.ts';
 import { talk } from './talk.ts';
+import type { Look } from './whole-screen.ts';
 
 const flag = process.argv.indexOf('--plugin-dir');
 let loaded: Plugin | undefined;
@@ -40,6 +41,15 @@ function statusLine(numbers: object): string {
     ...numbers,
   };
   return execSync(statusLine.command, { input: JSON.stringify(said), encoding: 'utf8' }).trimEnd();
+}
+
+/** How the settings of its command line have it draw. A theme of a plugin is a file of it, by its name. */
+function look(): Look {
+  const { tui, theme = '' } = JSON.parse(readFileSync(after('--settings') ?? '', 'utf8'));
+  const file = theme.match(/^custom:dummy-proof:([\w-]+)$/)?.[1];
+  const path = file && join(after('--plugin-dir') ?? '', 'themes', `${file}.json`);
+  const colours = path ? JSON.parse(readFileSync(path, 'utf8')).overrides : {};
+  return { isWhole: tui === 'fullscreen', colours, search: { opens: '\x0f', key: '/' } };
 }
 
 /**
@@ -128,5 +138,5 @@ if (process.argv.includes('--version')) {
 } else if (process.stdin.isTTY) {
   const session = process.argv.indexOf('--session-id');
   const prompt = session < 0 ? undefined : process.argv[session + 2];
-  talk({ act: actInSession, prompt, close: () => loaded?.close() });
+  talk({ act: actInSession, prompt, look, close: () => loaded?.close() });
 }

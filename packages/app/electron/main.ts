@@ -35,7 +35,7 @@ import {
   session,
   shell,
 } from 'electron';
-import { type Beginning, ofIts } from './adapters.ts';
+import { type Beginning, claudeCode, ofIts } from './adapters.ts';
 import { describeAgent, environmentHere, type Installed, locateAgent } from './agent.ts';
 import { Agents, adapters, checkAgent, offered } from './agents.ts';
 import { checkAlerts, noticeOf, readAlerts } from './alerts.ts';
@@ -50,7 +50,7 @@ import {
   messageOf,
   returnOf,
 } from './answers.ts';
-import type { Agent, AgentName, Begun, Language, Project, Settings } from './api.ts';
+import type { Agent, AgentName, Begun, Display, Language, Project, Settings } from './api.ts';
 import { checkChannel, Phones } from './away.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
@@ -115,8 +115,8 @@ function apply({ theme, language }: Settings): void {
   Menu.setApplicationMenu(menu && Menu.buildFromTemplate(menu));
 }
 
-/** Gives back the language, which is the person's to change. */
-function serveSettings(): () => Language {
+/** Gives back the settings, which are the person's to change. */
+function serveSettings(): () => Settings {
   const file = join(app.getPath('userData'), 'settings.json');
   let settings = readSettings(file, defaultSettings(app.getPreferredSystemLanguages()));
   apply(settings);
@@ -127,7 +127,7 @@ function serveSettings(): () => Language {
     settings = asked;
     apply(asked);
   });
-  return () => settings.language;
+  return () => settings;
 }
 
 /** Gives back whether the system shows something when the person looks elsewhere. */
@@ -522,7 +522,12 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 function serveSessions(
   windows: Windows,
   { list, workspaces, gauges, models, agents }: ReturnType<typeof serveProjects>,
-  { language, lineOf, keys }: { language: () => Language; lineOf: () => string; keys: Keys },
+  {
+    language,
+    display,
+    lineOf,
+    keys,
+  }: { language: () => Language; display: () => Display; lineOf: () => string; keys: Keys },
 ): Sessions {
   const settings = join(app.getPath('userData'), sessionFile);
   // Above the settings of the project, which came with it: it could turn off the hooks that hold the agent, have them
@@ -559,13 +564,20 @@ function serveSessions(
   const getReady = () => {
     env.DUMMY_PROOF_LINE = lineOf();
     models.write();
-    wanted = { disableAllHooks: false, env: { ...env }, statusLine };
+    wanted = { disableAllHooks: false, env: { ...env }, statusLine, ...claudeCode.looksOf(display()) };
     putRight();
   };
   getReady();
   keepOwn(app.getPath('userData'), { [sessionFile]: { putRight } });
   let known = '';
-  const files = { plugin: pluginFolder(), settings, env };
+  const files = {
+    plugin: pluginFolder(),
+    settings,
+    env,
+    get display() {
+      return display();
+    },
+  };
   const sessions = new Sessions(files, (event) => {
     windows.tell({ where: event.path }, 'session:event', event);
     // Each one has a button for the others.
@@ -825,7 +837,9 @@ async function open(): Promise<void> {
   // Electron grants a page every permission, unless it is told otherwise.
   defaultSession.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
   defaultSession.setPermissionCheckHandler(() => false);
-  const language = serveSettings();
+  const settings = serveSettings();
+  const language = () => settings().language;
+  const display = () => settings().display;
 
   const windows = new Windows(windowOf(), (path) => {
     const window = windowOf();
@@ -849,7 +863,7 @@ async function open(): Promise<void> {
   images = projects.workspaces.images;
   projects.workspaces.ring = ringIn(windows, projects.list, { language, hasNotices: serveAlerts() });
   const lineOf = serveCosts(costs);
-  askBeforeLeaving(windows, serveSessions(windows, projects, { language, lineOf, keys }), language);
+  askBeforeLeaving(windows, serveSessions(windows, projects, { language, display, lineOf, keys }), language);
   // The base components have a page of their own. An installed app never goes to it.
   const screen = app.isPackaged ? '' : (process.env.DUMMY_PROOF_SCREEN ?? '');
   await windows.main.loadURL(`${origin}/index.html${screen && `#${screen}`}`);

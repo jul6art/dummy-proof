@@ -230,17 +230,22 @@ describe('a project that is not on screen', () => {
 });
 
 describe('the settings on screen', () => {
-  it('changes the theme and the language in place', async () => {
+  it('changes the theme, the language and how the agent draws, in place', async () => {
     const { page, saveSettings, settle } = await open();
     const pick = async (value: string) => {
       page.querySelector<HTMLInputElement>(`input[value="${value}"]`)?.click();
       await settle();
     };
     await pick('light');
-    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'light', language: 'en' });
+    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'light', language: 'en', display: 'modern' });
     await pick('fr');
     expect(page.querySelector('h1')?.textContent).toBe('Réglages');
     expect(page.textContent).toContain("Celui de l'ordinateur");
+    // Beside them, how the agent draws, with what each way means.
+    expect(page.querySelector<HTMLInputElement>('input[value="modern"]')?.checked).toBe(true);
+    expect(page.textContent).toContain("Il compte à partir du prochain démarrage de l'agent.");
+    await pick('classic');
+    expect(saveSettings).toHaveBeenLastCalledWith({ theme: 'light', language: 'fr', display: 'classic' });
   });
 
   it('turns a gate in option of the project on and off', async () => {

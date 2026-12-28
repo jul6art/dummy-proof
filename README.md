@@ -84,7 +84,8 @@ You sign each move from one stage to the next.
 Most of what a terminal scrolls past becomes a screen. In the first release:
 
 - the real agent, in a terminal panel, next to the eight stages and the checklist of the current batch,
-  with the proof behind each box;
+  with the proof behind each box. It draws in the colours of the app and folds its long results, or goes
+  on line after line if you prefer;
 - the board of decision records, and a way to start one batch or a range of them;
 - **Where we are**: what the agent is doing, what it is waiting for from you, what is done, what comes
   next — a question, never a go-ahead;

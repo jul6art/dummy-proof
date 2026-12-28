@@ -609,10 +609,18 @@ test('a project taken out in a window of its own keeps its agent, its buttons an
   await type(window, 'said here again');
   await expect(rows(window)).toContainText('received ["said here again"]');
 
-  // Out again: leaving the app asks once, for the two agents, and closes both windows.
+  // Out again, with an agent that draws all over the terminal: its screen is there, and it still has the mouse.
+  await type(window, 'draw');
+  await expect(rows(window)).toContainText('The booking page is ready');
   const again = app.waitForEvent('window');
   await window.getByRole('button', { name: 'Open in a window of its own' }).click();
-  await expect(rows(await again)).toContainText('received ["said here again"]');
+  const drawn = rows(await again);
+  await expect(drawn).toContainText('The booking page is ready');
+  const fold = await drawn.locator('div').filter({ hasText: 'click to open them' }).boundingBox();
+  // Layers of the terminal lie over its rows.
+  await (await again).mouse.click((fold?.x ?? 0) + 60, (fold?.y ?? 0) + 8);
+  await expect(drawn).toContainText('books the slot 5');
+  // Leaving the app asks once, for the two agents, and closes both windows.
   await app.evaluate(({ app: here, dialog }) => {
     const asked: string[] = [];
     Object.assign(globalThis, { asked });

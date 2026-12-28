@@ -11,7 +11,7 @@ import { asPaste, checkKeys, checkSize, checkText, endOf, Sessions } from '../el
 const { argumentsOf } = claudeCode;
 
 describe('the command of a session', () => {
-  const files = { plugin: '/app/plugin', settings: '/data/session.json' };
+  const files = { plugin: '/app/plugin', settings: '/data/session.json', display: 'modern' as const };
 
   it('is the agent with three options, and no other', () => {
     for (const nothing of [undefined, {}, { chosen: {} }])
@@ -143,7 +143,12 @@ describe('the sessions', () => {
     folders = ['one', 'two'].map((name) => realpathSync(mkdtempSync(join(tmpdir(), `${name}-`))));
     events = [];
     sessions = new Sessions(
-      { plugin: '/app/plugin', settings: '/data/session.json', env: { DUMMY_PROOF_RUNTIME: '/app' } },
+      {
+        plugin: '/app/plugin',
+        settings: '/data/session.json',
+        env: { DUMMY_PROOF_RUNTIME: '/app' },
+        display: 'modern',
+      },
       (event) => events.push(event),
     );
   });

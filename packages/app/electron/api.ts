@@ -166,10 +166,13 @@ export interface GateSeen {
 export type NothingToDraw = typeof nothingToDraw;
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'fr';
+/** How the agent draws its session: over the whole terminal, in the colours of the app, or line after line as it was set. */
+export type Display = 'modern' | 'classic';
 
 export interface Settings {
   theme: Theme;
   language: Language;
+  display: Display;
 }
 
 /**
