@@ -87,10 +87,11 @@ describe.skipIf(process.platform === 'win32')('asking the agent and the shell', 
   });
 
   it('reads all of a long answer, and gives up on one without end', async () => {
-    const long = 'LONG=$(/usr/bin/head -c 200000 /dev/zero | /usr/bin/tr "\\0" x)';
+    // More than a pipe holds (64 KiB), less than what Linux takes for one variable (128 KiB).
+    const long = 'LONG=$(/usr/bin/head -c 100000 /dev/zero | /usr/bin/tr "\\0" x)';
     const shell = script('long', `export ${long}; /usr/bin/printf '\\0LONG=%s\\0LAST=1\\0' "$LONG"`);
     const environment = await loginEnvironment({ SHELL: shell }, 'darwin');
-    expect(environment.LONG).toHaveLength(200_000);
+    expect(environment.LONG).toHaveLength(100_000);
     expect(environment.LAST).toBe('1');
     const start = Date.now();
     expect(await versionOf(script('endless', 'exec /usr/bin/yes'), {})).toBeUndefined();
