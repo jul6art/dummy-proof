@@ -128,7 +128,9 @@ import {
   initRepository,
   isProvenHere,
   isToGoOn,
-  joinImage,
+  isTooHeavy,
+  type Joined,
+  joinImages,
   keepBrief,
   keepImages,
   keepLicense,
@@ -990,7 +992,7 @@ export class Workspaces {
 
   joinImage(path: string, place: Place, box: string, image: Buffer): Promise<Outcome> {
     return this.act(path, async (project) => {
-      await joinImage(project, place, box, image);
+      await joinImages(project, place, box, [{ image }]);
     });
   }
 
@@ -1011,22 +1013,22 @@ export class Workspaces {
       const { themes } = (await identityOf(project)).values;
       const each: { theme?: Look }[] =
         Array.isArray(themes) && themes.length > 0 ? themes.map((theme: Look) => ({ theme })) : [{}];
-      const taken: [Take, Took][] = [];
+      const taken: Joined[] = [];
       try {
         for (const theme of each)
           for (const device of ['desktop', 'phone'] as const) {
             const one: Take = { address, steps: [], origins: [], device, isOnline: true, ...theme };
-            taken.push([one, await this.take(one)]);
+            const { image, blocked: others } = await this.take(one);
+            if (isTooHeavy(image)) throw new NotTaken('too-heavy');
+            for (const other of others) blocked.add(other);
+            taken.push({ image: Buffer.from(image), as: { device, ...theme } });
           }
       } catch (error) {
         if (!(error instanceof NotTaken)) throw error;
         failed = { why: error.why, about: error.about ?? '' };
         return;
       }
-      for (const [{ device, theme }, { image, blocked: others }] of taken) {
-        for (const other of others) blocked.add(other);
-        await joinImage(project, place, box, Buffer.from(image), { device, ...(theme ? { theme } : {}) });
-      }
+      await joinImages(project, place, box, taken);
     });
     return {
       outcome,

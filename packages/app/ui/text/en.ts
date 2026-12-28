@@ -1097,6 +1097,7 @@ export const en = {
   'screens.failure.error-page': 'The page answers with an error: {about}',
   'screens.failure.no-step': 'This is not on the page: “{about}”',
   'screens.failure.too-slow': 'The page took more than a minute.{about}',
+  'screens.failure.too-heavy': 'The image of the page is too heavy to be kept.{about}',
   'screens.failure.not-drawn': 'The page could not be drawn.{about}',
   'delivery.title': 'Delivery record',
   'delivery.about': 'What you show a client: the proof of what was done.',

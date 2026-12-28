@@ -45,6 +45,7 @@ const texts = {
       'error-page': (about: string) => `the page answers with an error, ${about}.`,
       'no-step': (about: string) => `"${about}" is not on the page.`,
       'too-slow': () => 'the page took more than a minute.',
+      'too-heavy': () => 'the image of the page is too heavy to be kept.',
       'not-drawn': () => 'the page could not be drawn.',
     },
     retake: 'Put it right, then prove its box again with the tool "prove": the app tries once more.',
@@ -104,6 +105,7 @@ const texts = {
       'error-page': (about: string) => `la page répond par une erreur, ${about}.`,
       'no-step': (about: string) => `« ${about} » n'est pas dans la page.`,
       'too-slow': () => "la page a pris plus d'une minute.",
+      'too-heavy': () => "l'image de la page est trop lourde pour être gardée.",
       'not-drawn': () => "la page n'a pas pu être dessinée.",
     },
     retake:

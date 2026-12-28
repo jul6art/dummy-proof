@@ -2275,6 +2275,13 @@ it('shows the card of the project, and joins what the person saw once it is onli
     outcome: 'kept',
     failed: { why: 'elsewhere', about: 'https://www.clinic.example' },
   });
+  const heavy = Buffer.concat([image, Buffer.alloc(20 * 1024 * 1024)]);
+  for (const one of [image, image, heavy])
+    take.mockResolvedValueOnce({ image: one, height: 900, blocked: [] });
+  expect(await workspaces.takeSite(root, place, box, site)).toEqual({
+    outcome: 'kept',
+    failed: { why: 'too-heavy', about: '' },
+  });
   expect((await workspaces.toSign(root, place, box))?.files).toHaveLength(4);
 
   expect(await workspaces.showcase(root)).toBeUndefined();

@@ -29,7 +29,8 @@ import {
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
 import {
-  joinImage,
+  isTooHeavy,
+  joinImages,
   readImage,
   removeJoined,
   sign,
@@ -193,7 +194,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       requestWaiver: () => requestWaiver(project, stage, out, 'because'),
       outputOf: () => outputOf(project, stage, out),
       printedFor: () => printedFor(project, stage, out),
-      joinImage: () => joinImage(project, stage, out, Buffer.from('')),
+      joinImages: () => joinImages(project, stage, out, [{ image: Buffer.from('') }]),
       removeJoined: () => removeJoined(project, stage, out, 'a.png'),
       waiveStray: () => waiveStray(project, out, 'because'),
       readImage: () => readImage(project, `${out}/a.png`),
@@ -232,6 +233,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'EngineError',
       'answerStrangers',
       'isSignedBy',
+      'isTooHeavy',
       'isSigning',
       'isProvenHere',
       'proveAgain',

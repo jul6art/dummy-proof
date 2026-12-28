@@ -84,6 +84,8 @@ export const failures = [
   /** A step names something that is not on the page. */
   'no-step',
   'too-slow',
+  /** The image of the page is larger than what a project keeps. */
+  'too-heavy',
   'not-drawn',
 ] as const;
 export type Failure = (typeof failures)[number];

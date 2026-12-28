@@ -1113,6 +1113,7 @@ export const fr: Catalogue = {
   'screens.failure.error-page': 'La page répond par une erreur : {about}',
   'screens.failure.no-step': "Ceci n'est pas sur la page : « {about} »",
   'screens.failure.too-slow': 'La page a mis plus d’une minute.{about}',
+  'screens.failure.too-heavy': 'L’image de la page est trop lourde pour être gardée.{about}',
   'screens.failure.not-drawn': "La page n'a pas pu être dessinée.{about}",
   'delivery.title': 'Dossier de livraison',
   'delivery.about': 'Ce que vous montrez à un client : la preuve de ce qui a été fait.',

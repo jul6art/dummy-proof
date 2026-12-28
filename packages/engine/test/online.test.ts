@@ -20,7 +20,7 @@ import {
 import {
   agree,
   fillIdentity,
-  joinImage,
+  joinImages,
   proveAgain,
   removeJoined,
   signBox,
@@ -47,6 +47,10 @@ async function write(project: Project, path: string, content: string | Buffer): 
   await mkdir(dirname(join(project.root, path)), { recursive: true });
   await writeFile(join(project.root, path), content);
 }
+
+type As = Parameters<typeof joinImages>[3][number]['as'];
+const joinImage = async (project: Project, place: typeof stage, box: string, image: Buffer, as?: As) =>
+  (await joinImages(project, place, box, [{ image, ...(as ? { as } : {}) }]))[0] ?? '';
 
 /** Everything that the engine keeps, in one text. */
 async function kept(project: Project): Promise<string> {
@@ -285,6 +289,14 @@ describe('the site of the project', () => {
     ['https://me:secret@clinic.example', undefined],
     ['javascript:alert(1)', undefined],
     ['clinic.example and others', undefined],
+    // What answers on this machine is not online.
+    ['http://localhost:8080', undefined],
+    ['http://127.1:8080', undefined],
+    ['http://0', undefined],
+    ['http://[::1]:8080', undefined],
+    ['http://[::ffff:127.0.0.1]', undefined],
+    ['clinic.localhost.', undefined],
+    ['http://10.0.0.4/clinic', 'http://10.0.0.4/clinic'],
   ])('is read in the sheet: %s', async (domain, address) => {
     const project = await repository({ one: signed });
     expect(await siteOf(project)).toBeUndefined();
@@ -305,6 +317,25 @@ describe('the site of the project', () => {
     expect(await joinImage(project, stage, 'one', image(2), phone)).toBe(path);
     const more = joinImage(project, stage, 'one', image(3), { ...phone, theme: 'dark' });
     await expect(more).rejects.toMatchObject({ code: 'damaged' });
+  });
+
+  it('is joined whole, or not at all', async () => {
+    const project = await repository({ one: signed });
+    const at = join(project.root, '.dummy-proof/joined/stages/0/one');
+    const all = (last: Buffer) =>
+      joinImages(project, stage, 'one', [
+        { image: image(), as: { device: 'desktop' } },
+        { image: last, as: { device: 'phone' } },
+      ]);
+    // One that is too heavy, one that is none, and one too many.
+    const heavy = Buffer.concat([image(), Buffer.alloc(20 * 1024 * 1024)]);
+    for (const last of [heavy, Buffer.from('<svg/>')])
+      await expect(all(last)).rejects.toMatchObject({ code: 'damaged' });
+    await expect(readdir(at)).rejects.toThrow();
+    for (let i = 0; i < 9; i++) await joinImage(project, stage, 'one', image(i));
+    await expect(all(image(1))).rejects.toMatchObject({ code: 'damaged' });
+    expect(await readdir(at)).toHaveLength(9);
+    expect((await readdir(at)).some((name) => name.startsWith('site-'))).toBe(false);
   });
 });
 

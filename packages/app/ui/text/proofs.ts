@@ -347,6 +347,7 @@ export const failures = {
   'error-page': 'screens.failure.error-page',
   'no-step': 'screens.failure.no-step',
   'too-slow': 'screens.failure.too-slow',
+  'too-heavy': 'screens.failure.too-heavy',
   'not-drawn': 'screens.failure.not-drawn',
 } as const satisfies Record<Failure, TextKey>;
 

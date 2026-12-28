@@ -5,7 +5,7 @@ import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, writeImage } from './files.ts';
 import { boxAtWork, log } from './gate.ts';
-import { identityOf } from './identity.ts';
+import { identityOf, isLocalHost } from './identity.ts';
 import { sizeOf } from './images.ts';
 import type { Theme } from './mockups.ts';
 import { joinedFolder } from './online.ts';
@@ -23,42 +23,59 @@ async function folderOf(project: Project, place: Place, box: string): Promise<st
   return joinedFolder(place, box);
 }
 
-/** Where the project is once it is online, as its identity sheet says, or nothing that a page could be opened at. */
+/** The other names of this machine. An address is written in one way once it is read: `127.1` is `127.0.0.1`. */
+const isThisOne = (hostname: string): boolean =>
+  isLocalHost(hostname.replace(/\.$/, '')) || /^(0\.0\.0\.0|\[::(ffff:(7f\w\w|0):\w+)?\])$/.test(hostname);
+
+/**
+ * Where the project is once it is online, as its identity sheet says, or nothing that a page could be opened at. What
+ * answers on this machine is not online: any program can be behind it.
+ */
 export async function siteOf(project: Pick<Project, 'root'>): Promise<string | undefined> {
   const { domain } = (await identityOf(project)).values;
   if (typeof domain !== 'string') return undefined;
   const said = domain.trim();
   const address = /^https?:\/\//i.test(said) ? said : `https://${said}`;
   if (/\s/.test(said) || !URL.canParse(address)) return undefined;
-  const { href, username, password } = new URL(address);
-  return username || password ? undefined : href;
+  const { href, hostname, username, password } = new URL(address);
+  return username || password || isThisOne(hostname) ? undefined : href;
 }
 
-/**
- * Joins an image to a box. Its name is the one of what it shows: the same one twice is one. `as`: the one of an image that
- * the app takes of the site, and that takes the place of the one before.
- */
-export async function joinImage(
+/** An image to join. `as`: the one that the app takes of the site, and that takes the place of the one before. */
+export interface Joined {
+  image: Buffer;
+  as?: { device: Device; theme?: Theme };
+}
+
+/** Whether an image is too heavy to be joined. */
+export const isTooHeavy = (image: Uint8Array): boolean => image.length > heaviest;
+
+const nameOf = ({ image, as }: Joined): string =>
+  as
+    ? ['site', as.device, ...(as.theme ? [as.theme] : [])].join('-')
+    : createHash('sha256').update(image).digest('hex').slice(0, 16);
+
+/** Joins images to a box, all of them or none. The name of one is the one of what it shows: the same one twice is one. */
+export async function joinImages(
   project: Project,
   place: Place,
   box: string,
-  image: Buffer,
-  as?: { device: Device; theme?: Theme },
-): Promise<string> {
+  images: Joined[],
+): Promise<string[]> {
   return alone(project.root, async () => {
     const folder = await folderOf(project, place, box);
-    if (image.length > heaviest || !sizeOf(image)) throw new EngineError('damaged', 'Not an image to join');
-    const name = as
-      ? ['site', as.device, ...(as.theme ? [as.theme] : [])].join('-')
-      : createHash('sha256').update(image).digest('hex').slice(0, 16);
-    const path = `${folder}/${name}.png`;
+    if (images.some(({ image }) => isTooHeavy(image) || !sizeOf(image)))
+      throw new EngineError('damaged', 'Not an image to join');
     const there = await filesAt(project.root, [folder]);
-    if (there.includes(path) && !as) return path;
-    if (!there.includes(path) && there.length >= most)
+    const all = images.map((one) => ({ ...one, path: `${folder}/${nameOf(one)}.png` }));
+    if (new Set([...there, ...all.map(({ path }) => path)]).size > most)
       throw new EngineError('damaged', `${most} images at most for one box`);
-    await writeImage(project.root, path, image);
-    await log(project, 'joined', { place, box });
-    return path;
+    for (const { image, as, path } of all) {
+      if (there.includes(path) && !as) continue;
+      await writeImage(project.root, path, image);
+      await log(project, 'joined', { place, box });
+    }
+    return all.map(({ path }) => path);
   });
 }
 
