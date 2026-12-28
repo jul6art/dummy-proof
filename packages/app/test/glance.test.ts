@@ -13,9 +13,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { createProject } from '@dummy-proof/engine';
+import { createProject, noteStrays, prove, useKeys } from '@dummy-proof/engine';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Workspaces } from '../electron/workspaces.ts';
+import { installation } from './installation.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 
@@ -107,4 +108,34 @@ it('says where a project is at this instant, whatever has just read it', async (
     commit(subject);
     expect((await workspaces.where(root))?.repository?.commit?.subject).toBe(subject);
   }
+});
+
+it('signs by a reading of its own, whatever has just read the project', async () => {
+  const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'glance-')));
+  onTestFinished(() => rmSync(work, { recursive: true, force: true, maxRetries: 10 }));
+  useKeys(installation());
+  onTestFinished(() => useKeys(undefined));
+  const root = join(work, 'clinic');
+  mkdirSync(root);
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const [brief, stray] = [join(root, 'docs/history.md'), join(root, 'early.js')];
+  const expects = { type: 'file' as const, path: 'docs/history.md' };
+  const checklist = [{ id: 'brief', label: 'The brief', expects }];
+  const project = await createProject(root, { documents: 'repository', checklist });
+  await noteStrays(project);
+  writeFileSync(brief, 'A clinic');
+  await prove(project, { stage: 0 }, 'brief');
+  const workspaces = new Workspaces(join(work, 'agreements.json'), { core, packs: work }, () => {});
+  onTestFinished(() => workspaces.leave(root));
+  const shown = await workspaces.checklist(root);
+  expect(shown?.open).toBe(true);
+  // It reads the gate by itself first.
+  await pause(2_000);
+
+  // Closed for an instant, by a file that is gone since. The brief is gone as well, and nothing has said so.
+  writeFileSync(stray, '');
+  expect(await workspaces.checklist(root)).toMatchObject({ open: false, strays: ['early.js'] });
+  rmSync(stray);
+  rmSync(brief);
+  expect(await workspaces.sign(root, shown?.print ?? '')).toBe(false);
 });
