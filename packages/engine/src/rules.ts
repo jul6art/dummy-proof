@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { isOfBefore } from './adoption.ts';
 import { agreementsFile } from './agreements.ts';
@@ -134,12 +135,21 @@ const theirs =
   'What the person agreed to have run is kept by the app: only the person agrees to more, there.';
 
 /**
- * What the app keeps for the person, beside what they agreed to: a command of theirs, what holds the agent when it starts,
- * the sites that they said yes to, the document of their own rules, and how far it went in each project. All of it, for the
- * next file to be kept too.
+ * Where the app keeps what is the person's, beside what they agreed to: a command of theirs, what holds the agent when it
+ * starts, the sites that they said yes to, the document of their own rules, and how far it went in each project. All of the
+ * folder, for the next file to be kept too. Only their packs are for anybody to work on.
  */
-const besideIt = (agreements: string): string => agreements.replace(/[^\\/]*$/, '');
-const isKeptThere = (rest: string): boolean => /^((heads\/)?[^\\/\s]*\.json|heads\/?)(?![\w./-])/i.test(rest);
+const folderOf = (agreements: string): string => agreements.replace(/[\\/][^\\/]*$/, '');
+/** Whether what follows the name of the folder is in it, and is not a pack. */
+const isKeptThere = (rest: string): boolean => !/^([\w.-]|[\\/]+packs(?![\w.-]))/i.test(rest);
+
+/** A command, for the places that it names: without its quotes, and with its home and its separators as they are here. */
+function placesIn(command: string): string {
+  const slashed = (text: string) => text.replace(/\\+/g, '/');
+  const home = slashed(homedir());
+  const bare = slashed(command.replace(/["']/g, '').replace(/\\(?=\s)/g, ''));
+  return folded(bare.replace(/(?<![\w./~-])~(?=\/)|\$\{?HOME\}?(?=\/)/g, () => home));
+}
 
 /** Whether a path leads to what the person agreed to. It is out of the project, and the app tells where to its plugin. */
 async function isAgreements(project: Project, path: unknown): Promise<boolean> {
@@ -147,9 +157,8 @@ async function isAgreements(project: Project, path: unknown): Promise<boolean> {
   if (!file || typeof path !== 'string' || path.includes('\0')) return false;
   const real = await follow(resolve(project.root, path)).catch(() => undefined);
   if (real === undefined) return false;
-  const folder = folded(besideIt(file));
-  const at = folded(besideIt(real));
-  return at.startsWith(folder) && /^(heads[\\/])?$/.test(at.slice(folder.length)) && /\.json$/i.test(real);
+  const [folder, at] = [folded(folderOf(file)), folded(real)];
+  return at.startsWith(folder) && isKeptThere(at.slice(folder.length));
 }
 
 /** The words of a decision that was taken, in English and in French, from their start. */
@@ -385,10 +394,10 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   if (isAsked(pushes) && (await noPushOf(project)) === 'never')
     return 'The identity sheet says that this project is never pushed: only the person changes that.';
   const files = [project.agreements, await agreementsFile(project).catch(() => undefined)];
-  const folders = files.flatMap((file) => (file ? [plain(besideIt(file))] : []));
+  const folders = files.flatMap((file) => (file ? [placesIn(folderOf(file))] : []));
   const isTheirs =
     /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS)/i.test(said) ||
-    folders.some((folder) => said.split(folder).slice(1).some(isKeptThere));
+    folders.some((folder) => placesIn(command).split(folder).slice(1).some(isKeptThere));
   if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);
   const allowed = allowedAt(stage, await readSheet(project.root));

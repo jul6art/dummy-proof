@@ -34,7 +34,7 @@ let project: Project;
 beforeEach(async () => {
   work = realpathSync(mkdtempSync(join(tmpdir(), "the agent's-")));
   const root = join(work, 'clinic');
-  mkdirSync(root);
+  for (const one of [root, join(work, 'app')]) mkdirSync(one);
   execFileSync('git', ['init', '-q'], { cwd: root });
   project = await createProject(root, { documents: 'repository', checklist: [box('history'), box('sheet')] });
 });
@@ -44,11 +44,11 @@ afterEach(() => rmSync(work, { recursive: true, force: true }));
 function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): string[] {
   const env = {
     DUMMY_PROOF_RUNTIME: process.execPath,
-    DUMMY_PROOF_AGREEMENTS: join(work, 'agreements.json'),
-    DUMMY_PROOF_GAUGES: join(work, 'gauges'),
+    DUMMY_PROOF_AGREEMENTS: join(work, 'app/agreements.json'),
+    DUMMY_PROOF_GAUGES: join(work, 'app/gauges'),
   };
   // The app of the person can be in a folder whose name has a space.
-  const files = { plugin: here('../../plugin'), settings: join(work, 'session.json'), env };
+  const files = { plugin: here('../../plugin'), settings: join(work, 'app/session.json'), env };
   writeFileSync(files.settings, JSON.stringify({ env }));
   const scenario = join(work, 'scenario.json');
   writeFileSync(scenario, JSON.stringify(steps.flatMap((step) => [step, { say: '\u001e' }])));
@@ -87,7 +87,7 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
   });
 
   it('says the name of its conversation and its model, for the app to go on with it', () => {
-    const gauge = () => JSON.parse(readFileSync(join(work, 'gauges', gaugeFile(project.root)), 'utf8'));
+    const gauge = () => JSON.parse(readFileSync(join(work, 'app/gauges', gaugeFile(project.root)), 'utf8'));
     play(codex, [{ event: 'SessionStart', with: { source: 'startup' } }]);
     expect(gauge()).toEqual({ session: expect.any(String), model: 'fake' });
     expect(isConversation(gauge().session)).toBe(true);
@@ -95,9 +95,9 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
     play(codex, [{ event: 'UserPromptSubmit', with: { model: 'gpt-6-luna', session_id: 'another' } }]);
     expect(gauge()).toEqual({ session: 'another', model: 'gpt-6-luna' });
     // The one that has a status line says it there, and nowhere else.
-    rmSync(join(work, 'gauges'), { recursive: true });
+    rmSync(join(work, 'app/gauges'), { recursive: true });
     play(claudeCode, [{ event: 'SessionStart', with: { source: 'startup' } }]);
-    expect(existsSync(join(work, 'gauges'))).toBe(false);
+    expect(existsSync(join(work, 'app/gauges'))).toBe(false);
   });
 
   it('is told of what a command left where the stage writes nothing', () => {

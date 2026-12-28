@@ -1,4 +1,5 @@
 import { chmod, copyFile, mkdir, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   advance,
@@ -173,9 +174,9 @@ describe('what the agent writes', () => {
     const chosen = join(dirname(file), 'models.json');
     // The sites that they said yes to, and where their own rules are written.
     const [sites, rules] = [join(dirname(file), 'sites.json'), join(dirname(file), 'rules.json')];
-    // How far the app went in each project: the last lines of a journal are missed by it.
-    const head = join(dirname(file), 'heads/8f14e45f.json');
-    for (const one of [session, chosen, sites, rules, head])
+    // How far the app went in each project: the last lines of a journal are missed by it. And the key that signs.
+    const [heads, key] = [join(dirname(file), 'heads.json'), join(dirname(file), 'person.key')];
+    for (const one of [session, chosen, sites, rules, heads, key, join(dirname(file), 'gauges/a.json')])
       expect(await refusalToWrite(project, one), one).toContain(theirs);
     expect(await refusalToWrite(project, file)).toContain(theirs);
     expect(await refusalToTouch(project, file)).toContain(theirs);
@@ -191,20 +192,30 @@ describe('what the agent writes', () => {
       'cat $DUMMY_PROOF_MODELS',
       `echo '{}' > "${sites}"`,
       `cp other.json ${rules}`,
-      `echo '{}' > "${head}"`,
-      `rm -r "${dirname(head)}"`,
+      `echo '{}' > "${heads}"`,
       'ls $DUMMY_PROOF_HEADS',
+      // By the folder itself, in the ways that a command has to name what is in it.
+      `cd "${dirname(file)}" && echo '{}' > agreements.json`,
+      `cd ${dirname(file)} && rm heads.json`,
+      `rm "${dirname(file)}"/h*`,
+      `rm -r '${dirname(file)}/'`,
+      `find "${dirname(file)}" -name '*.json' -delete`,
+      `D="${dirname(file)}"; rm "$D/heads.json"`,
+      `cp -R "${dirname(file)}" /tmp/kept`,
     ]) {
       expect(await refusalToRun(project, command), command).toContain(theirs);
     }
     // Another file out of the project is the business of the person.
-    expect(await refusalToWrite(project, `${file}.txt`)).toBeUndefined();
-    expect(await refusalToTouch(project, `${file}.txt`)).toBeUndefined();
+    const pack = join(dirname(file), 'packs/mine/pack.yaml');
+    for (const other of [`${dirname(file)}.txt`, `${dirname(file)}-old/heads.json`, pack]) {
+      expect(await refusalToWrite(project, other), other).toBeUndefined();
+      expect(await refusalToTouch(project, other), other).toBeUndefined();
+    }
     for (const command of [
       'npm test',
-      `cat "${file}.d/a.txt"`,
-      `ls "${dirname(head)}.txt"`,
-      `ls "${dirname(file)}"`,
+      `cat "${dirname(file)}.d/a.txt"`,
+      `ls "${dirname(dirname(file))}"`,
+      `cat "${pack}"`,
       'cat sites.json',
     ])
       expect(await refusalToRun(project, command), command).toBeUndefined();
@@ -212,7 +223,13 @@ describe('what the agent writes', () => {
     const windows = { ...project, agreements: 'C:\\Users\\someone\\data\\agreements.json' };
     const typed = 'type "C:\\Users\\someone\\data\\agreements.json"';
     expect(await refusalToRun(windows, typed)).toContain(theirs);
-    expect(await refusalToRun(windows, typed.replace('agreements', 'heads\\8f14e45f'))).toContain(theirs);
+    expect(await refusalToRun(windows, 'del C:\\Users\\someone\\data\\heads.json')).toContain(theirs);
+    expect(await refusalToRun(windows, 'type C:\\Users\\someone\\data.txt')).toBeUndefined();
+    // In the folder of the person, where it is, and with a space in its name.
+    const home = { ...project, agreements: join(homedir(), 'Some Data/App/agreements.json') };
+    for (const at of ['~/Some\\ Data/App', '"$HOME/Some Data/App"', '${HOME}/"Some Data"/App/heads.json'])
+      expect(await refusalToRun(home, `rm -r ${at}`), at).toContain(theirs);
+    expect(await refusalToRun(home, 'ls ~/Some\\ Data')).toBeUndefined();
   });
 
   it('names the stage of what it refuses', async () => {
