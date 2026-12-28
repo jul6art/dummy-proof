@@ -38,7 +38,8 @@ export async function follow(asked: string): Promise<string | undefined> {
     try {
       return join(await realpath(known), asked.slice(known.length));
     } catch (error) {
-      if (codeOf(error) !== 'ENOENT') throw error;
+      // Under a file, there is nothing either.
+      if (!['ENOENT', 'ENOTDIR'].includes(String(codeOf(error)))) throw error;
     }
     const found = await lstat(known).catch(() => undefined);
     // Writing to what a link leads to would create it, wherever it is.

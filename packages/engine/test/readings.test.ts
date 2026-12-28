@@ -61,6 +61,9 @@ describe('what the agent reads out of the project', () => {
     const { project, model } = await beside();
     expect(await refusalToRead(project, 'src/not-there.ts')).toBeUndefined();
     expect(await refusalToRead(project, project.root)).toBeUndefined();
+    // Looked for under a file, as an agent does that takes it for a folder: there is nothing there.
+    expect(await refusalToRead(project, '.dummy-proof/state.json/*.ts')).toBeUndefined();
+    expect(await refusalToRead(project, '../model/CLAUDE.md/*.ts')).toContain('out of the project');
     expect(await refusalToRead(project, '../model/CLAUDE.md')).toMatch(
       /out of the project.* the stage 0, the kickoff.* "ask"/,
     );
