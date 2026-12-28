@@ -290,6 +290,8 @@ describe('what an agent of the agent does', () => {
       [key, '…'],
       // Only its first line says what it is, and none of the other ones looks like a key.
       [pem.join('\n'), '…'],
+      // The one of PGP says one word more.
+      [pem.join('\n').replaceAll('KEY-----', 'KEY BLOCK-----'), '…'],
       [`"client_secret":\n"${long40}"`, '"client_secret":\n…'],
     ]) {
       const told = `It is there:\n${kept}\nTake it out.`;

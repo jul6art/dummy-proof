@@ -27,7 +27,7 @@ export const unlocked = (text: string): string =>
   text
     .trim()
     // A private key has many lines, and only the first one says what it is.
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(-----END [A-Z ]*KEY-----|$)/g, '…')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(-----END [A-Z ]*-----|$)/g, '…')
     .split(/\r?\n/)
     // Its name can be on a line, and what it is on the next one.
     .map((line, i, all) => {
