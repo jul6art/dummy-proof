@@ -143,6 +143,13 @@ const folderOf = (agreements: string): string => agreements.replace(/[\\/][^\\/]
 /** Whether what follows the name of the folder is in it, and is not a pack. */
 const isKeptThere = (rest: string): boolean => !/^([\w.-]|[\\/]+packs(?![\w.-]))/i.test(rest);
 
+/** Whether a text names something of the folder. At the end of another path, it is another folder. */
+const isKeptIn = (folder: string, text: string): boolean =>
+  text.split(folder).some((before, i, all) => {
+    const rest = all[i + 1];
+    return rest !== undefined && !/[\w.-]$/.test(before) && isKeptThere(rest);
+  });
+
 /** A command, for the places that it names: without its quotes, and with its home and its separators as they are here. */
 function placesIn(command: string): string {
   const slashed = (text: string) => text.replace(/\\+/g, '/');
@@ -397,7 +404,7 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   const folders = files.flatMap((file) => (file ? [placesIn(folderOf(file))] : []));
   const isTheirs =
     /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS)/i.test(said) ||
-    folders.some((folder) => placesIn(command).split(folder).slice(1).some(isKeptThere));
+    folders.some((folder) => isKeptIn(folder, placesIn(command)));
   if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
   const { stage } = await readState(project);
   const allowed = allowedAt(stage, await readSheet(project.root));

@@ -214,6 +214,7 @@ describe('what the agent writes', () => {
     for (const command of [
       'npm test',
       `cat "${dirname(file)}.d/a.txt"`,
+      `ls "/backup${file}"`,
       `ls "${dirname(dirname(file))}"`,
       `cat "${pack}"`,
       'cat sites.json',
