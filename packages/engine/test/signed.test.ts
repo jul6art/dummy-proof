@@ -8,7 +8,6 @@ import {
   gateOf,
   isSignedBy,
   type Keys,
-  note,
   noteStrays,
   type Project,
   pendingOf,

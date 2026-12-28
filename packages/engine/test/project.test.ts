@@ -39,7 +39,6 @@ import {
 } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { box, file, folder, put, start, text } from './helpers/project.ts';
-import { agreeTo } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
 /** The person signs what they have in front of them. */

@@ -20,7 +20,7 @@ import { type Project, readSheet } from './project.ts';
 import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
 import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
-import { saidIn, say } from './signed.ts';
+import { saidIn } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { filesAt, isUnder } from './tree.ts';

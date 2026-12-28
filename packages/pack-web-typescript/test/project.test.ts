@@ -35,7 +35,6 @@ import {
   commitKit,
   fillIdentity,
   goOn,
-  initRepository,
   keepBrief,
   keepUsual,
 } from '@dummy-proof/engine/person';

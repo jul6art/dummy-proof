@@ -9,7 +9,7 @@ import { log } from './gate.ts';
 import { ownFolder, type PackSources, packsOf, readPack } from './packs.ts';
 import type { Project } from './project.ts';
 import { looksSecret } from './secrets.ts';
-import { saidIn, say } from './signed.ts';
+import { saidIn } from './signed.ts';
 import { checkName } from './state.ts';
 
 /** Where the rule goes: in the project, or in a file of the person, for all of theirs. */

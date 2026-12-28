@@ -17,7 +17,7 @@ import type { Project } from './project.ts';
 import { filesToSign, prove, toSign } from './prove.ts';
 import { type FilesToWaive, isText, pendingOf, type Question, stillThere } from './questions.ts';
 import { readingsOf } from './readings.ts';
-import { type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
+import { type Ruling, rulingsFile } from './rulings.ts';
 import { looksSecret } from './secrets.ts';
 import { personFile, say } from './signed.ts';
 import { placeAtWork, readState, writeState } from './state.ts';

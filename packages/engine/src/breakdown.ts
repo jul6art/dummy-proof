@@ -7,7 +7,7 @@ import { alone, inside, read, write } from './files.ts';
 import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
-import { saidIn, say } from './signed.ts';
+import { saidIn } from './signed.ts';
 import { type BatchStatus, checkName, readState, writeState } from './state.ts';
 import { filesAt, treeOf } from './tree.ts';
 
