@@ -811,6 +811,12 @@ function windowOf(): BrowserWindow {
   return window;
 }
 
+// Except on macOS, each session would download the dictionaries of its languages, even when it checks nothing.
+app.on('session-created', (one) => {
+  one.setSpellCheckerLanguages([]);
+  one.setSpellCheckerEnabled(false);
+});
+
 async function open(): Promise<void> {
   const { defaultSession } = session;
   let images: Images | undefined;
@@ -819,8 +825,6 @@ async function open(): Promise<void> {
   // Electron grants a page every permission, unless it is told otherwise.
   defaultSession.setPermissionRequestHandler((_contents, _permission, decide) => decide(false));
   defaultSession.setPermissionCheckHandler(() => false);
-  // Except on macOS, it would download its dictionaries.
-  defaultSession.setSpellCheckerEnabled(false);
   const language = serveSettings();
 
   const windows = new Windows(windowOf(), (path) => {
