@@ -43,7 +43,7 @@ function found(name: string, env: NodeJS.ProcessEnv, root: string): string | und
 }
 
 /** Every sign that the shell of Windows reads as its own. */
-const signs = /[()\][%!^"`<>&|;, *?]/g;
+const signs = /[()\][%!^"`<>&|;, =*?]/g;
 
 /** One word for that shell to give as it is. Twice: a script of npm hands its arguments to another line, read again. */
 function wordFor(text: string): string {

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import { startOf } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 
@@ -29,7 +29,8 @@ describe('on Windows', () => {
     const [project, first, second] = await Promise.all([folder(), folder(), folder()]);
     await programs(project, 'git.exe', 'node.cmd');
     await programs(second, 'git.exe');
-    const env = { Path: ['.', '', first, second].join(delimiter) };
+    // A folder of the path that is said from where the app is leads to the project as well.
+    const env = { Path: ['.', '', relative(process.cwd(), project), first, second].join(delimiter) };
     expect(startOf(['git', 'status'], on(env, project))).toEqual({
       file: join(second, 'git.exe'),
       args: ['status'],
@@ -63,7 +64,7 @@ describe('on Windows', () => {
   });
 
   it.runIf(process.platform === 'win32')('has every word arrive as it was written', async () => {
-    const root = join(await folder(), 'a folder (1) & more');
+    const root = join(await folder(), 'a=b, (1) & 100% ^ more!');
     await mkdir(root);
     await writeFile(join(root, 'said.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)))');
     // As npm writes them.
