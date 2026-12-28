@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -53,7 +52,7 @@ async function kickedOff(more: object = {}, root?: string): Promise<Project> {
   await keepBrief(project, [{ from: 'Typed', text: 'A tool for clinics' }]);
   if (!(await stat(join(project.root, '.git')).catch(() => undefined))) await initRepository(project);
   // Not the ones of the machine that runs the tests.
-  git(project, 'config', 'core.excludesFile', devNull);
+  git(project, 'config', 'core.excludesFile', '/dev/null');
   git(project, 'config', 'user.name', 'Somebody');
   git(project, 'config', 'user.email', 'somebody@example.com');
   git(project, 'config', 'commit.gpgsign', 'false');
@@ -268,7 +267,8 @@ describe('the starter kit', () => {
     await approve(project, ['LICENSE', 'CLAUDE.md']);
     expect(await onDisk(project, 'README.md')).toBe(mine);
     await approve(project, ['LICENSE', 'CLAUDE.md', 'README.md']);
-    expect(await onDisk(project, 'README.md')).toContain('# Clinic\n');
+    // The ends of lines of the file stay.
+    expect(await onDisk(project, 'README.md')).toContain('# Clinic\r\n');
     expect(fileIn(await shown(project), 'README.md')?.state).toBe('same');
   });
 
@@ -299,7 +299,8 @@ describe('the starter kit', () => {
     expect(file?.text).toContain(`program='/nowhere/it'\\''s $HOME/guard.mjs'`);
     const files = kit.files.map(({ path }) => path);
     await approveKit(project, { ...sources, guard }, { print: kit.print, files });
-    expect((await stat(join(project.root, hook))).mode & 0o111).toBe(0o111);
+    // Windows keeps no such thing of a file.
+    if (process.platform !== 'win32') expect((await stat(join(project.root, hook))).mode & 0o111).toBe(0o111);
     // It is on this computer only: the approval, the box and the commit are about the others.
     expect((await statusOf(project, 'starter-kit'))?.status).toBe('ticked');
     expect(await text(project, 'person.jsonl')).not.toContain('pre-commit');
@@ -542,32 +543,29 @@ describe('the first commit', () => {
     expect(git(project, 'diff', '--cached', '--name-only').trim()).toBe('mine.txt');
   });
 
-  it.skipIf(process.platform === 'win32')(
-    'runs nothing for a repository inside, with something to commit or nothing',
-    async () => {
-      const project = await kickedOff();
-      const { spy, seen } = await spies();
-      const inside = { ...project, root: join(project.root, 'kept') };
-      await mkdir(inside.root);
-      git(inside, 'init', '-q');
-      await writeFile(join(inside.root, 'a.txt'), 'a\n');
-      git(inside, 'add', 'a.txt');
-      git(inside, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-qm', 'Inside');
-      git(inside, 'config', 'filter.spy.clean', await spy('kept'));
-      await writeFile(join(inside.root, '.git/info/attributes'), '* filter=spy\n');
-      git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'kept');
-      await approve(project);
-      await commitKit(project, sources, 'Start');
-      git(project, 'commit', '-qm', 'With another one');
-      await writeFile(join(inside.root, 'a.txt'), 'b\n');
-      // The proof of the license came after the first one.
-      await commitKit(project, sources, 'Its proof');
-      await expect(commitKit(project, sources, 'Again')).rejects.toMatchObject({ code: 'git' });
-      expect(await seen()).toEqual([]);
-      spawnSync('git', ['commit', '-m', 'Again'], { cwd: project.root, timeout: 5_000 });
-      expect(await seen()).toEqual(['kept']);
-    },
-  );
+  it('runs nothing for a repository inside, with something to commit or nothing', async () => {
+    const project = await kickedOff();
+    const { spy, seen } = await spies();
+    const inside = { ...project, root: join(project.root, 'kept') };
+    await mkdir(inside.root);
+    git(inside, 'init', '-q');
+    await writeFile(join(inside.root, 'a.txt'), 'a\n');
+    git(inside, 'add', 'a.txt');
+    git(inside, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-qm', 'Inside');
+    git(inside, 'config', 'filter.spy.clean', await spy('kept'));
+    await writeFile(join(inside.root, '.git/info/attributes'), '* filter=spy\n');
+    git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'kept');
+    await approve(project);
+    await commitKit(project, sources, 'Start');
+    git(project, 'commit', '-qm', 'With another one');
+    await writeFile(join(inside.root, 'a.txt'), 'b\n');
+    // The proof of the license came after the first one.
+    await commitKit(project, sources, 'Its proof');
+    await expect(commitKit(project, sources, 'Again')).rejects.toMatchObject({ code: 'git' });
+    expect(await seen()).toEqual([]);
+    spawnSync('git', ['commit', '-m', 'Again'], { cwd: project.root, timeout: 5_000 });
+    expect(await seen()).toEqual(['kept']);
+  });
 
   it('says when git did not make it', async () => {
     const project = await kickedOff();

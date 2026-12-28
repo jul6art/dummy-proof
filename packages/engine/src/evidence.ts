@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { copyFile, readFile, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
@@ -18,6 +17,7 @@ import { fileOf, readChecklist } from './checklist.ts';
 import { commitOf, notCommitted, saysVersion, startedFrom, versionOf } from './commits.ts';
 import { pointsOf, toPlan, untested } from './corrections.ts';
 import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
+import { digestOfContent, plain } from './ends.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink, read } from './files.ts';
@@ -321,8 +321,6 @@ async function content(root: string, path: string): Promise<Buffer | undefined> 
 /** Looks for a regular expression a pack wrote. Some take years on the wrong text: this one has a second. */
 const holds = (pattern: string, text: string): boolean => groupsIn(pattern, text) !== undefined;
 
-const digest = (content: Buffer) => createHash('sha256').update(content).digest('hex');
-
 interface Runnable {
   command: string[];
   covers?: string[];
@@ -555,7 +553,7 @@ async function suite(root: string, expected: Suite, context: Context): Promise<E
     count,
     ...(atLeast > 0 ? { atLeast } : {}),
     ...(toCome.tests > 0 ? { toCome: toCome.tests } : {}),
-    report: digest(written),
+    report: digestOfContent(written),
   };
   if (count.failures + count.errors > 0) return { ...read, reason: 'red-tests' };
   if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
@@ -610,7 +608,7 @@ const coverage: Read<'coverage'> = async (root, { type: _, of, except, ...expect
     const its = seen.get(name);
     return !its || !isExercised(its);
   });
-  const read = { ...evidence, report: digest(written) };
+  const read = { ...evidence, report: digestOfContent(written) };
   return idle.length > 0 ? { ...read, reason: 'not-exercised', files: idle.slice(0, 5) } : { ...read, files };
 };
 
@@ -620,7 +618,9 @@ const command: Read<'command'> = async (root, expected, context) => {
   if (!done) return evidence;
   if (done.exitCode !== 0) return { ...evidence, reason: 'exit-code' };
   if (expected.prints === undefined) return evidence;
-  const printed = stripVTControlCharacters((await content(root, context.output))?.toString('utf8') ?? '');
+  const printed = stripVTControlCharacters(
+    plain((await content(root, context.output))?.toString('utf8') ?? ''),
+  );
   return holds(expected.prints, printed) ? evidence : { ...evidence, reason: 'not-printed' };
 };
 
@@ -671,7 +671,7 @@ async function whyNotSeen(root: string, path: string, text: string): Promise<Evi
   for (const { link, name } of shown) {
     const image = name === undefined ? undefined : await content(root, name).catch(unlessOutside);
     if (!image || !sizeOf(image)) return { reason: 'no-image', files: [name ?? link] };
-    if (!seen.has(digest(image))) return { reason: 'not-seen-image', files: [name ?? link] };
+    if (!seen.has(digestOfContent(image))) return { reason: 'not-seen-image', files: [name ?? link] };
   }
   return undefined;
 }
@@ -706,7 +706,7 @@ const score: Read<'score'> = async (root, expected, context) => {
     found = typeof found === 'object' && found !== null ? Reflect.get(found, key) : undefined;
   }
   if (typeof found !== 'number') return { ...evidence, reason: 'no-number', files: [file] };
-  const read = { ...evidence, score: found, report: digest(written) };
+  const read = { ...evidence, score: found, report: digestOfContent(written) };
   if (found < atLeast) return { ...read, reason: 'below' };
   return found > atMost ? { ...read, reason: 'above' } : read;
 };
@@ -715,7 +715,7 @@ const file: Read<'file'> = async (root, expected, { batch }) => {
   const { path, contains, sections = [], during, version: isTagged, images, sources = 0 } = expected;
   const written = await content(root, path);
   if (!written) return { reason: 'no-file', files: [path] };
-  const text = written.toString('utf8');
+  const text = plain(written.toString('utf8'));
   if (!text.trim()) return { reason: 'empty-file', files: [path] };
   if (contains && !holds(contains, text)) return { reason: 'not-in-file', files: [path] };
   const missing = sectionsMissing(text, sections);
@@ -733,7 +733,7 @@ const file: Read<'file'> = async (root, expected, { batch }) => {
   if (unseen) return unseen;
   return {
     files: [path],
-    report: digest(written),
+    report: digestOfContent(written),
     ...(during && batch ? { batches: [batch] } : {}),
     ...(tagged ? { version: tagged } : {}),
   };
@@ -791,7 +791,7 @@ async function rulingsIn(
     .map(({ id }) => id);
   let missing = paths.length > 0 ? all : [];
   for (const path of missing.length > 0 ? await filesAt(root, paths, { withLinks: true }) : []) {
-    const text = (await content(root, path).catch(unlessOutside))?.toString('utf8') ?? '';
+    const text = plain((await content(root, path).catch(unlessOutside))?.toString('utf8') ?? '');
     missing = missing.filter((id) => !names(text, id));
   }
   return { all, missing };
@@ -903,7 +903,7 @@ async function redIn(root: string, all: BatchSeen[], context: Context, minutes?:
     const its = seen.filter(({ labels }) => isOfBatch(labels, place, batch.tests));
     return { batch, its };
   });
-  const read = { ...ran, count, report: digest(written), tree };
+  const read = { ...ran, count, report: digestOfContent(written), tree };
   // One that is skipped says nothing: it is not red.
   const unseen = ofBatch.filter(
     ({ its }) => its.length === 0 || its.some(({ outcome }) => outcome === 'skipped'),
@@ -951,7 +951,7 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes, inst
   const place = acceptancePlace(String(convention), batch.id);
   const its = seen.filter(({ labels }) => isOfBatch(labels, place, batch.tests));
   const count = countOf(its);
-  const read: Evidence = { ...evidence, ...own, count, report: digest(written), batches };
+  const read: Evidence = { ...evidence, ...own, count, report: digestOfContent(written), batches };
   if (count.tests === 0 || count.skipped > 0) return { ...read, reason: 'not-seen' };
   const points = (await pointsOf({ root }, batch.id)).map(({ id }) => id);
   const left = untested(points, its);
@@ -1051,7 +1051,7 @@ const faults: Read<'faults'> = async (root, { tool }, { batch }) => {
   const text = await read(root, tool, longestTool).catch(() => undefined);
   if (text === undefined) return { reason: 'no-tool', files: [tool], ...its };
   // Measured by another file, that was put there for a while, they are not measured.
-  if (!found || found.print !== digest(Buffer.from(text)))
+  if (!found || found.print !== digestOfContent(Buffer.from(text)))
     return { reason: 'not-measured', files: [tool], ...its };
   // Which one it was: it is only a file of the project.
   const by = { ...its, version: found.version, report: found.print };

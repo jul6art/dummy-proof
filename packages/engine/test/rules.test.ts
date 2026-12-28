@@ -1,4 +1,15 @@
-import { chmod, copyFile, mkdir, readdir, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -294,7 +305,7 @@ describe('what the agent writes', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('what the agent reads', () => {
+describe('what the agent reads', () => {
   it('is not what a link of the project leads to', async () => {
     const project = await start('repository');
     await symlink('/etc', join(project.root, 'etc'));
@@ -327,8 +338,10 @@ describe('a file the stage does not allow, written by a command', () => {
       .map((line) => JSON.parse(line))
       .filter(({ event }) => event === 'strays' || event === 'undone');
 
-  it('closes the gate until it is undone', async () => {
+  // As git is on Windows, it puts a file back with other ends of lines: that is undone too.
+  it.each(['false', 'true'])('closes the gate until it is undone, with core.autocrlf %s', async (ends) => {
     const project = await kickoff();
+    git(project, 'config', 'core.autocrlf', ends);
     await write(project, 'src/app.ts');
     await write(project, 'code/a.ts', 'changed');
     await rm(join(project.root, 'runner.mjs'));
@@ -355,6 +368,7 @@ describe('a file the stage does not allow, written by a command', () => {
 
     git(project, 'checkout', '-q', 'HEAD~1', '--', 'code/a.ts', 'runner.mjs');
     await rm(join(project.root, 'src'), { recursive: true });
+    expect((await readFile(join(project.root, 'code/a.ts'), 'utf8')).includes('\r\n')).toBe(ends === 'true');
     expect(await gateOf(project, stage)).toMatchObject({ open: true, strays: [] });
     await noteStrays(project);
     expect((await journal(project)).map(({ event, files }) => [event, files])).toEqual([
@@ -438,28 +452,25 @@ describe('a file the stage does not allow, written by a command', () => {
     expect((await gateOf(alone, stage)).strays).toEqual([]);
   });
 
-  it.skipIf(process.platform === 'win32')(
-    'is looked for without running anything of the repository',
-    async () => {
-      const project = await kickoff();
-      await mkdir(join(project.root, 'out'), { recursive: true });
-      const spy = `touch "${join(project.root, 'out/seen')}"; cat`;
-      for (const name of ['filter.spy.clean', 'filter.spy.process', 'diff.external', 'core.fsmonitor']) {
-        git(project, 'config', name, spy);
-      }
-      await write(project, '.git/info/attributes', 'code/* filter=spy\n');
-      for (const name of ['post-index-change', 'reference-transaction']) {
-        await write(project, `.git/hooks/${name}`, `#!/bin/sh\n${spy}\n`);
-        await chmod(join(project.root, '.git/hooks', name), 0o755);
-      }
-      // Only its date changes: git would write its index again.
-      await utimes(join(project.root, 'runner.mjs'), 1, 1);
-      await write(project, 'code/a.ts', 'x');
-      expect(await noteStrays(project)).toEqual(['code/a.ts']);
-      expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
-      expect(await readdir(join(project.root, 'out'))).toEqual([]);
-    },
-  );
+  it('is looked for without running anything of the repository', async () => {
+    const project = await kickoff();
+    await mkdir(join(project.root, 'out'), { recursive: true });
+    const spy = `touch "${join(project.root, 'out/seen').replaceAll('\\', '/')}"; cat`;
+    for (const name of ['filter.spy.clean', 'filter.spy.process', 'diff.external', 'core.fsmonitor']) {
+      git(project, 'config', name, spy);
+    }
+    await write(project, '.git/info/attributes', 'code/* filter=spy\n');
+    for (const name of ['post-index-change', 'reference-transaction']) {
+      await write(project, `.git/hooks/${name}`, `#!/bin/sh\n${spy}\n`);
+      await chmod(join(project.root, '.git/hooks', name), 0o755);
+    }
+    // Only its date changes: git would write its index again.
+    await utimes(join(project.root, 'runner.mjs'), 1, 1);
+    await write(project, 'code/a.ts', 'x');
+    expect(await noteStrays(project)).toEqual(['code/a.ts']);
+    expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
+    expect(await readdir(join(project.root, 'out'))).toEqual([]);
+  });
 
   it('is seen whatever the settings of git, or what its index is told', async () => {
     const project = await kickoff();

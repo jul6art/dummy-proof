@@ -15,7 +15,7 @@ import { lock, raw, running } from './running.ts';
 import { canSign, isOfApp, signedHere } from './signed.ts';
 import { acceptTests } from './stages.ts';
 import { checkName, readState } from './state.ts';
-import { digestOf, filesAt } from './tree.ts';
+import { exactDigestOf, filesAt } from './tree.ts';
 import { wordsOf } from './words.ts';
 
 const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
@@ -230,7 +230,8 @@ export async function outputOf(project: Project, place: Place, id: string): Prom
   const { root } = project;
   const print = (await gateOf(project, place)).boxes.find((box) => box.id === id)?.last?.output;
   const path = lastRunOf(place, id).output;
-  if (!print || (await digestOf(await inside(root, path)).catch(() => undefined)) !== print) return undefined;
+  if (!print || (await exactDigestOf(await inside(root, path)).catch(() => undefined)) !== print)
+    return undefined;
   return endOf(root, path, 256 * 1024);
 }
 

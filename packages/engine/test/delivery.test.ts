@@ -216,7 +216,7 @@ let model = '';
 beforeAll(async () => {
   model = await realpath(await mkdtemp(join(tmpdir(), 'engine-')));
 });
-afterAll(() => rm(model, { recursive: true, force: true }));
+afterAll(() => rm(model, { recursive: true, force: true, maxRetries: 10 }));
 async function delivered(): Promise<Project> {
   first ??= madeAt().then(async ({ root, documents }) => {
     await cp(root, model, { recursive: true });
@@ -711,6 +711,18 @@ describe('the delivery record', () => {
     await change(join(project.root, folder));
     expect((await boxAt(project))?.status).toBe('empty');
     expect(await prove(project, place, 'made')).toMatchObject({ passed: false, reason });
+  });
+
+  it('is still the one that was made when git changes the ends of its lines', async () => {
+    const project = await delivered();
+    await make(project);
+    for (const name of await readdir(join(project.root, folder))) {
+      const at = join(project.root, folder, name);
+      const text = /\.(html|yaml|json)$/.test(name) ? await readFile(at, 'utf8') : '';
+      if (text) await writeFile(at, text.replaceAll('\n', '\r\n'));
+    }
+    git(project, 'config', 'core.autocrlf', 'true');
+    expect((await prove(project, place, 'made')).reason).toBeUndefined();
   });
 
   it('holds the same when the documents are not in the repository', async () => {

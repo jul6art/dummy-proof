@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Box, Place } from './checklist.ts';
 import { demoOf, stepsTo } from './demo.ts';
+import { digestOfContent } from './ends.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, writeImage } from './files.ts';
 import { printOfCode } from './findings.ts';
@@ -192,7 +193,7 @@ export async function takeScreens(project: Project, take: (one: Take) => Promise
       shots.map(({ path }) => path),
     );
     const { tool, text = '' } = measures ?? { tool: '' };
-    const print = createHash('sha256').update(text).digest('hex');
+    const print = digestOfContent(text);
     const taken = await signedHere(root, {
       ...{ at: new Date().toISOString(), batch, tree, images: shots, blocked: [...blocked].sort() },
       ...(version === undefined ? {} : { measured: { tool, version, print, faults } }),

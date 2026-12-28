@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { saysVersion, versionOf } from './commits.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError, unlessOutside } from './errors.ts';
-import { alone, read, write } from './files.ts';
+import { alone, read, readAsIs, write } from './files.ts';
 import { log } from './gate.ts';
 import { git } from './git.ts';
 import { identityOf } from './identity.ts';
@@ -128,7 +128,7 @@ function proposed(text: string, badges: { is: string; text: string }[], version?
 export async function badgesOf(project: Project, sources: PackSources): Promise<BadgesSeen | undefined> {
   const { root } = project;
   if ((await readState(project)).stage !== 7 || (await versionOf(root))) return undefined;
-  const before = await read(root, readme, longest).catch(unlessOutside);
+  const before = await readAsIs(root, readme, longest).catch(unlessOutside);
   if (before === undefined) return undefined;
   const [known, { packs }, { values }] = [
     await knownOf(project),

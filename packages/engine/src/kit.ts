@@ -3,8 +3,9 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { adoptionOf } from './adoption.ts';
 import { languageNamed } from './conversation.ts';
+import { plain } from './ends.ts';
 import { EngineError } from './errors.ts';
-import { alone, isByLink, longestLines, read, write } from './files.ts';
+import { alone, isByLink, longestLines, read, readAsIs, write } from './files.ts';
 import { log } from './gate.ts';
 import { git } from './git.ts';
 import { gatesIn } from './guard.ts';
@@ -240,7 +241,7 @@ async function seen(root: string, file: KitText): Promise<KitFile> {
   const there = await placeOf(root, file.path);
   if (there === undefined) return { ...file, state: 'new' };
   if (there === 'taken') return { ...file, state: 'taken' };
-  return there.text === file.text
+  return plain(there.text) === plain(file.text)
     ? { ...file, state: 'same' }
     : { ...file, state: 'changed', before: there.text };
 }
@@ -269,7 +270,7 @@ async function licenseFor(
 ): Promise<{ path: string; text: string; needs?: Kit['needs'] }> {
   const path = await licensePath(root);
   if (license === 'own') {
-    const brought = await read(root, ownLicense);
+    const brought = await readAsIs(root, ownLicense);
     if (brought !== undefined) return { path, text: brought };
     // The one that is there is theirs too.
     const there = await placeOf(root, path);

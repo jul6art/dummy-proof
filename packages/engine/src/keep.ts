@@ -10,7 +10,7 @@ import { changeAgreement } from './agreements.ts';
 import { format } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
-import { alone, read, write } from './files.ts';
+import { alone, read, readAsIs, write } from './files.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import { ownFolder, type PackSources, packsOf, readPack } from './packs.ts';
@@ -134,7 +134,7 @@ async function placeOf({ root }: Project, scope: RuleScope, own: string | undefi
 }
 
 async function readOne(project: Project, one: RuleProposed, { root, path, name }: At): Promise<RuleRead> {
-  const before = await read(root, path);
+  const before = await readAsIs(root, path);
   const { documentsLanguage } = (await identityOf(project)).values;
   const language = languageNamed(documentsLanguage)?.language === 'fr' ? 'fr' : 'en';
   const { text: after, line } = withRule(before ?? '', one.rule, language);
@@ -199,7 +199,7 @@ async function addBox(project: Project, { box }: RuleProposed, sources: PackSour
 
 async function writeRule({ before, after }: RuleRead, { root, path }: At): Promise<void> {
   const change = async () => {
-    if ((await read(root, path)) !== before)
+    if ((await readAsIs(root, path)) !== before)
       throw new EngineError('changed', 'This file has changed since it was read');
     await write(root, path, after);
   };

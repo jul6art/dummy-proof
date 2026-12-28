@@ -18,6 +18,7 @@ import {
 import { dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parse } from 'yaml';
+import { asBefore, plain } from './ends.ts';
 import { EngineError } from './errors.ts';
 import { hasChanged } from './shared.ts';
 
@@ -91,8 +92,18 @@ async function withFile<T>(
   throw new EngineError('damaged', `Not a file the engine writes: ${path}`);
 }
 
-/** Reads a file of the project. Nothing comes back when it is not there. */
-export async function read(root: string, path: string, most: number = longest): Promise<string | undefined> {
+/** Reads a text of the project, whatever its ends of lines. Nothing comes back when it is not there. */
+export async function read(root: string, path: string, most?: number): Promise<string | undefined> {
+  const text = await readAsIs(root, path, most);
+  return text && plain(text);
+}
+
+/** The same, with its ends of lines: for a text of the person, that they see and that goes back where it was. */
+export async function readAsIs(
+  root: string,
+  path: string,
+  most: number = longest,
+): Promise<string | undefined> {
   try {
     return await withFile(root, path, { flags: constants.O_RDONLY, most }, (file) => file.readFile('utf8'));
   } catch (error) {
@@ -142,12 +153,17 @@ export async function replace(draft: string, file: string): Promise<void> {
   }
 }
 
-/** Writes beside, then moves: whatever happens, the file is the old one or the new one. Unchanged, it is left alone. */
+/**
+ * Writes beside, then moves: whatever happens, the file is the old one or the new one. Unchanged, it is left alone. It
+ * keeps its ends of lines.
+ */
 export async function write(root: string, path: string, text: string, most: number = longest): Promise<void> {
-  if ((await read(root, path, most)) === text) return;
+  const before = await readAsIs(root, path, most);
+  if (before !== undefined && (before === text || plain(before) === text)) return;
+  const now = before === undefined ? text : asBefore(before, text);
   // It would not be read again.
-  if (Buffer.byteLength(text) > most) throw new EngineError('damaged', `Too long to be written: ${path}`);
-  await put(root, path, text);
+  if (Buffer.byteLength(now) > most) throw new EngineError('damaged', `Too long to be written: ${path}`);
+  await put(root, path, now);
 }
 
 /** Writes an image, the same way. */

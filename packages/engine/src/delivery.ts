@@ -1,6 +1,5 @@
 // The delivery record: what a project shows at its end. It puts together what is there, and nobody writes a word for it.
 
-import { createHash } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
@@ -11,6 +10,7 @@ import { type BoxTemplate, fileOf, format, type Place } from './checklist.ts';
 import { notCommitted, others } from './commits.ts';
 import { languageNamed } from './conversation.ts';
 import { pageOf } from './delivery-page.ts';
+import { digestOfContent, plain } from './ends.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, read, readYaml, write, writeImage } from './files.ts';
 import { findingsOf } from './findings.ts';
@@ -388,7 +388,6 @@ export function secretIn(delivery: Delivery): Leak | undefined {
   return found && { part: found[0], about: found[1] };
 }
 
-const digest = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex');
 const picturesOf = ({ batches, visuals }: Delivery): Picture[] => [
   ...batches.flatMap(({ screens }) => screens),
   ...visuals,
@@ -473,7 +472,7 @@ export async function deliveredIn(project: Project): Promise<Delivered> {
   const now = await deliveryOf(project, by).catch((error: unknown) => {
     if (!(error instanceof EngineError)) throw error;
   });
-  if (!now || digest(pageOf(now)) !== files[deliveryFiles.page]) return { reason: 'delivery-old' };
+  if (!now || digestOfContent(pageOf(now)) !== files[deliveryFiles.page]) return { reason: 'delivery-old' };
   for (const { from, to } of picturesOf(now)) {
     const print = await digestOf(await inside(root, from)).catch(() => undefined);
     if (print !== files[to]) return { reason: 'delivery-old' };
@@ -502,22 +501,23 @@ export async function makeDelivery(
   const delivery = await deliveryOf(project, made);
   const leak = secretIn(delivery);
   if (leak) return leak;
-  const page = pageOf(delivery);
-  const files: Record<string, string> = { [deliveryFiles.page]: digest(page) };
+  // Whoever is given it can look at its mark with any tool: git changes nothing in it that is not there already.
+  const page = plain(pageOf(delivery));
+  const files: Record<string, string> = { [deliveryFiles.page]: digestOfContent(page) };
   await alone(root, async () => {
     // All of it is of the engine. Without its last file, it is not whole.
     await rm(await inside(root, deliveryFolder), { recursive: true, force: true });
     for (const { from, to } of picturesOf(delivery)) {
       const image = await readFile(await inside(root, from));
       await writeImage(root, `${deliveryFolder}/${to}`, image);
-      files[to] = digest(image);
+      files[to] = digestOfContent(image);
     }
     await write(root, `${deliveryFolder}/${deliveryFiles.page}`, page, longestPage);
   });
   const pdf = await print(await inside(root, `${deliveryFolder}/${deliveryFiles.page}`));
   await alone(root, async () => {
     await writeImage(root, `${deliveryFolder}/${deliveryFiles.pdf}`, pdf);
-    files[deliveryFiles.pdf] = digest(pdf);
+    files[deliveryFiles.pdf] = digestOfContent(pdf);
     const about = { ...made, ...(delivery.commit ? { commit: delivery.commit.id } : {}), files };
     await write(root, madeFile, stringify(about, format));
   });

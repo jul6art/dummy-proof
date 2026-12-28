@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BoxTemplate, type Expected, gateOf, type Project, prove, signList } from '@dummy-proof/engine';
@@ -20,6 +19,9 @@ export const tests = (counts: number[], more: object = {}): Expected => ({
 
 export const git = (project: Project, ...args: string[]): string =>
   execFileSync('git', args, { cwd: project.root, encoding: 'utf8' });
+
+/** What reads the commands of an agent. On Windows, the one that comes with git: it is on no path. */
+export const shell: string = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\sh.exe' : '/bin/sh';
 
 let written = 0;
 /** Has the person agree to all that a project would have run, the way the app keeps it. */
@@ -47,9 +49,11 @@ export async function repository(
   );
   git(project, 'init', '-q');
   // Not what the person of this machine leaves out of all their repositories.
-  git(project, 'config', 'core.excludesFile', devNull);
+  git(project, 'config', 'core.excludesFile', '/dev/null');
   // Git tidies a repository after a commit, on its own time: its files would move while a test compares them.
   git(project, 'config', 'maintenance.auto', 'false');
+  // On Windows, git changes the ends of lines unless it is told otherwise: the tests that are about it say so.
+  git(project, 'config', 'core.autocrlf', 'false');
   await copyFile(fileURLToPath(new URL('./runner.mjs', import.meta.url)), join(project.root, 'runner.mjs'));
   await mkdir(join(project.root, 'code'));
   await writeFile(join(project.root, 'code/a.ts'), 'export {};\n');

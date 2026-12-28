@@ -1,18 +1,37 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, readdir, readlink } from 'node:fs/promises';
+import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
 import { join, matchesGlob, posix, relative, resolve, sep } from 'node:path';
+import { digestOfContent } from './ends.ts';
 import { unlessOutside } from './errors.ts';
 import { inside, isIn } from './files.ts';
 import { git } from './git.ts';
 
 const digest = (content: string): string => createHash('sha256').update(content).digest('hex');
 
-/** The mark of a file, whatever its size. */
+/** The mark of a file as it is, whatever its size. */
+export async function exactDigestOf(path: string): Promise<string> {
+  return (await read(path)).digest;
+}
+
+/** The same, that does not see the ends of lines of a text: git can change them, and nobody else. */
 export async function digestOf(path: string): Promise<string> {
+  const { digest, hasBack } = await read(path);
+  return hasBack ? digestOfContent(await readFile(path)) : digest;
+}
+
+/** Longer than any text. */
+const longest = 64 * 1024 * 1024;
+
+async function read(path: string): Promise<{ digest: string; hasBack: boolean }> {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  return hash.digest('hex');
+  let [size, hasBack] = [0, false];
+  for await (const chunk of createReadStream(path)) {
+    hash.update(chunk as Buffer);
+    size += (chunk as Buffer).length;
+    hasBack ||= (chunk as Buffer).includes(13);
+  }
+  return { digest: hash.digest('hex'), hasBack: hasBack && size <= longest };
 }
 
 /** The files of the repository of a folder: the ones git knows, and the ones it could. */
