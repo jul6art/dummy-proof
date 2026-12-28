@@ -15,6 +15,7 @@ import { EngineError } from './errors.ts';
 import { alone, inside, read, readYaml, write, writeImage } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { type BoxSeen, gateOf, log } from './gate.ts';
+import { git } from './git.ts';
 import { isGuarded } from './guard.ts';
 import { identityOf } from './identity.ts';
 import type { Count } from './junit.ts';
@@ -29,7 +30,7 @@ import { market, specs } from './sections.ts';
 import { settle } from './settle.ts';
 import { isSignedBy, isWatched, ownKey, personFile, saidIn, say, signedHere } from './signed.ts';
 import { type BatchStatus, readState } from './state.ts';
-import { digestOf, filesAt, git } from './tree.ts';
+import { digestOf, filesAt } from './tree.ts';
 import type { Work } from './work.ts';
 
 export const deliveryFolder = '.dummy-proof/delivery';
@@ -139,7 +140,7 @@ const boxesOf = async (project: Project, place: Place): Promise<BoxSeen[]> =>
 
 /** The commit that the record is about. What the engine writes afterwards moves nothing of the product. */
 async function commitOf(root: string): Promise<Delivery['commit']> {
-  const given = ['-c', 'log.showSignature=false', 'log', '-1', '--format=%H%x00%cI%x00%s', ...others];
+  const given = ['log', '-1', '--format=%H%x00%cI%x00%s', ...others];
   const [id = '', at = '', subject = ''] = (await git(root, ...given))?.trim().split('\0') ?? [];
   return id ? { id, at: new Date(at).toISOString(), subject } : undefined;
 }

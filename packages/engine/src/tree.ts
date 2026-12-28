@@ -1,11 +1,10 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readdir, readlink } from 'node:fs/promises';
-import { devNull } from 'node:os';
 import { join, matchesGlob, posix, relative, resolve, sep } from 'node:path';
 import { unlessOutside } from './errors.ts';
 import { inside, isIn } from './files.ts';
+import { git } from './git.ts';
 
 const digest = (content: string): string => createHash('sha256').update(content).digest('hex');
 
@@ -14,34 +13,6 @@ export async function digestOf(path: string): Promise<string> {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
   return hash.digest('hex');
-}
-
-/** The answer of git, or nothing when it has none to give: no git, or no repository here. */
-export const git = (root: string, ...args: string[]): Promise<string | undefined> => gitWith({}, root, args);
-
-/** The same, with variables of its own: a hook of git is given the index of the commit that is being made. */
-export function gitWith(
-  own: Record<string, string>,
-  root: string,
-  args: string[],
-): Promise<string | undefined> {
-  // A program started by git itself inherits variables that name another repository.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-  return new Promise((done) => {
-    execFile(
-      'git',
-      // The repository can name programs to run each time, by a setting or by its hooks: reading a project runs nothing
-      // of it.
-      ['-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`, ...args],
-      {
-        cwd: root,
-        env: { ...env, ...own, GIT_OPTIONAL_LOCKS: '0' },
-        maxBuffer: 256 * 1024 * 1024,
-        windowsHide: true,
-      },
-      (error, printed) => done(error ? undefined : printed),
-    );
-  });
 }
 
 /** The files of the repository of a folder: the ones git knows, and the ones it could. */

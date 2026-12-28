@@ -314,22 +314,51 @@ async function remember(root: string, path: string, grows = false): Promise<void
     ? await stat(file).then(({ size }) => ({ size }), missing)
     : await readFile(file, 'base64').then((held) => ({ held }), missing);
   const kept = await inside(root, unfinished);
-  await writeFile(`${kept}.tmp`, JSON.stringify(before));
+  await writeFile(`${kept}.tmp`, JSON.stringify({ of: await folderHere(kept), before }));
   await replace(`${kept}.tmp`, kept);
+}
+
+/**
+ * The folder where a file is, as this disk alone knows it. A repository can bring this file, with what it wants to have
+ * written in the project of somebody: it cannot say this.
+ */
+async function folderHere(file: string): Promise<string> {
+  const { dev, ino, birthtimeNs, ctimeNs } = await stat(dirname(file), { bigint: true });
+  // Where the disk does not say when a folder was made, it gives its last change.
+  return [dev, ino, ...(birthtimeNs === ctimeNs ? [] : [birthtimeNs])].join(' ');
+}
+
+/** What a change that was cut short on this computer had written, or nothing. */
+async function cutIn(root: string): Promise<Before | undefined> {
+  const kept = await inside(root, unfinished);
+  const said = await readFile(kept, 'utf8').catch(() => undefined);
+  if (said === undefined) return undefined;
+  try {
+    const { of, before } = Object(JSON.parse(said)) as { of?: unknown; before?: unknown };
+    return of === (await folderHere(kept)) ? (Object(before) as Before) : undefined;
+  } catch {
+    // Ours is written whole, or not at all.
+    return undefined;
+  }
 }
 
 /** Puts back what a change that was cut short had written. */
 async function undo(root: string): Promise<void> {
+  const before = await cutIn(root);
+  if (!before) return;
   const kept = await inside(root, unfinished);
-  const said = await readFile(kept, 'utf8').catch(() => undefined);
-  if (said === undefined) return;
-  for (const [path, was] of Object.entries(JSON.parse(said) as Before)) {
+  for (const [path, was] of Object.entries(before)) {
     const file = await inside(root, path);
-    if (!was) await rm(file, { force: true });
-    else if ('size' in was) await truncate(file, was.size);
-    else {
-      await writeFile(`${kept}.tmp`, was.held, 'base64');
-      await replace(`${kept}.tmp`, file);
+    try {
+      if (!was) await rm(file, { force: true });
+      else if ('size' in was) await truncate(file, was.size);
+      else {
+        await writeFile(`${kept}.tmp`, was.held, 'base64');
+        await replace(`${kept}.tmp`, file);
+      }
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new EngineError('damaged', `A change was cut short, and ${path} cannot be put back: ${why}`);
     }
   }
   await rm(kept, { force: true });
@@ -373,11 +402,7 @@ export async function afterwards(act: () => Promise<void>): Promise<void> {
 
 /** Undoes a change whose program was killed in the middle, for the ones that only read. */
 export async function whole(root: string): Promise<void> {
-  const isCut = await stat(await inside(root, unfinished)).then(
-    () => true,
-    () => false,
-  );
-  if (isCut && !held.getStore()) await alone(root, async () => {});
+  if (!held.getStore() && (await cutIn(root))) await alone(root, async () => {});
 }
 
 /** The lock of a project, for all that changes it. */

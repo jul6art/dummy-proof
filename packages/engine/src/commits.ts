@@ -2,9 +2,9 @@ import { parse } from 'yaml';
 import { fileOf } from './checklist.ts';
 import { read } from './files.ts';
 import { isCommit } from './forms.ts';
+import { git } from './git.ts';
 import { type Project, readSheet } from './project.ts';
 import { checkName } from './state.ts';
-import { git } from './tree.ts';
 
 /** Why a project is not pushed: its identity sheet says never, or its repository has nowhere to push to. */
 export type NoPush = 'never' | 'no-remote';
@@ -64,8 +64,7 @@ export async function commitOf(root: string, batch: string): Promise<Committed> 
   const left = await notCommitted(root);
   if (!left) return { reason: 'no-repository' };
   if (left.length > 0) return { reason: 'not-committed', files: left.slice(0, 5) };
-  const [commit = '', message = ''] =
-    (await git(root, '-c', 'log.showSignature=false', 'log', '-1', '--format=%H%x00%B'))?.split('\0') ?? [];
+  const [commit = '', message = ''] = (await git(root, 'log', '-1', '--format=%H%x00%B'))?.split('\0') ?? [];
   if (!commit || commit === (await startedFrom(root, batch))) return { reason: 'no-commit' };
   if (!isNamedIn(message, batch)) return { reason: 'batch-not-named', commit };
   const { push } = await readSheet(root);

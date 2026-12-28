@@ -2,13 +2,13 @@ import { type Document, isMap, parseDocument } from 'yaml';
 import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
 import { log } from './gate.ts';
+import { git } from './git.ts';
 import { all, check, type Identity, identityOf, placeOf } from './identity.ts';
 import { offeredOf, type PackSources } from './packs.ts';
 import { type Documents, keepDocuments, type Project, sheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
 import { takeReference } from './strays.ts';
-import { git } from './tree.ts';
 
 /** What git knows of the project. An address can carry a password: it is left where it is. */
 async function fromGit(root: string): Promise<Identity> {

@@ -5,6 +5,7 @@ import { languageNamed } from './conversation.ts';
 import { EngineError, unlessOutside } from './errors.ts';
 import { alone, read, write } from './files.ts';
 import { log } from './gate.ts';
+import { git } from './git.ts';
 import { identityOf } from './identity.ts';
 import { licenseIn } from './licenses.ts';
 import { type Pack, type PackSources, packsOf } from './packs.ts';
@@ -12,7 +13,6 @@ import { groupsIn } from './patterns.ts';
 import type { Project } from './project.ts';
 import { readState } from './state.ts';
 import { takeFiles } from './strays.ts';
-import { git } from './tree.ts';
 
 const readme = 'README.md';
 const changelog = 'CHANGELOG.md';

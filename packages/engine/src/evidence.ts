@@ -23,6 +23,7 @@ import { type Expected, longestRun } from './expected.ts';
 import { inside, isByLink, read } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
+import { git } from './git.ts';
 import { type Found, secretsLeft, secretsOfCommits } from './guard.ts';
 import { acceptancePlace, type IdentityField, identityOf, isOfProduct } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
@@ -58,7 +59,7 @@ import {
 } from './screens.ts';
 import { sectionsMissing, sourcesIn } from './sections.ts';
 import { placeAtWork, readState } from './state.ts';
-import { filesAt, filesCovered, git, isOne, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
+import { filesAt, filesCovered, isOne, isUnder, nameOf, printOf, type Tree, treeOf } from './tree.ts';
 import { leftBy, register } from './workarounds.ts';
 
 /** Why a box stays empty. The app says each of them in the language of the person. */

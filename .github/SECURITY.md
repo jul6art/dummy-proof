@@ -33,6 +33,8 @@ What matters most:
   gate is on.
 - **Commands built from project data** — a value read from a file of the project reaching a shell
   without being passed as an argument, or a proof command running outside the project it belongs to.
+- **A folder that runs something when it is opened** — a program that a repository or an archive brings, by the settings of its
+  git, a hook or a file of the engine, and that the app starts before the person has agreed to a command.
 - **Files written outside the project** — a state file, a screenshot, a report or a delivery record
   landing anywhere but inside the project or the app's own data directory.
 - **The embedded terminal and the pages of a project** — terminal output, a mockup, a card or a delivery

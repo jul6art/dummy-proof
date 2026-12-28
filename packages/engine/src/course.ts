@@ -11,6 +11,7 @@ import { marked, notCommitted, others, restore } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { alone, read } from './files.ts';
 import { gateOf, log } from './gate.ts';
+import { git } from './git.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
 import { pendingOf, untold } from './questions.ts';
@@ -19,7 +20,6 @@ import { personFile, say } from './signed.ts';
 import { atWork, finish, start } from './stages.ts';
 import { readState, type State, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
-import { git } from './tree.ts';
 
 function checkDevelopment({ stage }: State): void {
   if (stage !== 4) throw new EngineError('not-at-work', 'The batches are made at the stage 4');

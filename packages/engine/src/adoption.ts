@@ -4,10 +4,10 @@
 import { readFile } from 'node:fs/promises';
 import { EngineError } from './errors.ts';
 import { inside } from './files.ts';
+import { git } from './git.ts';
 import { isLicense, type License, licenseNamed } from './licenses.ts';
 import type { Project } from './project.ts';
 import { personFile, saidIn, say } from './signed.ts';
-import { git } from './tree.ts';
 
 /** What was there when the person took the project on. */
 export interface Adoption {

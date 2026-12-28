@@ -1,11 +1,11 @@
 import { isLeft } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { type BoxSeen, gateOf } from './gate.ts';
+import { git } from './git.ts';
 import type { Project } from './project.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { runningOf } from './running.ts';
 import { type BatchStatus, placeAtWork, readState } from './state.ts';
-import { git } from './tree.ts';
 import { isInside, turnOf } from './turn.ts';
 
 /** What was committed last, and what was not. */
@@ -47,7 +47,6 @@ async function repositoryOf(root: string): Promise<Repository | undefined> {
     '--branch',
     '-z',
     '--untracked-files=all',
-    '--ignore-submodules=dirty',
     '--',
     '.',
     // Written at each step: it would never be all committed.
@@ -66,7 +65,7 @@ async function repositoryOf(root: string): Promise<Repository | undefined> {
     if (line.startsWith('2 ')) i++;
   }
   // Without the program that a setting can name to check who signed.
-  const last = await git(root, '-c', 'log.showSignature=false', 'log', '-1', '--format=%h%x00%cI%x00%s');
+  const last = await git(root, 'log', '-1', '--format=%h%x00%cI%x00%s');
   const [id, at = '', subject = ''] = last?.trimEnd().split('\0') ?? [];
   return {
     ...(id ? { commit: { id, at, subject } } : {}),

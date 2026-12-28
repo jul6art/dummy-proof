@@ -6,11 +6,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { unlessOutside } from './errors.ts';
 import { inside, read, write } from './files.ts';
 import { isCommit } from './forms.ts';
+import { gitWith } from './git.ts';
 import { usualIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { isNeverThere, type SecretRule, secretRules, secretsIn } from './secrets.ts';
 import { saidIn } from './signed.ts';
-import { gitWith, isOne, listed } from './tree.ts';
+import { isOne, listed } from './tree.ts';
 
 /** Something that looks like a key. Without a line, it is the file itself, by its name. */
 export interface Found {

@@ -2,11 +2,12 @@ import { isOfBefore } from './adoption.ts';
 import type { BoxTemplate } from './checklist.ts';
 import { changedSince, isAsIn, isNamedIn, startedFrom } from './commits.ts';
 import { inside, read, write } from './files.ts';
+import { git } from './git.ts';
 import { isOfProduct } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { isNeverThere, isSecretFile, looksSecret } from './secrets.ts';
 import { checkName } from './state.ts';
-import { digestOf, filesCovered, git, isCovered, treeOf } from './tree.ts';
+import { digestOf, filesCovered, isCovered, treeOf } from './tree.ts';
 
 const longestStart = 64 * 1024 * 1024;
 const longestDiff = 40_000;

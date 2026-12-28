@@ -5,10 +5,11 @@ import { keepAdoption } from './adoption.ts';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, append, inside, read, whole, write } from './files.ts';
+import { git } from './git.ts';
 import { forgetHead } from './signed.ts';
 import { findState, writeState } from './state.ts';
 import { takeReference } from './strays.ts';
-import { filesAt, git } from './tree.ts';
+import { filesAt } from './tree.ts';
 
 /** `repository`: the state and the documents are committed with the code. `local`: git does not see them. */
 export type Documents = 'repository' | 'local';

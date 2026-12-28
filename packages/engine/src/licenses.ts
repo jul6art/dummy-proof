@@ -1,5 +1,5 @@
 import { readLines } from './files.ts';
-import { git } from './tree.ts';
+import { git } from './git.ts';
 
 /** What the person chooses from: a license by its name, no license at all, or a text of their own. */
 export const licenses = [

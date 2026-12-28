@@ -3,6 +3,7 @@ import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
 import { alone, inside, write } from './files.ts';
 import { gateOf, log } from './gate.ts';
+import { git } from './git.ts';
 import { kitOf, ownLicense } from './kit.ts';
 import { isLicense, lacksLicense } from './licenses.ts';
 import type { PackSources } from './packs.ts';
@@ -13,7 +14,7 @@ import { settle } from './settle.ts';
 import { personFile, say } from './signed.ts';
 import { readState } from './state.ts';
 import { takeFiles } from './strays.ts';
-import { git, treeOf } from './tree.ts';
+import { treeOf } from './tree.ts';
 
 const kickoff: Place = { stage: 0 };
 

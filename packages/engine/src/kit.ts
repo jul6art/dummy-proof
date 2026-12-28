@@ -6,6 +6,7 @@ import { languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
 import { alone, isByLink, longestLines, read, write } from './files.ts';
 import { log } from './gate.ts';
+import { git } from './git.ts';
 import { gatesIn } from './guard.ts';
 import { type Identity, identityOf } from './identity.ts';
 import { repositoryOf } from './kickoff.ts';
@@ -16,7 +17,7 @@ import { checkSource } from './readings.ts';
 import { settingsOf } from './rules.ts';
 import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
-import { git, isUnder, nameOf } from './tree.ts';
+import { isUnder, nameOf } from './tree.ts';
 
 /** A file the project would start with, and what is in its place. */
 export interface KitFile {
