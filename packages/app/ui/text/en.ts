@@ -71,6 +71,7 @@ export const en = {
   'session.keys': 'Terminal of the agent. F6 leaves it, Shift+F6 goes back to the tabs.',
   'session.search': 'Search',
   'session.search.field': 'Search in the session',
+  'session.search.own': 'Opens the search of {name}: {keys}',
   'session.search.place': '{position} of {count}',
   'session.ended': 'The agent has left.',
   'session.resume': 'Resume',

@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { type ITheme, Terminal } from '@xterm/xterm';
 import type { Bridge, SessionEvent, Size, Start } from '../../electron/api';
 import { addressesOn } from './addresses';
+import { copy, textToCopy } from './copied';
 import { find, type Place } from './find';
 import { withItsStyles } from './inline-styles';
 import { rankOf } from './quick-keys';
@@ -14,9 +15,14 @@ export type Step = 'here' | 'next' | 'previous';
 export type SessionState = 'starting' | 'running' | 'ended' | 'missing' | 'failed';
 
 const font = '13px "JetBrains Mono"';
+/** For what goes on line after line. The frames that an agent draws all over the terminal would have gaps. */
+const airy = 1.3;
 /** Ends what an agent that was killed leaves on: the mouse, the marks around a paste, a hidden cursor. */
 const rest = '\x1b[?1000;1002;1003;1006;2004l\x1b[?25h\x1b[0m';
 const secondScreen = '\x1b[?1049l';
+/** Longer than an agent takes to copy, and shorter than what a person does next. */
+const justAfter = 1_000;
+const betweenKeys = 150;
 
 /** The colours of the theme on screen, for a component that wants values and not variables. */
 function palette(): ITheme {
@@ -59,6 +65,8 @@ function palette(): ITheme {
 export class SessionTerminal {
   readonly host = document.createElement('div');
   readonly state = signal<SessionState>('starting');
+  /** The agent draws all over the terminal, and keeps the conversation itself: only what is on screen is here. */
+  readonly isWhole = signal(false);
   /** Called when the person asks to leave the terminal, where Tab belongs to the agent: for what is after, or before. */
   leave = (_back: boolean) => {};
   /** Called with the address of a link that the person clicked. */
@@ -83,6 +91,8 @@ export class SessionTerminal {
   /** How wide a character is. */
   private column: number | undefined;
   private found: Place | undefined;
+  /** When the person last let go of the mouse that they pressed here. */
+  private released = Number.NEGATIVE_INFINITY;
 
   constructor(path: string, bridge: Bridge) {
     this.path = path;
@@ -92,11 +102,13 @@ export class SessionTerminal {
       theme: palette(),
       fontFamily: '"JetBrains Mono", monospace',
       fontSize: 13,
-      lineHeight: 1.3,
+      lineHeight: airy,
       scrollback: 10_000,
       // The agent chooses its colours without knowing the ground they land on.
       minimumContrastRatio: 4.5,
       disableStdin: true,
+      // The agent can have the mouse: with this key, the person selects as in any terminal. Elsewhere it is Shift.
+      macOptionClickForcesSelection: true,
       // The widths below, which the terminal still calls a proposal.
       allowProposedApi: true,
       linkHandler: {
@@ -128,6 +140,33 @@ export class SessionTerminal {
         this.bridge.resizeSession(path, { columns: cols, rows }).catch(console.error);
     });
     this.terminal.attachCustomKeyEventHandler((event) => this.takes(event));
+    this.terminal.buffer.onBufferChange(({ type }) => {
+      this.isWhole.set(type === 'alternate');
+      this.terminal.options.lineHeight = type === 'alternate' ? 1 : airy;
+      this.fit();
+    });
+    this.host.addEventListener('pointerdown', () =>
+      addEventListener('pointerup', () => (this.released = performance.now()), { once: true, capture: true }),
+    );
+    this.terminal.parser.registerOscHandler(52, (asked) => this.copyFor(asked));
+  }
+
+  /**
+   * An agent that has the mouse copies what the person selects with it, and asks the terminal when the system has no other
+   * way. Only then: what a program prints does not take the place of what they copied.
+   */
+  private copyFor(asked: string): true {
+    const text = textToCopy(asked);
+    if (text && this.isWhole() && performance.now() - this.released < justAfter) copy(text);
+    return true;
+  }
+
+  /** Presses keys for the person, one after the other as they would: each one can open what the next one is for. */
+  async press(keys: readonly string[]): Promise<void> {
+    for (const [i, key] of keys.entries()) {
+      if (i > 0) await new Promise((later) => setTimeout(later, betweenKeys));
+      this.type(key);
+    }
   }
 
   /** Puts it on screen, and starts the agent the first time. */

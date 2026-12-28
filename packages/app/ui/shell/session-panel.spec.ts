@@ -26,6 +26,8 @@ async function panel(state: SessionState, agent?: 'codex', isToApprove?: true) {
     find: vi.fn(() => ({ position: 2, count: 5 })),
     clear: vi.fn(),
     search: () => {},
+    isWhole: signal(false),
+    press: vi.fn(async (_keys: readonly string[]) => {}),
   };
   const approveHooks = vi.fn(async (_path: string) => {});
   TestBed.configureTestingModule({
@@ -171,4 +173,32 @@ describe('the panel of a session', () => {
     expect(session.clear).toHaveBeenCalled();
     expect(session.focus).toHaveBeenCalled();
   });
+
+  it.each([
+    [undefined, ['\x0f', '/'], 'Opens the search of Claude Code: Ctrl+O, /'],
+    ['codex', ['\x1bOR'], 'Opens the search of Codex: F3'],
+  ] as const)(
+    'opens the search of the agent when it alone has the conversation: %s',
+    async (agent, keys, title) => {
+      const { session, page, press, stable } = await panel('running', agent);
+      await TestBed.inject(Workbench).refresh();
+      await stable();
+      const button = () => page.querySelector('button.session-search');
+      expect(button()?.getAttribute('title')).toBeNull();
+      session.isWhole.set(true);
+      await stable();
+      expect(button()?.getAttribute('title')).toBe(title);
+      session.focus.mockClear();
+      await press('Search');
+      // And by the keys that the terminal leaves for it.
+      session.search();
+      expect(session.press.mock.calls).toEqual([[keys], [keys]]);
+      expect(session.focus).toHaveBeenCalled();
+      expect(page.querySelector('input')).toBeNull();
+      // It has left: what is here is searched again.
+      session.isWhole.set(false);
+      await press('Search');
+      expect(page.querySelector('input')).not.toBeNull();
+    },
+  );
 });

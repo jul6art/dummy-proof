@@ -21,6 +21,7 @@ const session = {
   focus: () => {},
   name: () => {},
   fit: () => {},
+  isWhole: signal(false),
 };
 
 async function open(

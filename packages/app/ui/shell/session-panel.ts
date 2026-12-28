@@ -86,7 +86,15 @@ import { Workbench } from './workbench';
             </span>
           </label>
         } @else {
-          <button dpButton icon="search" class="session-search" (click)="searching.set(true)">
+          <button
+            dpButton
+            icon="search"
+            class="session-search"
+            [attr.title]="
+              session().isWhole() ? ('session.search.own' | t: { name: agent().name, keys: agent().search.names }) : null
+            "
+            (click)="search()"
+          >
             {{ 'session.search' | t }}
           </button>
         }
@@ -111,8 +119,8 @@ export class SessionPanel {
   );
   /** The one that works on this project. */
   protected readonly agent = computed(() => {
-    const { name, install } = agentNames[this.project()?.agent ?? 'claude-code'];
-    return { agent: name, name, install };
+    const { name, install, search } = agentNames[this.project()?.agent ?? 'claude-code'];
+    return { agent: name, name, install, search };
   });
   protected readonly session = computed(() => this.terminals.of(this.path()));
   protected readonly isStarting = signal(false);
@@ -136,7 +144,7 @@ export class SessionPanel {
         if (back) this.back.emit();
         else (this.bar() ?? this.first()?.nativeElement)?.focus();
       };
-      session.search = () => this.searching.set(true);
+      session.search = () => this.search();
       session.follow = (address) => this.follow.emit(address);
       // What was searched in another project says nothing here.
       this.searching.set(false);
@@ -149,6 +157,17 @@ export class SessionPanel {
       this.session().state();
       this.session().name(this.translator.text('session.keys'));
     });
+  }
+
+  /** In what is here, or by the search of the agent when it alone has the conversation. */
+  protected search(): void {
+    const session = this.session();
+    if (!session.isWhole()) {
+      this.searching.set(true);
+      return;
+    }
+    session.focus();
+    session.press(this.agent().search.keys).catch(console.error);
   }
 
   protected find(step: Step): void {

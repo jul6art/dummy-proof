@@ -73,6 +73,7 @@ export const fr: Catalogue = {
   'session.keys': "Terminal de l'agent. F6 pour en sortir, Maj+F6 pour revenir aux onglets.",
   'session.search': 'Rechercher',
   'session.search.field': 'Rechercher dans la session',
+  'session.search.own': 'Ouvre la recherche de {name} : {keys}',
   'session.search.place': '{position} sur {count}',
   'session.ended': "L'agent est parti.",
   'session.resume': 'Reprendre',
