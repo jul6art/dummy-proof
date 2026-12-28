@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import type { GaugesSeen } from '../../electron/api';
 import { Meter } from '../kit/meter';
+import { Shut } from '../kit/shut';
 import type { PlainKey } from '../text/en';
 import { choiceText, effortKeys, modelIn } from '../text/models';
 import { T, Translator } from '../text/translator';
@@ -50,9 +51,9 @@ export const nearlyFull = 80;
 /** The plan, the model and the effort, at the foot of the column. What the agent does not say is a dash, never a zero. */
 @Component({
   selector: 'dp-gauges',
-  imports: [Meter, ModelsPanel, T],
+  imports: [Meter, ModelsPanel, Shut, T],
   template: `
-    <div class="gauges" role="group" [attr.aria-label]="'gauges.title' | t">
+    <div class="gauges" role="group" [attr.aria-label]="'gauges.title' | t" (dpShut)="isOpen.set(false)">
     <button
       type="button"
       class="gauge-line"

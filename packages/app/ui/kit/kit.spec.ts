@@ -5,6 +5,7 @@ import { Box, type BoxState } from './box';
 import { Button } from './button';
 import { Choices, Field, Slider, Toggle } from './inputs';
 import { Meter } from './meter';
+import { Shut } from './shut';
 import { railOf, StageRail } from './stage-rail';
 import { Badge, Card, Chip } from './surfaces';
 import { Tabs } from './tabs';
@@ -233,6 +234,33 @@ describe('the rail of the eight stages', () => {
     expect(all(element, '.unseen').map((word) => word.textContent)).toEqual(Array(8).fill('Done'));
     expect(element.querySelector('[aria-current=step]')).toBeNull();
     expect(railOf({ stage: 7 })).toBe(7);
+  });
+});
+
+describe('what opens over the rest', () => {
+  it('closes with Escape, or when the person goes on elsewhere, and not from within', () => {
+    @Component({
+      imports: [Shut],
+      template: '<div (dpShut)="closed()"><input id="within" /></div><input id="elsewhere" />',
+    })
+    class Host {
+      readonly closed = vi.fn();
+    }
+    const { element, host } = show(Host);
+    const on = (id: string, event: Event) => one(element, id).dispatchEvent(event);
+    document.body.append(element);
+    for (const type of ['pointerdown', 'focusin']) {
+      on('#within', new Event(type, { bubbles: true }));
+      expect(host.closed).not.toHaveBeenCalled();
+      on('#elsewhere', new Event(type, { bubbles: true }));
+      expect(host.closed).toHaveBeenCalledOnce();
+      host.closed.mockClear();
+    }
+    on('#within', new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(host.closed).not.toHaveBeenCalled();
+    on('#within', new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(host.closed).toHaveBeenCalledOnce();
+    element.remove();
   });
 });
 

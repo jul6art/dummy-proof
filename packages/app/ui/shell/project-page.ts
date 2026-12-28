@@ -20,6 +20,7 @@ import type {
   ReadingFor,
 } from '../../electron/api';
 import { Button } from '../kit/button';
+import { Shut } from '../kit/shut';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
 import { Card, Chip } from '../kit/surfaces';
 import { type Tab, Tabs } from '../kit/tabs';
@@ -80,6 +81,7 @@ import { afterOf, Workbench } from './workbench';
     ScreensPage,
     SessionPanel,
     Signature,
+    Shut,
     SignPage,
     StageRail,
     StagesPanel,
@@ -134,7 +136,7 @@ import { afterOf, Workbench } from './workbench';
             ></button>
           }
           @if (connections(); as count) {
-            <details class="project-connections">
+            <details class="project-connections" (dpShut)="more.open = false" #more>
               <summary class="chip" [class.chip-ok]="count.answered === 2">
                 {{ 'project.connections' | t: { count: count.answered } }}
               </summary>

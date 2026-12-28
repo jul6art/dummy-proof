@@ -709,8 +709,19 @@ test('the header says which parts of the plugin have answered', async () => {
   await expect(connections).toHaveClass(/chip-ok/);
   // What they are is said to the keyboard too.
   await connections.press('Enter');
-  await expect(window.locator('.project-connections p')).toBeVisible();
+  const said = window.locator('.project-connections p');
+  await expect(said).toBeVisible();
+  // It is over the rest, and leaves it as soon as the person goes on elsewhere.
+  await window.getByRole('tab', { name: 'Stages' }).click();
+  await expect(said).toBeHidden();
+  await connections.click();
+  await expect(said).toBeVisible();
+  await connections.press('Escape');
+  await expect(said).toBeHidden();
+  await window.getByRole('tab', { name: 'Session' }).click();
+  await connections.click();
   await window.locator('.xterm-helper-textarea').focus();
+  await expect(said).toBeHidden();
   await window.keyboard.type('bye');
   await window.keyboard.press('Enter');
   await expect(window.getByRole('button', { name: 'Resume' })).toBeVisible();
