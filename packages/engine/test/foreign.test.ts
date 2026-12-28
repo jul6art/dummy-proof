@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   gateOf,
@@ -52,6 +52,17 @@ describe('a project that somebody cloned', () => {
       await expect(access(join(root, '.git/hooks/pre-commit'))).rejects.toThrow();
       expect(await readFile(join(root, '.env'), 'utf8')).toBe('What git does not know\n');
       expect(await readFile(join(root, 'notes.txt'), 'utf8')).toBe('What I wrote\n');
+    }
+  });
+
+  it('does not take the number of a folder for the folder', async () => {
+    const project = await cloned('{}');
+    const { ino } = await stat(join(project.root, '.dummy-proof'), { bigint: true });
+    for (const of of [`${ino}`, `${ino} 0`]) {
+      await put(project, 'undo.tmp', JSON.stringify({ of, before: { 'notes.txt': null } }));
+      await openProject(project.root);
+      await noteCommits(project);
+      expect(await readFile(join(project.root, 'notes.txt'), 'utf8')).toBe('What I wrote\n');
     }
   });
 

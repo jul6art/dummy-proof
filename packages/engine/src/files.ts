@@ -324,8 +324,9 @@ async function remember(root: string, path: string, grows = false): Promise<void
  */
 async function folderHere(file: string): Promise<string> {
   const { dev, ino, birthtimeNs, ctimeNs } = await stat(dirname(file), { bigint: true });
-  // Where the disk does not say when a folder was made, it gives its last change.
-  return [dev, ino, ...(birthtimeNs === ctimeNs ? [] : [birthtimeNs])].join(' ');
+  // Where the disk does not say when a folder was made, it gives its last change. The number of the disk can be another one
+  // once the computer has started again, and that is when a change that was cut short is taken back.
+  return [ino, birthtimeNs === ctimeNs ? dev : birthtimeNs].join(' ');
 }
 
 /** What a change that was cut short on this computer had written, or nothing. */
