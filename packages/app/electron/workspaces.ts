@@ -646,7 +646,7 @@ export class Workspaces {
     const now = placeAtWork(state);
     const place = stage === undefined || stage === state.stage ? now : { stage };
     const gate = await gateOf(project, place);
-    const isBeingRead = place === now && this.isToRead(path, gate);
+    const isBeingRead = place === now && this.isToRead(path, gate, state);
     const batch = 'batch' in place ? place.batch : undefined;
     const position = state.batches.findIndex(({ id }) => id === batch) + 1;
     return {
@@ -706,10 +706,11 @@ export class Workspaces {
     const read = async () => {
       const project = await this.open(path);
       if (!project || !isSigning()) return;
-      const place = placeAtWork(await readState(project));
+      const state = await readState(project);
+      const place = placeAtWork(state);
       // One that cannot be read is said by what comes next.
       const gate = await gateOf(project, place).catch(() => undefined);
-      if (!gate || !(this.isToRead(path, gate) || (isSure && gate.open))) return;
+      if (!gate || !(this.isToRead(path, gate, state) || (isSure && gate.open))) return;
       if (await this.isToWait(path, project)) return;
       this.changed(path);
       const options = { env: await this.environment(), signal: stop.signal };
@@ -741,9 +742,10 @@ export class Workspaces {
     return hasToRun(project, placeAtWork(await readState(project)));
   }
 
-  /** Whether the gate at work is open, and the app has not read it as it is. */
-  private isToRead(path: string, { open, print }: Gate): boolean {
-    return isSigning() && open && this.wasRead.get(path) !== print;
+  /** Whether the gate at work is open, and the app has not read it as it is. Once the project is over, none is at work. */
+  private isToRead(path: string, { open, print }: Gate, { stage, status }: State): boolean {
+    const isOver = stage === 7 && status === 'signed';
+    return isSigning() && open && !isOver && this.wasRead.get(path) !== print;
   }
 
   /** The person signs what they had in front of them, and the project goes on. The last stage ends it. */
@@ -761,7 +763,7 @@ export class Workspaces {
       // only read is read once more, and what ran for this same code does not run again.
       await this.readAgain(path, { isSure: true });
       const now = await gateOf(project, { stage });
-      if (now.print !== print || this.isToRead(path, now)) return false;
+      if (now.print !== print || this.isToRead(path, now, state)) return false;
     }
     await sign(project, print);
     if (next) await advance(project, next);

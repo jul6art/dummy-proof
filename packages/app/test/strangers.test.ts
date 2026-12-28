@@ -23,9 +23,10 @@ import {
   type Project,
   prove,
   readState,
+  strangersOf,
   useKeys,
 } from '@dummy-proof/engine';
-import { waive } from '@dummy-proof/engine/person';
+import { answerStrangers, sign, waive, waiveStray } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Workspaces } from '../electron/workspaces.ts';
 
@@ -120,6 +121,30 @@ it('runs the proofs of an open gate by itself, once, before the person signs it'
   expect(await workspaces.sign(root, now?.print ?? '')).toBe(true);
   expect((await readState(project)).stage).toBe(1);
   expect(runs()).toBe(2);
+});
+
+it('has nothing to read in a project that is over, the next day', async () => {
+  const [state, last] = [join(root, '.dummy-proof/state.json'), { stage: 7 }];
+  const checklist = readFileSync(join(root, '.dummy-proof/stages/0.yaml'), 'utf8');
+  writeFileSync(join(root, '.dummy-proof/stages/7.yaml'), checklist.replace('stage: 0', 'stage: 7'));
+  writeFileSync(state, readFileSync(state, 'utf8').replace('"stage": 0', '"stage": 7'));
+  const { print = '' } = (await strangersOf(project)) ?? {};
+  await answerStrangers(project, { print, isTaken: true });
+  for (const id of ['check', 'brief']) expect(await prove(project, last, id)).toMatchObject({ passed: true });
+  await waiveStray(project, 'docs/history.md', 'It was there');
+  await sign(project, (await gateOf(project, last)).print);
+  expect(await readState(project)).toMatchObject({ stage: 7, status: 'signed' });
+
+  const failed = vi.spyOn(console, 'error').mockReturnValue(undefined);
+  for (let turn = 0; turn < 2; turn++) {
+    const shown = await workspaces.checklist(root);
+    expect(shown).toMatchObject({ open: true, status: 'signed' });
+    expect(shown?.beingRead).toBeUndefined();
+    await workspaces.where(root);
+  }
+  expect(failed).not.toHaveBeenCalled();
+  failed.mockRestore();
+  expect(runs()).toBe(1);
 });
 
 it('reads a document once more when the person signs, and runs nothing again', async () => {
