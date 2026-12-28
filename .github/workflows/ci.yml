@@ -37,6 +37,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run gate
+        run: sudo apt-get update && sudo apt-get install --yes dbus gnome-keyring openbox xvfb
+      - if: runner.os == 'Linux'
+        run: .github/desktop.sh npm run gate
       - if: runner.os != 'Linux'
         run: npm run gate

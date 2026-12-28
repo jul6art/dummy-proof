@@ -587,6 +587,8 @@ test('a project taken out in a window of its own keeps its agent, its buttons an
   expect(await heard(window)).toBe(0);
   await type(own, JSON.stringify({ event: 'UserPromptSubmit' }));
   await type(own, JSON.stringify({ event: 'Interrupt' }));
+  // Before it is written, the button is still the one of the turn before, and what it sends does not leave.
+  await expect(rows(own)).toContainText('"Interrupt"}told');
   await own.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(rows(own)).toContainText('received ["Continue');
 

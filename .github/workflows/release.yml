@@ -35,7 +35,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run gate
+        run: sudo apt-get update && sudo apt-get install --yes dbus gnome-keyring openbox xvfb
+      - if: runner.os == 'Linux'
+        run: .github/desktop.sh npm run gate
       - if: runner.os != 'Linux'
         run: npm run gate
       # Without a certificate in the secrets of the repository, the packages are made all the same, not signed.
@@ -55,7 +57,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: npm run dist
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npm run e2e:packaged
+        run: .github/desktop.sh npm run e2e:packaged
       - if: runner.os != 'Linux'
         run: npm run e2e:packaged
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

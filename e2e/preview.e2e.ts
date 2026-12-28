@@ -663,7 +663,8 @@ for (const [theme, language] of [
     await expect.poll(() => inPages(app, 'document.title')).toEqual(['Booking', 'Booking']);
     // The page as they have it in front of them, where they scrolled.
     await inPages(app, 'scrollTo(0, 100)');
-    const sizes = await inPages<[number, number]>(app, '[innerWidth, innerHeight]');
+    // Without the scroll bar, which takes a place in the page on some systems.
+    const sizes = await inPages<[number, number]>(app, '[document.documentElement.clientWidth, innerHeight]');
     await take.click();
 
     const page = window.locator('dp-annotate-page');
@@ -706,7 +707,7 @@ for (const [theme, language] of [
     expect(rows).toHaveLength(3);
     for (const [i, device] of ['phone', 'desktop', 'desktop'].entries()) {
       expect(rows[i]).toContain(`| P-${i + 1} | Booking, http://localhost:${site.port}/ |`);
-      expect(rows[i]).toContain(`${device === 'phone' ? 390 : 1280} px |`);
+      expect(rows[i]).toContain(`${device === 'phone' ? 390 : sizes[0]?.[0]} px |`);
       expect(rows[i]).toMatch(/\| \d+ × \d+ of \d+ × \d+ \|/);
       expect(rows[i]).toContain(words[i]);
       expect(rows[i]).toContain(`(${images}/booking-${device}.png)`);

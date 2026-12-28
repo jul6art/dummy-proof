@@ -12,13 +12,18 @@ import { _electron as electron } from '@playwright/test';
 
 const variable = 'DUMMY_PROOF_E2E_KEY';
 const app = createRequire(fileURLToPath(new URL('../packages/app/package.json', import.meta.url)));
+const { productName } = app('./package.json') as { productName: string };
 
-/** Once for all the tests: the key as the app writes it, locked by the keychain that Chromium pretends to have. */
+/**
+ * Once for all the tests: the key as the app writes it. On macOS, by the keychain that Chromium pretends to have. Elsewhere,
+ * by the one of the machine: on Linux, a keyring gives it by the name of the app, and Windows keeps a part of it in a file.
+ */
 export default async function setup(): Promise<void> {
   const secret = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' });
   const folder = await mkdtemp(join(tmpdir(), 'keys-'));
   const main = join(folder, 'main.cjs');
-  await writeFile(main, "require('electron').app.on('window-all-closed', () => {});");
+  const begins = `app.setName(${JSON.stringify(productName)}); app.on('window-all-closed', () => {});`;
+  await writeFile(main, `const { app } = require('electron'); ${begins}`);
   const one = await electron.launch({
     executablePath: app('electron') as string,
     args: ['--use-mock-keychain', main, `--user-data-dir=${join(folder, 'data')}`],

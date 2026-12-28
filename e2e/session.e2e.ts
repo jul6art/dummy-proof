@@ -534,7 +534,8 @@ test('two projects have two sessions, and going from one to the other loses noth
   await expect(window.getByRole('searchbox', { name: 'Search in the session' })).toBeHidden();
   await expect(screen(window)).toContainText('received ["behind your back"]');
   await window.mouse.move(...(await inside(window, /^line 300$/)));
-  await window.mouse.wheel(0, -200);
+  // On Linux, each is one notch, whatever its size.
+  for (let notch = 0; notch < 5; notch++) await window.mouse.wheel(0, -200);
   await expect(screen(window)).not.toContainText('behind your back');
   for (let page = 0; page < 20; page++) await window.keyboard.press('Shift+PageUp');
   await expect(screen(window)).toContainText('ready');
@@ -921,7 +922,8 @@ test('the person answers what the agent asks, and it is told once, between two t
   const asked = await kickoff('asked');
   const app = await launch(data());
   const window = await app.firstWindow();
-  await window.setViewportSize({ width: 1440, height: 900 });
+  // High enough for all that it is told: what scrolled away would not be counted.
+  await window.setViewportSize({ width: 1440, height: 1200 });
   await project(window, 'asked').click();
   await expect(screen(window)).toContainText('ready');
   const act = (step: object) => tell(window, JSON.stringify(step));
@@ -1352,7 +1354,7 @@ for (const [theme, language] of [
     );
     const app = await launch(data(), {
       settings: { theme, language },
-      env: { HOME: home },
+      env: livingIn(home),
       before: ['-r', fileURLToPath(new URL('./reads.cjs', import.meta.url))],
     });
     const window = await app.firstWindow();
@@ -1475,7 +1477,7 @@ for (const [theme, language] of [
     const theirs = join(home, '.agent/settings.json');
     await mkdir(dirname(theirs), { recursive: true });
     await writeFile(theirs, '{ "model": "sonnet" }');
-    const app = await launch(data(), { settings: { theme, language }, env: { HOME: home } });
+    const app = await launch(data(), { settings: { theme, language }, env: livingIn(home) });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     const picture = (name: string) => photograph(window, `${name}-${theme}.png`);
@@ -1627,7 +1629,7 @@ for (const [theme, language] of [
     await close();
     await quit(app);
 
-    const again = await launch(data(), { settings: { theme, language }, env: { HOME: home } });
+    const again = await launch(data(), { settings: { theme, language }, env: livingIn(home) });
     const later = await again.firstWindow();
     await project(later, 'clinic').click();
     await expect(screen(later)).toContainText('ready');
@@ -1702,6 +1704,9 @@ test('a stage with a model of its own is led by it, in the same conversation, an
   await quit(app);
 });
 
+/** The home of the person is there. On Linux, the system keeps its fonts and its drawings in it, unless it is told where. */
+const livingIn = (home: string) => ({ HOME: home, XDG_CACHE_HOME: test.info().outputPath('cache') });
+
 /** Has the page write down each note it is asked for, and the system each notification it would show. */
 async function listenTo(app: ElectronApplication, window: Page) {
   await window.evaluate(() => {
@@ -1720,6 +1725,8 @@ async function listenTo(app: ElectronApplication, window: Page) {
   await app.evaluate(({ Notification }) => {
     const notices: { title: string; body: string }[] = [];
     Object.assign(globalThis, { notices });
+    // Linux has none without a program that shows them.
+    Notification.isSupported = () => true;
     Notification.prototype.show = function show(this: Electron.Notification) {
       notices.push({ title: this.title, body: this.body });
       Object.assign(globalThis, { last: this });
