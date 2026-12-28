@@ -96,8 +96,6 @@ async function start(data: string, more: string[] = [], env: object = {}): Promi
     '--use-mock-keychain',
     '--remote-debugging-port=0',
     '--mute-audio',
-    // Not the one of the person who runs this.
-    '--use-mock-keychain',
     ...more,
   ];
   running = spawn(app.program, args, { env: { ...environment(), ...env }, stdio: 'ignore' });
