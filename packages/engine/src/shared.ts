@@ -16,6 +16,8 @@ export function once<T>(question: unknown[], ask: () => Promise<T>): Promise<T> 
   const name = JSON.stringify(question);
   const answer = (known.get(name) as Promise<T> | undefined) ?? ask();
   known.set(name, answer);
+  // One that has failed is asked again: what was in the way for an instant can be gone.
+  answer.catch(() => known.get(name) === answer && known.delete(name));
   return answer;
 }
 

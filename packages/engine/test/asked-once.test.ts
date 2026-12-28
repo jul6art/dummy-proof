@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gateOf, hasChanged, inSharedReading, type Project, prove, whereOf } from '@dummy-proof/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { folder } from './helpers/project.ts';
+import { file, folder } from './helpers/project.ts';
 import { git, repository, script } from './helpers/repository.ts';
 
 const stage = { stage: 0 };
@@ -87,6 +87,16 @@ describe('the readers of one change', () => {
     const before = await look(project);
     await prove(project, stage, 'one');
     expect(await look(project)).not.toBe(before);
+  });
+
+  it('do not keep an answer that has failed: it is asked again', async () => {
+    const project = await proven();
+    const gate = file(project, 'stages/0.yaml');
+    const before = await readFile(gate, 'utf8');
+    await writeFile(gate, 'stage: {');
+    await expect(look(project)).rejects.toThrow();
+    await writeFile(gate, before);
+    expect((await look(project)).open).toBe(true);
   });
 
   it('do not join one that is over for long: what changes without a word is seen', async () => {
