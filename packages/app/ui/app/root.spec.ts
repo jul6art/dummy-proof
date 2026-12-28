@@ -364,6 +364,37 @@ describe('the projects', () => {
     expect(openProject).not.toHaveBeenCalled();
   });
 
+  it('start once, for a key that is pressed twice', async () => {
+    let made = (_: 'kept') => {};
+    const beginProject = vi
+      .fn<Bridge['beginProject']>()
+      .mockReturnValueOnce(new Promise((resolve) => (made = resolve)))
+      .mockRejectedValue(new Error('There is a project here already'));
+    const chooseFolder = vi.fn(async () => ({ path: '/work/new', holds: 'nothing' as const }));
+    const openProject = vi.fn(async () => clinic);
+    const { page } = await open(settings, undefined, {
+      listProjects,
+      beginProject,
+      chooseFolder,
+      openProject,
+    });
+    const field = page.querySelector('textarea');
+    if (!field) throw new Error('No field');
+    field.value = 'Patients book a slot';
+    field.dispatchEvent(new Event('input'));
+    const enter = () =>
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    enter();
+    enter();
+    await vi.waitFor(() => expect(beginProject).toHaveBeenCalled());
+    enter();
+    made('kept');
+    await vi.waitFor(() => expect(openProject).toHaveBeenCalled());
+    expect(chooseFolder).toHaveBeenCalledOnce();
+    expect(beginProject).toHaveBeenCalledOnce();
+    expect(page.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('open the one of the folder that is chosen, and say when it is a copy without its state', async () => {
     const openProject = vi.fn(async () => clinic);
     const beginProject = vi.fn(async () => 'kept' as const);

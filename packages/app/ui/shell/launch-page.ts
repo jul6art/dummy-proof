@@ -194,6 +194,7 @@ export class LaunchPage {
   /** The one that they picked, or the first that is on this computer. */
   protected readonly chosen = computed(() => this.picked() ?? this.agents().find(({ found }) => found)?.id);
   private readonly injector = inject(Injector);
+  private readonly life = inject(DestroyRef);
   private readonly adopt = viewChild<string, ElementRef<HTMLButtonElement>>('adopt', { read: ElementRef });
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
 
@@ -202,12 +203,13 @@ export class LaunchPage {
   /** How far the wall is from it. */
   protected readonly wall = signal(0);
   private readonly isCode = codeReader();
+  private isStarting = false;
   private readonly mark = viewChild.required<string, ElementRef<HTMLElement>>('mark', { read: ElementRef });
   private readonly page = viewChild.required<ElementRef<HTMLElement>>('page');
   private back: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.back));
+    this.life.onDestroy(() => clearTimeout(this.back));
     afterNextRender(() => {
       // Not under the fingers of a person who is already typing in the search.
       if (!(document.activeElement instanceof HTMLInputElement)) this.field().nativeElement.focus();
@@ -252,7 +254,16 @@ export class LaunchPage {
     this.begin();
   }
 
+  /** Once: pressed again while the folder is chosen or the project is made, it would start another one there. */
   protected async begin(shortcut?: PlainKey, adopts = false): Promise<void> {
+    if (this.isStarting) return;
+    this.isStarting = true;
+    await this.start(shortcut, adopts).finally(() => {
+      this.isStarting = false;
+    });
+  }
+
+  private async start(shortcut: PlainKey | undefined, adopts: boolean): Promise<void> {
     const idea = this.idea();
     const brief = this.brief();
     if (!idea.trim() && !brief && !shortcut) {
@@ -266,7 +277,7 @@ export class LaunchPage {
       if (this.isCopy()) return;
     }
     const folder = this.folder();
-    if (!folder) return;
+    if (!folder || this.life.destroyed) return;
     // The code that is there is theirs: they say what becomes of it before anything is written beside it.
     if (this.files() && !adopts) {
       afterNextRender(() => this.adopt()?.nativeElement.focus(), { injector: this.injector });
