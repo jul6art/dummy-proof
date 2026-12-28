@@ -351,6 +351,7 @@ const refusals: Outcome[] = [
   'not-at-work',
   'closed',
   'git',
+  'no-git',
   'not-committed',
   'outside',
 ];

@@ -387,6 +387,8 @@ export const fr: Catalogue = {
   'refused.not-committed':
     "Des fichiers ne sont dans aucun commit, et seraient perdus. Faites-les mettre de côté par l'agent avec « git stash », puis réessayez.",
   'refused.agent': "L'agent est au travail. Attendez la fin de son tour, ou arrêtez-le.",
+  'refused.no-git':
+    "git n'a pas fait de dépôt ici. S'il n'est pas encore sur cet ordinateur, ou s'il date d'avant la 2.38, installez-le (git-scm.com), puis réessayez.",
   'refused.git':
     "Les fichiers sont écrits, mais git n'a pas fait de commit. Il ne connaît peut-être pas encore votre nom et votre adresse (git config user.name, git config user.email). Il est peut-être réglé pour les ignorer (.gitignore), ou pour lancer un programme venu avec ce dossier (un filtre, que l'application ne lance pas). Ou un autre programme utilise le dépôt.",
   'license.texts': 'Une phrase ne remplace pas le texte. Les textes entiers :',

@@ -533,6 +533,8 @@ export type Outcome =
   | 'closed'
   /** Git did not do its part. */
   | 'git'
+  /** It may not be on this computer. */
+  | 'no-git'
   /** Some files are in no commit, and would be lost. */
   | 'not-committed'
   /** The delivery record has not been opened as it is. */

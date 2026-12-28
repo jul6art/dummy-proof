@@ -33,6 +33,7 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
   'not-at-work': 'refused.not-at-work',
   closed: 'refused.closed',
   git: 'refused.git',
+  'no-git': 'refused.no-git',
   'not-committed': 'refused.not-committed',
   unopened: 'delivery.sign.first',
   agent: 'refused.agent',

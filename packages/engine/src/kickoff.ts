@@ -50,7 +50,7 @@ export async function initRepository(project: Project, { remote }: { remote?: st
     if ((await repositoryOf(project)) !== 'none')
       throw new EngineError('exists', 'There is a repository already');
     if ((await git(root, 'init', '-q')) === undefined)
-      throw new EngineError('damaged', 'Git made no repository');
+      throw new EngineError('no-git', 'Git made no repository. Is it on this computer?');
     const { branch } = await fromGit(root);
     await fillIn(project, {
       ...(branch === undefined ? {} : { branch }),

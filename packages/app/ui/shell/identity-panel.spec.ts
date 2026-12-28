@@ -289,6 +289,14 @@ describe('the identity sheet on screen', () => {
     expect(page.querySelector('dp-card')).toBeNull();
   });
 
+  it('says what to do when git is not on this computer', async () => {
+    const { bridge, page, press } = await show(started);
+    bridge.makeRepository.mockResolvedValueOnce('no-git');
+    await press('Make it a repository');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('git made no repository here');
+    expect(page.textContent).toContain('Make it a repository');
+  });
+
   it.each([
     ['leaves the keyboard to a person who went on elsewhere meanwhile', true],
     ['has the keyboard on its first row when the button they pressed is gone', false],

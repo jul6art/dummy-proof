@@ -17,7 +17,7 @@ import {
   rulingsOf,
 } from '@dummy-proof/engine';
 import { fillIdentity, initRepository, keepBrief, keepUsual, rule } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { box, folder, put, start, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
@@ -219,6 +219,15 @@ describe('the identity sheet', () => {
 });
 
 describe('the repository', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is not made without git, and that is what is said', async () => {
+    const project = await start();
+    vi.stubEnv('PATH', await folder());
+    expect(await repositoryOf(project)).toBe('none');
+    await expect(initRepository(project)).rejects.toMatchObject({ code: 'no-git' });
+  });
+
   it('is made when the person agrees, with the address they gave, and never twice', async () => {
     const project = await start();
     expect(await repositoryOf(project)).toBe('none');

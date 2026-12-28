@@ -32,6 +32,8 @@ export type Refusal =
   | 'not-committed'
   /** Git was asked, and did not do it. */
   | 'git'
+  /** Git made no repository: it may not be on this computer. */
+  | 'no-git'
   /** Another program is writing and does not finish, or took over. */
   | 'busy';
 

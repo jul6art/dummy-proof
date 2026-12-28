@@ -383,6 +383,8 @@ export const en = {
   'refused.not-committed':
     'Some files are in no commit, and they would be lost. Have the agent put them aside with "git stash", then try again.',
   'refused.agent': 'The agent is at work. Wait for the end of its turn, or stop it.',
+  'refused.no-git':
+    'git made no repository here. If it is not on this computer yet, or older than 2.38, install it (git-scm.com), then try again.',
   'refused.git':
     'The files are written, but git made no commit. It may not know your name and address yet (git config user.name, git config user.email), be told to leave these files out (.gitignore), have to run a program that came with this folder (a filter, that the app does not run), or another program is using the repository.',
   'license.texts': 'One sentence does not replace the text. The whole ones:',
