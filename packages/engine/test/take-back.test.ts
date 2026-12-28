@@ -68,6 +68,10 @@ const taking = [
   'echo "$(git stash)"',
   'sh -c "git stash"',
   "cat > a.ts <<'EOF'\nWhat to do\nEOF\nsh -c 'git stash'",
+  'nice git stash -q',
+  'nice -n 5 git stash',
+  'nohup git stash',
+  'if ! git stash; then exit 1; fi',
   'git checkout -- .',
   'git checkout .',
   "git checkout HEAD~1 -- '*'",
@@ -140,10 +144,12 @@ describe('a command that puts files back', () => {
 
   it('is read at once, however long it is', async () => {
     const project = await working('repository');
-    const command = `cat > a.ts <<'EOF'\n${'\n'.repeat(100_000)}EOF\ngit stash`;
-    const start = performance.now();
-    expect(await refusalToRun(project, command)).toContain('takes .dummy-proof/ back');
-    expect(performance.now() - start).toBeLessThan(2_000);
+    for (const one of ['\n', '(', '<']) {
+      const command = `cat > a.ts <<'EOF'\n${one.repeat(100_000)}\nEOF\ngit stash`;
+      const start = performance.now();
+      expect(await refusalToRun(project, command)).toContain('takes .dummy-proof/ back');
+      expect(performance.now() - start).toBeLessThan(2_000);
+    }
   });
 
   it('is refused when it undoes a commit that the person had said something in', async () => {

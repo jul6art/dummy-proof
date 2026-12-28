@@ -2,11 +2,11 @@
 
 /** Where a command starts, and not in the words that another one is given. Each line is a start of its own. */
 const starts =
-  /(?:^|[;&|({`\n]|\b(?:sudo|env|exec|command|time|then|do|else|xargs)\s|\b(?:ba|z|da)?sh\s+-\w*c\s)[^\S\n]*/;
-/** What git is asked, whatever is set for it, its folder, and the options it is given before. */
+  /(?:^|[;&|({`\n!]|\b(?:sudo|env|exec|command|time|then|do|else|xargs|nohup|nice|timeout)(?:\s+-\w+|\s+\d\w*)*\s|\b(?:ba|z|da)?sh\s+-\w*c\s)[^\S\n]*/;
+/** What git is asked, whatever is set for it, its folder, and the options it is given before. A path is not longer. */
 const gitDoes = (what: string) =>
   new RegExp(
-    `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]*\\/)?git(?:\\.exe)?` +
+    `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]{0,300}\\/)?git(?:\\.exe)?` +
       `(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+(?:${what})(?![\\w-])(?!\\s+(?:--help|-h)(?!\\S))`,
     'i',
   );

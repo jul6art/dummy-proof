@@ -95,6 +95,8 @@ describe('a commit that holds a key', () => {
     ['git add -A && git commit -m "The code"', true],
     ['git commit -am "The code"', true],
     ['git commit --all -m "The code"', true],
+    ['timeout 60 git commit -am "The code"', true],
+    ['timeout -k 5s 1m git commit -am "The code"', true],
     [`git commit -m "The code" ${config}`, true],
     ['git commit -m "The code" -- code', true],
     ['git "commit" -m x', true],
