@@ -118,7 +118,7 @@ describe('what the person signs', () => {
     const seen = 'I have seen them, and I sign';
     const first = about({ files: [], isToJoin: true });
     const { bridge, button, change, page, press } = await show(first, { joinImage, removeJoined });
-    expect(button(act)?.disabled).toBe(true);
+    expect(button(seen)?.disabled).toBe(true);
     expect(page.textContent).not.toContain('you give your word');
     expect(page.textContent).toContain('without the place or the time it was taken');
 
@@ -211,6 +211,9 @@ describe('what the person signs', () => {
   it('is the word of the person when there is no file, and says when it cannot be read', async () => {
     const { change, page } = await show(about({ files: [] }));
     expect(page.textContent).toContain('you give your word');
+    // They have read nothing, and do not say so.
+    expect(page.textContent).toContain('I give my word, and I sign');
+    expect(page.textContent).not.toContain(act);
     await change(undefined);
     expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be read');
   });

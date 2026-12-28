@@ -106,9 +106,9 @@ const online = { 'no-answer': 'sign.site.no-answer', elsewhere: 'sign.site.elsew
               <button dpButton [disabled]="signing()" (click)="join()">{{ 'sign.join' | t }}</button>
             }
             @if (!about.isToJoin || about.files.length > 0) {
-              <p class="hint">{{ hint() | t }}</p>
+              <p class="hint">{{ said().hint | t }}</p>
             }
-            <button dpButton="primary" [disabled]="signing() || (about.isToJoin && about.files.length === 0)" (click)="sign(about)">{{ (isImages() ? 'sign.act.images' : 'sign.act') | t }}</button>
+            <button dpButton="primary" [disabled]="signing() || (about.isToJoin && about.files.length === 0)" (click)="sign(about)">{{ said().act | t }}</button>
           }
           @if (refusal(); as refusal) {
             <p class="failed" role="alert">{{ refusal | t }}</p>
@@ -155,9 +155,12 @@ export class SignPage {
     const { files = [], images = {} } = this.about() ?? {};
     return files.length > 0 && files.every(({ path }) => path in images);
   });
-  protected readonly hint = computed((): PlainKey => {
-    if (this.isImages()) return 'sign.hint.images';
-    return this.about()?.files.length ? 'sign.hint' : 'sign.hint.word';
+  /** What they are told, and what they say: that they have read it, that they have seen them, or that it is so. */
+  protected readonly said = computed((): { hint: PlainKey; act: PlainKey } => {
+    if (this.isImages() || this.about()?.isToJoin)
+      return { hint: 'sign.hint.images', act: 'sign.act.images' };
+    if (this.about()?.files.length) return { hint: 'sign.hint', act: 'sign.act' };
+    return { hint: 'sign.hint.word', act: 'sign.act.word' };
   });
   private readonly bridge = inject(BRIDGE);
   private readonly workbench = inject(Workbench);

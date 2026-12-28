@@ -4034,9 +4034,10 @@ for (const [theme, language] of [
     ).toContainText(said('looked up: 1', 'vérifiés : 1'));
     await picture('looked-up');
     const word = said('I have read it, and I sign', "J'ai lu, et je signe");
+    const promise = said('I give my word, and I sign', 'Je donne ma parole, et je signe');
     await sign(
       said('You read the workarounds still in place', 'Vous avez relu les contournements encore en place'),
-      word,
+      promise,
     );
     // They were writing to the agent: what the app has to say comes after, and not in the middle.
     await window.getByRole('tab', { name: 'Session' }).click();
@@ -4073,14 +4074,16 @@ for (const [theme, language] of [
     await expect(line(said('The project is deployed', 'Le projet est déployé'))).toContainText(
       said('the command ended well', "la commande s'est bien terminée"),
     );
-    await sign(said('The domain answers', 'Le domaine répond'), word);
+    await sign(said('The domain answers', 'Le domaine répond'), promise);
 
     const after = said(
       'You looked at the project once online',
       'Vous avez regardé le projet une fois en ligne',
     );
     await read(after);
-    await expect(page.getByRole('button', { name: word })).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: said('I have seen them, and I sign', 'Je les ai vues, et je signe') }),
+    ).toBeDisabled();
     await picture('join');
     // The app takes it from where it is, when they ask for it, and goes nowhere else.
     const theirs = (address: string) =>

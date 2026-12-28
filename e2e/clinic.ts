@@ -320,6 +320,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   const signing = window.locator('dp-sign-page');
   const word = signing.getByRole('button', { name: 'I have read it, and I sign' });
+  const promise = signing.getByRole('button', { name: 'I give my word, and I sign' });
   await person.picture('specs');
   await word.click();
   await expect(signing.locator('.signing-file')).toHaveCount(1);
@@ -408,7 +409,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   for (const text of ['workarounds', 'server']) {
     await expect(signing).toContainText(text);
     await person.picture(`signing-${text}`);
-    await word.click();
+    await (text === 'server' ? word : promise).click();
   }
   // The agent is told, and asks before it starts.
   const launching = window.locator('dp-waiting-card');
@@ -418,7 +419,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await person.picture('online');
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   await expect(signing).toContainText('The domain answers');
-  await word.click();
+  await promise.click();
   if (!work.join) return;
   await work.join();
   await signing.getByRole('button', { name: 'Join an image…' }).click();

@@ -766,6 +766,7 @@ export const fr: Catalogue = {
   'sign.hint.images':
     "Vous signez ces images telles qu'elles sont à l'écran. Si l'une change, votre signature tombe, et on vous la redemande.",
   'sign.act.images': 'Je les ai vues, et je signe',
+  'sign.act.word': 'Je donne ma parole, et je signe',
   'sign.hint.word': "Il n'y a pas de fichier à lire ici : vous donnez votre parole.",
   'sign.done': 'Signé : {when}',
   'sign.changed':

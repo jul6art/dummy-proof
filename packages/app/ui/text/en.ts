@@ -755,6 +755,7 @@ export const en = {
   'sign.hint.images':
     'You sign these images as they are on screen. When one changes, your signature falls, and you are asked again.',
   'sign.act.images': 'I have seen them, and I sign',
+  'sign.act.word': 'I give my word, and I sign',
   'sign.hint.word': 'There is no file to read here: you give your word.',
   'sign.done': 'Signed: {when}',
   'sign.changed': 'It has changed since you opened it. Here it is as it is now: read it again.',
