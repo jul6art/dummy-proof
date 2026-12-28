@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { EngineError } from './errors.ts';
 
 /**
@@ -58,7 +58,7 @@ interface Settings {
   instead: Map<string, string>;
   /** The filters that only the repository has, by their names. */
   filters: string[];
-  /** It has git work in another folder, like the one of the documents of the person. */
+  /** It has git work in another folder, like the one of the documents of the person, or is the one of another project. */
   isElsewhere: boolean;
 }
 
@@ -78,8 +78,21 @@ function saidOf(instead: Map<string, string>): { args: string[]; env: Record<str
   };
 }
 
+/**
+ * Whether the folder leads to the repository of another project, by a file or a link in the place of its own: what is
+ * committed here would go there. The ones of a linked tree and of a submodule have a name of their own.
+ */
+async function isOfAnother(root: string): Promise<boolean> {
+  const own = join(root, '.git');
+  const said = await readFile(own, 'utf8').catch(() => '');
+  const [, to] = /^gitdir: (.+?)\s*$/s.exec(said) ?? [];
+  const at = await realpath(to === undefined ? own : resolve(root, to)).catch(() => undefined);
+  return at !== undefined && basename(at).toLowerCase() === '.git' && dirname(at) !== (await realpath(root));
+}
+
 async function readSettings(root: string): Promise<Settings | undefined> {
-  const [said, isInside] = await Promise.all([
+  const [isTheirs, said, isInside] = await Promise.all([
+    isOfAnother(root),
     run({}, root, ['config', '--list', '--show-scope', '-z']),
     run({}, root, ['rev-parse', '--is-inside-work-tree']),
   ]);
@@ -110,7 +123,7 @@ async function readSettings(root: string): Promise<Settings | undefined> {
     if (name !== undefined) instead.set(`hook.${name}.enabled`, 'false');
   }
   // Outside of any repository, git does not say where it works.
-  return { instead, filters: [...filters], isElsewhere: isInside?.trim() === 'false' };
+  return { instead, filters: [...filters], isElsewhere: isTheirs || isInside?.trim() === 'false' };
 }
 
 const isFilterOf = (settings: Map<string, string>, name: string): boolean =>
@@ -139,10 +152,11 @@ const fresh = 1_000;
 const settings = new Map<string, { at: number; stamp: string; said: Promise<Settings | undefined> }>();
 
 async function settingsOf(root: string): Promise<Settings | undefined> {
-  const stamp = await stat(join(root, '.git/config'), { bigint: true }).then(
-    ({ ino, size, mtimeNs }) => [ino, size, mtimeNs].join(' '),
-    () => '',
-  );
+  const [link, file] = await Promise.all([
+    lstat(join(root, '.git'), { bigint: true }).catch(() => undefined),
+    stat(join(root, '.git/config'), { bigint: true }).catch(() => undefined),
+  ]);
+  const stamp = [link?.ino, file?.ino, file?.size, file?.mtimeNs].join(' ');
   const now = performance.now();
   for (const [path, { at }] of settings) if (now - at > fresh) settings.delete(path);
   const known = settings.get(root);

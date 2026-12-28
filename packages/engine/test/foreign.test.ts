@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { access, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   gateOf,
@@ -212,6 +212,25 @@ describe.skipIf(process.platform === 'win32')(
       expect(await readdir(documents)).toEqual(['letter.txt']);
       git(project, 'config', 'core.worktree', project.root);
       expect(await repositoryOf(project)).toBe('own');
+    });
+
+    it('is no repository when it leads to the one of another project', async () => {
+      const theirs = await repository({ ready: { type: 'file', path: 'ready.md' } });
+      git(theirs, 'add', '-A');
+      git(theirs, 'commit', '-qm', 'Theirs');
+      const project = await start();
+      await writeFile(join(project.root, '.git'), `gitdir: ${join(theirs.root, '.git')}\n`);
+      expect(await repositoryOf(project)).toBe('none');
+      await rm(join(project.root, '.git'));
+      await symlink(join(theirs.root, '.git'), join(project.root, '.git'));
+      expect(await repositoryOf(project)).toBe('none');
+      // A linked tree, and what git keeps in a place that the person chose.
+      const linked = join(await folder(), 'linked');
+      git(theirs, 'worktree', 'add', '-q', linked);
+      expect(await repositoryOf({ root: linked })).toBe('own');
+      const apart = await folder();
+      execFileSync('git', ['init', '-q', '--separate-git-dir', join(await folder(), 'apart.git'), apart]);
+      expect(await repositoryOf({ root: apart })).toBe('own');
     });
 
     it('is no repository when the folder itself is what git keeps', async () => {
