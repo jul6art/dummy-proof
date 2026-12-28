@@ -449,9 +449,10 @@ function serveProjects(
     const files: Brought[] = [];
     for (const file of filePaths) {
       const content = await bytesOf(file);
-      // Drawn again, unless it is made of shapes: where and when it was made stays in the file of the person.
-      const isShapes = /\.svg$/i.test(file);
-      const said = content && (isShapes ? content : nativeImage.createFromBuffer(content).toPNG());
+      // Drawn again, unless it is made of shapes, whatever its name says: where and when it was made stays in the file of the
+      // person. One that is cut is no image any more.
+      const image = content && nativeImage.createFromBuffer(content);
+      const said = image?.isEmpty() && content?.[0] !== 0x89 ? content : image?.toPNG();
       files.push({ name: basename(file), ...(said ? { content: said } : {}) });
     }
     return workspaces.bringLogos(path, name, files);

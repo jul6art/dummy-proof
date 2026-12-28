@@ -2445,7 +2445,7 @@ for (const [theme, language] of [
     // The ones that they made with other tools, beside it: they are ticked already.
     const theirs = test.info().outputPath('theirs');
     await mkdir(theirs, { recursive: true });
-    const [mine, evil, mark, photo] = ['clinic.svg', 'evil.svg', 'clinic mark.png', 'clinic photo.jpg'].map(
+    const [mine, evil, mark, photo] = ['clinic.svg', 'evil.svg', 'clinic mark.svg', 'clinic photo.jpg'].map(
       (name) => join(theirs, name),
     ) as [string, string, string, string];
     const style = '<style>.a{fill:#7a1fa2}</style><rect class="a" width="40" height="10"/>';
@@ -2456,12 +2456,19 @@ for (const [theme, language] of [
     await app.evaluate(
       async ({ dialog, nativeImage }, files) => {
         const { writeFile } = process.getBuiltinModule('node:fs/promises');
+        const { crc32 } = process.getBuiltinModule('node:zlib');
         const [, , mark = '', photo = ''] = files;
         const image = nativeImage.createFromBitmap(Buffer.alloc(64 * 32 * 4, '2060c0ff', 'hex'), {
           width: 64,
           height: 32,
         });
-        await writeFile(mark, image.toPNG());
+        // With the wrong name, and what a camera writes in it.
+        const drawn = image.toPNG();
+        const words = Buffer.from('tEXtPlace\0At home', 'latin1');
+        const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+        size.writeUInt32BE(words.length - 4);
+        sum.writeUInt32BE(crc32(words));
+        await writeFile(mark, Buffer.concat([drawn.subarray(0, 33), size, words, sum, drawn.subarray(33)]));
         await writeFile(photo, image.toJPEG(90));
         Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: files }) });
       },
@@ -2489,6 +2496,8 @@ for (const [theme, language] of [
     const brand = await readdir(join(root, 'assets/brand'));
     expect(brand.sort()).toEqual([...brandFiles, 'clinic-mark.png', 'clinic-photo.png'].sort());
     expect(await readFile(join(root, 'assets/brand/logo.svg'), 'utf8')).toBe(await readFile(mine, 'utf8'));
+    expect(await readFile(mark, 'latin1')).toContain('At home');
+    expect(await readFile(join(root, 'assets/brand/clinic-mark.png'), 'latin1')).not.toContain('At home');
     await photograph(window, `mockups-signed-${theme}.png`);
     // Nothing went out, and nothing opened.
     const left = await app.evaluate(() => Reflect.get(globalThis, 'left') as string[]);
