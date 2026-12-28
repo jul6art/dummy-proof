@@ -118,8 +118,8 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   sentence leave your computer, and nothing of what is asked;
 - what you sign, waive and answer is signed with a key that your system keeps, and the app runs the proofs of a gate
   by itself before it closes: a program that writes in your place, or writes a green proof, opens nothing. What
-  happens once is not run again: a deployment, or the tests seen red before the code. What was not done from your app
-  is shown to you, to take on or to leave out. The delivery record is signed too: whoever gets it runs
+  happens once is not run again: a deployment, or the tests seen red before the code. What was not done from your app,
+  or was taken out of what you did, is shown to you. The delivery record is signed too: whoever gets it runs
   `node tools/verify.ts <folder> <key>`, and knows whether one letter has changed;
 - once the project is online, one click takes its page, on a computer and on a phone, for you to sign what you saw. The
   app opens the address that the button says, and no other;
