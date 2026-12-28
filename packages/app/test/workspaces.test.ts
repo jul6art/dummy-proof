@@ -80,10 +80,11 @@ import {
   Workspaces,
 } from '../electron/workspaces.ts';
 import { installation } from './installation.ts';
+import { patience } from './patience.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 /** The default is one second: git, and a file that is watched, take more on a computer that does other things. */
-const soon = { timeout: 10_000, interval: 50 };
+const soon = { timeout: 10_000 * patience, interval: 50 };
 
 let work: string;
 let root: string;
@@ -418,11 +419,13 @@ it('says that a project has changed, whoever changed it, and not when it is only
   for (let i = 0; i < 3; i++) await workspaces.checklist(root);
   await new Promise((done) => setTimeout(done, 300));
   expect(changed).not.toHaveBeenCalled();
+  const start = performance.now();
   await proveBrief();
+  const took = performance.now() - start;
   await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root), soon);
-  // Several files for one box, and a few words for them.
+  // Several files for one box, and a few words for them. A slow computer writes them further apart.
   await new Promise((done) => setTimeout(done, 300));
-  expect(changed.mock.calls.length).toBeLessThanOrEqual(3);
+  expect(changed.mock.calls.length).toBeLessThanOrEqual(Math.max(3, took / 150));
 });
 
 it('knows which parts of the plugin have answered since it started the agent', async () => {
@@ -1634,8 +1637,10 @@ it('leads a stage that was signed while its agent waits for the person to approv
   await note(project, 'UserPromptSubmit');
   await note(project, 'Stop', { running: 0 });
   await lead();
-  isHeldBack = false;
+  // What the end of the turn has the app do is over.
+  await new Promise((done) => setTimeout(done, 400 * patience));
   expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
+  isHeldBack = false;
   say.mockClear();
   await workspaces.starting(root);
   await note(project, 'SessionStart', { source: 'startup' });
@@ -1974,7 +1979,7 @@ it('takes a remark and an answer for what they are, and nothing else', () => {
 });
 
 it('knows a folder that has code, takes it on when the person says so, and shows the screens it has', {
-  timeout: 20_000,
+  timeout: 20_000 * patience,
 }, async () => {
   const shop = join(work, 'shop');
   mkdirSync(shop);
@@ -2072,7 +2077,7 @@ const review = async () => {
 };
 
 it('takes the screens of a batch by itself once it is reviewed, and tells the agent what is wrong', {
-  timeout: 20_000,
+  timeout: 20_000 * patience,
 }, async () => {
   await developed();
   const say = vi.fn<Say>(() => true);
@@ -2152,7 +2157,9 @@ it('gives with a screen the mockup of the same name, that the person kept', asyn
   expect(second).not.toHaveProperty('mockups');
 });
 
-it('tries a screen again when the person asks, and not by itself', { timeout: 20_000 }, async () => {
+it('tries a screen again when the person asks, and not by itself', {
+  timeout: 20_000 * patience,
+}, async () => {
   await developed();
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;

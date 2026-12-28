@@ -3,7 +3,9 @@ import type { Log, Logs } from '../../electron/api';
 import { LogsPage } from './logs-page';
 import { BRIDGE, Preferences } from './preferences';
 
-const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+/** The time that it is in all of these: a slow computer would say one second more. */
+const now = Date.now();
+const ago = (seconds: number) => new Date(now - seconds * 1000).toISOString();
 const box = (id: string, en: string, fr: string) => ({
   id,
   label: { en, fr },
@@ -36,7 +38,7 @@ const server: Log = {
 };
 
 async function show(first: Logs | undefined, language: 'en' | 'fr' = 'en') {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ now, toFake: ['setInterval', 'clearInterval', 'Date'] });
   const bridge = {
     logs: vi.fn(async (_path: string, _open?: string): Promise<Logs | undefined> => first),
     readSettings: async () => ({ theme: 'dark', language }),
@@ -55,6 +57,7 @@ async function show(first: Logs | undefined, language: 'en' | 'fr' = 'en') {
   await settle();
   const later = async () => {
     vi.advanceTimersByTime(1_000);
+    vi.setSystemTime(now);
     await settle();
   };
   const press = async (name: string) => {

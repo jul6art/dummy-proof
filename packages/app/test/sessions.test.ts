@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeCode, codex } from '../electron/adapters.ts';
 import type { SessionEvent } from '../electron/api.ts';
 import { asPaste, checkKeys, checkSize, checkText, endOf, Sessions } from '../electron/sessions.ts';
+import { patience } from './patience.ts';
 
 const { argumentsOf } = claudeCode;
 
@@ -161,9 +162,9 @@ describe('the sessions', () => {
   const said = (path = folders[0]) =>
     events.flatMap((event) => (event.path === path && 'data' in event ? [event.data] : [])).join('');
   const until = (text: string, path = folders[0]) =>
-    vi.waitFor(() => expect(said(path)).toContain(text), { timeout: 4_000 });
+    vi.waitFor(() => expect(said(path)).toContain(text), { timeout: 4_000 * patience });
   /** The app stops at once an agent that does not leave. Windows does it by itself, after five seconds. */
-  const stopped = process.platform === 'win32' ? 8_000 : 4_000;
+  const stopped = 4_000 * patience;
   const ends = (path = folders[0]) =>
     events.filter((event) => event.path === path && 'ended' in event).length;
 
@@ -205,7 +206,7 @@ describe('the sessions', () => {
     const program = fileURLToPath(new URL('../../../e2e/fake-agent/agent.ts', import.meta.url));
     writeFileSync(file, `@node "${program}" %*\r\n`);
     sessions.start(path, 'open', size, { ...agent, file });
-    await vi.waitFor(() => expect(said()).toMatch(/ready|planted/), { timeout: 8_000 });
+    await vi.waitFor(() => expect(said()).toMatch(/ready|planted/), { timeout: 4_000 * patience });
     expect(said()).not.toContain('planted');
   });
 
@@ -230,7 +231,7 @@ describe('the sessions', () => {
     // It can come in two pieces.
     sessions.type(path, 'slowly ["\\u001b[?20","04h","back"]\r');
     // Not what was typed, which has the same word and comes back first.
-    await vi.waitFor(() => expect(said()).toMatch(/back$/), { timeout: 5_000 });
+    await vi.waitFor(() => expect(said()).toMatch(/back$/), { timeout: 5_000 * patience });
     expect(events.filter((event) => 'data' in event && event.data.endsWith('\x1b[?20'))).toHaveLength(1);
     expect(sessions.send(path, 'hello')).toBe(true);
     await until('received ["hello"]');
@@ -258,7 +259,7 @@ describe('the sessions', () => {
     }
     sessions.type(one, 'deaf\r');
     // What was typed, and what it answers.
-    await vi.waitFor(() => expect(said(one)).toMatch(/deaf\r+\ndeaf/), { timeout: 4_000 });
+    await vi.waitFor(() => expect(said(one)).toMatch(/deaf\r+\ndeaf/), { timeout: 4_000 * patience });
     const pids = [one, two].map((path) => Number(said(path).match(/"pid":(\d+)/)?.[1]));
     const alive = () => pids.map((pid) => isAlive(pid));
     expect(alive()).toEqual([true, true]);
@@ -313,13 +314,13 @@ describe('the sessions', () => {
     sessions.start(one, 'resume', size, agent);
     expect(sessions.printed(one)).toMatchObject({ isOver: false });
     expect(sessions.printed(one)?.data.startsWith(before)).toBe(true);
-    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(2), { timeout: 4_000 });
+    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(2), { timeout: 4_000 * patience });
     expect(sessions.printed(one)?.data).toBe(said());
     sessions.type(one, 'bye\r');
     await vi.waitFor(() => expect(ends()).toBe(2));
     const whole = said();
     sessions.start(one, 'new', size, agent);
-    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(3), { timeout: 4_000 });
+    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(3), { timeout: 4_000 * patience });
     expect(whole + sessions.printed(one)?.data).toBe(said());
   });
 
@@ -329,18 +330,20 @@ describe('the sessions', () => {
       [...said().matchAll(/(--session-id|--resume)","([\w-]{36})"/g)].map((m) => [m[1], m[2]]);
     sessions.start(path, 'open', size, agent);
     for (const [round, how] of (['resume', 'new'] as const).entries()) {
-      await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(round + 1), { timeout: 4_000 });
+      await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(round + 1), {
+        timeout: 4_000 * patience,
+      });
       sessions.type(path, 'where\r');
-      await vi.waitFor(() => expect(ids()).toHaveLength(round + 1), { timeout: 4_000 });
+      await vi.waitFor(() => expect(ids()).toHaveLength(round + 1), { timeout: 4_000 * patience });
       sessions.type(path, 'bye\r');
-      await vi.waitFor(() => expect(ends()).toBe(round + 1), { timeout: 4_000 });
+      await vi.waitFor(() => expect(ends()).toBe(round + 1), { timeout: 4_000 * patience });
       expect(said()).toContain('goodbye');
       expect(sessions.open).toEqual([]);
       sessions.start(path, how, size, agent);
     }
-    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(3), { timeout: 4_000 });
+    await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(3), { timeout: 4_000 * patience });
     sessions.type(path, 'where\r');
-    await vi.waitFor(() => expect(ids()).toHaveLength(3), { timeout: 4_000 });
+    await vi.waitFor(() => expect(ids()).toHaveLength(3), { timeout: 4_000 * patience });
     const [first, second, third] = ids();
     expect(second).toEqual(['--resume', first?.[1]]);
     expect(third?.[0]).toBe('--session-id');
@@ -352,11 +355,11 @@ describe('the sessions', () => {
     const commands = () =>
       [...said().matchAll(/"args":(\[[^\]]*\])/g)].map((m) => JSON.parse(m[1] ?? '') as string[]);
     const isReady = (times: number) =>
-      vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(times), { timeout: 4_000 });
+      vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(times), { timeout: 4_000 * patience });
     const where = async (times: number) => {
       await isReady(times);
       sessions.type(path, 'where\r');
-      await vi.waitFor(() => expect(commands()).toHaveLength(times), { timeout: 4_000 });
+      await vi.waitFor(() => expect(commands()).toHaveLength(times), { timeout: 4_000 * patience });
       return commands().at(-1) ?? [];
     };
     expect(sessions.chosenFor(path)).toBeUndefined();
@@ -407,9 +410,11 @@ describe('the sessions', () => {
     const commands = () =>
       [...said().matchAll(/"args":(\[[^\]]*\])/g)].map((m) => JSON.parse(m[1] ?? '') as string[]);
     const where = async (times: number) => {
-      await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(times), { timeout: 4_000 });
+      await vi.waitFor(() => expect(said().match(/ready/g)).toHaveLength(times), {
+        timeout: 4_000 * patience,
+      });
       sessions.type(path, 'where\r');
-      await vi.waitFor(() => expect(commands()).toHaveLength(times), { timeout: 4_000 });
+      await vi.waitFor(() => expect(commands()).toHaveLength(times), { timeout: 4_000 * patience });
       return commands().at(-1);
     };
     sessions.start(path, 'open', size, its);
@@ -429,7 +434,7 @@ describe('the sessions', () => {
     sessions.start(path, 'open', size, agent);
     await until('ready');
     sessions.type(path, 'deaf\r');
-    await vi.waitFor(() => expect(said()).toMatch(/deaf\r+\ndeaf/), { timeout: 4_000 });
+    await vi.waitFor(() => expect(said()).toMatch(/deaf\r+\ndeaf/), { timeout: 4_000 * patience });
     const failed = sessions.replace(path, 'resume', agent, () => Promise.reject(new Error('No')), 200);
     await expect(failed).rejects.toThrow('No');
     await vi.waitFor(() => expect(ends()).toBe(1), { timeout: stopped });
@@ -442,7 +447,7 @@ describe('the sessions', () => {
     await until('ready');
     // No time to leave: the next one does not start over it.
     await sessions.replace(path, 'resume', agent, async () => ({}), 0);
-    await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 5_000 });
+    await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 5_000 * patience });
     expect(sessions.open).toEqual([]);
   });
 
@@ -498,7 +503,7 @@ describe('the sessions', () => {
       expect(() => sessions.start(path, 'open', size, gone)).toThrow();
     } else {
       sessions.start(path, 'open', size, gone);
-      await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 4_000 });
+      await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 4_000 * patience });
     }
     expect(sessions.open).toEqual([]);
   });

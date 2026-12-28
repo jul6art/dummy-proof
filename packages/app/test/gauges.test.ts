@@ -12,8 +12,9 @@ import { join } from 'node:path';
 import { type Costs, type Gauge, gaugeFile, keepGauge, usualCosts } from '@dummy-proof/engine';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Gauges, type Spot } from '../electron/gauges.ts';
+import { patience } from './patience.ts';
 
-const soon = { timeout: 5_000, interval: 20 };
+const soon = { timeout: 5_000 * patience, interval: 20 };
 
 /** A project, and the gauges of the app that looks at it. */
 function place() {

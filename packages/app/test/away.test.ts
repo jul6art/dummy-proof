@@ -16,9 +16,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChannelChosen } from '../electron/api.ts';
 import { awayText, checkChannel, Phones } from '../electron/away.ts';
 import { type Say, Workspaces } from '../electron/workspaces.ts';
+import { patience } from './patience.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
-const soon = { timeout: 10_000, interval: 50 };
+const soon = { timeout: 10_000 * patience, interval: 50 };
 const label = { en: 'The brief', fr: 'Le brief' };
 const question = (text: string) => ({
   text,

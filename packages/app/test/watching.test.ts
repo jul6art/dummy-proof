@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createProject } from '@dummy-proof/engine';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Workspaces } from '../electron/workspaces.ts';
+import { patience } from './patience.ts';
 
 vi.mock('node:fs', async (original) => ({
   ...(await original<typeof import('node:fs')>()),
@@ -26,10 +27,12 @@ it('reads a project once more after it starts to follow it, unless it was left',
   for (const path of [left, kept]) {
     mkdirSync(path);
     await createProject(path, { documents: 'repository', checklist });
-    await workspaces.checklist(path);
   }
+  for (const path of [left, kept]) await workspaces.checklist(path);
   workspaces.leave(left);
-  await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 10_000, interval: 50 });
+  // A slow computer can have read it before it was left.
+  changed.mockClear();
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 10_000 * patience, interval: 50 });
   expect(changed.mock.calls).toEqual([[kept]]);
   workspaces.leave(kept);
 });

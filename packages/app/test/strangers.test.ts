@@ -30,9 +30,10 @@ import {
 import { answerStrangers, sign, waive, waiveStray } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Workspaces } from '../electron/workspaces.ts';
+import { patience } from './patience.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
-const soon = { timeout: 10_000, interval: 50 };
+const soon = { timeout: 10_000 * patience, interval: 50 };
 const stage = { stage: 0 };
 const box = (id: string, expects: Expected): BoxTemplate => ({ id, label: { en: id, fr: id }, expects });
 

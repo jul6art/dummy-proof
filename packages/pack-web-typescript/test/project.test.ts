@@ -15,6 +15,7 @@ import {
   kitOf,
   noteStrays,
   offeredOf,
+  outputOf,
   type Project,
   packsOf,
   prove,
@@ -43,7 +44,9 @@ import { expect, it, onTestFinished } from 'vitest';
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const sources = { core: at('../../pack-core'), packs: '/nowhere' };
 /** The tools of the project are its own: what the runner of this test says of itself is not for them. */
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VITEST')));
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^(VITEST|npm_config_)/i.test(name)),
+);
 
 async function folder(): Promise<string> {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'pack-')));
@@ -309,7 +312,10 @@ it('refuses to go online with a serious flaw in what the project uses, once the 
   const said = async (...flaws: { name: string; severity: string }[]) => {
     const { url, asked } = await registryWith(flaws);
     const { reason } = await audit(url);
-    return [reason ?? 'passed', asked.length > 0];
+    // What npm stopped for is a flaw that it names. Anything else is said by its own words.
+    const words = reason === 'exit-code' ? await outputOf(project, { stage: 0 }, 'dependencies') : undefined;
+    const why = words === undefined || words.includes('A flaw') ? reason : words;
+    return [why ?? 'passed', asked.length > 0];
   };
   // Nothing is asked of another machine before the person agrees to it.
   expect(await said()).toEqual(['not-agreed', false]);

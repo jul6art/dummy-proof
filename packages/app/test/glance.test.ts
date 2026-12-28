@@ -13,10 +13,11 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { createProject, noteStrays, prove, useKeys } from '@dummy-proof/engine';
+import { createProject, hasChanged, noteStrays, prove, useKeys } from '@dummy-proof/engine';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Workspaces } from '../electron/workspaces.ts';
 import { installation } from './installation.ts';
+import { patience } from './patience.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 
@@ -56,7 +57,7 @@ it.skipIf(process.platform === 'win32')(
     );
     await workspaces.checklist(root);
     // It looks once more by itself after it has started.
-    await vi.waitFor(() => expect(told).toHaveLength(1), { timeout: 5_000, interval: 20 });
+    await vi.waitFor(() => expect(told).toHaveLength(1), { timeout: 5_000 * patience, interval: 20 });
     await pause(1_000);
     await Promise.all(views);
 
@@ -67,7 +68,10 @@ it.skipIf(process.platform === 'win32')(
       writeFileSync(join(root, '.dummy-proof/turn.json'), '{}');
       await pause(100);
     }
-    await vi.waitFor(() => expect(told.length).toBeGreaterThan(1), { timeout: 5_000, interval: 20 });
+    await vi.waitFor(() => expect(told.length).toBeGreaterThan(1), {
+      timeout: 5_000 * patience,
+      interval: 20,
+    });
     await pause(1_000);
     await Promise.all(views);
     expect(count()).toBeGreaterThan(0);
@@ -130,10 +134,11 @@ it('signs by a reading of its own, whatever has just read the project', async ()
   const shown = await workspaces.checklist(root);
   expect(shown?.open).toBe(true);
   // It reads the gate by itself first.
-  await pause(2_000);
+  await pause(2_000 * patience);
 
   // Closed for an instant, by a file that is gone since. The brief is gone as well, and nothing has said so.
   writeFileSync(stray, '');
+  hasChanged(root);
   expect(await workspaces.checklist(root)).toMatchObject({ open: false, strays: ['early.js'] });
   rmSync(stray);
   rmSync(brief);

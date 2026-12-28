@@ -7,6 +7,9 @@ import { gateOf, openProject, type Project, prove, readState } from '@dummy-proo
 import { expect, it, onTestFinished } from 'vitest';
 import { box, file, killed, put, start, text } from './helpers/project.ts';
 
+/** Starting a program takes much longer on Windows. */
+const patience = process.platform === 'win32' ? 4 : 1;
+
 const here = (name: string) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url));
 const stage = { stage: 0 };
 
@@ -36,9 +39,13 @@ async function race(rounds: number): Promise<void> {
 }
 
 // A thousand times in all, side by side to take less time.
-it('two programs that tick two boxes at the same moment lose neither', async () => {
-  await Promise.all([200, 200, 200, 200, 200].map(race));
-}, 60_000);
+it(
+  'two programs that tick two boxes at the same moment lose neither',
+  async () => {
+    await Promise.all([200, 200, 200, 200, 200].map(race));
+  },
+  60_000 * patience,
+);
 
 it('two calls of one program wait for each other too', async () => {
   const ids = Array.from({ length: 12 }, (_, i) => `box-${i}`);
@@ -113,23 +120,27 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 
-it('a program killed at any moment leaves files that can be read', async () => {
-  const project = await start();
-  for (let round = 0; round < 25; round++) {
-    const child = fork(here('rival.ts'), [project.root, project.agreements ?? ''], { stdio: 'inherit' });
-    await once(child, 'message');
-    child.send('one');
-    child.send('two');
-    await new Promise((later) => setTimeout(later, round % 9));
-    child.kill('SIGKILL');
-    await once(child, 'exit');
-    await readState(project);
-    await gateOf(project, stage);
-  }
-  await prove(project, stage, 'one');
-  await prove(project, stage, 'two');
-  expect((await gateOf(project, stage)).open).toBe(true);
-}, 30_000);
+it(
+  'a program killed at any moment leaves files that can be read',
+  async () => {
+    const project = await start();
+    for (let round = 0; round < 25; round++) {
+      const child = fork(here('rival.ts'), [project.root, project.agreements ?? ''], { stdio: 'inherit' });
+      await once(child, 'message');
+      child.send('one');
+      child.send('two');
+      await new Promise((later) => setTimeout(later, round % 9));
+      child.kill('SIGKILL');
+      await once(child, 'exit');
+      await readState(project);
+      await gateOf(project, stage);
+    }
+    await prove(project, stage, 'one');
+    await prove(project, stage, 'two');
+    expect((await gateOf(project, stage)).open).toBe(true);
+  },
+  30_000 * patience,
+);
 
 it('a lock nobody will ever give back is taken after a while, a live one is waited for', async () => {
   const project = await start();
