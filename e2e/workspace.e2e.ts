@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   type BoxTemplate,
   createProject,
@@ -346,7 +346,10 @@ for (const theme of ['dark', 'light'] as const) {
     // The conversation that it names when it ends, and that holds more than the last words.
     const line = (content: object[]) =>
       `${JSON.stringify({ type: 'assistant', version: '2.1.355', message: { content } })}\n`;
-    const file = join(data(), 'agent-a-1.jsonl');
+    // Beside the one of the session, in the folder of its agents.
+    const talk = join(data(), 'talk');
+    const file = join(talk, 'subagents/agent-a-1.jsonl');
+    await mkdir(dirname(file), { recursive: true });
     const first = said(
       'The record asks for a day and an hour.',
       'L’enregistrement demande un jour et une heure.',
@@ -356,7 +359,8 @@ for (const theme of ['dark', 'light'] as const) {
       file,
       [{ type: 'text', text: first }, use, { type: 'text', text: words }].map((one) => line([one])).join(''),
     );
-    const ended = { last_assistant_message: words, background_tasks: [server], agent_transcript_path: file };
+    const named = { transcript_path: `${talk}.jsonl`, agent_transcript_path: file };
+    const ended = { last_assistant_message: words, background_tasks: [server], ...named };
     await say({ event: 'SubagentStop', with: { ...quality, ...ended } });
     await logs.click();
     await row(agent).click();

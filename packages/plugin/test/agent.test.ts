@@ -519,7 +519,9 @@ describe('the hooks', () => {
       return one && [one.state, one.isWhole, await logText(project, one)];
     };
     expect(await text()).toEqual(['running', undefined, '· Read brief.md\n']);
-    const over = { ...helper, last_assistant_message: 'Three files', transcript_path: other };
+    // Its own conversation is beside that folder.
+    const session = `${dirname(kept)}.jsonl`;
+    const over = { ...helper, last_assistant_message: 'Three files', transcript_path: session };
     await play(project.root, [
       { event: 'SubagentStop', with: { ...own, agent_transcript_path: other } },
       { event: 'SubagentStop', with: over },

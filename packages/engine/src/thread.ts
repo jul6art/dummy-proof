@@ -3,7 +3,7 @@
 // promises the form of that file: what is not known here is not read, and it is said.
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute, normalize, sep } from 'node:path';
 import { longestLines } from './files.ts';
 import { looksSecret } from './secrets.ts';
 
@@ -26,8 +26,14 @@ const longestStep = 200;
 export const unlocked = (text: string): string =>
   text
     .trim()
+    // A private key has many lines, and only the first one says what it is.
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(-----END [A-Z ]*KEY-----|$)/g, '…')
     .split(/\r?\n/)
-    .map((line) => (looksSecret(line) ? '…' : line))
+    // Its name can be on a line, and what it is on the next one.
+    .map((line, i, all) => {
+      const before = all[i - 1] ?? '';
+      return looksSecret(line) || (!looksSecret(before) && looksSecret(`${before} ${line}`)) ? '…' : line;
+    })
     .join('\n');
 
 /** One tool that it asks for, in a line: its name, and what it is about. */
@@ -94,9 +100,25 @@ export function threadIn(root: string, text: string): string | undefined {
   }, '');
 }
 
-/** The file that the agent named, to read and nothing else. */
-export async function readNamed(path: unknown): Promise<string | undefined> {
-  if (typeof path !== 'string' || !isAbsolute(path) || !path.endsWith('.jsonl')) return undefined;
+/** The file that the agent named, and the one of its own conversation, that says where the other one can be. */
+export interface Named {
+  file: unknown;
+  beside: unknown;
+}
+
+/** Whether it is the conversation of this agent: in the folder that the agent keeps for them, under its own name. */
+const isIts = (path: string, id: string, beside: unknown): boolean =>
+  typeof beside === 'string' &&
+  isAbsolute(path) &&
+  normalize(path) === path &&
+  path.startsWith(`${dirname(beside)}${sep}`) &&
+  basename(dirname(path)) === 'subagents' &&
+  basename(path).includes(id) &&
+  path.endsWith('.jsonl');
+
+/** Reads that file, and nothing else. */
+export async function readNamed(id: string, { file: path, beside }: Named): Promise<string | undefined> {
+  if (typeof path !== 'string' || !isIts(path, id, beside)) return undefined;
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => undefined);
   try {
     const found = await file?.stat();

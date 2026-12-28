@@ -5,7 +5,7 @@ import { alone, appendText, endOf, inside, read, readLines, write } from './file
 import { type BoxSeen, lastRunOf, proofIn } from './gate.ts';
 import type { Project } from './project.ts';
 import { runningOf } from './prove.ts';
-import { readNamed, stepOf, threadIn, unlocked } from './thread.ts';
+import { type Named, readNamed, stepOf, threadIn, unlocked } from './thread.ts';
 import { lastSession } from './turn.ts';
 
 /** What the engine runs, and what the agent has beside it: each with a log of its own. */
@@ -32,7 +32,7 @@ const beside = `${raw}/beside.json`;
 /** What is on screen of one. */
 const longest = 256 * 1024;
 const longestWords = 64 * 1024;
-/** Of the steps of one at work: the end is what is read, so that one that works for long is still followed. */
+/** Of the steps of one at work, ten thousand or so. The end is what is read, for one that works for long. */
 const longestSteps = 16 * longestWords;
 /** The ones before are of no use: their boxes say what they were. */
 const most = 30;
@@ -122,17 +122,18 @@ export async function noteWords(
   { root }: Project,
   id: unknown,
   words: unknown,
-  file?: unknown,
+  named?: Named,
 ): Promise<boolean> {
   if (!isId(id)) return false;
   const last = typeof words === 'string' ? unlocked(words) : '';
-  const whole = threadIn(root, (await readNamed(file)) ?? '');
+  const whole = threadIn(root, (named && (await readNamed(id, named))) ?? '');
   const steps = whole ?? ((await endOf(root, wordsOf(id), longestWords)) ?? '').trim();
   // The file is written a little after what happens: the last words can be missing there.
   const all = steps.endsWith(last) ? steps : [steps, last].filter(Boolean).join('\n\n');
   if (!all) return false;
   // The end is what they look for.
-  await write(root, wordsOf(id), all.slice(-longestWords));
+  const isCut = all.length > longestWords;
+  await write(root, wordsOf(id), isCut ? `…\n\n${all.slice(3 - longestWords)}` : all);
   const start = Date.parse((await lastSession({ root })).start);
   const folder = await inside(root, dirname(wordsOf(id)));
   for (const name of await readdir(folder)) {
@@ -202,7 +203,7 @@ async function proofsOf(project: Project): Promise<Log[]> {
 
 function agentsOf(events: Record<string, unknown>[], said: Beside | undefined, hasAgent: boolean): Log[] {
   const all = new Map<string, Log>();
-  for (const { event, agent, id, at, isWhole } of events) {
+  for (const { event, agent, id, at } of events) {
     if (!isId(id)) continue;
     const before = all.get(id);
     if (event === 'session/SubagentStart') {
@@ -210,11 +211,8 @@ function agentsOf(events: Record<string, unknown>[], said: Beside | undefined, h
       const name = String(agent ?? '');
       all.set(id, { id: `agent:${id}`, kind: 'agent', state: 'running', at: String(at), name });
     } else if (event === 'session/SubagentStop' && before)
-      all.set(id, {
-        ...before,
-        ...{ state: 'over', ended: String(at) },
-        ...(isWhole === true ? { isWhole } : {}),
-      });
+      all.set(id, { ...before, state: 'over', ended: String(at) });
+    else if (event === 'session/whole' && before) all.set(id, { ...before, isWhole: true });
   }
   return [...all.values()].toReversed().map((one) => {
     const isGone = !hasAgent || (said !== undefined && !said.hasAgents && said.at > one.at);

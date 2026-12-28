@@ -21,7 +21,8 @@ What matters most:
 - **The sign-in of the agent** — Dummy-Proof reading, storing, logging or transmitting a token, a key
   or a session of the agent, or standing between the person and the agent's own login. The only file of the
   agent that is read is the conversation of a sub-agent, that Claude Code names to the plugin when that one
-  ends. Reading any other is in scope.
+  ends. Reading any other is in scope. What looks like a key in it is left out of what the app keeps, as far as
+  its form tells: a key of a form that the app does not know stays there, in a file that git ignores.
 - **Data leaving the machine** — any network call made by the app itself that carries code, prompts,
   file names or usage: telemetry, analytics, a crash report.
 - **A gate opened without the person** — a box ticked without its proof, a write accepted outside the

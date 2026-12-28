@@ -429,14 +429,12 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       // One without a type is an agent of the agent itself: the message that it proposes to the person is not kept.
       const isOver = event === 'SubagentStop' && input.agent_type !== '';
       // The only file of the agent that is read, and only because it names it here: the conversation of the one that ends.
-      const file = isCodex ? undefined : input.agent_transcript_path;
-      const isWhole =
-        isOver &&
-        (await noteWords(project, input.agent_id, input.last_assistant_message, file).catch(() => false));
-      await note(project, event, {
-        ...{ agent: input.agent_type, id: input.agent_id },
-        ...(isWhole ? { isWhole } : {}),
-      });
+      const named = { file: input.agent_transcript_path, beside: input.transcript_path };
+      const [id, words] = [input.agent_id, input.last_assistant_message];
+      // First of all: whatever becomes of what it said, it is not at work any more.
+      await note(project, event, { agent: input.agent_type, id });
+      if (isOver && (await noteWords(project, id, words, isCodex ? undefined : named).catch(() => false)))
+        await note(project, 'whole', { id });
       if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       return undefined;
     }

@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
   type Log,
   logsOf,
@@ -214,11 +214,19 @@ const conversation = (version = '2.1.355') =>
 
 describe('what an agent of the agent does', () => {
   const at = async (project: Project) => (await seen(project))[0];
-  async function begun(): Promise<{ project: Project; file: string }> {
+  /** The agent keeps them in a folder that has the name of its own conversation, beside it. */
+  async function begun(): Promise<{
+    project: Project;
+    file: string;
+    named: { file: string; beside: string };
+  }> {
     const project = await start();
     await note(project, 'start');
     await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-1' });
-    return { project, file: join((await start()).root, 'agent-a-1.jsonl') };
+    const session = join((await start()).root, 'session');
+    const file = join(session, 'subagents/agent-a-1.jsonl');
+    await mkdir(dirname(file), { recursive: true });
+    return { project, file, named: { file, beside: `${session}.jsonl` } };
   }
 
   it('is followed as it goes, a line for each tool, with no key in it', async () => {
@@ -255,11 +263,13 @@ describe('what an agent of the agent does', () => {
   });
 
   it('is all there once it ends, from the file that the agent names', async () => {
-    const { project, file } = await begun();
+    const { project, file, named } = await begun();
     await noteStep(project, 'a-1', 'Read', { file_path: 'src/page.ts' });
     await writeFile(file, `${conversation()}{"type":"assis`);
-    expect(await noteWords(project, 'a-1', 'One finding.', file)).toBe(true);
-    await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1', isWhole: true });
+    expect(await noteWords(project, 'a-1', 'One finding.', named)).toBe(true);
+    await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
+    expect(await at(project)).not.toHaveProperty('isWhole');
+    await note(project, 'whole', { id: 'a-1' });
     expect(await at(project)).toMatchObject({ state: 'over', isWhole: true });
     const whole = [
       '> Review the batch.\n> Say what is wrong.',
@@ -269,27 +279,43 @@ describe('what an agent of the agent does', () => {
     ].join('\n\n');
     expect(await textOf(project, await at(project))).toBe(whole);
     // It is written a little after what happens.
-    expect(await noteWords(project, 'a-1', 'And one more.', file)).toBe(true);
+    expect(await noteWords(project, 'a-1', 'And one more.', named)).toBe(true);
     expect(await textOf(project, await at(project))).toBe(`${whole}\n\nAnd one more.`);
     // A key that it says is not written once more, wherever it says it.
-    const told = `It is there:\n${key}\nTake it out.`;
-    await writeFile(file, conversation().replace('"One finding."', JSON.stringify(told)));
-    for (const named of [file, undefined]) {
-      expect(await noteWords(project, 'a-1', told, named)).toBe(named !== undefined);
-      const text = (await textOf(project, await at(project))) ?? '';
-      expect(text).toMatch(/It is there:\n…\nTake it out\.$/);
-      expect(text.split('It is there')).toHaveLength(2);
+    const long40 = '8f14e45fceea167a5a36dedd4bea2543'.repeat(2);
+    const pem = ['BEGIN', long40, long40, 'END'].map((one) =>
+      one === long40 ? one : `-----${one} PRIVATE ${'KEY'}-----`,
+    );
+    for (const [kept, left] of [
+      [key, '…'],
+      // Only its first line says what it is, and none of the other ones looks like a key.
+      [pem.join('\n'), '…'],
+      [`"client_secret":\n"${long40}"`, '"client_secret":\n…'],
+    ]) {
+      const told = `It is there:\n${kept}\nTake it out.`;
+      await writeFile(file, conversation().replace('"One finding."', JSON.stringify(told)));
+      for (const by of [named, undefined]) {
+        expect(await noteWords(project, 'a-1', told, by)).toBe(by !== undefined);
+        const text = (await textOf(project, await at(project))) ?? '';
+        expect(text.endsWith(`It is there:\n${left}\nTake it out.`), kept).toBe(true);
+        expect(text.split('It is there')).toHaveLength(2);
+      }
     }
+    // Cut in the middle, the whole of it is hidden too.
+    expect(await noteWords(project, 'a-1', pem.slice(0, 2).join('\n'))).toBe(false);
+    expect(await textOf(project, await at(project))).not.toContain(long40);
     // The end is what they look for.
     await writeFile(file, conversation().replace('I read the page first.', 'x'.repeat(80_000)));
-    await noteWords(project, 'a-1', 'One finding.', file);
+    await noteWords(project, 'a-1', 'One finding.', named);
     const long = (await textOf(project, await at(project))) ?? '';
     expect(long.length).toBeLessThanOrEqual(64 * 1024);
     expect(long).toMatch(/One finding\.$/);
+    // And it says that it is not all of it.
+    expect(long).toMatch(/^…\n\nx/);
   });
 
   it('is its steps and its last words when the form of that file is not known', async () => {
-    const { project, file } = await begun();
+    const { project, file, named } = await begun();
     await noteStep(project, 'a-1', 'Read', { file_path: 'src/page.ts' });
     const outside = file.replace('.jsonl', '.txt');
     await writeFile(outside, conversation());
@@ -302,20 +328,28 @@ describe('what an agent of the agent does', () => {
     ];
     for (const [name, text] of forms) {
       await writeFile(file, text);
-      expect(await noteWords(project, 'a-1', 'One finding.', file), name).toBe(false);
+      expect(await noteWords(project, 'a-1', 'One finding.', named), name).toBe(false);
       expect(await textOf(project, await at(project)), name).toBe('· Read src/page.ts\n\nOne finding.');
     }
-    // Only the form of such a file, by its whole path: never a folder, nor what is not one of the lines.
+    // Only its own file, by its whole path, in the folder of these conversations: never a folder, nor the one of another agent.
     await writeFile(file, conversation());
+    expect(await noteWords(project, 'a-1', 'One finding.', named)).toBe(true);
+    const elsewhere = join(dirname(dirname(file)), 'agent-a-1.jsonl');
+    const ofAnother = file.replace('a-1', 'b-2');
+    for (const one of [elsewhere, ofAnother]) await writeFile(one, conversation());
     for (const other of [
       outside,
+      elsewhere,
+      ofAnother,
       relative(process.cwd(), file),
-      `${file}/..`,
+      `${dirname(file)}/../subagents/agent-a-1.jsonl`,
       join(file, 'x.jsonl'),
       3,
       undefined,
     ])
-      expect(await noteWords(project, 'a-1', 'One finding.', other)).toBe(false);
+      expect(await noteWords(project, 'a-1', 'One finding.', { ...named, file: other })).toBe(false);
+    for (const beside of [undefined, join(project.root, 'session.jsonl')])
+      expect(await noteWords(project, 'a-1', 'One finding.', { file, beside })).toBe(false);
     await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
     expect(await at(project)).not.toHaveProperty('isWhole');
   });
