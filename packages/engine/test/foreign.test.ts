@@ -1,20 +1,23 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { access, chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { access, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   gateOf,
   noteCommits,
   openProject,
   type Project,
   refusalAtCommit,
+  repositoryOf,
   secretPlaces,
   whereOf,
 } from '@dummy-proof/engine';
 import { returnsOf, returnTo } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { developed, read, write } from './helpers/developed.ts';
 import { folder, put, start } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
+import { spies } from './helpers/spies.ts';
 
 const base64 = (words: string) => Buffer.from(words).toString('base64');
 
@@ -61,19 +64,6 @@ describe('a project that somebody cloned', () => {
 describe.skipIf(process.platform === 'win32')(
   'a project that comes with the settings of its repository',
   () => {
-    /** Programs that each leave their name when they run. */
-    async function spies() {
-      const ran = join(await folder(), 'ran');
-      await mkdir(ran);
-      const spy = async (name: string, then = 'cat') => {
-        const path = join(dirname(ran), `${name}.sh`);
-        await writeFile(path, `#!/bin/sh\ntouch "${join(ran, name)}"\n${then}\n`);
-        await chmod(path, 0o755);
-        return path;
-      };
-      return { spy, seen: () => readdir(ran) };
-    }
-
     /** Has git name programs in all the ways that a setting has. */
     async function trapped(project: Project): Promise<() => Promise<string[]>> {
       const { spy, seen } = await spies();
@@ -110,6 +100,10 @@ describe.skipIf(process.platform === 'win32')(
     }
 
     const attributes = (project: Project, words: string) => write(project, '.git/info/attributes', words);
+
+    /** Written again as it is: git only knows that nothing has changed once it has read it, through its filter. */
+    const again = async (project: Project, path: string) =>
+      write(project, path, (await read(project, path)) ?? '');
 
     it('is read without running one of them', async () => {
       const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
@@ -193,6 +187,130 @@ describe.skipIf(process.platform === 'win32')(
       await attributes(project, 'secret.txt filter=spy\n');
       await returnTo(project, 'base', before);
       expect(await seen()).toEqual([]);
+    });
+
+    it('is no repository when git would work in another folder', async () => {
+      const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+      git(project, 'add', '-A');
+      git(project, 'commit', '-qm', 'Start');
+      const documents = await folder();
+      await writeFile(join(documents, 'letter.txt'), 'Dear\n');
+      git(project, 'config', 'core.worktree', documents);
+      expect(await repositoryOf(project)).toBe('none');
+      expect(await whereOf(project)).not.toHaveProperty('repository');
+      expect(await readdir(documents)).toEqual(['letter.txt']);
+      git(project, 'config', 'core.worktree', project.root);
+      expect(await repositoryOf(project)).toBe('own');
+    });
+
+    it('is no repository when the folder itself is what git keeps', async () => {
+      const project = await start();
+      git(project, 'init', '-q', '--bare');
+      git(project, 'config', 'core.bare', 'false');
+      git(project, 'config', 'core.worktree', project.root);
+      expect(git(project, 'rev-parse', '--is-inside-work-tree').trim()).toBe('true');
+      expect(await repositoryOf(project)).toBe('none');
+    });
+
+    it('is read whatever the name of a program', async () => {
+      const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+      git(project, 'add', '-A');
+      git(project, 'commit', '-qm', 'Start');
+      const { spy, seen } = await spies();
+      git(project, 'config', 'filter.a=b.clean', await spy('named'));
+      await attributes(project, '* filter=a=b\n');
+      await again(project, 'code/a.ts');
+      expect(await whereOf(project)).toMatchObject({ repository: { changed: 0 } });
+      expect(await seen()).toEqual([]);
+      git(project, 'hash-object', 'code/a.ts');
+      expect(await seen()).toEqual(['named']);
+    });
+
+    it('does nothing beside what it is asked', async () => {
+      const project = await developed('base', 'slots');
+      const seen = await trapped(project);
+      git(project, 'config', '--file', '.git/more', 'commit.gpgSign', 'false');
+      for (const [name, value] of [
+        ['gc.autoDetach', 'false'],
+        ['maintenance.strategy', 'gc'],
+        ['maintenance.auto', 'true'],
+      ] as const)
+        git(project, 'config', name, value);
+      // Git counts what is in this folder to know when it is time to put things in order.
+      let made = 0;
+      for (let i = 0; made < 3; i += 1) {
+        const blob = createHash('sha1')
+          .update(`blob ${String(i).length}\0${i}`)
+          .digest('hex');
+        if (!blob.startsWith('17')) continue;
+        execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: project.root, input: String(i) });
+        made += 1;
+      }
+      const packs = () => readdir(join(project.root, '.git/objects/pack'));
+      await returnTo(project, 'base', (await returnsOf(project)).base ?? []);
+      expect(await packs()).toEqual([]);
+      expect(await seen()).toEqual([]);
+      git(project, 'maintenance', 'run', '--auto', '--quiet');
+      expect(await packs()).not.toEqual([]);
+    });
+
+    describe('beside the settings of the person', () => {
+      afterEach(() => vi.unstubAllEnvs());
+
+      /** A home with settings of git, where there is what the tests need. */
+      async function home(...settings: [string, string][]): Promise<void> {
+        const path = await folder();
+        vi.stubEnv('HOME', path);
+        vi.stubEnv('XDG_CONFIG_HOME', path);
+        for (const [name, value] of [
+          ['user.name', 'A'],
+          ['user.email', 'a@example.com'],
+          ...settings,
+        ] as const)
+          execFileSync('git', ['config', '--file', join(path, '.gitconfig'), name, value]);
+      }
+
+      it('writes with a filter that is theirs, whatever the repository says of it', async () => {
+        const project = await developed('base', 'slots');
+        const { spy, seen } = await spies();
+        const theirs = await spy('theirs');
+        await home(
+          ['filter.kept.clean', theirs],
+          ['filter.kept.smudge', theirs],
+          ['filter.kept.required', 'true'],
+        );
+        // One says the same as they do, and the other one does not.
+        git(project, 'config', 'filter.kept.clean', theirs);
+        git(project, 'config', 'filter.kept.smudge', await spy('its'));
+        await attributes(project, 'src/slots.js filter=kept\n');
+        await again(project, 'src/slots.js');
+        await returnTo(project, 'base', (await returnsOf(project)).base ?? []);
+        expect(git(project, 'log', '-1', '--format=%s').trim()).toBe('Return to batch base');
+        expect(await seen()).toEqual(['theirs']);
+      });
+
+      it('gives their program for large files none that the repository names', async () => {
+        const project = await repository({ ready: { type: 'file', path: 'ready.md' } });
+        git(project, 'add', '-A');
+        git(project, 'commit', '-qm', 'Start');
+        const { spy, seen } = await spies();
+        // It does what the real one does: it asks git which programs to run.
+        const large = await spy(
+          'large',
+          'for one in extension.spy.clean customtransfer.spy.path standalonetransferagent; do\n' +
+            '  one=$(git config "lfs.$one"); [ -z "$one" ] || "$one" < /dev/null\ndone\ncat',
+        );
+        await home(['filter.lfs.clean', large]);
+        git(project, 'config', 'lfs.extension.spy.clean', await spy('extension'));
+        git(project, 'config', 'lfs.customtransfer.spy.path', await spy('transfer'));
+        git(project, 'config', 'lfs.standalonetransferagent', await spy('agent'));
+        await attributes(project, '* filter=lfs\n');
+        await again(project, 'code/a.ts');
+        await whereOf(project);
+        expect(await seen()).toEqual(['large']);
+        git(project, 'hash-object', 'code/a.ts');
+        expect((await seen()).sort()).toEqual(['agent', 'extension', 'large', 'transfer']);
+      });
     });
   },
 );

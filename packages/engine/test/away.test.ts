@@ -1,4 +1,6 @@
-import { rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ask,
@@ -30,10 +32,11 @@ import {
   stepAway,
   writeCorrections,
 } from '@dummy-proof/engine/person';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { boxes, developed, made, next, read, statusOf, write } from './helpers/developed.ts';
 import { put } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
+import { spies } from './helpers/spies.ts';
 
 const core = join(import.meta.dirname, '../../pack-core');
 const sources = { core, packs: core };
@@ -235,4 +238,90 @@ it('leaves a box that waits for their signature empty, and stops the range there
   expect(await refusalToStop(signed)).toBeUndefined();
   expect((await gateOf(signed, place)).boxes.at(-1)).toMatchObject({ id: 'seen', status: 'empty' });
   expect(await whereOf(signed)).toMatchObject({ status: 'waiting', for: 'answer' });
+});
+
+describe.skipIf(process.platform === 'win32')('a program that the settings of a repository name', () => {
+  it('does not run for a repository inside of this one', async () => {
+    const project = await held();
+    const { spy, seen } = await spies();
+    const inner = { ...project, root: join(project.root, 'inner') };
+    const deep = { ...project, root: join(inner.root, 'deep') };
+    for (const [one, name] of [
+      [deep, 'deep'],
+      [inner, 'inner'],
+    ] as const) {
+      await write(one, 'a.txt', 'a\n');
+      git(one, 'init', '-q');
+      git(one, '-c', 'advice.addEmbeddedRepo=false', 'add', '-A');
+      git(one, 'commit', '-qm', 'Inside');
+      git(one, 'config', `filter.${name}.clean`, await spy(name));
+      await write(one, '.git/info/attributes', `* filter=${name}\n`);
+    }
+    git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'inner');
+    git(project, 'commit', '-qm', 'With another one');
+    // One of them has git work in another folder: it looks there with its settings all the same.
+    git(deep, 'config', 'core.worktree', inner.root);
+    for (const one of [inner, deep]) await write(one, 'a.txt', 'b\n');
+    expect(await setAside(project, next)).toEqual({ aside: 'slots', started: 'notes' });
+    expect(await read(project, 'src/half.js')).toBeUndefined();
+    expect(await read(inner, 'a.txt')).toBe('b\n');
+    expect(await seen()).toEqual([]);
+    spawnSync('git', ['status'], { cwd: project.root, timeout: 5_000 });
+    expect(await seen()).toContain('inner');
+  });
+
+  it('has git write nothing when one inside names a folder out of itself', async () => {
+    const project = await held();
+    const inner = { ...project, root: join(project.root, 'inner') };
+    await write(inner, 'a.txt', 'a\n');
+    git(inner, 'init', '-q');
+    git(inner, 'add', '-A');
+    git(inner, 'commit', '-qm', 'Inside');
+    const commit = git(inner, 'rev-parse', 'HEAD').trim();
+    git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'inner');
+    git(project, 'commit', '-qm', 'With another one');
+    const inside = async (name: string, says = name) => {
+      git(inner, 'update-index', '--add', '--cacheinfo', `160000,${commit},${name}`);
+      // Git refuses to write such a name, and reads it: the file is changed by hand, with its sum. Never the name of this one
+      // itself: git would start again for ever, if it was asked.
+      const index = join(inner.root, '.git/index');
+      const words = (await readFile(index)).subarray(0, -20).toString('latin1').replace(name, says);
+      const bytes = Buffer.from(words, 'latin1');
+      await writeFile(index, Buffer.concat([bytes, createHash('sha1').update(bytes).digest()]));
+    };
+    await inside('xx/other', '../other');
+    expect(git(inner, 'ls-files')).toContain('../other');
+    await expect(setAside(project, next)).rejects.toMatchObject({
+      code: 'git',
+      message: expect.stringContaining('../other'),
+    });
+    expect(await read(project, 'src/half.js')).toBe('half a slot\n');
+    // One that comes back to itself by a link is looked at once.
+    await rm(join(inner.root, '.git/index'));
+    await symlink('..', join(inner.root, 'link'));
+    await inside('xxxx/inner', 'link/inner');
+    expect(await setAside(project, next)).toEqual({ aside: 'slots', started: 'notes' });
+  });
+
+  it('does not run when a batch comes back on what another one has changed', async () => {
+    const project = await held();
+    const { spy, seen } = await spies();
+    await write(project, 'src/both.js', 'both\n');
+    git(project, 'add', 'src/both.js');
+    git(project, 'commit', '-qm', 'A file of both');
+    git(project, 'config', 'merge.spy.driver', await spy('driver', 'exit 0'));
+    await write(project, '.git/info/attributes', 'src/both.js merge=spy\n');
+    await write(project, 'src/both.js', 'slots\n');
+    await setAside(project, next);
+    await write(project, 'src/both.js', 'notes\n');
+    await made(project, 'notes');
+    const [{ id = '' } = {}] = (await pendingOf(project)) as { id?: string }[];
+    await rule(project, [{ id, answer: 'An hour' }]);
+    await noteTold(project, await untold(project));
+    await comeBack(project);
+    expect(await goOn(project, next)).toEqual({ started: 'slots' });
+    expect(await seen()).toEqual([]);
+    // It did not go back by itself: it is still there for the person.
+    expect(git(project, 'stash', 'list')).not.toBe('');
+  });
 });

@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { lstat, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { EngineError } from './errors.ts';
+import { isIn } from './files.ts';
 
 /**
  * What the settings of a repository can have git run, and what it runs without them. A folder can come with its settings,
@@ -55,13 +56,34 @@ function run(
 
 interface Settings {
   /** What is said to git for it to run none of the programs that the repository names. */
-  instead: string[];
-  /** The filters that are the ones of the repository, by their names. */
+  instead: Map<string, string>;
+  /** The filters that only the repository has, by their names. */
   filters: string[];
+  /** It has git work in another folder, like the one of the documents of the person. */
+  isElsewhere: boolean;
+}
+
+/** The same, as git takes it. A name with an equal sign in it would be read as another one, but for a variable. */
+function saidOf(instead: Map<string, string>): { args: string[]; env: Record<string, string> } {
+  const all = [...instead];
+  const named = all.filter(([key]) => key.includes('='));
+  return {
+    args: all.flatMap(([key, value]) => (key.includes('=') ? [] : ['-c', `${key}=${value}`])),
+    env: Object.fromEntries([
+      ['GIT_CONFIG_COUNT', String(named.length)],
+      ...named.flatMap(([key, value], i) => [
+        [`GIT_CONFIG_KEY_${i}`, key],
+        [`GIT_CONFIG_VALUE_${i}`, value],
+      ]),
+    ]),
+  };
 }
 
 async function readSettings(root: string): Promise<Settings | undefined> {
-  const said = await run({}, root, ['config', '--list', '--show-scope', '-z']);
+  const [said, isInside] = await Promise.all([
+    run({}, root, ['config', '--list', '--show-scope', '-z']),
+    run({}, root, ['rev-parse', '--is-inside-work-tree']),
+  ]);
   if (said === undefined) return undefined;
   const [theirs, own] = [new Map<string, string>(), new Map<string, string>()];
   const words = said.split('\0');
@@ -73,12 +95,13 @@ async function readSettings(root: string): Promise<Settings | undefined> {
   }
   const instead = new Map<string, string>();
   const filters = new Set<string>();
-  for (const [key, value] of own) {
+  for (const key of own.keys()) {
     const [, usual] = programs.find(([one]) => one.test(key)) ?? [];
-    if (usual === undefined || value === theirs.get(key)) continue;
+    if (usual === undefined) continue;
     instead.set(key, theirs.get(key) ?? usual);
     const [, name] = /^filter\.(.+)\.\w+$/s.exec(key) ?? [];
-    if (name === undefined) continue;
+    // The one of the person takes its place, when they have one of this name.
+    if (name === undefined || isFilterOf(theirs, name)) continue;
     filters.add(name);
     instead.set(`filter.${name}.required`, 'false');
   }
@@ -87,12 +110,45 @@ async function readSettings(root: string): Promise<Settings | undefined> {
     const [, name] = /^hook\.(.+)\.\w+$/s.exec(key) ?? [];
     if (name !== undefined) instead.set(`hook.${name}.enabled`, 'false');
   }
-  // It would be read as another name, with another value.
-  if ([...instead.keys()].some((key) => key.includes('='))) return undefined;
-  return {
-    instead: [...instead].flatMap(([key, value]) => ['-c', `${key}=${value}`]),
-    filters: [...filters],
-  };
+  // Outside of any repository, git does not say.
+  return { instead, filters: [...filters], isElsewhere: isInside?.trim() === 'false' };
+}
+
+const isFilterOf = (settings: Map<string, string>, name: string): boolean =>
+  ['clean', 'smudge', 'process'].some((one) => settings.has(`filter.${name}.${one}`));
+
+/**
+ * What a repository inside this one names, and the ones inside it: git looks in each of them when it writes, with their own
+ * settings, and what is said for this one is said to them.
+ */
+async function withInner(root: string, its: Settings, seen = new Set<string>()): Promise<Settings> {
+  const { args, env } = saidOf(its.instead);
+  const [kept, others] = await Promise.all([
+    run(env, root, [...args, 'ls-files', '-s', '-z']),
+    run(env, root, [...args, 'ls-files', '--others', '--exclude-standard', '-z']),
+  ]);
+  const names = [
+    ...(kept ?? '')
+      .split('\0')
+      .flatMap((line) => (line.startsWith('160000 ') ? [line.slice(line.indexOf('\t') + 1)] : [])),
+    // Git goes in no other folder without saying its files.
+    ...(others ?? '').split('\0').flatMap((name) => (name.endsWith('/') ? [name.slice(0, -1)] : [])),
+  ];
+  const all = new Map(its.instead);
+  for (const name of names) {
+    const at = join(root, name);
+    // What git keeps can have come with the folder too. A repository that has itself inside would have git start again for ever.
+    if (at === root || !isIn(root, at))
+      throw new EngineError('git', `A repository of this folder names another folder as its own: ${name}`);
+    const real = await realpath(at).catch(() => undefined);
+    if (!real || seen.has(real)) continue;
+    seen.add(real);
+    // One that was never brought here has nothing of its own.
+    const isHere = await lstat(join(at, '.git')).catch(() => undefined);
+    const inner = isHere ? await settingsOf(at) : undefined;
+    if (inner) for (const [key, value] of (await withInner(at, inner, seen)).instead) all.set(key, value);
+  }
+  return { ...its, instead: all };
 }
 
 /** Read again after an instant, or once their file has changed: git is asked several things in a row. */
@@ -130,15 +186,12 @@ async function checkWritten(
   args: string[],
   { instead, filters }: Settings,
 ): Promise<void> {
-  const { command, at } = commandIn(args);
-  const isWritten =
-    ['add', 'commit', 'restore'].includes(command) ||
-    (command === 'stash' && ['push', 'apply'].includes(args[at + 1] ?? ''));
-  if (!isWritten || filters.length === 0) return;
+  if (filters.length === 0) return;
   const paths = args.includes('--') ? args.slice(args.indexOf('--')) : [];
   const literal = args.includes('--literal-pathspecs') ? ['--literal-pathspecs'] : [];
+  const said = saidOf(instead);
   const list = [
-    ...instead,
+    ...said.args,
     ...literal,
     'ls-files',
     '-z',
@@ -147,9 +200,10 @@ async function checkWritten(
     '--exclude-standard',
     ...paths,
   ];
-  const names = (await run(own, root, list)) ?? '';
-  const said = await run(own, root, [...instead, 'check-attr', '-z', '--stdin', 'filter'], names);
-  const words = said?.split('\0') ?? [];
+  const its = { ...own, ...said.env };
+  const names = (await run(its, root, list)) ?? '';
+  const found = await run(its, root, [...said.args, 'check-attr', '-z', '--stdin', 'filter'], names);
+  const words = found?.split('\0') ?? [];
   for (let i = 0; i + 2 < words.length; i += 3) {
     const [path, , filter = ''] = words.slice(i, i + 3);
     if (filters.includes(filter))
@@ -171,19 +225,24 @@ export async function gitWith(
   root: string,
   args: string[],
 ): Promise<string | undefined> {
-  const found = await settingsOf(root);
-  if (!found) return undefined;
-  await checkWritten(own, root, args, found);
+  const its = await settingsOf(root);
+  // One that works in another folder is no repository of the project: the files there are not the ones of the project.
+  if (!its || its.isElsewhere) return undefined;
   const { command, at } = commandIn(args);
-  // Beside its settings, the attributes of a file can name a program that compares it, or that shows it. A repository inside
-  // this one has its own settings: what is not committed there is not looked for.
+  const isWritten =
+    ['add', 'commit', 'restore'].includes(command) ||
+    (command === 'stash' && ['push', 'apply'].includes(args[at + 1] ?? ''));
+  if (isWritten) await checkWritten(own, root, args, its);
+  const said = saidOf((isWritten ? await withInner(root, its) : its).instead);
+  // Beside its settings, the attributes of a file can name a program that compares it, or that shows it. What is not committed
+  // in a repository inside this one is not looked for.
   const plain = {
     diff: ['--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty'],
     log: ['--no-ext-diff', '--no-textconv'],
     status: ['--ignore-submodules=dirty'],
   }[command];
-  return run(own, root, [
-    ...found.instead,
+  return run({ ...own, ...said.env }, root, [
+    ...said.args,
     ...args.slice(0, at + 1),
     ...(plain ?? []),
     ...args.slice(at + 1),
