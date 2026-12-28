@@ -56,7 +56,9 @@ const longest = 64;
 /** A name becomes the name of a file: nothing in it can lead elsewhere. */
 export function checkName(value: unknown, most: number = longest): string {
   if (typeof value === 'string' && value.length <= most && name.test(value)) return value;
-  throw new EngineError('outside', `Not a name the engine accepts: ${JSON.stringify(value)}`);
+  const given = value === undefined ? 'there is none' : JSON.stringify(value).slice(0, 80);
+  const rule = `small letters, digits and dashes, ${most} at most`;
+  throw new EngineError('outside', `Not a name the engine accepts: ${given}. It is made of ${rule}`);
 }
 
 const isAside = (aside: unknown, ids: unknown[]): boolean =>

@@ -150,6 +150,20 @@ describe('a breakdown', () => {
     expect(ids(await breakdownOf(project))).toEqual(ids(four));
   });
 
+  it('says what a name is made of, for the agent to find another one', async () => {
+    const project = await planned();
+    await cut(project);
+    const rule = 'It is made of small letters, digits and dashes, 64 at most';
+    const { id: _, ...none } = batch('base', [], true);
+    for (const [wrong, given] of [
+      [{ ...none, id: 'Base_1' }, '"Base_1"'],
+      [none, 'there is none'],
+    ])
+      await expect(setBreakdown(project, [wrong])).rejects.toMatchObject({
+        message: `Not a name the engine accepts: ${given}. ${rule}`,
+      });
+  });
+
   it('takes the place of the one before, and says once that it did', async () => {
     const project = await planned();
     await cut(project);
