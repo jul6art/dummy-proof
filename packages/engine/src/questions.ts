@@ -18,7 +18,7 @@ import { elementsFrom, isEnough, mockupsOf } from './mockups.ts';
 import { emptyBefore, waitsFor } from './order.ts';
 import { type Project, readSheet } from './project.ts';
 import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
-import { askedFile, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
+import { askedFile, askedIn, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
 import { saidIn } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
@@ -283,7 +283,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
     ...(await saidIn(root, rulingsFile)).map(({ question }) => question),
     ...(await saidIn(root)).map(({ request }) => request),
   ]);
-  const asked = (await readLines(root, askedFile)) as unknown as Extract<Pending, { id: string }>[];
+  const asked = (await askedIn(root)) as unknown as Extract<Pending, { id: string }>[];
   const isAboutKeys = asked.some((one) => 'waiver' in one && 'file' in one.waiver && one.waiver.secret);
   const keys = isAboutKeys ? new Map(await secretsUnder(project, '.')) : new Map<string, string>();
   const decided = new Set<string>();
@@ -293,7 +293,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
       if (await areOut(root, batch, ids)) decided.add(one.id);
     }
   const left = asked.flatMap((one): Pending[] => {
-    if (typeof one.id !== 'string' || answered.has(one.id) || decided.has(one.id)) return [];
+    if (answered.has(one.id) || decided.has(one.id)) return [];
     if (!('waiver' in one)) return [one];
     const { waiver } = one;
     if (!samePlace(place, waiver.place)) return [];

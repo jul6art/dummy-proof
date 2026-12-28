@@ -1,10 +1,9 @@
 // What the person wants corrected: the points they pinned on images of the product. A report is made as one batch.
 
 import { EngineError } from './errors.ts';
-import { readLines } from './files.ts';
 import type { TestSeen } from './junit.ts';
 import type { Project } from './project.ts';
-import { askedFile, rulingsOf } from './rulings.ts';
+import { askedIn, rulingsOf } from './rulings.ts';
 import type { Device } from './screens.ts';
 import { saidIn } from './signed.ts';
 import { checkName } from './state.ts';
@@ -73,7 +72,7 @@ export async function reportsOf({ root }: Pick<Project, 'root'>): Promise<Report
   if (lines.length === 0) return [];
   const answers = new Map((await rulingsOf({ root })).map((one) => [one.question, one]));
   const out = new Map<string, string>();
-  for (const { id, question } of await readLines(root, askedFile)) {
+  for (const { id, question } of await askedIn(root)) {
     const { points } = Object(question) as { points?: { batch: string; ids: string[]; leave: string } };
     if (!points) continue;
     const answer = answers.get(String(id));

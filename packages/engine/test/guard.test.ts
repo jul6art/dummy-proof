@@ -301,6 +301,16 @@ describe('a commit that nobody could read before', () => {
     expect(await noteCommits(project)).toBeUndefined();
   });
 
+  it('is looked for again after what was seen last cannot be read', async () => {
+    const project = await made();
+    await noteCommits(project, true);
+    await put(project, 'proofs/raw/commits.json', '["4b8');
+    expect(await noteCommits(project, true)).toBeUndefined();
+    await stage(project, config, `const pay = "${key}";\n`);
+    git(project, 'commit', '-qm', 'x');
+    expect(await noteCommits(project)).toContain('code/config.ts:1');
+  });
+
   it('is not looked for without the gate, nor without a repository', async () => {
     const project = await made('gates: none\n');
     await noteCommits(project, true);

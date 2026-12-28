@@ -37,12 +37,35 @@ export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
   );
 }
 
+const areTexts = (all: unknown): boolean => Array.isArray(all) && all.every((one) => typeof one === 'string');
+
+/** Whether a line of the agent is whole: what is not would wait for a word that nobody could give. */
+function isWhole({ id, question, waiver }: Record<string, unknown>): boolean {
+  if (typeof id !== 'string') return false;
+  if (question) {
+    const { text, why, options, recommended, points } = question as Record<string, unknown>;
+    const { batch, ids, leave } = Object(points) as Record<string, unknown>;
+    return (
+      areTexts([text, why, recommended]) &&
+      areTexts(options) &&
+      (points === undefined || (areTexts([batch, leave]) && areTexts(ids)))
+    );
+  }
+  const { place, box, file, files, why } = Object(waiver) as Record<string, unknown>;
+  const isOfFile = typeof file === 'string' && Boolean(files) && areTexts(Object.values(Object(files)));
+  const { stage, batch } = Object(place) as Record<string, unknown>;
+  const isPlace = typeof stage === 'number' || typeof batch === 'string';
+  return isPlace && areTexts([why]) && (areTexts([box]) || isOfFile);
+}
+
+/** What the agent asked of the person, the oldest first. */
+export const askedIn = async (root: string): Promise<Record<string, unknown>[]> =>
+  (await readLines(root, askedFile)).filter(isWhole);
+
 /** How many questions of the agent have no ruling. */
 export async function questionsLeft(root: string): Promise<number> {
   const ruled = new Set((await rulingsOf({ root })).map(({ question }) => question));
-  return (await readLines(root, askedFile)).filter(
-    ({ id, question }) => typeof id === 'string' && question !== undefined && !ruled.has(id),
-  ).length;
+  return (await askedIn(root)).filter(({ id, question }) => question && !ruled.has(String(id))).length;
 }
 
 /** Whether a text names a ruling: `R-1` is not in `R-12`. */

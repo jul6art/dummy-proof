@@ -255,7 +255,9 @@ export async function noteCommits(project: Project, isStart = false): Promise<st
   const { root } = project;
   const heads = await headsOf(root);
   if (!heads) return undefined;
-  const before: unknown = JSON.parse((await read(root, lastSeen).catch(() => undefined)) ?? 'null');
+  const before: unknown = await read(root, lastSeen)
+    .then((text) => JSON.parse(text ?? 'null'))
+    .catch(() => null);
   if (isDeepStrictEqual(before, heads)) return undefined;
   await write(root, lastSeen, JSON.stringify(heads));
   if (isStart || !Array.isArray(before) || !(await isGuarded(project))) return undefined;

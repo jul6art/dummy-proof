@@ -464,6 +464,28 @@ describe('the agent reads a message', () => {
   });
 });
 
+it('waits for the questions it can read, and for no others', async () => {
+  const project = await start('repository', [box('asked', { type: 'questions' })]);
+  const [id = ''] = await ask(project, [question('Without an account?')]);
+  const line = JSON.parse(await text(project, 'questions.jsonl'));
+  const as = (given: object) => ({ ...line, id: 'q-2', question: { ...line.question, ...given } });
+  const waiver = { place: stage, box: 'one', why: 'Not here' };
+  const wrong = [
+    { id: 'q-2', at: line.at },
+    { id: 'q-2', at: line.at, question: null },
+    { id: 'q-2', at: line.at, waiver: null },
+    { id: 'q-2', at: line.at, waiver: { ...waiver, place: null } },
+    { id: 'q-2', at: line.at, waiver: { ...waiver, box: undefined, file: 'a.ts', files: null } },
+    ...[{ text: 4 }, { options: null }, { options: [null] }, { points: 'x' }, { points: { ids: 4 } }].map(as),
+  ];
+  const lines = [...wrong, line].map((one) => `${JSON.stringify(one)}\n`).join('');
+  await put(project, 'questions.jsonl', lines);
+  expect((await pendingOf(project)).map((one) => 'id' in one && one.id)).toEqual([id]);
+  await rule(project, [{ id, answer: 'Yes' }]);
+  // Nothing is left that nobody could answer.
+  expect(await prove(project, stage, 'asked')).toMatchObject({ passed: true });
+});
+
 it('keeps the answers it can read, and no others', async () => {
   const project = await start();
   const ruling = { id: 'R-7', at: '2026-01-09', by: 'the person', question: 'q-1', text: 'A?', answer: 'B' };
