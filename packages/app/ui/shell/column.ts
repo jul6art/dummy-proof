@@ -83,7 +83,7 @@ import { Workbench } from './workbench';
         <button
           dpButton
           class="button-icon"
-          [attr.aria-label]="'shell.language' | t"
+          [attr.aria-label]="('shell.language.short' | t) + ' · ' + ('shell.language' | t)"
           (click)="preferences.changeLanguage()"
         >
           {{ 'shell.language.short' | t }}

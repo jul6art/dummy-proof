@@ -35,7 +35,14 @@ const themes: Record<Look, PlainKey> = { light: 'choose.theme.light', dark: 'cho
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'choose.page' | t }}</h2>
     @if (seen(); as seen) {
-      <dp-card class="choosing-view" [class.choosing-dark]="theme() === 'dark'">
+      <!-- A tall one is gone through with the keyboard too. -->
+      <dp-card
+        class="choosing-view"
+        role="region"
+        tabindex="0"
+        [attr.aria-label]="'choose.page' | t"
+        [class.choosing-dark]="theme() === 'dark'"
+      >
         @if (shown(); as one) {
           <dp-picture [address]="one.images[theme()]" [name]="drawn(one.title)" [width]="one.width" [height]="one.height" />
         } @else {

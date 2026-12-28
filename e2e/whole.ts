@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isSigning, openProject, strangersOf } from '@dummy-proof/engine';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { appFolder } from './app.ts';
+import { appFolder, photograph } from './app.ts';
 
 // What the projects that go from an empty folder to their end have in common: the steps of the agent, and the person.
 
@@ -126,7 +126,7 @@ export class Person {
     return this.until(() => this.isOn('session'));
   }
   async picture(name: string): Promise<void> {
-    await this.window.screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' });
+    await photograph(this.window, `${name}.png`);
   }
   /** Reads all the questions, and always takes what the agent recommends: another answer is for the tests of the questions. */
   async answer(name: string): Promise<void> {

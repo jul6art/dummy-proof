@@ -3,7 +3,7 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createProject, gateOf } from '@dummy-proof/engine';
 import { expect, type Page, test } from '@playwright/test';
-import { launch, quit } from './app.ts';
+import { launch, photograph, quit } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 const card = (window: Page) => window.locator('dp-waiting-card');
@@ -80,8 +80,7 @@ test('the commands of a cloned project run once the person has agreed to them in
   const screen = window.locator('.xterm-rows');
   await expect(screen).toContainText('ready');
   await expect(card(window)).toContainText('This project runs commands on your computer');
-  const picture = (name: string) =>
-    window.screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' });
+  const picture = (name: string) => photograph(window, `${name}.png`);
   await picture('commands-dark');
   await window.getByRole('button', { name: 'Change the theme' }).click();
   await window.getByRole('button', { name: 'Passer en français' }).click();

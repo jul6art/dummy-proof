@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
-import { launch, quit } from './app.ts';
+import { launch, photograph, quit } from './app.ts';
 
 // The addresses of the product on this computer, and the accounts of demonstration, at hand.
 
@@ -134,7 +134,7 @@ for (const [theme, language] of [
     await tab.click({ timeout: 20_000 });
     const page = window.locator('dp-demo-page');
     await expect(page.locator('strong')).toHaveCount(6);
-    await window.screenshot({ path: test.info().outputPath(`demo-${theme}.png`), scale: 'css' });
+    await photograph(window, `demo-${theme}.png`);
 
     // One thing at a time in the clipboard, and nothing of the password on the screen.
     const copied = () => app.evaluate(() => (globalThis as { copied?: string[] }).copied);

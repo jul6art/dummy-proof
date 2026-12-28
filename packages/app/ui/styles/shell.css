@@ -1921,6 +1921,11 @@ button.project {
   overflow-wrap: anywhere;
 }
 
+/* On the color of a button, the ink is the one of the button. */
+.button .hint {
+  color: inherit;
+}
+
 .gates {
   display: flex;
   flex: 1;
@@ -2835,8 +2840,11 @@ button.project {
   text-align: center;
 }
 
+/* Nothing goes there yet: it is an outline, that can still be read. */
 .leaving-off .leaving-notice {
-  opacity: 0.5;
+  border-style: dashed;
+  background: none;
+  filter: grayscale(1);
 }
 
 .leaving-notice {

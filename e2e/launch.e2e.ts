@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject, gateOf, openProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
-import { appFolder, fakeAgent, fakeShell, launch, quit, stateOf } from './app.ts';
+import { appFolder, fakeAgent, fakeShell, launch, photograph, quit, stateOf } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 
@@ -73,7 +73,7 @@ for (const theme of ['dark', 'light'] as const) {
       await document.fonts.ready;
       (document.activeElement as HTMLElement).blur();
     });
-    await window.screenshot({ path: test.info().outputPath(`launch-${theme}.png`), scale: 'css' });
+    await photograph(window, `launch-${theme}.png`);
     // Drawn on macOS. The other systems shape letters their own way, which these few pixels cannot tell from a
     // mistake: there, the other tests of this file look at the screen.
     const compared = process.platform === 'darwin' ? Object.entries(regions) : [];
@@ -85,7 +85,7 @@ for (const theme of ['dark', 'light'] as const) {
     }
     await window.getByRole('button', { name: 'Passer en français' }).click();
     await expect(window.getByRole('heading', { name: "Que construisons-nous aujourd'hui ?" })).toBeVisible();
-    await window.screenshot({ path: test.info().outputPath(`launch-${theme}-fr.png`), scale: 'css' });
+    await photograph(window, `launch-${theme}-fr.png`);
     await quit(app);
   });
 }
@@ -200,7 +200,7 @@ test('the folder of a project opens it, and a copy without its state says what i
   await expect(window.getByRole('alert')).toContainText(
     '“Clinic” was led by Dummy-Proof on another computer',
   );
-  await window.screenshot({ path: test.info().outputPath('launch-copy.png'), scale: 'css' });
+  await photograph(window, 'launch-copy.png');
   // Nothing was started over it.
   expect(existsSync(join(copy, '.dummy-proof'))).toBe(false);
   await idea(window).fill('');
@@ -243,7 +243,7 @@ for (const [theme, language] of [
     await expect(there).toBeVisible();
     const adopt = there.getByRole('button', { name: said('Take on this project', 'Adopter ce projet') });
     await expect(adopt).toBeFocused();
-    await window.screenshot({ path: test.info().outputPath(`adopt-${theme}.png`), scale: 'css' });
+    await photograph(window, `adopt-${theme}.png`);
     expect(existsSync(join(folder, '.dummy-proof'))).toBe(false);
     await window.keyboard.press('Enter');
     await expect(window.getByRole('heading', { name: 'Corner shop', exact: true })).toBeVisible();
@@ -509,7 +509,7 @@ for (const [theme, language] of [
       ),
     );
     expect(Math.abs((edges[0]?.right ?? 0) - (edges[1]?.left ?? 0))).toBeLessThan(12);
-    await window.screenshot({ path: test.info().outputPath(`wall-${theme}.png`), scale: 'css' });
+    await photograph(window, `wall-${theme}.png`);
     // It is over by itself, and there is nothing of it left, nor anything to scroll to.
     await expect(window.locator('.launch-wall')).toHaveCount(0);
     expect(await place()).toBe(before);
@@ -522,7 +522,7 @@ for (const [theme, language] of [
     await press();
     const words = language === 'fr' ? 'La mire a fini dans le mur.' : 'The target went into the wall.';
     await expect(window.locator('.launch-head p')).toContainText(words);
-    await window.screenshot({ path: test.info().outputPath(`calm-${theme}.png`), scale: 'css' });
+    await photograph(window, `calm-${theme}.png`);
     expect(await window.evaluate(() => document.getAnimations().length)).toBe(0);
     expect(await place()).toBe(before);
     // An idea is written as it comes.

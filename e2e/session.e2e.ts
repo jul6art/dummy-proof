@@ -55,7 +55,16 @@ import {
 } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge, Settings } from '../packages/app/electron/api.ts';
-import { appFolder, electronPath, environment, launch, type Options, quit, stateOf } from './app.ts';
+import {
+  appFolder,
+  electronPath,
+  environment,
+  launch,
+  type Options,
+  photograph,
+  quit,
+  stateOf,
+} from './app.ts';
 import { takeOn } from './keys.ts';
 
 const closed = {
@@ -748,7 +757,7 @@ test('the person searches in what the agent said, far above the screen', async (
   await field.press('Enter');
   await expect(window.getByText('1 of 11', { exact: true })).toBeVisible();
   await expect(screen(window)).toContainText('line 12line 13');
-  await window.screenshot({ path: test.info().outputPath('session-search.png'), scale: 'css' });
+  await photograph(window, 'session-search.png');
   await field.press('Escape');
   await expect(keys(window)).toBeFocused();
   await expect(screen(window)).toContainText('line 500');
@@ -875,11 +884,11 @@ for (const theme of ['dark', 'light'] as const) {
       '\u001b[2J\u001b[H\u001b[90mbatch 3 · booking an appointment\u001b[0m\r\n> writing the test before the code: booking_creation_test\r\n\u001b[31m  1 test, 0 passed, 1 failed (expected: red)\u001b[0m\r\n> writing the code that creates an appointment\r\n\u001b[32m  12 tests, 12 passed\u001b[0m\r\n\u001b[33m> visual check: 2 screenshots to review\u001b[0m',
     );
     await expect(screen(window)).toContainText('visual check');
-    await window.screenshot({ path: test.info().outputPath(`session-${theme}.png`), scale: 'css' });
+    await photograph(window, `session-${theme}.png`);
     await window.getByRole('button', { name: 'Passer en français' }).click();
     await window.setViewportSize({ width: 800, height: 560 });
     await expect(window.getByRole('button', { name: 'Arrêter' })).toBeVisible();
-    await window.screenshot({ path: test.info().outputPath(`session-${theme}-small-fr.png`), scale: 'css' });
+    await photograph(window, `session-${theme}-small-fr.png`);
     const wide = await window.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(wide).toBeLessThanOrEqual(0);
     expect(refused).toEqual([]);
@@ -1170,7 +1179,7 @@ for (const [theme, language] of [
     await expect(card.getByRole('listitem')).toContainText(said('signed by nobody', 'signé par personne'));
     const isOpen = async () => (await gateOf(forged, { stage: 0 })).open;
     expect(await isOpen()).toBe(false);
-    await window.screenshot({ path: test.info().outputPath(`forged-${theme}.png`), scale: 'css' });
+    await photograph(window, `forged-${theme}.png`);
 
     // Left out, it is not shown again, and still opens nothing.
     await card.getByRole('button').last().click();
@@ -1183,7 +1192,7 @@ for (const [theme, language] of [
     await writeFile(join(root, '.dummy-proof/stages/1.yaml'), await readFile(checklist, 'utf8'));
     await expect(card.getByRole('listitem').first()).toContainText(said('stage 0', 'étape 0'));
     await expect(card.getByRole('button')).toHaveCount(1);
-    await window.screenshot({ path: test.info().outputPath(`forged-state-${theme}.png`), scale: 'css' });
+    await photograph(window, `forged-state-${theme}.png`);
     await quit(app);
   });
 }
@@ -1231,7 +1240,7 @@ for (const [theme, language] of [
     );
     await expect(card).toContainText('docs/history.md:3');
     await expect(card).not.toContainText(key);
-    await window.screenshot({ path: test.info().outputPath(`secret-${theme}.png`), scale: 'css' });
+    await photograph(window, `secret-${theme}.png`);
     await card.getByRole('button', { name: said('Waive', 'Lever'), exact: true }).click();
     await expect(window.locator('dp-questions-page')).toBeHidden();
     await act(commit);
@@ -1276,8 +1285,7 @@ for (const [theme, language] of [
     });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
-    const picture = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`), scale: 'css' });
+    const picture = (name: string) => photograph(window, `${name}-${theme}.png`);
     await expect(window.getByText('0.0.0')).toBeVisible();
     await picture('launch');
     await project(window, 'clinic').click();
@@ -1398,8 +1406,7 @@ for (const [theme, language] of [
     const app = await launch(data(), { settings: { theme, language }, env: { HOME: home } });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
-    const picture = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`), scale: 'css' });
+    const picture = (name: string) => photograph(window, `${name}-${theme}.png`);
     const act = (step: object) => tell(window, JSON.stringify(step));
     const options = async () => {
       await expect(screen(window)).toContainText(/ready|line 100/);
@@ -1705,7 +1712,7 @@ for (const [theme, language] of [
     expect(await notices()).toEqual([
       { title: 'clinic', body: said('The agent is waiting for an answer.', "L'agent attend une réponse.") },
     ]);
-    await window.screenshot({ path: test.info().outputPath(`mark-${theme}.png`), scale: 'css' });
+    await photograph(window, `mark-${theme}.png`);
     // The notification brings them to the project.
     await app.evaluate(() => {
       (globalThis as unknown as { last: Electron.Notification }).last.emit('click');
@@ -1726,10 +1733,7 @@ for (const [theme, language] of [
       await tab(label).click();
       await expect(window.getByRole('tabpanel')).toBeVisible();
       await window.waitForTimeout(100);
-      await window.screenshot({
-        path: test.info().outputPath(`settings-${name}-${theme}.png`),
-        scale: 'css',
-      });
+      await photograph(window, `settings-${name}-${theme}.png`);
     }
     await window.getByRole('slider').fill('35');
     await window.getByRole('switch', { name: said('The agent is blocked', "L'agent est bloqué") }).uncheck();
@@ -1872,7 +1876,7 @@ for (const [theme, language] of [
         : 'Which project does the agent take after?',
     });
     await expect(choice).toBeVisible();
-    await window.screenshot({ path: test.info().outputPath(`model-${theme}.png`), scale: 'css' });
+    await photograph(window, `model-${theme}.png`);
     const act = async (step: object) => {
       await keys(window).focus();
       await tell(window, JSON.stringify(step));
@@ -1917,14 +1921,14 @@ for (const [theme, language] of [
       .getByRole('button', { name: isFrench ? 'Choisir un fichier de consignes' : 'Choose a file of rules' })
       .click();
     await expect(page).toContainText('../mine/rules.md');
-    await window.screenshot({ path: test.info().outputPath(`readings-question-${theme}.png`), scale: 'css' });
+    await photograph(window, `readings-question-${theme}.png`);
     await page
       .getByRole('button', { name: isFrench ? 'Enregistrer les arbitrages' : 'Record the rulings' })
       .click();
     await expect(page).toBeHidden();
     await reading(join(rules, 'other.md'));
     await expect(screen(window)).toContainText('other.md" is out of the project');
-    await window.screenshot({ path: test.info().outputPath(`readings-${theme}.png`), scale: 'css' });
+    await photograph(window, `readings-${theme}.png`);
 
     // Closed, it is closed at once.
     const sheet = () => readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
@@ -2001,10 +2005,7 @@ for (const [theme, language] of [
     const asked = window.locator('dp-questions-page');
     for (const { options } of questions)
       await asked.getByRole('radio', { name: new RegExp(`^${options[0]}`) }).check();
-    await window.screenshot({
-      path: test.info().outputPath(`planning-questions-${theme}.png`),
-      scale: 'css',
-    });
+    await photograph(window, `planning-questions-${theme}.png`);
     await asked
       .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
       .click();
@@ -2035,7 +2036,7 @@ for (const [theme, language] of [
     await expect(files.nth(1)).toContainText('<img src=x onerror=');
     await expect(files.nth(1).getByRole('heading', { name: said('The stack', 'La stack') })).toBeVisible();
     await expect(page.locator('img, a, script')).toHaveCount(0);
-    await window.screenshot({ path: test.info().outputPath(`sign-two-${theme}.png`), scale: 'css' });
+    await photograph(window, `sign-two-${theme}.png`);
     const sign = page.getByRole('button', {
       name: said('I have read it, and I sign', "J'ai lu, et je signe"),
     });
@@ -2047,7 +2048,7 @@ for (const [theme, language] of [
     await sign.click();
     await expect(page.getByRole('alert')).toContainText(said('It has changed', 'Il a changé'));
     await expect(files.first()).toContainText('One more thing');
-    await window.screenshot({ path: test.info().outputPath(`sign-one-${theme}.png`), scale: 'css' });
+    await photograph(window, `sign-one-${theme}.png`);
     expect((await gateOf(await openProject(root), { stage: 1 })).open).toBe(false);
     await writeFile(join(root, 'docs/specs.md'), specs());
     await sign.click();
@@ -2061,7 +2062,7 @@ for (const [theme, language] of [
       'aria-selected',
       'true',
     );
-    await window.screenshot({ path: test.info().outputPath(`planning-signed-${theme}.png`), scale: 'css' });
+    await photograph(window, `planning-signed-${theme}.png`);
     await window.getByRole('tab', { name: 'Session' }).click();
     await write('Something else');
     await expect(screen(window)).toContainText('The person signed "docs/specs.md"');
@@ -2110,7 +2111,7 @@ for (const [theme, language] of [
       said('The stage closes without a mockup.', "L'étape se ferme sans maquette."),
     );
     await page.getByRole('radio', { name: said('Nothing to draw', 'Rien à dessiner') }).check();
-    await window.screenshot({ path: test.info().outputPath(`nothing-to-draw-${theme}.png`), scale: 'css' });
+    await photograph(window, `nothing-to-draw-${theme}.png`);
     await page
       .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
       .click();
@@ -2124,7 +2125,7 @@ for (const [theme, language] of [
     await expect(
       panel.getByText(said('nothing to draw, you decided it', "rien à dessiner, vous l'avez décidé")),
     ).toHaveCount(5);
-    await window.screenshot({ path: test.info().outputPath(`nothing-drawn-${theme}.png`), scale: 'css' });
+    await photograph(window, `nothing-drawn-${theme}.png`);
     await quit(app);
   });
 
@@ -2198,7 +2199,7 @@ for (const [theme, language] of [
     const large = choosing.locator('.choosing-view img');
     const width = () => large.evaluate((image: HTMLImageElement) => image.naturalWidth);
     await expect.poll(width, { timeout: 15_000 }).toBe(2880);
-    await window.screenshot({ path: test.info().outputPath(`there-${theme}.png`), scale: 'css' });
+    await photograph(window, `there-${theme}.png`);
     for (const box of await choosing.getByRole('checkbox').all()) await box.check();
     await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
     await expect(choosing).toBeHidden({ timeout: 15_000 });
@@ -2346,7 +2347,7 @@ for (const [theme, language] of [
     await window.keyboard.press('Space');
     await box(titles[1] ?? '').focus();
     await window.keyboard.press('Space');
-    await window.screenshot({ path: test.info().outputPath(`mockups-${theme}.png`), scale: 'css' });
+    await photograph(window, `mockups-${theme}.png`);
     await confirm.click();
     // The images of what is kept are made before it says that it is done.
     await expect(choosing).toBeHidden({ timeout: 15_000 });
@@ -2374,14 +2375,14 @@ for (const [theme, language] of [
     await banner.getByRole('button', { name: said('See the proposals', 'Voir les propositions') }).click();
     await expect(count).toHaveText(said('1 of 2 chosen', '1 sur 2 choisis'));
     await box('Logo 4').check();
-    await window.screenshot({ path: test.info().outputPath(`logos-${theme}.png`), scale: 'css' });
+    await photograph(window, `logos-${theme}.png`);
     await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
 
     // The images are there, made by the app: the person signs them.
     const signing = window.locator('dp-sign-page');
     await expect(signing.getByRole('listitem')).toHaveCount(6);
     await expect(signing.locator('.signing-file img')).toHaveJSProperty('naturalWidth', 1440);
-    await window.screenshot({ path: test.info().outputPath(`sign-images-${theme}.png`), scale: 'css' });
+    await photograph(window, `sign-images-${theme}.png`);
     await signing
       .getByRole('button', { name: said('I have seen them, and I sign', 'Je les ai vues, et je signe') })
       .click();
@@ -2389,7 +2390,7 @@ for (const [theme, language] of [
     expect((await gateOf(await openProject(root), { stage: 2 })).open).toBe(true);
     const brand = await readdir(join(root, 'assets/brand'));
     expect(brand.sort()).toEqual([...brandFiles].sort());
-    await window.screenshot({ path: test.info().outputPath(`mockups-signed-${theme}.png`), scale: 'css' });
+    await photograph(window, `mockups-signed-${theme}.png`);
     // Nothing went out, and nothing opened.
     const left = await app.evaluate(() => Reflect.get(globalThis, 'left') as string[]);
     expect(left.filter((url) => !url.startsWith('mockup:') && !url.startsWith('data:'))).toEqual([]);
@@ -2519,19 +2520,19 @@ for (const [theme, language] of [
     await expect(board).toContainText(
       said('Batches in this order: 1, 2, 3.', 'Lots dans cet ordre : 1, 2, 3.'),
     );
-    await window.screenshot({ path: test.info().outputPath(`records-${theme}.png`), scale: 'css' });
+    await photograph(window, `records-${theme}.png`);
     await board.getByRole('button', { name: said('Accept the 3 ticked', 'Accepter les 3 cochées') }).click();
     const count = board.getByRole('status');
     await expect(count).toHaveText(said('3 accepted · 2 proposed', '3 acceptées · 2 proposées'));
     expect(await readFile(join(root, 'docs/adr/0002-slots.md'), 'utf8')).toMatch(
       language === 'fr' ? /^- \*\*Statut\*\* : Acceptée — 20/m : /^- \*\*Status\*\*: Accepted — 20/m,
     );
-    await window.screenshot({ path: test.info().outputPath(`records-some-${theme}.png`), scale: 'css' });
+    await photograph(window, `records-some-${theme}.png`);
 
     // The others, one after the other, as they are read. The agent changes one meanwhile.
     await board.getByRole('button', { name: titles[3] ?? '' }).click();
     await expect(board.locator('dp-document')).toContainText(words);
-    await window.screenshot({ path: test.info().outputPath(`record-${theme}.png`), scale: 'css' });
+    await photograph(window, `record-${theme}.png`);
     const accept = board.getByRole('button', {
       name: said('I have read it, and I accept it', "Je l'ai lue, et je l'accepte"),
     });
@@ -2541,7 +2542,7 @@ for (const [theme, language] of [
     await accept.click();
     await expect(board).toBeHidden();
     await expect(banner).toBeHidden();
-    await window.screenshot({ path: test.info().outputPath(`breakdown-${theme}.png`), scale: 'css' });
+    await photograph(window, `breakdown-${theme}.png`);
     expect((await gateOf(await openProject(root), { stage: 3 })).open).toBe(true);
 
     // What is accepted is not for the agent to change.
@@ -2664,7 +2665,7 @@ for (const [theme, language] of [
     await seen();
     const red = line(said('were seen red', 'ont été vus rouges'));
     await expect(red).toContainText(said('tests: 1, red at ', 'tests : 1, rouges à '));
-    await window.screenshot({ path: test.info().outputPath(`batch-red-${theme}.png`), scale: 'css' });
+    await photograph(window, `batch-red-${theme}.png`);
 
     // Now it is written, and what it has to pass is not for the agent to change.
     await write('src/booking.js', 'export {};');
@@ -2677,7 +2678,7 @@ for (const [theme, language] of [
       said('acceptance tests of the batch are green', "tests d'acceptation du lot sont verts"),
     );
     await expect(green).toContainText(new RegExp(said('red at .*, green at ', 'rouges à .*, verts à ')));
-    await window.screenshot({ path: test.info().outputPath(`batch-green-${theme}.png`), scale: 'css' });
+    await photograph(window, `batch-green-${theme}.png`);
 
     // The review: what it finds keeps the box empty, and the person reads it under the box.
     await expect(window.locator('.gate-way')).toContainText(
@@ -2716,10 +2717,7 @@ for (const [theme, language] of [
     await expect(card).toContainText(stands.check);
     await expect(card).toContainText(said('check failed', 'contrôle en échec'));
     await expect(card).toContainText(said('you have not agreed', "vous n'avez pas encore accepté"));
-    await window.screenshot({
-      path: test.info().outputPath(`workarounds-failed-${theme}.png`),
-      scale: 'css',
-    });
+    await photograph(window, `workarounds-failed-${theme}.png`);
     await window.getByRole('tab', { name: 'Session' }).click();
     const toAgree = window.locator('dp-waiting-card');
     await expect(toAgree).toContainText(`git ls-remote --tags --refs ${upstream.address}`);
@@ -2730,7 +2728,7 @@ for (const [theme, language] of [
     await expect(all).toContainText(said('1 in place', '1 en place'));
     await card.getByRole('button', { name: said('View', 'Voir') }).click();
     await expect(card).toContainText(stands.remove);
-    await window.screenshot({ path: test.info().outputPath(`workarounds-${theme}.png`), scale: 'css' });
+    await photograph(window, `workarounds-${theme}.png`);
     await card.getByRole('button', { name: said('Have it checked', 'Faire vérifier') }).click();
     await expect(card).toContainText(said('to check', 'à vérifier'));
     await expect(card).toContainText(said('Looked at', "C'est vu"));
@@ -2745,7 +2743,7 @@ for (const [theme, language] of [
     await all.getByRole('button', { name: said('Run the check again', 'Relancer le contrôle') }).click();
     await expect(card).toContainText(said('ready to remove', 'prêt à retirer'));
     await expect(card).toContainText(/: 2\.1/);
-    await window.screenshot({ path: test.info().outputPath(`workarounds-ready-${theme}.png`), scale: 'css' });
+    await photograph(window, `workarounds-ready-${theme}.png`);
     await act({ event: 'UserPromptSubmit' });
     await act({ event: 'Interrupt' });
     await register.click();
@@ -2782,7 +2780,7 @@ for (const [theme, language] of [
     const found = review.locator('.sheet-findings');
     for (const words of [said('F-1 · open', 'F-1 · ouvert'), 'src/booking.js:1', expected])
       await expect(found).toContainText(words);
-    await window.screenshot({ path: test.info().outputPath(`batch-review-${theme}.png`), scale: 'css' });
+    await photograph(window, `batch-review-${theme}.png`);
 
     // They decide of it, and see which answer lets it go.
     const [again, leave] = [said('Write this test', 'Écrire cet essai'), said('It is fine', 'Cela me va')];
@@ -2807,10 +2805,7 @@ for (const [theme, language] of [
     await expect(letting).toContainText(
       said('Lets go, without a correction: F-1', 'Laisse passer, sans correction : F-1'),
     );
-    await window.screenshot({
-      path: test.info().outputPath(`batch-review-asked-${theme}.png`),
-      scale: 'css',
-    });
+    await photograph(window, `batch-review-asked-${theme}.png`);
     await page.getByRole('radio', { name: leave }).check();
     await page
       .getByRole('button', { name: said('Record the rulings', 'Enregistrer les arbitrages') })
@@ -2897,8 +2892,7 @@ for (const [theme, language] of [
     await project(window, 'clinic').click();
     await expect(screen(window)).toContainText('ready');
     const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
-    const picture = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`course-${name}-${theme}.png`), scale: 'css' });
+    const picture = (name: string) => photograph(window, `course-${name}-${theme}.png`);
 
     // Nothing is at work, and the agent has nothing to begin with: the person starts the batches.
     const banner = window.locator('.banner');
@@ -3062,8 +3056,7 @@ for (const [theme, language] of [
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
     await expect(screen(window)).toContainText('ready');
-    const picture = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`away-${name}-${theme}.png`), scale: 'css' });
+    const picture = (name: string) => photograph(window, `away-${name}-${theme}.png`);
     const page = window.locator('dp-away-page');
     const banner = window.locator('.banner');
     const steps = said('Step away', "M'absenter");
@@ -3212,8 +3205,7 @@ for (const [theme, language] of [
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
     await expect(screen(window)).toContainText('ready');
-    const picture = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`change-${name}-${theme}.png`), scale: 'css' });
+    const picture = (name: string) => photograph(window, `change-${name}-${theme}.png`);
     const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
 
     // The person wants something else, and the agent writes it down: nothing has moved.
@@ -3479,7 +3471,7 @@ for (const [theme, language] of [
     await expect(audited).toContainText('html-has-lang');
     await audited.getByRole('button').first().click();
     await expect(audited.locator('.sheet-faults li')).toHaveCount(6);
-    await window.screenshot({ path: test.info().outputPath(`screens-faults-${theme}.png`), scale: 'css' });
+    await photograph(window, `screens-faults-${theme}.png`);
     await window.getByRole('tab', { name: 'Session' }).click();
 
     await banner.getByRole('button', { name: said('See the screens', 'Voir les écrans') }).click();
@@ -3489,7 +3481,7 @@ for (const [theme, language] of [
     await expect.poll(() => picture.evaluate((one: HTMLImageElement) => one.naturalWidth)).toBe(1440);
     const next = page.getByRole('button', { name: said('See the next one', 'Voir la suivante') });
     const right = page.getByRole('button', { name: said('They are right', 'Ils sont bons') });
-    await window.screenshot({ path: test.info().outputPath(`screens-${theme}.png`), scale: 'css' });
+    await photograph(window, `screens-${theme}.png`);
     for (let i = 0; i < 3; i++) {
       await expect(right).toHaveCount(0);
       await next.click();
@@ -3502,7 +3494,7 @@ for (const [theme, language] of [
       .click({ position: { x: 60, y: 90 } });
     await expect(page.locator('.pins input')).toBeFocused();
     await window.keyboard.type(said('Too small here', 'Trop petit ici'));
-    await window.screenshot({ path: test.info().outputPath(`screens-remark-${theme}.png`), scale: 'css' });
+    await photograph(window, `screens-remark-${theme}.png`);
     await page.getByRole('button', { name: said('Send what is wrong', 'Envoyer ce qui ne va pas') }).click();
     // One message, that names the screen, and the agent goes on.
     const printed = async () => (await screen(window).textContent())?.replace(/\s+/g, ' ') ?? '';
@@ -3605,7 +3597,7 @@ for (const theme of ['dark', 'light'] as const) {
     const page = window.locator('dp-questions-page');
     await expect(page.getByRole('radio', { name: 'English, French' })).toBeVisible();
     await expect(page).toContainText('another computer that clones the repository does not have them.');
-    await window.screenshot({ path: test.info().outputPath(`kickoff-questions-${theme}.png`), scale: 'css' });
+    await photograph(window, `kickoff-questions-${theme}.png`);
     // Each license is there, whichever the agent named, with what it allows.
     await expect(page).toContainText('Nobody can use it, copy it or change it without your permission.');
     await expect(page.getByRole('link', { name: 'MPL-2.0' })).toBeVisible();
@@ -3630,7 +3622,7 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(row('url')).toBeFocused();
     // However long the sheet is, the buttons of the session stay in the window.
     await expect(window.getByRole('button', { name: 'Stop' })).toBeInViewport({ ratio: 1 });
-    await window.screenshot({ path: test.info().outputPath(`kickoff-${theme}.png`), scale: 'css' });
+    await photograph(window, `kickoff-${theme}.png`);
     await panel.getByRole('button', { name: 'Take what is usual for the rest' }).click();
     await expect(panel).toContainText('Every field is filled.');
     const sheet = await readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
@@ -3656,7 +3648,7 @@ for (const theme of ['dark', 'light'] as const) {
     await kit.getByRole('textbox', { name: 'Who holds the rights' }).fill('The Clinic');
     await expect(kit.getByRole('button', { name: 'Approve and commit' })).toBeEnabled();
     await kit.getByRole('button', { name: 'README.md' }).click();
-    await window.screenshot({ path: test.info().outputPath(`kit-${theme}.png`), scale: 'css' });
+    await photograph(window, `kit-${theme}.png`);
     await tick('.editorconfig').uncheck();
     await kit.getByRole('textbox', { name: 'Message of the first commit' }).fill('first blood');
     git('config', 'user.name', 'Somebody');
@@ -3693,10 +3685,10 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(screen(back)).toContainText('ready');
     await expect(back.locator('dp-identity-panel')).toContainText('Chaque champ est rempli.');
     await expect(screen(back)).not.toContainText('begins with');
-    await back.screenshot({ path: test.info().outputPath(`kickoff-${theme}-fr.png`), scale: 'css' });
+    await photograph(back, `kickoff-${theme}-fr.png`);
     await back.getByRole('button', { name: 'Lire le kit de départ' }).click();
     await expect(back.locator('dp-kit-page')).toContainText('déjà là, tel quel');
-    await back.screenshot({ path: test.info().outputPath(`kit-${theme}-fr.png`), scale: 'css' });
+    await photograph(back, `kit-${theme}-fr.png`);
     await quit(again);
   });
 
@@ -3782,8 +3774,7 @@ for (const [theme, language] of [
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
     await expect(screen(window)).toContainText('ready');
-    const picture = (page: Page, name: string) =>
-      page.screenshot({ path: test.info().outputPath(`delivery-${name}-${theme}.png`), scale: 'css' });
+    const picture = (page: Page, name: string) => photograph(page, `delivery-${name}-${theme}.png`);
 
     const banner = window.locator('.banner');
     await expect(banner).toContainText(
@@ -3844,7 +3835,8 @@ for (const [theme, language] of [
     ]);
     await expect(preview.locator('h1')).toHaveText('clinic');
     await expect(preview.locator('#screens img').first()).toBeVisible();
-    await picture(preview, 'page');
+    // It runs no script, not even one that would look for faults.
+    await preview.screenshot({ path: test.info().outputPath(`delivery-page-${theme}.png`), scale: 'css' });
     await preview.close();
 
     await signs.click();
@@ -3945,8 +3937,7 @@ for (const [theme, language] of [
     };
     const seen = () => window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
     const line = (label: string) => window.locator('.gate-boxes > li', { hasText: label });
-    const picture = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`online-${name}-${theme}.png`), scale: 'css' });
+    const picture = (name: string) => photograph(window, `online-${name}-${theme}.png`);
     const page = window.locator('dp-sign-page');
     const card = window.locator('dp-showcase-card');
     const back = page.getByRole('button', { name: said('Back', 'Retour') });
@@ -4234,7 +4225,7 @@ for (const [theme, language] of [
     const hooks = window.locator('.session-hooks');
     await expect(hooks).toContainText('/hooks');
     await expect(screen(window)).toContainText('ready');
-    await window.screenshot({ path: test.info().outputPath(`hooks-${theme}.png`), scale: 'css' });
+    await photograph(window, `hooks-${theme}.png`);
     await expect(screen(window)).not.toContainText('begins with');
     await tell(window, '/hooks');
     await expect(screen(window)).toContainText('the hooks are trusted');
@@ -4263,13 +4254,13 @@ for (const [theme, language] of [
     await expect(panel).not.toContainText('Opus');
     await panel.getByRole('radio', { name: 'gpt-6.1-terra' }).check();
     await panel.getByRole('radio', { name: 'Ultra' }).check();
-    await window.screenshot({ path: test.info().outputPath(`models-${theme}.png`), scale: 'css' });
+    await photograph(window, `models-${theme}.png`);
     await panel
       .getByRole('button', { name: said('At the next resumption', 'À la prochaine reprise') })
       .click();
     await window.locator('.gauge-line').click();
     await expect(window.getByRole('note')).toContainText(said('Codex tells the app', 'Codex dit son modèle'));
-    await window.screenshot({ path: test.info().outputPath(`gauges-${theme}.png`), scale: 'css' });
+    await photograph(window, `gauges-${theme}.png`);
     await window.locator('.gauge-line').click();
     // It named its conversation by itself: it is the one that goes on, with what was chosen.
     await keys(window).focus();
@@ -4308,7 +4299,7 @@ for (const [theme, language] of [
     await pack.press('Space');
     await expect(pack).toBeChecked();
     await expect(panel.getByRole('group', { name: said('Packs', 'Paquets') })).toBeVisible();
-    await window.screenshot({ path: test.info().outputPath(`pack-${theme}.png`), scale: 'css' });
+    await photograph(window, `pack-${theme}.png`);
     await panel.getByRole('button', { name: said('Save', 'Enregistrer') }).click();
     await expect(row('packs')).toContainText('core, web-typescript');
     // It is said, and it is not taken.
@@ -4317,7 +4308,7 @@ for (const [theme, language] of [
     const sheet = () => readFile(join(root, '.dummy-proof/project.yaml'), 'utf8');
     expect(await sheet()).not.toContain('npm');
     await row('testCommand').scrollIntoViewIfNeeded();
-    await window.screenshot({ path: test.info().outputPath(`offered-${theme}.png`), scale: 'css' });
+    await photograph(window, `offered-${theme}.png`);
     await quit(app);
 
     // Later, as long as something of it waits, it is there beside the specs, and nothing else of the sheet is.
@@ -4338,7 +4329,7 @@ for (const [theme, language] of [
     await expect(back.getByRole('button', { name: said('Stop', 'Arrêter') })).toBeInViewport({
       ratio: 1,
     });
-    await back.screenshot({ path: test.info().outputPath(`stack-${theme}.png`), scale: 'css' });
+    await photograph(back, `stack-${theme}.png`);
     await stack.getByRole('button', { name: said('Take what is usual', "Prendre l'habituel") }).click();
     await expect(stack.locator('dp-card')).toHaveCount(0);
     const its = () => readFile(join(later, '.dummy-proof/project.yaml'), 'utf8');
@@ -4360,7 +4351,7 @@ for (const [theme, language] of [
     await access.press('Space');
     await expect(access).toBeChecked();
     await expect.poll(its).toMatch(/gates: ?\[?.*accessibility|gates:\n(\s+- .*\n)*\s+- accessibility/);
-    await back.screenshot({ path: test.info().outputPath(`gates-${theme}.png`), scale: 'css' });
+    await photograph(back, `gates-${theme}.png`);
     await quit(again);
   });
 }

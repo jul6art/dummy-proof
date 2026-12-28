@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Bridge } from '../packages/app/electron/api.ts';
-import { launch, type Options, quit, stateOf } from './app.ts';
+import { launch, type Options, photograph, quit, stateOf } from './app.ts';
 
 // The page of the product, in the app. No test goes on the network: the sites of other machines are this one, under a name
 // that nobody has.
@@ -265,7 +265,7 @@ for (const [theme, language] of [
     // With the keyboard, on the page of the site itself: it is not there any more, and they are asked again.
     await line.focus();
     await window.keyboard.press('Enter');
-    await window.screenshot({ path: test.info().outputPath(`allowed-${theme}.png`), scale: 'css' });
+    await photograph(window, `allowed-${theme}.png`);
     await window.keyboard.press('Tab');
     await window.keyboard.press('Tab');
     await expect(
@@ -690,12 +690,12 @@ for (const [theme, language] of [
       await window.keyboard.type(words[i] ?? '');
     }
     await expect(page.locator('.pinned-one')).toHaveText(['2', '3', '1']);
-    await window.screenshot({ path: test.info().outputPath(`annotate-${theme}.png`), scale: 'css' });
+    await photograph(window, `annotate-${theme}.png`);
     await page.getByRole('button', { name: said('Create the report', 'Créer le rapport') }).click();
     await expect(window.getByRole('status')).toContainText(
       said('Your report is written', 'Votre rapport est écrit'),
     );
-    await window.screenshot({ path: test.info().outputPath(`annotated-${theme}.png`), scale: 'css' });
+    await photograph(window, `annotated-${theme}.png`);
 
     const folder = join(path, 'docs/corrections');
     const [images = '', report = ''] = (await readdir(folder)).sort();
@@ -734,7 +734,7 @@ for (const [theme, language] of [
     await window.keyboard.press('Enter');
     await expect(sent.locator('li').nth(1)).toContainText(said('Taken out by you', 'Retiré par vous'));
     await expect(sent.getByRole('button', { name: /P-2/ })).toHaveCount(0);
-    await window.screenshot({ path: test.info().outputPath(`sent-${theme}.png`), scale: 'css' });
+    await photograph(window, `sent-${theme}.png`);
     expect(await readFile(join(folder, report), 'utf8')).toMatch(/Taken out by the person on [\d-]+: P-2\./);
     await sent.getByRole('button', { name: said('Take all out', 'Tout retirer') }).click();
     await expect(sent).toContainText(said('Nothing left to correct', 'Plus rien à corriger'));

@@ -4,7 +4,7 @@ import { createProject } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import { parse } from 'yaml';
 import type { Settings } from '../packages/app/electron/api.ts';
-import { launch, quit } from './app.ts';
+import { launch, photograph, quit } from './app.ts';
 
 // What the person says once, and that holds from then on.
 
@@ -69,8 +69,7 @@ for (const [theme, language] of [
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const { app, window, path } = await open({ theme, language });
     const page = window.locator('dp-remember-page');
-    const shot = (name: string) =>
-      window.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`), scale: 'css' });
+    const shot = (name: string) => photograph(window, `${name}-${theme}.png`);
     const press = (english: string, french: string) =>
       page.getByRole('button', { name: said(english, french), exact: true }).click();
     const remember = window.getByRole('button', { name: said('Remember this', 'Retiens ça') });

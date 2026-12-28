@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { State } from '@dummy-proof/engine';
-import { type ElectronApplication, _electron as electron, test } from '@playwright/test';
+import { type ElectronApplication, _electron as electron, expect, type Page, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
 import { settleIn } from './keys.ts';
 
@@ -13,6 +13,18 @@ export const fakeAgent: string = fileURLToPath(new URL('./fake-agent/bin', impor
 export const fakeShell: string = fileURLToPath(new URL('./fake-agent/shell', import.meta.url));
 const quiet = fileURLToPath(new URL('./quiet.cjs', import.meta.url));
 export const electronPath = createRequire(join(appFolder, 'package.json'))('electron') as string;
+
+const axe = readFile(fileURLToPath(new URL('../node_modules/axe-core/axe.min.js', import.meta.url)), 'utf8');
+/** The faults that hold a project back when its person asks for it. What a page of their product has is its own affair. */
+const looksFor = `axe.run(document, { resultTypes: ['violations'], iframes: false }).then(({ violations }) =>
+  violations.filter(({ impact }) => ['serious', 'critical'].includes(impact)).flatMap(({ id, nodes }) =>
+    nodes.map(({ target, failureSummary }) => [id, String(target), failureSummary].join(' | '))))`;
+
+/** Keeps an image of a screen, for somebody to look at it, and holds the screen to what the app asks of the ones of a project. */
+export async function photograph(page: Page, file: string): Promise<void> {
+  await page.screenshot({ path: test.info().outputPath(file), scale: 'css' });
+  expect(await page.evaluate(`${await axe};${looksFor}`), file).toEqual([]);
+}
 
 /** The folders of a PATH that hold an agent, whatever the system calls its file. */
 export function agentsOn(path: string): string[] {

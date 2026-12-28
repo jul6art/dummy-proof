@@ -108,11 +108,11 @@ describe('the shell', () => {
   it('speaks the language of the settings and changes it in place', async () => {
     const { page, press, saveSettings } = await open({ theme: 'dark', language: 'en' });
     expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
-    await press('Passer en français');
+    await press('FR · Passer en français');
     expect(page.querySelector('h1')?.textContent).toBe("Que construisons-nous aujourd'hui ?");
     expect(document.documentElement.lang).toBe('fr');
     expect(saveSettings).toHaveBeenCalledWith({ theme: 'dark', language: 'fr' });
-    await press('Switch to English');
+    await press('EN · Switch to English');
     expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
   });
 
@@ -129,7 +129,7 @@ describe('the shell', () => {
       { theme: 'dark', language: 'en' },
       vi.fn().mockRejectedValue(new Error('disk full')),
     );
-    await press('Passer en français');
+    await press('FR · Passer en français');
     expect(page.querySelector('h1')?.textContent).toBe('What are we building today?');
   });
 
@@ -138,7 +138,7 @@ describe('the shell', () => {
     const signature = () => page.querySelector('footer a')?.outerHTML;
     const english = signature();
     expect(english).toContain('https://devinthehood.com');
-    await press('Passer en français');
+    await press('FR · Passer en français');
     expect(signature()).toBe(english);
   });
 });

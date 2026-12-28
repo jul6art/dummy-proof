@@ -14,7 +14,7 @@ import {
 } from '@dummy-proof/engine';
 import { waive } from '@dummy-proof/engine/person';
 import { expect, type Page, test } from '@playwright/test';
-import { launch, type Options, quit } from './app.ts';
+import { launch, type Options, photograph, quit } from './app.ts';
 
 const data = () => test.info().outputPath('data');
 const name = 'Clinic bookings';
@@ -107,8 +107,7 @@ async function open(options: Pick<Options, 'settings' | 'env'> = {}) {
 
 const tab = (window: Page, label: string) => window.getByRole('tab', { name: label });
 const gate = (window: Page) => window.locator('.gate');
-const picture = (window: Page, file: string) =>
-  window.screenshot({ path: test.info().outputPath(`${file}.png`), scale: 'css' });
+const picture = (window: Page, file: string) => photograph(window, `${file}.png`);
 
 interface Size {
   width: number;
