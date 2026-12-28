@@ -5,7 +5,18 @@ import { join } from 'node:path';
 import { doingOf, openProject, readState, turnOf } from '@dummy-proof/engine';
 import { type ElectronApplication, expect, test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
-import { about, ask, begins, ends, folderOfItsOwn, neverBlocked, Person, prove, state } from './whole.ts';
+import {
+  about,
+  allFromHere,
+  ask,
+  begins,
+  ends,
+  folderOfItsOwn,
+  neverBlocked,
+  Person,
+  prove,
+  state,
+} from './whole.ts';
 
 // The other way through the eight stages, from an empty folder too: a tool of the command line, that has nothing to draw and
 // that does not go online, led in French, whose documents stay out of the repository. What does not go well has its part in
@@ -554,5 +565,6 @@ for (const [title, how] of [
     await cuts;
     if (how === 'cut') expect(stops).toBeGreaterThan(12);
     await neverBlocked(root);
+    await allFromHere(root);
     if (app) await quit(app);
   });

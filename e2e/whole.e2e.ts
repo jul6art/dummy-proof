@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { test } from '@playwright/test';
 import { appFolder, launch, quit } from './app.ts';
 import { clinic, lead } from './clinic.ts';
-import { folderOfItsOwn, Person } from './whole.ts';
+import { allFromHere, folderOfItsOwn, Person } from './whole.ts';
 
 test('a project goes from an empty folder to its end, by the person and the agent alone', async () => {
   test.setTimeout(240_000);
@@ -29,5 +29,6 @@ test('a project goes from an empty folder to its end, by the person and the agen
   await window.getByRole('textbox', { name: 'Your idea' }).press('Enter');
   const image = join(appFolder, '../../assets/brand/png/logo-1024.png');
   await lead(await Person.at(window, 'en'), { root, server, join: () => pick(image) });
+  await allFromHere(root);
   await quit(app);
 });

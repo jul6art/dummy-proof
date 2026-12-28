@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isSigning, openProject, strangersOf } from '@dummy-proof/engine';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appFolder } from './app.ts';
 
@@ -41,6 +42,14 @@ export async function folderOfItsOwn(): Promise<string> {
 export async function neverBlocked(root: string): Promise<void> {
   const journal = await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8');
   expect(journal.split('\n').filter((line) => line.includes('"event":"blocked"'))).toEqual([]);
+}
+
+/** Nothing was shown to the person as coming from elsewhere: all that opened a gate was signed by the app as it was done. */
+export async function allFromHere(root: string): Promise<void> {
+  expect(isSigning()).toBe(true);
+  expect(await strangersOf(await openProject(root))).toBeUndefined();
+  const said = await readFile(join(root, '.dummy-proof/person.jsonl'), 'utf8');
+  expect(said.split('\n').filter((line) => /"act":"(own|leave)"/.test(line))).toEqual([]);
 }
 
 /** Looked at now, and again later. */
