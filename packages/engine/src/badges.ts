@@ -39,8 +39,12 @@ export interface BadgesSeen {
 }
 
 /** What the packs bring, the first ones first: a pack can add one, and not change the one of another. */
-export const badgesIn = (packs: Pick<Pack, 'badges'>[]): Badges =>
-  Object.assign({}, ...[...packs].reverse().map(({ badges }) => badges));
+export function badgesIn(packs: Pick<Pack, 'badges'>[]): Badges {
+  const all: Badges = {};
+  for (const { badges } of packs)
+    for (const [name, badge] of Object.entries(badges)) if (!Object.hasOwn(all, name)) all[name] = badge;
+  return all;
+}
 
 /** An image, with where it leads when it is a link. */
 const image = /\[!\[[^\]\n]*\]\([^)\n]*\)\]\([^)\n]*\)|!\[[^\]\n]*\]\([^)\n]*\)|<img\b[^>]*>/gi;
@@ -54,12 +58,15 @@ const versionIn = (text: string): string | undefined =>
 async function knownOf({ root }: Project): Promise<Record<string, string>> {
   const { license } = (await identityOf({ root })).values;
   const file = await licenseIn(root);
+  // It can be the one of a larger repository, that is not beside this README.
+  const isBeside =
+    'file' in file && (await read(root, file.file, longest).catch(unlessOutside)) !== undefined;
   const version = versionIn((await read(root, changelog, longest).catch(unlessOutside)) ?? '');
   return {
     ...(version ? { version } : {}),
     // A text of their own has no name that others know.
     ...(typeof license === 'string' && !['own', 'all-rights-reserved'].includes(license) ? { license } : {}),
-    ...('file' in file ? { licenseFile: file.file } : {}),
+    ...(isBeside ? { licenseFile: file.file } : {}),
   };
 }
 
@@ -75,12 +82,14 @@ function filled(text: string, values: Record<string, string>): string | undefine
   return isWhole ? its : undefined;
 }
 
+/** What is said of the project itself. Under another title, or in an example, it is about something else. */
+const topOf = (text: string): string => text.slice(0, /^(##|```|~~~)/m.exec(text)?.index ?? text.length);
+
 /** Puts badges after the ones that are there, or under the title. */
 function withBadges(text: string, added: string[]): string {
   const line = added.join(' ');
   const end = text.includes('\r\n') ? '\r\n' : '\n';
-  // What is under another title, or in an example, is about something else.
-  const top = text.slice(0, /^(##|```|~~~)/m.exec(text)?.index ?? text.length);
+  const top = topOf(text);
   const ours = [...top.matchAll(/^.+$/gm)].find(([one]) => {
     const images = one.match(image) ?? [];
     return images.length > 0 && images.every((it) => isElsewhere.test(it)) && !one.replace(image, '').trim();
@@ -97,7 +106,7 @@ function proposed(text: string, badges: { is: string; text: string }[], version?
   let now = text;
   const added: string[] = [];
   for (const badge of badges) {
-    const there = [...now.matchAll(image)].find(([one]) => groupsIn(badge.is, one));
+    const there = [...topOf(now).matchAll(image)].find(([one]) => groupsIn(badge.is, one));
     if (!there) {
       added.push(badge.text);
       continue;

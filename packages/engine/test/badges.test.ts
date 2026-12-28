@@ -17,13 +17,15 @@ const runs = 'https://github.com/me/clinic/actions/workflows/tests.yml';
 const tests = `[![Tests](${runs}/badge.svg)](${runs})`;
 
 /** A project at its last stage, whose version is not tagged. */
-async function last(files: Record<string, string>) {
-  const root = await mkdtemp(join(tmpdir(), 'dp-badges-'));
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
+async function last(files: Record<string, string>, folder = '') {
+  const top = await mkdtemp(join(tmpdir(), 'dp-badges-'));
+  const root = join(top, folder);
+  mkdirSync(root, { recursive: true });
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: top });
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'Me');
   git('config', 'user.email', 'me@example.com');
-  writeFileSync(join(root, 'LICENSE'), 'A license.\n');
+  writeFileSync(join(top, 'LICENSE'), 'A license.\n');
   git('add', '-A');
   git('commit', '-qm', 'first');
   const checklist = [{ id: 'one', label: { en: 'One' }, expects: { type: 'signature' as const } }];
@@ -62,6 +64,15 @@ describe('the badges of the README', () => {
     await writeBadges(project, sources, seen?.print ?? '');
     expect(readme()).toBe(seen?.after);
     expect(await seenIn(project)).toBeUndefined();
+  });
+
+  it('lead to the license that is beside the README, and to no other one', async () => {
+    const { git, project, write } = await last({ 'README.md': '# Clinic\n' }, 'apps/clinic');
+    expect(await seenIn(project)).toBeUndefined();
+    write({ LICENSE: 'A license.\n' });
+    git('add', '-A');
+    git('commit', '-qm', 'license');
+    expect((await seenIn(project))?.after).toBe(`# Clinic\n\n${license}\n`);
   });
 
   it('are not written when the README is another one than what was read', async () => {
@@ -116,6 +127,11 @@ describe('the README with badges', () => {
     ['not beside an image of the product', '# A\n\n![](a.png)\n', `# A\n\n${its}\n\n![](a.png)\n`],
     ['not in an example', '```\n# A\n```\n', `${its}\n\n\`\`\`\n# A\n\`\`\`\n`],
     ['at the place of an old one', `# A\n${old}!\n`, `# A\n${its}!\n`],
+    [
+      'and leave the one of something else',
+      `# A\n\n## API\n\n${old}\n`,
+      `# A\n\n${its}\n\n## API\n\n${old}\n`,
+    ],
   ])('has them %s', async (_, before, after) => {
     expect(await becomes(before)).toBe(after);
   });
@@ -138,13 +154,30 @@ describe('the README with badges', () => {
 });
 
 describe('the badges of a pack', () => {
+  const about = { format: 1, name: 'mine', version: '1', languages: ['en'], description: { en: 'Mine' } };
   const packOf = async (badge: object) => {
     const folder = await mkdtemp(join(tmpdir(), 'dp-pack-'));
-    const about = { format: 1, name: 'mine', version: '1', languages: ['en'], description: { en: 'Mine' } };
     writeFileSync(join(folder, 'pack.yaml'), JSON.stringify(about));
     writeFileSync(join(folder, 'badges.yaml'), JSON.stringify({ badges: { mine: badge } }));
     return readPack(folder);
   };
+
+  it('come after the ones of the packs before it, and take the place of none', async () => {
+    const packs = await mkdtemp(join(tmpdir(), 'dp-packs-'));
+    mkdirSync(join(packs, 'more'));
+    writeFileSync(join(packs, 'more/pack.yaml'), JSON.stringify({ ...about, name: 'more' }));
+    const other = { text: { en: '![]({version})' }, is: 'a' };
+    const its = { text: { en: '![More](https://more.example/{version}.svg)' }, is: 'more' };
+    writeFileSync(join(packs, 'more/badges.yaml'), JSON.stringify({ badges: { more: its, version: other } }));
+    const { project } = await last({ 'README.md': '# A\n', 'CHANGELOG.md': '# Changes\n\n## 2.0.0\n' });
+    const sheet = join(project.root, '.dummy-proof/project.yaml');
+    writeFileSync(sheet, `${readFileSync(sheet, 'utf8')}packs: [more]\n`);
+    const more = '![More](https://more.example/2.0.0.svg)';
+    expect((await badgesOf(project, { core, packs }))?.after).toBe(
+      `# A\n\n${version('2.0.0')} ${license} ${more}\n`,
+    );
+  });
+
   it('say how one that is there is known, and have their text in each language', async () => {
     const good = { text: { en: '![]({version})' }, is: 'a', file: '^b$' };
     expect((await packOf(good)).badges).toEqual({ mine: good });
