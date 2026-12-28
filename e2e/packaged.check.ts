@@ -255,9 +255,10 @@ test('the one that the tests drive is the same, but for the word that says so', 
   const [theirs, ours] = [await filesOf(app), await filesOf(tried)];
   expect(Object.keys(theirs).length).toBeGreaterThan(50);
   expect(Object.keys(ours).sort()).toEqual(Object.keys(theirs).sort());
-  expect(Object.keys(theirs).filter((name) => theirs[name] !== ours[name])).toEqual([
-    'app.asar/package.json',
-  ]);
+  // A certificate signs what the system runs, each file with its hour: these are the same by their names alone.
+  const isRun = (name: string) => /\.(node|exe|dll|dylib)$|[\\/]spawn-helper$/.test(name);
+  const others = Object.keys(theirs).filter((name) => theirs[name] !== ours[name] && !isRun(name));
+  expect(others).toEqual(['app.asar/package.json']);
   expect(await readFile(join(app.resources, 'app.asar'), 'latin1')).not.toContain('"isTried"');
 });
 
