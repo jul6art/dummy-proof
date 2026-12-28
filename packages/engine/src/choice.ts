@@ -8,7 +8,10 @@ import { log } from './gate.ts';
 import {
   brandFolder,
   brandFrom,
+  brandOf,
+  heaviestPicture,
   imagesOf,
+  isOfBrand,
   keptFolder,
   mockupsFolder,
   mockupsOf,
@@ -75,10 +78,10 @@ export interface Page {
 }
 
 /** A picture alone in its page, whole, whatever the size it says it has. */
-const pictureIn = (svg: string, padding = 0, ground = 'transparent'): string =>
+const pictureIn = (picture: string | Buffer, padding = 0, ground = 'transparent'): string =>
   '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:' +
   `${ground}}img{display:block;box-sizing:border-box;width:100vw;height:100vh;padding:${padding}%;object-fit:contain}` +
-  `</style><img alt="" src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}">`;
+  `</style><img alt="" src="data:image/${typeof picture === 'string' ? 'svg+xml' : 'png'};base64,${Buffer.from(picture).toString('base64')}">`;
 
 /** A screen that the app took, from its top. */
 const screenIn = (image: Buffer): string =>
@@ -88,15 +91,18 @@ const screenIn = (image: Buffer): string =>
 /** A proposal in a theme, as the app draws it. Nothing when its file is gone. */
 export async function pageOf(
   { root }: Pick<Project, 'root'>,
-  { files, width, height }: Proposal,
+  { element, files, width, height }: Proposal,
   theme: 'light' | 'dark',
 ): Promise<Page | undefined> {
   const path = files[theme];
   if (path?.endsWith('.png')) {
     const image = await readFile(await inside(root, path)).catch(() => undefined);
-    return image && { html: screenIn(image), width, height, density: 2, isClear: false };
+    // A logo is seen whole, on the ground of the page. A screen, from its top.
+    const isPicture = isOfBrand(element);
+    const html = image && (isPicture ? pictureIn(image) : screenIn(image));
+    return html === undefined ? undefined : { html, width, height, density: 2, isClear: isPicture };
   }
-  const text = path && (await read(root, path));
+  const text = path && (await read(root, path, heaviestPicture));
   if (!path || !text) return undefined;
   const isPicture = path.endsWith('.svg');
   return { html: isPicture ? pictureIn(text) : text, width, height, density: 2, isClear: isPicture };
@@ -122,12 +128,26 @@ async function writeBrand(project: Project, files: Map<string, string | Uint8Arr
     const file = await inside(root, path);
     const mark = await digestOf(file).catch(() => undefined);
     if (mark && mark !== known[path]) continue;
-    await (typeof content === 'string' ? write(root, path, content) : writeImage(root, path, content));
+    await (typeof content === 'string'
+      ? write(root, path, content, heaviestPicture)
+      : writeImage(root, path, content));
     written[path] = await digestOf(file);
   }
-  await write(root, made, `${JSON.stringify({ ...known, ...written }, null, 2)}\n`);
+  const { ...left } = known;
+  const gone: string[] = [];
+  for (const [path, mark] of Object.entries(known)) {
+    // Made from another logo, that they do not keep any more.
+    const name = path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : '';
+    if (!/^[^/\\]+$/.test(name) || files.has(name)) continue;
+    delete left[path];
+    const file = await inside(root, path);
+    if ((await digestOf(file).catch(() => undefined)) !== mark) continue;
+    await rm(file);
+    gone.push(path);
+  }
+  await write(root, made, `${JSON.stringify({ ...left, ...written }, null, 2)}\n`);
   // The stage does not allow the agent these files: they come from what the person chose.
-  await takeFiles(project, Object.keys(written));
+  await takeFiles(project, [...Object.keys(written), ...gone]);
 }
 
 /**
@@ -147,8 +167,11 @@ export async function keepImages(project: Project, draw: (page: Page) => Promise
   const from = brandFrom(all);
   const [theme = 'light'] = all.themes;
   if (from) {
-    const textOf = async ({ files }: Proposal) => (await read(root, files[theme] ?? '')) ?? '';
-    const [logo, icon] = [await textOf(from.logo), await textOf(from.icon)];
+    const contentAt = async (path = ''): Promise<string | Buffer> =>
+      path.endsWith('.png')
+        ? readFile(await inside(root, path))
+        : ((await read(root, path, heaviestPicture)) ?? '');
+    const [logo, icon] = [await contentAt(from.logo.files[theme]), await contentAt(from.icon.files[theme])];
     const square = (side: number, padding = 0, ground?: string) =>
       draw({
         html: pictureIn(icon, padding, ground),
@@ -158,9 +181,8 @@ export async function keepImages(project: Project, draw: (page: Page) => Promise
         isClear: !ground,
       });
     const { width, height } = from.logo;
-    brand.set('logo.svg', logo);
     brand.set('logo.png', await draw({ html: pictureIn(logo), width, height, density: 2, isClear: true }));
-    brand.set('favicon.svg', icon);
+    for (const [name, path] of brandOf(all)) brand.set(name, await contentAt(path));
     brand.set('favicon-32.png', await square(32));
     for (const side of [180, 192, 512]) brand.set(`icon-${side}.png`, await square(side));
     brand.set('avatar.png', await square(1024, 12, theme === 'dark' ? '#111' : '#fff'));

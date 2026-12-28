@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Choice, Outcome, ToChoose } from '../../electron/api';
+import type { Choice, LogosBrought, Outcome, ToChoose } from '../../electron/api';
 import { MockupsPage } from './mockups-page';
 import { BRIDGE, Preferences } from './preferences';
 
@@ -36,6 +36,7 @@ async function show(elements: Element[], more: Partial<ToChoose> = {}, outcome: 
       now = { ...now, elements: chosen };
       return outcome;
     }),
+    bringLogos: vi.fn(async (..._: unknown[]): Promise<LogosBrought | undefined> => undefined),
     listProjects: async () => [],
     onProject: (listener: (path: string) => void) => {
       tell = listener;
@@ -109,7 +110,7 @@ describe('the proposals of the agent', () => {
     expect(page.textContent).toContain('0 of 2 chosen');
     expect(button(act).disabled).toBe(true);
     expect(page.textContent).toContain('Keep one or more, or say what you would like instead.');
-    expect(document.activeElement?.textContent).toBe('The proposals of the agent');
+    expect(document.activeElement?.textContent).toBe('The proposals');
     await press('Show <b>home</b> 3');
     expect(large()).toBe('drawn/home-3-light.png');
     await press('Dark');
@@ -179,6 +180,64 @@ describe('the proposals of the agent', () => {
     after([kept('home'), kept('logo')], 40);
     await press(act);
     await vi.waitFor(() => expect(chosen).toHaveBeenCalledOnce());
+  });
+
+  it('can be files of theirs, ticked already, and say which ones were left out', async () => {
+    const theirs = (number: number) => ({ ...proposal('logo', number), isTheirs: true as const });
+    const { boxes, bridge, change, large, page, press } = await show([element('logo', { proposals: [] })]);
+    // Nothing chosen: nothing changes.
+    await press('Add my files…');
+    expect(bridge.bringLogos).toHaveBeenCalledWith('/work/clinic', 'logo');
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    const refused: LogosBrought['refused'] = [
+      { name: '<b>a</b>.svg', why: 'runs' },
+      { name: 'b.webp', why: 'not-an-image' },
+      { name: 'c.png', why: 'too-heavy' },
+      { name: 'd.svg', why: 'secret' },
+    ];
+    bridge.bringLogos.mockImplementationOnce(async () => {
+      void change([element('logo', { proposals: [theirs(1), theirs(2)] })]);
+      return { outcome: 'kept', proposals: ['logo/1', 'logo/2'], refused };
+    });
+    await press('Add my files…');
+    expect(boxes().map(({ checked }) => checked)).toEqual([true, true]);
+    expect(large()).toBe('drawn/logo-1-light.png');
+    const titles = [...page.querySelectorAll('.choosing-title')].map((one) => one.textContent ?? '');
+    expect(titles[0]).toMatch(/yours\s*main one/);
+    expect(titles[1]).toMatch(/yours\s*$/);
+    const out = [...page.querySelectorAll('[role=alert] li')].map((one) => one.textContent ?? '');
+    expect(out).toHaveLength(4);
+    expect(out[0]).toContain('<b>a</b>.svg: it holds a script');
+    // They are kept once they say so, like the others.
+    expect(bridge.chooseMockups).not.toHaveBeenCalled();
+    await press(act);
+    expect(bridge.chooseMockups).toHaveBeenLastCalledWith('/work/clinic', [
+      {
+        element: 'logo',
+        kept: [
+          { id: 'logo/1', print: 'print-1' },
+          { id: 'logo/2', print: 'print-2' },
+        ],
+      },
+    ]);
+  });
+
+  it('keep what was ticked when files are added, and have none for a screen', async () => {
+    const { boxes, bridge, change, page, press, tick } = await show([element('home'), element('logo')]);
+    expect(page.textContent).not.toContain('Add my files');
+    await press('logo to choose');
+    await tick(1);
+    const all = [1, 2, 3, 4].map((number) => proposal('logo', number));
+    bridge.bringLogos.mockImplementationOnce(async () => {
+      void change([element('home'), element('logo', { proposals: all })]);
+      return { outcome: 'kept', proposals: ['logo/4'], refused: [] };
+    });
+    await press('Add my files…');
+    expect(boxes().map(({ checked }) => checked)).toEqual([false, true, false, true]);
+    bridge.bringLogos.mockRejectedValueOnce(new Error('disk full'));
+    await press('Add my files…');
+    expect(page.querySelector('[role=alert]')).not.toBeNull();
+    expect(boxes().map(({ checked }) => checked)).toEqual([false, true, false, true]);
   });
 
   it('show again what was kept, and what the person had begun when they went elsewhere', async () => {

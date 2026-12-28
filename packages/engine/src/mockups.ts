@@ -31,13 +31,18 @@ export interface Proposal {
   files: Partial<Record<Theme, string>>;
   /** The address of the screen that was there already, that the app took. Its files are images. */
   there?: string;
+  /** The person made it, with a tool of theirs: see theirs.ts. */
+  isTheirs?: true;
   /** The mark of these files as they are now. */
   print: string;
 }
 
-/** Whether there is enough to choose from. A screen that is there already can stay as it is: it is enough by itself. */
+/**
+ * Whether there is enough to choose from. A screen that is there already can stay as it is, and the person can have made
+ * theirs: one is enough by itself.
+ */
 export const isEnough = ({ proposals }: Pick<MockupElement, 'proposals'>): boolean =>
-  proposals.length >= least || proposals.some(({ there }) => there !== undefined);
+  proposals.length >= least || proposals.some(({ there, isTheirs }) => there !== undefined || isTheirs);
 
 /** What the person listed to be drawn: a logo, a screen, an email. */
 export interface MockupElement {
@@ -101,7 +106,7 @@ export function elementsFrom(words: string): { id: string; name: string }[] {
 /** What is a logo, or the icon of the product: it is drawn as a picture, that stays sharp at any size. */
 export const isOfBrand = (element: string): boolean => element === 'logo' || element === 'icon';
 
-const isFile = (value: unknown): value is Omit<Proposal, 'print'> => {
+export const isProposal = (value: unknown): value is Omit<Proposal, 'print'> => {
   const { id, element, title, at, width, height, files } = Object(value) as Record<string, unknown>;
   const paths = Object.values(Object(files) as object);
   return (
@@ -116,7 +121,7 @@ const isFile = (value: unknown): value is Omit<Proposal, 'print'> => {
   );
 };
 
-async function printFor({ root }: Pick<Project, 'root'>, files: Proposal['files']): Promise<string> {
+export async function printFor({ root }: Pick<Project, 'root'>, files: Proposal['files']): Promise<string> {
   const marks = Object.entries(files).map(async ([theme, path]) => {
     return `${theme}:${await digestOf(await inside(root, path)).catch(() => 'gone')}`;
   });
@@ -134,8 +139,15 @@ export async function mockupsOf(project: Pick<Project, 'root'>): Promise<Mockups
   ]);
   // Decided again, the last list is the one.
   const list = rulings.findLast(({ about }) => about === 'mockups');
+  // By the word of the person, and not by what the list of the proposals says of itself.
+  const theirs = new Map(
+    words.flatMap(({ act, given }) => (act === 'give' ? Object.entries(Object(given) as object) : [])),
+  );
   const proposals = await Promise.all(
-    lines.filter(isFile).map(async (one) => ({ ...one, print: await printFor(project, one.files) })),
+    lines.filter(isProposal).map(async ({ isTheirs: _, ...one }): Promise<Proposal> => {
+      const print = await printFor(project, one.files);
+      return { ...one, print, ...(theirs.get(one.id) === print ? { isTheirs: true } : {}) };
+    }),
   );
   const elements = (list ? elementsFrom(list.answer) : []).map((one): MockupElement => {
     const its = proposals.filter(({ element }) => element === one.id);
@@ -182,6 +194,9 @@ export function imagesOf({ elements, themes }: Pick<Mockups, 'elements' | 'theme
   );
 }
 
+/** The heaviest SVG picture. One that the person brings can hold an image. */
+export const heaviestPicture: number = 2 * 1024 * 1024;
+
 export interface Drawing {
   /** Without it, the picture is for every theme. */
   theme?: Theme;
@@ -189,7 +204,7 @@ export interface Drawing {
   text: string;
 }
 
-const kindOf = (text: string): 'svg' | 'html' | undefined => {
+export const kindOf = (text: string): 'svg' | 'html' | undefined => {
   const start = text.replace(
     /^\uFEFF?\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?/i,
     '',
@@ -205,17 +220,47 @@ const shapes = new RegExp(
   'i',
 );
 
+/** What the tools that draw write beside the shapes. */
+const written = /^(style|metadata|switch|image)$/;
+/** What a program knows of its own file, under a name of its own: nobody else reads it. */
+const others = /^([\w.-]+):[\w.-]+$/;
+const isSeenByBrowsers = /^http:\/\/www\.w3\.org\/(2000\/svg|1999\/xhtml|1998\/Math\/MathML)$/;
+
 /**
  * True when a picture only draws. Its file is put in the project, and goes from there in the pages of the product: nothing
- * in it may run, nor come from elsewhere.
+ * in it may run, nor come from elsewhere. The one that the person brings was made by a program, that writes more in it: a
+ * style, an image that is in the file.
  */
-const onlyDraws = (svg: string): boolean => {
+export const onlyDraws = (svg: string, isTheirs = false): boolean => {
   // A comment that holds a tag is not one for every reader.
-  const bare = svg.replace(/^\uFEFF?\s*<\?xml[^<>]*\?>/, '').replace(/<!--[^<>]*-->/g, '');
+  let bare = svg.replace(/^\uFEFF?\s*<\?xml[^<>]*\?>/, '').replace(/<!--[^<>]*-->/g, '');
+  if (isTheirs)
+    bare = bare
+      .replace(/^\s*<!DOCTYPE svg(\s+PUBLIC\s+"[^"<>[]*"\s+"[^"<>[]*")?\s*>/i, '')
+      .replace(/<!\[CDATA\[([^<>\]]*)\]\]>/g, '$1')
+      .replace(/([\s:]href\s*=\s*["'])data:image\/(png|jpe?g|gif|webp);base64,[\w+/=\s]*(?=["'])/gi, '$1#');
+  const spaces = [...bare.matchAll(/\sxmlns:([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)];
+  /** Bound to what a browser reads, any name could be the one of a script. */
+  const isOthers = (name: string): boolean => {
+    const [, prefix] = others.exec(name) ?? [];
+    const its = spaces.filter(([, one]) => one === prefix).map(([, , one, other]) => one ?? other ?? '');
+    return (
+      prefix !== undefined &&
+      its.length > 0 &&
+      !its.some((one) => isSeenByBrowsers.test(one) || one.includes('&'))
+    );
+  };
   const names = [...bare.matchAll(/<\/?([^\s/>]*)/g)].map(([, name = '']) => name);
+  // Read as it is meant: a sign can be written by its number.
+  const said = bare.replace(/&#(?:x([\da-f]{1,6})|(\d{1,7}));?/gi, (_, hexa?: string, number?: string) => {
+    const code = hexa ? Number.parseInt(hexa, 16) : Number(number);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : '';
+  });
   return (
-    names.every((name) => shapes.test(name)) &&
-    !/[\s"'/]on[a-z]+\s*=|href\s*=(?!\s*["']#)|url\((?!\s*["']?#)|xml:base|\\/i.test(bare)
+    names.every((name) => shapes.test(name) || (isTheirs && (written.test(name) || isOthers(name)))) &&
+    !/[\s"'/]on[a-z]+\s*=|href\s*=(?!\s*["']#)|url\((?!\s*["']?#)|image-set\(|@import|xml:base|&(?!(?:amp|lt|gt|quot|apos);)\w|\\/i.test(
+      said,
+    )
   );
 };
 
@@ -304,19 +349,63 @@ export const brandFiles: readonly string[] = [
   'avatar.png',
 ];
 
+/** Several can be kept: the first one is the one of the product, and the ones of the person come first. */
+export function mainOf({ proposals, kept }: Pick<MockupElement, 'proposals' | 'kept'>): Proposal | undefined {
+  const all = proposals.filter(({ id }) => kept.includes(id));
+  return all.find(({ isTheirs }) => isTheirs) ?? all[0];
+}
+
 /** What the files of the brand are made from. Nothing when no logo is in the list, or as long as none is kept. */
 export function brandFrom({
   elements,
 }: Pick<Mockups, 'elements'>): { logo: Proposal; icon: Proposal } | undefined {
-  // Several can be kept: the first one is the one of the product.
   const kept = (name: string) => {
     const element = elements.find(({ id }) => id === name);
-    return element?.proposals.find(({ id }) => element.kept.includes(id));
+    return element && mainOf(element);
   };
   const [logo, icon] = [kept('logo'), kept('icon')];
   const one = logo ?? icon;
   return one && { logo: logo ?? one, icon: icon ?? one };
 }
+
+const suffixOf = (path: string): string => path.slice(path.lastIndexOf('.'));
+
+/**
+ * What goes in the folder of the brand as it is, by its name there. The set of icons is drawn from it. A picture made of dots
+ * stays one: it gives no `.svg`. The other ones that the person made go beside it, under the names that they have.
+ */
+export function brandOf(all: Pick<Mockups, 'elements' | 'themes'>): Map<string, string> {
+  const files = new Map<string, string>();
+  const from = brandFrom(all);
+  const [first = 'light'] = all.themes;
+  if (!from) return files;
+  for (const [name, one] of [['logo', from.logo] as const, ['favicon', from.icon] as const]) {
+    const path = one.files[first];
+    if (path?.endsWith('.svg') || (path && name === 'logo')) files.set(`${name}${suffixOf(path)}`, path);
+  }
+  const main = [from.logo.files[first], from.icon.files[first]];
+  for (const { id, proposals, kept } of all.elements.filter(({ id }) => isOfBrand(id)))
+    for (const { title, files: its } of proposals.filter((one) => one.isTheirs && kept.includes(one.id))) {
+      const paths = new Set(Object.values(its));
+      for (const [theme, path] of Object.entries(its)) {
+        if (main.includes(path) || [...files.values()].includes(path)) continue;
+        const name = `${slugOf(title) || id}${paths.size > 1 ? `-${theme}` : ''}`;
+        const isFree = (one: string) => !files.has(one) && !brandFiles.includes(one);
+        const names = ['', ...proposals.map((_, i) => `-${i + 2}`)].map(
+          (n) => `${name}${n}${suffixOf(path)}`,
+        );
+        files.set(names.find(isFree) ?? `${path.slice(path.lastIndexOf('/') + 1)}`, path);
+      }
+    }
+  return files;
+}
+
+/** All that has to be in the folder of the brand. */
+export const brandNames = (all: Pick<Mockups, 'elements' | 'themes'>): string[] => {
+  const own = brandOf(all);
+  if (own.size === 0) return [];
+  return [...new Set([...brandFiles.filter((name) => name.endsWith('.png')), ...own.keys()])];
+};
 
 /** Where they go, by what the identity sheet says. */
 export async function brandFolder({ root }: Pick<Project, 'root'>): Promise<string> {

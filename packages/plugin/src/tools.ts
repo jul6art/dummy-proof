@@ -395,7 +395,13 @@ async function drawnIn(project: Project): Promise<Record<string, unknown>> {
     elements: elements.map(({ id, name, proposals, kept, remark }) => ({
       id,
       name,
-      proposals: proposals.map(({ id, title, there }) => ({ id, title, ...(there ? { there } : {}) })),
+      proposals: proposals.map(({ id, title, there, isTheirs, files }) => ({
+        id,
+        title,
+        ...(there ? { there } : {}),
+        // Theirs, to be used in the screens as it is.
+        ...(isTheirs ? { madeByThePerson: Object.values(files) } : {}),
+      })),
       kept,
       ...(remark ? { remark } : {}),
     })),

@@ -19,6 +19,7 @@ import {
   sessionFile,
   useKeys,
 } from '@dummy-proof/engine';
+import type { Brought } from '@dummy-proof/engine/person';
 import {
   app,
   BrowserWindow,
@@ -439,6 +440,22 @@ function serveProjects(
   answer('project:choose-mockups', (path, choices) =>
     workspaces.chooseMockups(list.check(path), checkChoices(choices)),
   );
+  answer('project:bring-logos', async (message, element) => {
+    const [path, name] = [list.check(message), checkText(element)];
+    const { filePaths } = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() ?? windows.main, {
+      properties: ['openFile', 'multiSelections'],
+    });
+    if (filePaths.length === 0) return undefined;
+    const files: Brought[] = [];
+    for (const file of filePaths) {
+      const content = await bytesOf(file);
+      // Drawn again, unless it is made of shapes: where and when it was made stays in the file of the person.
+      const isShapes = /\.svg$/i.test(file);
+      const said = content && (isShapes ? content : nativeImage.createFromBuffer(content).toPNG());
+      files.push({ name: basename(file), ...(said ? { content: said } : {}) });
+    }
+    return workspaces.bringLogos(path, name, files);
+  });
   answer('project:workarounds', (path) => workspaces.workarounds(list.check(path)));
   answer('project:look-up', (path) => workspaces.lookUp(list.check(path)));
   answer('project:check-workaround', (path, id, isToCheck) =>

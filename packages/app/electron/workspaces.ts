@@ -111,6 +111,9 @@ import {
   answerStrangers,
   answerWaiver,
   approveKit,
+  type Brought,
+  type BroughtIn,
+  bringLogos,
   type Choice,
   checkRulesFile,
   chooseMockups,
@@ -197,6 +200,7 @@ import type {
   Keeping,
   KeyState,
   Language,
+  LogosBrought,
   Logs,
   Look,
   Mail,
@@ -1205,7 +1209,8 @@ export class Workspaces {
           const { id, title, print, width, height } = proposal;
           const images = this.drawn(path, project, proposal, themes);
           const isThere = proposal.there === undefined ? {} : { isThere: true as const };
-          return { id, title, print, width, height, images, ...isThere };
+          const isTheirs = proposal.isTheirs ? { isTheirs: true as const } : {};
+          return { id, title, print, width, height, images, ...isThere, ...isTheirs };
         }),
       })),
     };
@@ -1704,6 +1709,15 @@ export class Workspaces {
     const outcome = await this.act(path, (project) => refuseChange(project, records, reason));
     if (outcome === 'kept') await this.tell(path);
     return outcome;
+  }
+
+  /** They keep them, or not, like the others: nothing is chosen by that. */
+  async bringLogos(path: string, element: string, files: Brought[]): Promise<LogosBrought> {
+    let brought: BroughtIn = { proposals: [], refused: [] };
+    const outcome = await this.act(path, async (project) => {
+      brought = await bringLogos(project, element, files);
+    });
+    return { outcome, ...brought };
   }
 
   async chooseMockups(path: string, choices: Choice[]): Promise<Outcome> {

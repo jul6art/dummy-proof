@@ -369,6 +369,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'nothingToDraw',
       'proposeMockup',
       'brandFiles',
+      'bringLogos',
       'chooseMockups',
       'imagesLeft',
       'keepImages',

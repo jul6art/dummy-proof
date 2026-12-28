@@ -1310,6 +1310,14 @@ button.project {
   gap: 12px;
 }
 
+.choosing-out {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
 .choosing-title {
   display: grid;
   justify-items: start;

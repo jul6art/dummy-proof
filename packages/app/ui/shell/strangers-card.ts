@@ -17,6 +17,7 @@ const acts: Record<string, PlainKey> = {
   accept: 'strangers.act.accept',
   'refuse-change': 'strangers.act.refuse-change',
   choose: 'strangers.act.choose',
+  give: 'strangers.act.give',
   look: 'strangers.act.look',
   adopt: 'strangers.act.adopt',
   return: 'strangers.act.return',

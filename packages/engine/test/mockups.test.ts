@@ -7,6 +7,7 @@ import {
   filesToSign,
   gateOf,
   mockupsOf,
+  noteStrays,
   noteTold,
   type Project,
   pendingOf,
@@ -18,6 +19,7 @@ import {
   untold,
 } from '@dummy-proof/engine';
 import {
+  bringLogos,
   chooseMockups,
   fillIdentity,
   imagesLeft,
@@ -26,9 +28,11 @@ import {
   pageOf,
   rule,
   signBox,
+  waiveStray,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it, vi } from 'vitest';
 import { file, start, text } from './helpers/project.ts';
+import { git } from './helpers/repository.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 const boxes = (await readPack(core)).stages[2] ?? [];
@@ -256,6 +260,7 @@ describe('the proposals', () => {
     ['an image from elsewhere', '<image href="https://example.org/a.png"/>'],
     ['a shape from elsewhere', '<use href="https://example.org/a.svg#b"/>'],
     ['a color from elsewhere', '<path d="M0 0" fill="url(https://example.org/a.svg#b)"/>'],
+    ['a color from elsewhere, by a number', '<path d="M0 0" fill="url&#x28;https://example.org/a.svg#b)"/>'],
     ['a style', '<style>@import "https://example.org/a.css"</style>'],
     ['a style that spells its address', '<path d="M0 0" style="fill:\\75rl(https://example.org/a.svg#b)"/>'],
     ['an animation, that can change an address', '<animate attributeName="href" to="javascript:alert(1)"/>'],
@@ -484,6 +489,226 @@ describe('the choice', () => {
     await expect(chooseMockups(project, [one])).rejects.toMatchObject({ code: 'not-at-work' });
     expect((await mockupsOf(project)).elements[0]?.kept).toEqual([]);
     expect(await imagesLeft(project)).toBeUndefined();
+  });
+});
+
+describe('the logos that the person brings', () => {
+  const shape = '<path d="M0 0h8v8H0z" fill="#123456"/>';
+  const picture = (inside = shape, more = 'viewBox="0 0 80 20"') =>
+    Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" ${more}>${inside}</svg>`);
+  /** An image of this size, as the app gives it once it has drawn it again. */
+  const dots = async (width: number, height: number) =>
+    Buffer.from(await drawn({ width, height, density: 1 } as Page));
+  const givenTo = async (project: Project, element = 'logo') =>
+    (await mockupsOf(project)).elements.find(({ id }) => id === element);
+  /** They keep all of theirs, as the page has them ticked. */
+  const keepTheirs = async (project: Project, element = 'logo') => {
+    const all = (await givenTo(project, element))?.proposals.filter(({ isTheirs }) => isTheirs) ?? [];
+    await chooseMockups(project, [{ element, kept: all.map(({ id, print }) => ({ id, print })) }]);
+    await keepImages(project, drawn);
+  };
+  const branded = async (project: Project) => (await readdir(join(project.root, 'assets/brand'))).sort();
+
+  it('are proposals of theirs, and the agent has nothing to draw for that', async () => {
+    const project = await mocked();
+    await list(project, 'logo');
+    const { proposals, refused } = await bringLogos(project, 'logo', [
+      { name: 'Clinic white.svg', content: picture() },
+      { name: 'Clinic.png', content: await dots(1200, 300) },
+    ]);
+    expect([proposals, refused]).toEqual([['logo/1', 'logo/2'], []]);
+    expect(await prove(project, stage, 'proposals')).toMatchObject({ passed: true });
+    expect((await givenTo(project))?.proposals).toMatchObject([
+      // The one with the shortest name is the one of the product.
+      { title: 'Clinic', width: 600, height: 150, isTheirs: true },
+      { title: 'Clinic white', width: 512, height: 128, isTheirs: true },
+    ]);
+    // It waits for their word, like the others.
+    expect((await givenTo(project))?.isToChoose).toBe(true);
+    await keepTheirs(project);
+    for (const id of ['choices', 'images', 'brand'])
+      expect(await prove(project, stage, id), id).toMatchObject({ passed: true });
+  });
+
+  it('are one proposal when two of them are for two themes', async () => {
+    const project = await mocked();
+    await list(project, 'logo');
+    const [day, night] = [picture('<circle r="1"/>'), picture('<circle r="2"/>')];
+    const files = [
+      { name: 'clinic\u2011dark.svg', content: night },
+      { name: 'clinic-light.svg', content: day },
+      { name: 'clinic-small-sombre.svg', content: night },
+    ];
+    expect((await bringLogos(project, 'logo', files)).proposals).toEqual(['logo/1', 'logo/2']);
+    const [both, alone] = (await givenTo(project))?.proposals ?? [];
+    expect([both?.title, alone?.title]).toEqual(['clinic', 'clinic-small-sombre']);
+    if (!both || !alone) throw new Error('Not there');
+    const shown = (await pageOf(project, both, 'dark'))?.html ?? '';
+    expect(shown).toContain(night.toString('base64'));
+    expect((await pageOf(project, both, 'light'))?.html).toContain(day.toString('base64'));
+    expect((await pageOf(project, alone, 'light'))?.html).toContain(night.toString('base64'));
+    await keepTheirs(project);
+    expect(await branded(project)).toEqual(
+      [...brandFiles, 'clinic-dark.svg', 'clinic-small-sombre.svg'].sort(),
+    );
+    expect(await readFile(join(project.root, 'assets/brand/logo.svg'), 'utf8')).toBe(day.toString());
+    expect(await readFile(join(project.root, 'assets/brand/clinic-dark.svg'), 'utf8')).toBe(night.toString());
+  });
+
+  it('come before the ones of the agent, and one made of dots gives no picture made of shapes', async () => {
+    const project = await mocked(['light']);
+    git(project, 'init', '-q');
+    await noteStrays(project);
+    await list(project, 'logo');
+    await draw(project, logo);
+    await choose(project, 'logo', [1]);
+    await keepImages(project, drawn);
+    expect(await branded(project)).toEqual([...brandFiles].sort());
+    // This one is theirs since.
+    await writeFile(join(project.root, 'assets/brand/favicon.svg'), 'Mine');
+    await waiveStray(project, 'assets/brand/favicon.svg', 'I changed it');
+    const image = await dots(400, 400);
+    await bringLogos(project, 'logo', [{ name: 'ours.png', content: image }]);
+    const all = (await givenTo(project))?.proposals ?? [];
+    await chooseMockups(project, [
+      {
+        element: 'logo',
+        kept: [all[0], all[3]].flatMap((one) => (one ? [{ id: one.id, print: one.print }] : [])),
+      },
+    ]);
+    expect((await prove(project, stage, 'brand')).passed).toBe(true);
+    await keepImages(project, drawn);
+    // The ones that were made from the logo before are gone, but for the one that they have changed.
+    expect(await branded(project)).toEqual(brandFiles.filter((name) => name !== 'logo.svg').sort());
+    expect(await readFile(join(project.root, 'assets/brand/logo.png'))).toEqual(image);
+    expect(await prove(project, stage, 'brand')).toMatchObject({ passed: true });
+    expect((await gateOf(project, stage)).strays).toEqual([]);
+  });
+
+  it('go beside the first one under their names, and never in the place of a file that is there', async () => {
+    const project = await mocked(['light']);
+    await list(project, 'logo, icon');
+    await mkdir(join(project.root, 'assets/brand'), { recursive: true });
+    await writeFile(join(project.root, 'assets/brand/mono.svg'), 'Mine');
+    await bringLogos(project, 'logo', [
+      { name: 'mono.svg', content: picture('<circle r="1"/>') },
+      { name: 'Logo.svg', content: picture('<circle r="2"/>') },
+      { name: 'été blanc.svg', content: picture('<circle r="3"/>') },
+      { name: 'ete-blanc.svg', content: picture('<circle r="4"/>') },
+      { name: 'avatar.png', content: await dots(64, 64) },
+    ]);
+    await bringLogos(project, 'icon', [{ name: 'favicon.png', content: await dots(64, 64) }]);
+    for (const element of ['logo', 'icon']) await keepTheirs(project, element);
+    expect(await branded(project)).toEqual(
+      [
+        ...brandFiles.filter((name) => name !== 'favicon.svg'),
+        'mono.svg',
+        'ete-blanc.svg',
+        'ete-blanc-2.svg',
+        'logo-2.svg',
+        'avatar-2.png',
+      ].sort(),
+    );
+    expect(await readFile(join(project.root, 'assets/brand/mono.svg'), 'utf8')).toBe('Mine');
+    expect(await prove(project, stage, 'brand')).toMatchObject({ passed: true });
+  });
+
+  it('can hold what the tools that draw write in them', async () => {
+    const project = await mocked(['light']);
+    await list(project, 'logo');
+    const all = [
+      '<style>.cls-1{fill:url(#a)}</style><g class="cls-1"><circle r="1"/></g>',
+      '<style type="text/css"><![CDATA[ .st0{fill:#FFF;} ]]></style><circle class="st0" r="1"/>',
+      '<image width="8" height="8" xlink:href="data:image/png;base64,iVBORw0KGgo="/>',
+      `<metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:li/></rdf:RDF></metadata>${shape}`,
+    ].map((inside, i) => ({
+      name: `${i}.svg`,
+      content: picture(inside, 'xmlns:xlink="http://www.w3.org/1999/xlink"'),
+    }));
+    const head =
+      '<?xml version="1.0" encoding="utf-8"?>\n<!-- Generator -->\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n';
+    all.push({ name: 'head.svg', content: Buffer.concat([Buffer.from(`\uFEFF${head}`), picture()]) });
+    // An image that is in it takes room, and it goes as it is in the folder of the brand.
+    const large = picture(`<image href="data:image/png;base64,${'iVBORw0K'.repeat(170_000)}"/>`);
+    all.push({ name: 'a.svg', content: large });
+    const { proposals, refused } = await bringLogos(project, 'logo', all);
+    expect(refused).toEqual([]);
+    expect(proposals).toHaveLength(6);
+    await keepTheirs(project);
+    expect((await readFile(join(project.root, 'assets/brand/a.svg'))).equals(large)).toBe(true);
+    expect((await prove(project, stage, 'brand')).passed).toBe(true);
+  });
+
+  it('are left out one by one, and why is said', async () => {
+    const project = await mocked(['light']);
+    await list(project, 'logo');
+    const runs = [
+      '<script>alert(1)</script>',
+      '<circle r="1" onload="alert(1)"/>',
+      '<foreignObject><p xmlns="http://www.w3.org/1999/xhtml">a</p></foreignObject>',
+      '<a href="https://evil.example"><circle r="1"/></a>',
+      '<image href="https://evil.example/a.png"/>',
+      '<image href="data:image/svg+xml;base64,PHN2Zz4="/>',
+      '<style>@import "https://evil.example/a.css";</style>',
+      '<style>circle{fill:url(https://evil.example/a.svg#a)}</style>',
+      '<style>circle{fill:u\\72l(//evil.example)}</style>',
+      '<style>circle{fill:url&#40;https://evil.example/a.svg#a)}</style>',
+      '<style>&#x40;import "https://evil.example/a.css";</style>',
+      '<style>&commat;import "https://evil.example/a.css";</style>',
+      '<style>circle{background:image-set("https://evil.example/a.png" 1x)}</style>',
+      '<x:script xmlns:x="http://www.w3.org/2000/svg">alert(1)</x:script>',
+      '<x:script xmlns:x="http&#58;//www.w3.org/2000/svg">alert(1)</x:script>',
+      '<x:script>alert(1)</x:script>',
+      '<animate attributeName="href" values="a"/>',
+      '<style><![CDATA[</style><script>alert(1)</script>]]></style>',
+    ].map((inside, i) => ({ name: `runs ${i}.svg`, content: picture(inside) }));
+    const entity = `<!DOCTYPE svg [<!ENTITY a "b">]>${picture()}`;
+    const none = await bringLogos(project, 'logo', runs);
+    expect(none).toEqual({ proposals: [], refused: runs.map(({ name }) => ({ name, why: 'runs' })) });
+    const { proposals, refused } = await bringLogos(project, 'logo', [
+      ...runs.slice(0, 1),
+      { name: 'entity.svg', content: Buffer.from(entity) },
+      { name: 'page.svg', content: Buffer.from('<!doctype html><p>a</p>') },
+      { name: 'nothing.svg', content: Buffer.from('<svg viewBox="0 0 8 8"/>') },
+      { name: 'heavy.svg', content: picture(`<!--${'a'.repeat(2 * 1024 * 1024)}-->`) },
+      { name: 'unread.png' },
+      { name: 'good.svg', content: picture() },
+    ]);
+    expect(proposals).toEqual(['logo/1']);
+    expect(Object.fromEntries(refused.map(({ name, why }) => [name, why]))).toEqual({
+      'runs 0.svg': 'runs',
+      'entity.svg': expect.stringMatching(/runs|not-an-image/),
+      'page.svg': 'not-an-image',
+      'nothing.svg': 'not-an-image',
+      'heavy.svg': 'too-heavy',
+      'unread.png': 'too-heavy',
+    });
+  });
+
+  it('are the ones of the person by their word, and not by what a file says', async () => {
+    const project = await mocked(['light']);
+    await list(project, 'logo, home page');
+    await proposeMockup(project, logo('One'));
+    const lines = await text(project, 'mockups/proposals.jsonl');
+    await writeFile(file(project, 'mockups/proposals.jsonl'), lines.replace('{', '{"isTheirs":true,'));
+    expect((await givenTo(project))?.proposals).not.toMatchObject([{ isTheirs: true }]);
+    expect((await prove(project, stage, 'proposals')).passed).toBe(false);
+    // What was theirs is another file now.
+    await bringLogos(project, 'logo', [{ name: 'ours.svg', content: picture() }]);
+    expect((await givenTo(project))?.proposals[1]).toHaveProperty('isTheirs', true);
+    await writeFile(file(project, 'mockups/logo/2.svg'), picture('<circle r="9"/>'));
+    expect((await givenTo(project))?.proposals[1]).not.toHaveProperty('isTheirs');
+  });
+
+  it('are given at the stage of the mockups, for a logo or an icon that is in the list', async () => {
+    const project = await mocked(['light']);
+    const one = [{ name: 'a.svg', content: picture() }];
+    await expect(bringLogos(project, 'logo', one)).rejects.toMatchObject({ code: 'changed' });
+    await list(project, 'logo, home page');
+    await expect(bringLogos(project, 'home-page', one)).rejects.toMatchObject({ code: 'changed' });
+    await expect(bringLogos(project, 'logo', [])).rejects.toMatchObject({ code: 'damaged' });
+    const other = await start();
+    await expect(bringLogos(other, 'logo', one)).rejects.toMatchObject({ code: 'not-at-work' });
   });
 });
 

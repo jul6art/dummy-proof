@@ -49,7 +49,7 @@ day it has proved it, not before.
 | --- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 0   | Kickoff           | The brief is filed as it is. The project profile is filled in once. The license is chosen. The starter kit is generated.                                                   | Brief filed, profile complete, license in the first commit, kit approved from its diff |
 | 1   | Planning          | For something to sell or to publish, a frank look first: who does it already, and what can end it. The specifications are written in the background. The stack is decided. | Stack decided, specifications signed                                                   |
-| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep.                                                                          | Choices made, kept visuals exported as PNG                                             |
+| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep, or add a logo of yours.                                                  | Choices made, kept visuals exported as PNG                                             |
 | 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.                                                     | Each batch has its tests, no open question, records accepted                           |
 | 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.                                                         | Acceptance tests green by their count, every box ticked, no open finding, one commit   |
 | 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.                                                     | Record generated                                                                       |
@@ -90,7 +90,7 @@ Most of what a terminal scrolls past becomes a screen. In the first release:
   next — a question, never a go-ahead;
 - questions as pages of radio buttons, with the recommended option marked, and quick buttons for what
   you would otherwise type all day: OK, Continue, Commit, Push, Stop;
-- mockups and logos side by side, to tick;
+- mockups and logos side by side, to tick, and the logo that you made with another tool, with its variants;
 - the screenshots of every batch that touches a screen, in desktop and mobile widths, for you to
   approve, with the mockup that you kept beside them;
 - your product inside the app, in the width of a computer and of a phone side by side: click an address in

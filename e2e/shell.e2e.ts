@@ -84,6 +84,7 @@ test('the interface has no access to the system', async () => {
       'asked',
       'away',
       'beginProject',
+      'bringLogos',
       'buttons',
       'changeSession',
       'checkWorkaround',

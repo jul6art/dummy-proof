@@ -101,6 +101,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   runBatches: (path, batches) => ipcRenderer.invoke('project:run-batches', path, batches),
   stopAfter: (path) => ipcRenderer.invoke('project:stop-after', path),
   returnTo: (path, batch, undone) => ipcRenderer.invoke('project:return-to', path, batch, undone),
+  bringLogos: (path, element) => ipcRenderer.invoke('project:bring-logos', path, element),
   chooseMockups: (path, choices) => ipcRenderer.invoke('project:choose-mockups', path, choices),
   workarounds: (path) => ipcRenderer.invoke('project:workarounds', path),
   lookUp: (path) => ipcRenderer.invoke('project:look-up', path),

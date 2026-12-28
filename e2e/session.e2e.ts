@@ -2442,12 +2442,43 @@ for (const [theme, language] of [
     await banner.getByRole('button', { name: said('See the proposals', 'Voir les propositions') }).click();
     await expect(count).toHaveText(said('1 of 2 chosen', '1 sur 2 choisis'));
     await box('Logo 4').check();
+    // The ones that they made with other tools, beside it: they are ticked already.
+    const theirs = test.info().outputPath('theirs');
+    await mkdir(theirs, { recursive: true });
+    const [mine, evil, mark, photo] = ['clinic.svg', 'evil.svg', 'clinic mark.png', 'clinic photo.jpg'].map(
+      (name) => join(theirs, name),
+    ) as [string, string, string, string];
+    const style = '<style>.a{fill:#7a1fa2}</style><rect class="a" width="40" height="10"/>';
+    const shapes = (inside: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10">${inside}</svg>`;
+    await writeFile(mine, shapes(style));
+    await writeFile(evil, shapes('<script>alert(1)</script>'));
+    await app.evaluate(
+      async ({ dialog, nativeImage }, files) => {
+        const { writeFile } = process.getBuiltinModule('node:fs/promises');
+        const [, , mark = '', photo = ''] = files;
+        const image = nativeImage.createFromBitmap(Buffer.alloc(64 * 32 * 4, '2060c0ff', 'hex'), {
+          width: 64,
+          height: 32,
+        });
+        await writeFile(mark, image.toPNG());
+        await writeFile(photo, image.toJPEG(90));
+        Object.assign(dialog, { showOpenDialog: async () => ({ canceled: false, filePaths: files }) });
+      },
+      [mine, evil, mark, photo],
+    );
+    await choosing.getByRole('button', { name: said('Add my files…', 'Ajouter mes fichiers…') }).focus();
+    await window.keyboard.press('Enter');
+    await expect(choosing.getByRole('alert')).toContainText('evil.svg');
+    for (const name of ['clinic', 'clinic mark', 'clinic photo', 'Logo 4'])
+      await expect(choosing.getByRole('checkbox', { name: new RegExp(`${name}$`) })).toBeChecked();
+    await expect.poll(async () => (await seen())?.first, patient).toBeDefined();
     await photograph(window, `logos-${theme}.png`);
     await choosing.getByRole('button', { name: said('Confirm the choice', 'Confirmer le choix') }).click();
 
     // The images are there, made by the app: the person signs them.
     const signing = window.locator('dp-sign-page');
-    await expect(signing.getByRole('listitem')).toHaveCount(6);
+    await expect(signing.getByRole('listitem')).toHaveCount(12);
     await expect(signing.locator('.signing-file img')).toHaveJSProperty('naturalWidth', 1440);
     await photograph(window, `sign-images-${theme}.png`);
     await signing
@@ -2456,7 +2487,8 @@ for (const [theme, language] of [
     await expect(signing).toBeHidden();
     expect((await gateOf(await openProject(root), { stage: 2 })).open).toBe(true);
     const brand = await readdir(join(root, 'assets/brand'));
-    expect(brand.sort()).toEqual([...brandFiles].sort());
+    expect(brand.sort()).toEqual([...brandFiles, 'clinic-mark.png', 'clinic-photo.png'].sort());
+    expect(await readFile(join(root, 'assets/brand/logo.svg'), 'utf8')).toBe(await readFile(mine, 'utf8'));
     await photograph(window, `mockups-signed-${theme}.png`);
     // Nothing went out, and nothing opened.
     const left = await app.evaluate(() => Reflect.get(globalThis, 'left') as string[]);

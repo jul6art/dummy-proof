@@ -31,9 +31,9 @@ import { isExercised, type Measured, measuredIn } from './lcov.ts';
 import { licenseIn } from './licenses.ts';
 import { type Standing, standingOf } from './lookups.ts';
 import {
-  brandFiles,
   brandFolder,
   brandFrom,
+  brandNames,
   imagesOf,
   isEnough,
   isOfBrand,
@@ -856,7 +856,7 @@ const brand: Read<'brand'> = async (root) => {
   if (asked.length === 0) return { elements: [] };
   if (!brandFrom(all)) return { reason: 'not-chosen', elements: asked.map(({ name }) => name) };
   const folder = await brandFolder({ root });
-  const files = brandFiles.map((name) => `${folder}/${name}`);
+  const files = brandNames(all).map((name) => `${folder}/${name}`);
   const there = await Promise.all(files.map(async (path) => (await content(root, path))?.length));
   const missing = files.filter((_, i) => !there[i]);
   return missing.length > 0 ? { reason: 'no-file', files: missing } : { files };

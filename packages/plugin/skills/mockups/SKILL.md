@@ -24,7 +24,9 @@ Ask both in one call of the tool `ask`, for what is not decided yet:
   element whose name is exactly `logo` or `icon` is a picture; the app makes the set of icons from it.
 - The themes, with `field` set to `themes`: `light, dark`, `light` or `dark`.
 
-When the person has a logo already, leave it out of the list, and draw the screens with it.
+When the person has a logo already, made with another tool or by somebody, keep `logo` in the list, and `icon` when they have one:
+they add their files in the app, on the page of the proposals, with their variants. Say it in one sentence, and draw none. In
+`state`, `madeByThePerson` gives their files: draw the screens with them, as they are.
 
 The app adds an option by itself: "Nothing to draw". Offer it yourself, as the option `nothing`, when the specs describe no screen
 and the product sends nothing that is seen: a library, a tool of the command line. Recommend it only then. When it is the
@@ -49,8 +51,8 @@ or more when the person set it so. Draw others only when they ask.
 - What you draw can be built with the stack of the specs, and be read by everybody: a contrast of 4.5 for the text, and places
   to press of 44 pixels.
 
-Drawing the logos with a provider of images will come in a later version. Say it when the person asks for it: here, you draw
-them yourself.
+You draw the logos yourself: the app calls no service of images. When the person wants another tool to make them, they add what
+it gives in the app.
 
 Draw the logo first, when there is one: the screens carry it. Do not wait for the choice to go on, the person chooses all of it
 in one go, in the app.

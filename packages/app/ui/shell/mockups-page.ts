@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { Look, ToChoose } from '../../electron/api';
+import type { LogosBrought, Look, ToChoose } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Writing } from '../kit/inputs';
 import { Card, Chip } from '../kit/surfaces';
@@ -24,6 +24,14 @@ import { Requests, refusalOf } from './requests';
 import { Workbench } from './workbench';
 
 type Element = ToChoose['elements'][number];
+
+/** Why a file of theirs is left out. */
+const whys = {
+  'not-an-image': 'choose.bring.not-an-image',
+  'too-heavy': 'choose.bring.too-heavy',
+  runs: 'choose.bring.runs',
+  secret: 'choose.bring.secret',
+} as const satisfies Record<LogosBrought['refused'][number]['why'], string>;
 
 const themes: Record<Look, PlainKey> = { light: 'choose.theme.light', dark: 'choose.theme.dark' };
 
@@ -110,7 +118,7 @@ const themes: Record<Look, PlainKey> = { light: 'choose.theme.light', dark: 'cho
                     <input
                       type="checkbox"
                       [attr.aria-label]="'choose.keep' | t: { title: drawn(one.title) }"
-                      [attr.aria-description]="one.isThere ? ('choose.there' | t) : null"
+                      [attr.aria-description]="one.isThere ? ('choose.there' | t) : one.isTheirs ? ('choose.theirs' | t) : null"
                       [checked]="isTicked(element, one.id)"
                       [disabled]="!seen.isAtWork"
                       (change)="tick(element, one.id, box.checked)"
@@ -121,11 +129,30 @@ const themes: Record<Look, PlainKey> = { light: 'choose.theme.light', dark: 'cho
                       @if (one.isThere) {
                         <dp-chip>{{ 'choose.there' | t }}</dp-chip>
                       }
+                      @if (one.isTheirs) {
+                        <dp-chip>{{ 'choose.theirs' | t }}</dp-chip>
+                      }
+                      @if (one.id === main()) {
+                        <dp-chip>{{ 'choose.main' | t }}</dp-chip>
+                      }
                     </span>
                   </label>
                 </li>
               }
             </ul>
+            @if (seen.isAtWork && isOfBrand(element)) {
+              <p class="hint">{{ 'choose.bring.hint' | t }}</p>
+              <button dpButton [disabled]="sending()" (click)="bring(element)">{{ 'choose.bring' | t }}</button>
+              @if (leftOut().length > 0) {
+                <div class="failed" role="alert">
+                  <ul class="choosing-out">
+                    @for (one of leftOut(); track $index) {
+                      <li>{{ whys[one.why] | t: { name: drawn(one.name) } }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+            }
             @if (seen.isAtWork && element.proposals.length > 0) {
               <dp-writing [label]="'choose.remark' | t" [value]="remark()" (valueChange)="write(element, $event)" />
               @if (!isReady()) {
@@ -168,6 +195,9 @@ export class MockupsPage {
   protected readonly looked = signal<string | undefined>(undefined);
   protected readonly picked = signal<Look | undefined>(undefined);
   protected readonly themes = themes;
+  protected readonly whys = whys;
+  /** The files of theirs that were not taken, the last time. */
+  protected readonly leftOut = signal<LogosBrought['refused']>([]);
   protected readonly drawn = drawn;
   private readonly bridge = inject(BRIDGE);
   private readonly requests = inject(Requests);
@@ -200,6 +230,14 @@ export class MockupsPage {
     return element !== undefined && (this.ticked(element).length > 0 || this.remark().trim() !== '');
   });
 
+  /** Of several that they keep, the one that the icons are made from. */
+  protected readonly main = computed(() => {
+    const element = this.element();
+    if (!element || !this.isOfBrand(element)) return undefined;
+    const ticked = this.ticked(element);
+    return ticked.length > 1 ? (ticked.find(({ isTheirs }) => isTheirs) ?? ticked[0])?.id : undefined;
+  });
+
   constructor() {
     const workbench = inject(Workbench);
     afterNextRender(() => this.heading().nativeElement.focus());
@@ -215,6 +253,38 @@ export class MockupsPage {
     this.looked.set(undefined);
     this.refusal.set(undefined);
     this.isDone.set(false);
+    this.leftOut.set([]);
+  }
+
+  protected isOfBrand({ id }: Element): boolean {
+    return id === 'logo' || id === 'icon';
+  }
+
+  /** Files that they made with another tool: they are there to be kept, and ticked already. */
+  protected async bring(element: Element): Promise<void> {
+    const path = this.path();
+    this.sending.set(true);
+    this.refusal.set(undefined);
+    this.leftOut.set([]);
+    const { outcome, proposals, refused }: LogosBrought = (await this.bridge
+      .bringLogos(path, element.id)
+      .catch(() => ({ outcome: 'damaged' as const, proposals: [], refused: [] }))) ?? {
+      outcome: 'kept',
+      proposals: [],
+      refused: [],
+    };
+    this.sending.set(false);
+    if (path !== this.path()) return;
+    if (proposals.length > 0) {
+      const before = this.ticked(element).map(({ id }) => id);
+      this.requests.pick(path, element.id, { kept: [...before, ...proposals] });
+      this.isDone.set(false);
+    }
+    await this.settle(path);
+    if (path !== this.path() || this.element()?.id !== element.id) return;
+    this.looked.set(proposals[0] ?? this.looked());
+    this.refusal.set(refusalOf(outcome));
+    this.leftOut.set(refused);
   }
 
   /** What they keep now: what they kept before, until they touch it. One that is not there any more is not ticked. */

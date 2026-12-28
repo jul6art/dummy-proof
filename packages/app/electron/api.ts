@@ -48,7 +48,16 @@ import type {
   Where,
   Work,
 } from '@dummy-proof/engine';
-import type { Choice, Device, Failure, Leak, Part, Pin, RuleRead } from '@dummy-proof/engine/person';
+import type {
+  BroughtIn,
+  Choice,
+  Device,
+  Failure,
+  Leak,
+  Part,
+  Pin,
+  RuleRead,
+} from '@dummy-proof/engine/person';
 
 /** `text`: nothing when nobody kept what the open one says. */
 export interface Logs {
@@ -362,6 +371,13 @@ export interface Drawn extends Pick<Proposal, 'id' | 'title' | 'print' | 'width'
   images: Partial<Record<Look, ImageAddress>>;
   /** It is the screen that the product has today, and nobody drew it. */
   isThere?: true;
+  /** The person made it, with a tool of theirs. */
+  isTheirs?: true;
+}
+
+/** What came of the files that the person chose for a logo. The ones that are taken are proposals, by their ids. */
+export interface LogosBrought extends BroughtIn {
+  outcome: Outcome;
 }
 
 /** What the agent proposed for each element, and what the person kept. */
@@ -790,6 +806,8 @@ export interface Bridge {
   mockups(path: string): Promise<ToChoose | undefined>;
   /** Keeps what they chose, then makes the images of it. An element that is not named stays as it was. */
   chooseMockups(path: string, choices: Choice[]): Promise<Outcome>;
+  /** Lets the person choose files of theirs for a logo, or for an icon. Nothing when they chose none. */
+  bringLogos(path: string, element: string): Promise<LogosBrought | undefined>;
   /** The screens of the batch at work. Nothing without one. */
   screens(path: string): Promise<ToSee | undefined>;
   /** What they say of the images they had in front of them, screen by screen. Nothing means that they are right. */

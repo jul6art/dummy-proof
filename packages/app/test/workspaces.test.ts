@@ -1753,6 +1753,28 @@ it('shows what the agent drew as images, and makes the ones the person keeps', a
   expect(await workspaces.images.read(nameOf(address))).toEqual(readFileSync(join(root, path)));
 });
 
+it('takes the logos that the person made, and leaves out what is not a drawing', async () => {
+  await mocked();
+  workspaces.draw = vi.fn(drawn);
+  const svg = (inside: string) =>
+    Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">${inside}</svg>`);
+  const files = [
+    { name: 'ours.svg', content: svg('<circle r="1"/>') },
+    { name: 'evil.svg', content: svg('<script>alert(1)</script>') },
+  ];
+  expect(await workspaces.bringLogos(root, 'logo', files)).toEqual({
+    outcome: 'kept',
+    proposals: ['logo/4'],
+    refused: [{ name: 'evil.svg', why: 'runs' }],
+  });
+  const logo = (await workspaces.mockups(root))?.elements.find(({ id }) => id === 'logo');
+  expect(logo?.proposals.map(({ isTheirs }) => isTheirs)).toEqual([undefined, undefined, undefined, true]);
+  // Nothing is chosen for them, and a screen is not a logo.
+  expect(logo).toMatchObject({ kept: [], isToChoose: true });
+  const none = { outcome: 'changed', proposals: [], refused: [] };
+  expect(await workspaces.bringLogos(root, 'home-page', files)).toEqual(none);
+});
+
 it('makes an image again when it failed, once the person chooses again', async () => {
   await mocked();
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});

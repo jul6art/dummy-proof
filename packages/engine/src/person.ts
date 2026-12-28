@@ -80,6 +80,7 @@ export {
 export { closeReading, openReading } from './readings.ts';
 export type { Device } from './screens.ts';
 export { answerStrangers } from './strangers.ts';
+export { type Brought, type BroughtIn, bringLogos, type NotBrought } from './theirs.ts';
 export { takeThere } from './there.ts';
 
 /** No name and no address: the files of a project can be public. */
