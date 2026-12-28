@@ -48,8 +48,10 @@ function sessionOfScreens(): Session {
   own = session.fromPartition(partition, { cache: false });
   own.webRequest.onBeforeRequest(({ id, url, resourceType }, decide) => {
     const cancel = !isTheirs(url);
-    if (cancel) blocked.add(new URL(url).host || url.slice(0, 40));
-    if (cancel && resourceType === 'mainFrame') sentTo = new URL(url).origin;
+    if (cancel) {
+      blocked.add(new URL(url).host || url.slice(0, 40));
+      if (resourceType === 'mainFrame') sentTo = new URL(url).origin;
+    }
     // What listens to its server never ends.
     else if (resourceType !== 'webSocket' && resourceType !== 'ping') waiting.add(id);
     lastMove = Date.now();
