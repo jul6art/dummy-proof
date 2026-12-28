@@ -218,8 +218,10 @@ export class LogsPage {
             ? t.text(said[state], { time: lasted })
             : t.text('logs.lost'),
         lines: [began, ...(ended ? [t.text('logs.ended', { time: t.time(ended), lasted })] : [])],
-        // Its last words say what it did. What it does before that, nobody here reads.
-        ...(state === 'over' ? { nothing: 'logs.agent.silent' } : { hint: 'logs.agent.hint' }),
+        nothing: state === 'over' ? 'logs.agent.silent' : 'logs.agent.quiet',
+        // Its steps come as it takes them. All that it said is in a file, that the agent names when it ends.
+        ...(state === 'running' ? { hint: 'logs.agent.hint' } : {}),
+        ...(state === 'over' && !one.isWhole ? { hint: 'logs.agent.partly' } : {}),
       };
     }
     return {

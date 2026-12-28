@@ -312,6 +312,8 @@ for (const theme of ['dark', 'light'] as const) {
     const quality = { agent_id: 'a-1', agent_type: 'dummy-proof:quality' };
     const server = { id: 't-1', type: 'shell', description: said('Local server', 'Serveur local') };
     await say({ event: 'SubagentStart', with: quality });
+    const read = (path: string) => ({ use: 'Read', input: { file_path: path }, about: quality });
+    await say(read('booking.html'));
     await logs.click();
     const list = window.locator('.logs-list');
     const [page, agent] = [
@@ -327,6 +329,11 @@ for (const theme of ['dark', 'light'] as const) {
     );
     await expect(row(agent)).toContainText(said('at work for', 'au travail depuis'));
     await picture(window, `logs-running-${theme}`);
+    // Each tool that it uses, while it is at work.
+    await row(agent).click();
+    await expect(text).toHaveText('· Read booking.html\n', { useInnerText: true });
+    await picture(window, `logs-steps-${theme}`);
+    await row(page).click();
     await writeFile(join(made.root, 'out/go'), '');
     await running;
     // It is followed up to its end, without a hand on anything.
@@ -337,14 +344,25 @@ for (const theme of ['dark', 'light'] as const) {
     await tab(window, 'Session').click();
     await expect(window.getByRole('textbox', { name: /^Terminal/ })).toBeFocused();
     const words = 'Reviewed against the record: 7 points.\n1 finding: booking.html, line 42.';
-    await say({
-      event: 'SubagentStop',
-      with: { ...quality, last_assistant_message: words, background_tasks: [server] },
-    });
+    // The conversation that it names when it ends, and that holds more than the last words.
+    const line = (content: object[]) =>
+      `${JSON.stringify({ type: 'assistant', version: '2.1.355', message: { content } })}\n`;
+    const file = join(data(), 'agent-a-1.jsonl');
+    const first = said(
+      'The record asks for a day and an hour.',
+      'L’enregistrement demande un jour et une heure.',
+    );
+    const use = { type: 'tool_use', name: 'Read', input: { file_path: join(made.root, 'booking.html') } };
+    await writeFile(
+      file,
+      [{ type: 'text', text: first }, use, { type: 'text', text: words }].map((one) => line([one])).join(''),
+    );
+    const ended = { last_assistant_message: words, background_tasks: [server], agent_transcript_path: file };
+    await say({ event: 'SubagentStop', with: { ...quality, ...ended } });
     await logs.click();
     await row(agent).click();
     await expect(row(agent)).toContainText(said('finished in', 'terminé en'));
-    await expect(text).toHaveText(words, { useInnerText: true });
+    await expect(text).toHaveText(`${first}\n\n· Read booking.html\n\n${words}`, { useInnerText: true });
     await expect(row(server.description)).toContainText(said('running', 'en cours'));
     await picture(window, `logs-${theme}`);
     await quit(app);

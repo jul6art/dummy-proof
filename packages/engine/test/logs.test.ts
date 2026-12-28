@@ -1,16 +1,17 @@
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import {
   type Log,
   logsOf,
   logText,
   note,
   noteBeside,
+  noteStep,
   noteWords,
   type Project,
   prove,
 } from '@dummy-proof/engine';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { repository, script } from './helpers/repository.ts';
 
 /** It says one line, then waits for a file before it says the other one. */
@@ -183,4 +184,139 @@ it('goes on when a file of it is damaged, or gone', async () => {
   await prove(project, at, 'lint');
   await rm(join(project.root, '.dummy-proof/proofs/raw/stages'), { recursive: true });
   expect(await seen(project)).toEqual([]);
+});
+
+const key = `Authorization: Bearer ${'a1B2'.repeat(8)}`;
+
+/** The lines that the agent writes of a conversation, in the only form that is known. */
+const conversation = (version = '2.1.355') =>
+  [
+    { type: 'user', message: { role: 'user', content: 'Review the batch.\nSay what is wrong.' } },
+    { type: 'api-request' },
+    { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'A thought' }] } },
+    { type: 'assistant', message: { content: [{ type: 'text', text: 'I read the page first.' }] } },
+    {
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'src/page.ts' } }] },
+    },
+    { type: 'user', message: { content: [{ type: 'tool_result', content: 'What the page holds' }] } },
+    { type: 'user', message: { content: [{ type: 'text', text: 'A reminder of the agent to itself' }] } },
+    {
+      type: 'assistant',
+      message: {
+        content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test\nnpm run lint' } }],
+      },
+    },
+    { type: 'assistant', message: { content: [{ type: 'text', text: 'One finding.' }] } },
+  ]
+    .map((line) => `${JSON.stringify({ ...line, version })}\n`)
+    .join('');
+
+describe('what an agent of the agent does', () => {
+  const at = async (project: Project) => (await seen(project))[0];
+  async function begun(): Promise<{ project: Project; file: string }> {
+    const project = await start();
+    await note(project, 'start');
+    await note(project, 'SubagentStart', { agent: 'dummy-proof:quality', id: 'a-1' });
+    return { project, file: join((await start()).root, 'agent-a-1.jsonl') };
+  }
+
+  it('is followed as it goes, a line for each tool, with no key in it', async () => {
+    const { project } = await begun();
+    const page = join(project.root, 'src/page.ts');
+    await noteStep(project, 'a-1', 'Read', { file_path: page });
+    expect(await textOf(project, await at(project))).toBe('· Read src/page.ts\n');
+    await noteStep(project, 'a-1', 'mcp__plugin_dummy-proof_dummy-proof__prove', { box: 'tests' });
+    await noteStep(project, 'a-1', 'Bash', { command: 'npm test\nrm -rf out', description: 'Tests' });
+    await noteStep(project, 'a-1', 'Bash', { command: `curl -H '${key}'` });
+    // Cut where it is, it would not look like one.
+    await noteStep(project, 'a-1', 'Bash', { command: `${'x '.repeat(94)}${key}` });
+    await noteStep(project, 'a-1', 'Grep', { pattern: 'x'.repeat(300) });
+    await noteStep(project, 'a-1', 'TodoWrite', { todos: [] });
+    await noteStep(project, 'a-1', undefined, null);
+    expect((await textOf(project, await at(project)))?.split('\n')).toEqual([
+      '· Read src/page.ts',
+      '· prove tests',
+      '· Bash npm test …',
+      '· Bash …',
+      '· Bash …',
+      `· Grep ${'x'.repeat(200)} …`,
+      '· TodoWrite',
+      '· undefined',
+      '',
+    ]);
+    // Nowhere else than in its own file.
+    // One that works for long is still followed: the end is what is read.
+    for (let i = 0; i < 400; i++) await noteStep(project, 'a-1', 'Grep', { pattern: 'x'.repeat(200) });
+    await noteStep(project, 'a-1', 'Read', { file_path: 'last.ts' });
+    expect(await textOf(project, await at(project))).toMatch(/· Read last\.ts\n$/);
+    for (const id of ['../../out', '', 3]) await noteStep(project, id, 'Read', {});
+    expect(await readdir(join(project.root, '.dummy-proof/proofs/raw/agents'))).toEqual(['a-1.txt']);
+  });
+
+  it('is all there once it ends, from the file that the agent names', async () => {
+    const { project, file } = await begun();
+    await noteStep(project, 'a-1', 'Read', { file_path: 'src/page.ts' });
+    await writeFile(file, `${conversation()}{"type":"assis`);
+    expect(await noteWords(project, 'a-1', 'One finding.', file)).toBe(true);
+    await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1', isWhole: true });
+    expect(await at(project)).toMatchObject({ state: 'over', isWhole: true });
+    const whole = [
+      '> Review the batch.\n> Say what is wrong.',
+      'I read the page first.',
+      '· Read src/page.ts\n· Bash npm test …',
+      'One finding.',
+    ].join('\n\n');
+    expect(await textOf(project, await at(project))).toBe(whole);
+    // It is written a little after what happens.
+    expect(await noteWords(project, 'a-1', 'And one more.', file)).toBe(true);
+    expect(await textOf(project, await at(project))).toBe(`${whole}\n\nAnd one more.`);
+    // A key that it says is not written once more, wherever it says it.
+    const told = `It is there:\n${key}\nTake it out.`;
+    await writeFile(file, conversation().replace('"One finding."', JSON.stringify(told)));
+    for (const named of [file, undefined]) {
+      expect(await noteWords(project, 'a-1', told, named)).toBe(named !== undefined);
+      const text = (await textOf(project, await at(project))) ?? '';
+      expect(text).toMatch(/It is there:\n…\nTake it out\.$/);
+      expect(text.split('It is there')).toHaveLength(2);
+    }
+    // The end is what they look for.
+    await writeFile(file, conversation().replace('I read the page first.', 'x'.repeat(80_000)));
+    await noteWords(project, 'a-1', 'One finding.', file);
+    const long = (await textOf(project, await at(project))) ?? '';
+    expect(long.length).toBeLessThanOrEqual(64 * 1024);
+    expect(long).toMatch(/One finding\.$/);
+  });
+
+  it('is its steps and its last words when the form of that file is not known', async () => {
+    const { project, file } = await begun();
+    await noteStep(project, 'a-1', 'Read', { file_path: 'src/page.ts' });
+    const outside = file.replace('.jsonl', '.txt');
+    await writeFile(outside, conversation());
+    const forms: [string, string][] = [
+      ['another version', conversation('3.0.1')],
+      ['no version', conversation(null as never)],
+      ['another form', '{"type":"assistant","version":"2.1.0","message":"One finding."}\n'],
+      ['not lines', 'One finding.'],
+      ['nothing', ''],
+    ];
+    for (const [name, text] of forms) {
+      await writeFile(file, text);
+      expect(await noteWords(project, 'a-1', 'One finding.', file), name).toBe(false);
+      expect(await textOf(project, await at(project)), name).toBe('· Read src/page.ts\n\nOne finding.');
+    }
+    // Only the form of such a file, by its whole path: never a folder, nor what is not one of the lines.
+    await writeFile(file, conversation());
+    for (const other of [
+      outside,
+      relative(process.cwd(), file),
+      `${file}/..`,
+      join(file, 'x.jsonl'),
+      3,
+      undefined,
+    ])
+      expect(await noteWords(project, 'a-1', 'One finding.', other)).toBe(false);
+    await note(project, 'SubagentStop', { agent: 'dummy-proof:quality', id: 'a-1' });
+    expect(await at(project)).not.toHaveProperty('isWhole');
+  });
 });

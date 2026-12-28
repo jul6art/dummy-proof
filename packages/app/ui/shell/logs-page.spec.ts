@@ -103,6 +103,12 @@ describe('the logs', () => {
     expect(bridge.logs).toHaveBeenLastCalledWith('/work/clinic', quality.id);
     expect(page.querySelector('[aria-current=true] strong')?.textContent).toBe('Quality agent');
     expect(text('.log')).toMatch(/Began: .*Ended: .*, after 1 min 40 s/);
+    // Its steps and its last words, or all that it said when its file could be read.
+    expect(text('.log-hint')).toContain('does not know how to read');
+    const whole = [tests, { ...quality, isWhole: true as const }, server];
+    bridge.logs.mockResolvedValue({ all: whole, text: 'All of it' });
+    await later();
+    expect(text('.log-hint')).toBeUndefined();
   });
 
   it('say what nobody here can read', async () => {
@@ -115,7 +121,10 @@ describe('the logs', () => {
       ['waived', 'Agent qualité', 'parti sans un dernier mot'],
       ['ok', 'The site', 'en cours'],
     ]);
-    expect(text('.log-hint')).toContain('que Dummy-Proof ne lit pas');
+    expect(text('.log-hint')).toContain('au moment où il le demande');
+    expect(text('.log')).toContain('Il ne s’est encore servi d’aucun outil.');
+    await press('Agent qualité');
+    expect(text('.log-hint')).toBeUndefined();
     await press('The site');
     expect(text('.log-command')).toBe('npm run dev');
     expect(text('.log-hint')).toContain('pas ce qui s’y affiche');

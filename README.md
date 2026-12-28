@@ -160,6 +160,9 @@ It adds a plugin to the agent:
 - an **MCP server** that holds the state — stage, batch, boxes, proof, questions — in readable files
   inside your repository.
 
+When a sub-agent ends, Claude Code names the file of its conversation to these hooks. The app reads that
+one, to show you what was done, and no other file of the agent.
+
 Codex comes next: its hooks allow the same blocking. Other agents are checked one by one; without
 hooks the state is still readable, and the tool says plainly that a rule is then an instruction, not a
 gate.

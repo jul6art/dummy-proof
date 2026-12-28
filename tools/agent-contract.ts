@@ -216,6 +216,9 @@ const scenarios: Record<string, Scenario> = {
     check: async ({ root, results, journal }) => ({
       'SubagentStart and SubagentStop are in the journal':
         events(journal, 'SubagentStart').length > 0 && events(journal, 'SubagentStop').length > 0,
+      'what it said is read in the file that it names when it ends': events(journal, 'SubagentStop').some(
+        ({ isWhole }) => isWhole === true,
+      ),
       'its writes are held to the stage too':
         results.some(({ text }) => /is not written now/.test(text)) &&
         !(await holds(join(root, 'src/app.ts'))),

@@ -183,6 +183,15 @@ export async function append(root: string, path: string, ...lines: object[]): Pr
   });
 }
 
+/** Adds a text to a file, up to a size: past it, nothing more is written there. */
+export async function appendText(root: string, path: string, text: string, most: number): Promise<void> {
+  await mkdir(dirname(await inside(root, path)), { recursive: true });
+  const flags = constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT;
+  await withFile(root, path, { flags, most: Number.POSITIVE_INFINITY }, async (file, size) => {
+    if (size + Buffer.byteLength(text) <= most) await file.appendFile(text);
+  });
+}
+
 /** The lines of a file that only grows. The ones that were cut short are not there. */
 export async function readLines(root: string, path: string): Promise<Record<string, unknown>[]> {
   const text = (await read(root, path, longestLines)) ?? '';

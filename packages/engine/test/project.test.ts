@@ -286,6 +286,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'messageProposed',
       'proposeMessage',
       'noteWords',
+      'noteStep',
       'turnOf',
       'whereOf',
       'workOf',

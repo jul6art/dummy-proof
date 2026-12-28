@@ -1291,8 +1291,10 @@ export const en = {
   'logs.agent.running': 'at work for {time}',
   'logs.agent.over': 'finished in {time}',
   'logs.agent.silent': 'It ended without a word.',
-  'logs.agent.hint':
-    'Its last words come here when it ends. What it does before is in the files of the agent, that Dummy-Proof does not read.',
+  'logs.agent.quiet': 'It has used no tool yet.',
+  'logs.agent.hint': 'Each tool that it uses, as it asks for it. What it says comes here when it ends.',
+  'logs.agent.partly':
+    'Its steps, then its last words. The rest of what it said is in a file of the agent that Dummy-Proof does not know how to read.',
   'logs.program': 'Program',
   'logs.program.running': 'running',
   'logs.program.over': 'stopped',

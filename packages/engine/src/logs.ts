@@ -1,10 +1,11 @@
 import { access, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { type Place, placeName, readChecklist } from './checklist.ts';
-import { alone, endOf, inside, read, readLines, write } from './files.ts';
+import { alone, appendText, endOf, inside, read, readLines, write } from './files.ts';
 import { type BoxSeen, lastRunOf, proofIn } from './gate.ts';
 import type { Project } from './project.ts';
 import { runningOf } from './prove.ts';
+import { readNamed, stepOf, threadIn, unlocked } from './thread.ts';
 import { lastSession } from './turn.ts';
 
 /** What the engine runs, and what the agent has beside it: each with a log of its own. */
@@ -21,6 +22,8 @@ export interface Log {
   box?: BoxSeen;
   /** Of an agent, its kind. Of a program, what the agent says of it. */
   name?: string;
+  /** Of an agent that ended: all that it said is there, and not its steps and its last words alone. */
+  isWhole?: true;
   command?: string;
 }
 
@@ -29,6 +32,8 @@ const beside = `${raw}/beside.json`;
 /** What is on screen of one. */
 const longest = 256 * 1024;
 const longestWords = 64 * 1024;
+/** Of the steps of one at work: the end is what is read, so that one that works for long is still followed. */
+const longestSteps = 16 * longestWords;
 /** The ones before are of no use: their boxes say what they were. */
 const most = 30;
 
@@ -104,16 +109,37 @@ export async function noteBeside(project: Project, tasks: unknown[]): Promise<vo
   });
 }
 
-/** Keeps the last words of an agent of the agent, out of the journal and out of git. The ones of before the session go. */
-export async function noteWords({ root }: Project, id: unknown, words: unknown): Promise<void> {
-  if (!isId(id) || typeof words !== 'string' || !words) return;
-  await write(root, wordsOf(id), words.slice(0, longestWords));
+/** Keeps a tool that an agent of the agent asks for, as it asks for it: the person follows it so. */
+export async function noteStep({ root }: Project, id: unknown, tool: unknown, input: unknown): Promise<void> {
+  if (isId(id)) await appendText(root, wordsOf(id), `${stepOf(root, tool, input)}\n`, longestSteps);
+}
+
+/**
+ * Keeps what an agent of the agent said, out of the journal and out of git: all of it when the file that the agent names can
+ * be read, and its last words after its steps when it cannot. Says which. The ones of before the session go.
+ */
+export async function noteWords(
+  { root }: Project,
+  id: unknown,
+  words: unknown,
+  file?: unknown,
+): Promise<boolean> {
+  if (!isId(id)) return false;
+  const last = typeof words === 'string' ? unlocked(words) : '';
+  const whole = threadIn(root, (await readNamed(file)) ?? '');
+  const steps = whole ?? ((await endOf(root, wordsOf(id), longestWords)) ?? '').trim();
+  // The file is written a little after what happens: the last words can be missing there.
+  const all = steps.endsWith(last) ? steps : [steps, last].filter(Boolean).join('\n\n');
+  if (!all) return false;
+  // The end is what they look for.
+  await write(root, wordsOf(id), all.slice(-longestWords));
   const start = Date.parse((await lastSession({ root })).start);
   const folder = await inside(root, dirname(wordsOf(id)));
   for (const name of await readdir(folder)) {
     const file = join(folder, name);
     if ((await stat(file)).mtimeMs < start) await rm(file, { force: true });
   }
+  return whole !== undefined;
 }
 
 const proofId = (place: Place, box: string): string => `proof:${placeName(place)}/${box}`;
@@ -176,7 +202,7 @@ async function proofsOf(project: Project): Promise<Log[]> {
 
 function agentsOf(events: Record<string, unknown>[], said: Beside | undefined, hasAgent: boolean): Log[] {
   const all = new Map<string, Log>();
-  for (const { event, agent, id, at } of events) {
+  for (const { event, agent, id, at, isWhole } of events) {
     if (!isId(id)) continue;
     const before = all.get(id);
     if (event === 'session/SubagentStart') {
@@ -184,7 +210,11 @@ function agentsOf(events: Record<string, unknown>[], said: Beside | undefined, h
       const name = String(agent ?? '');
       all.set(id, { id: `agent:${id}`, kind: 'agent', state: 'running', at: String(at), name });
     } else if (event === 'session/SubagentStop' && before)
-      all.set(id, { ...before, state: 'over', ended: String(at) });
+      all.set(id, {
+        ...before,
+        ...{ state: 'over', ended: String(at) },
+        ...(isWhole === true ? { isWhole } : {}),
+      });
   }
   return [...all.values()].toReversed().map((one) => {
     const isGone = !hasAgent || (said !== undefined && !said.hasAgents && said.at > one.at);

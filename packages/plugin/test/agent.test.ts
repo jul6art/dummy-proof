@@ -491,6 +491,51 @@ describe('the hooks', () => {
     expect((await logsOf(project, { hasAgent: true })).at(-1)).toMatchObject({ state: 'over' });
   });
 
+  it('follow an agent of the agent, and read the one file that it names when that agent ends', async () => {
+    const project = await start();
+    await note(project, 'start');
+    const [helper, own] = [
+      { agent_id: 'a-1', agent_type: 'Explore' },
+      { agent_id: 'b-1', agent_type: '' },
+    ];
+    const kept = join(dirname(project.root), 'sessions/subagents');
+    await mkdir(kept, { recursive: true });
+    const line = (content: object[]) =>
+      `${JSON.stringify({ type: 'assistant', version: '2.1.355', message: { content } })}\n`;
+    const names = ['agent-a-1.jsonl', 'agent-other.jsonl'].map((name) => join(kept, name));
+    const [file = '', other = ''] = names;
+    await writeFile(file, line([{ type: 'text', text: 'I look at the pages.' }]));
+    await writeFile(other, line([{ type: 'text', text: 'Of somebody else.' }]));
+    const read = (about: object) => ({ use: 'Read', input: { file_path: 'brief.md' }, about });
+    const played = await play(project.root, [
+      { event: 'SubagentStart', with: helper },
+      read(helper),
+      read(own),
+      read({}),
+    ]);
+    expect(played.slice(1)).toEqual(['done', 'done', 'done']);
+    const text = async () => {
+      const [one] = await logsOf(project, { hasAgent: true });
+      return one && [one.state, one.isWhole, await logText(project, one)];
+    };
+    expect(await text()).toEqual(['running', undefined, '· Read brief.md\n']);
+    const over = { ...helper, last_assistant_message: 'Three files', transcript_path: other };
+    await play(project.root, [
+      { event: 'SubagentStop', with: { ...own, agent_transcript_path: other } },
+      { event: 'SubagentStop', with: over },
+    ]);
+    expect(await text()).toEqual(['over', undefined, '· Read brief.md\n\nThree files']);
+    await play(project.root, [{ event: 'SubagentStop', with: { ...over, agent_transcript_path: file } }]);
+    expect(await text()).toEqual(['over', true, 'I look at the pages.\n\nThree files']);
+    // Codex names its own, that is not the one of this agreement.
+    const as = { env: { DUMMY_PROOF_AGENT: 'codex' } };
+    const again = [{ event: 'SubagentStop', with: { ...over, agent_transcript_path: other } }];
+    await play(project.root, again, as);
+    expect((await text())?.[2]).not.toContain('Of somebody else.');
+    const raw = await readdir(join(project.root, '.dummy-proof/proofs/raw/agents'));
+    expect(raw).toEqual(['a-1.txt']);
+  });
+
   it('send it back to its boxes whatever became of what is kept beside it', async () => {
     const project = await start();
     await note(project, 'start');

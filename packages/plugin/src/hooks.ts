@@ -15,6 +15,7 @@ import {
   noteBeside,
   noteCommits,
   noteModel,
+  noteStep,
   noteStrays,
   noteWords,
   type Pending,
@@ -355,6 +356,9 @@ export async function answer(input: HookInput, folder: string): Promise<object |
         throw error;
       });
       if (reason) return deny(reason);
+      // One that the agent has at work: nothing is held back when it cannot be written.
+      if (input.agent_id !== undefined && input.agent_type !== '')
+        await noteStep(project, input.agent_id, input.tool_name, input.tool_input).catch(() => {});
       // The person opened it in the app: their agent does not ask them again.
       if (await isAskedAlready(project, input)) return allow;
       await noteWorker(project, input);
@@ -421,13 +425,21 @@ export async function answer(input: HookInput, folder: string): Promise<object |
       await note(project, event);
       return undefined;
     case 'SubagentStart':
-    case 'SubagentStop':
-      await note(project, event, { agent: input.agent_type, id: input.agent_id });
+    case 'SubagentStop': {
       // One without a type is an agent of the agent itself: the message that it proposes to the person is not kept.
-      if (event === 'SubagentStop' && input.agent_type !== '')
-        await noteWords(project, input.agent_id, input.last_assistant_message);
+      const isOver = event === 'SubagentStop' && input.agent_type !== '';
+      // The only file of the agent that is read, and only because it names it here: the conversation of the one that ends.
+      const file = isCodex ? undefined : input.agent_transcript_path;
+      const isWhole =
+        isOver &&
+        (await noteWords(project, input.agent_id, input.last_assistant_message, file).catch(() => false));
+      await note(project, event, {
+        ...{ agent: input.agent_type, id: input.agent_id },
+        ...(isWhole ? { isWhole } : {}),
+      });
       if (Array.isArray(input.background_tasks)) await noteBeside(project, input.background_tasks);
       return undefined;
+    }
     case 'Notification':
       await note(project, event, { type: input.notification_type });
       return undefined;

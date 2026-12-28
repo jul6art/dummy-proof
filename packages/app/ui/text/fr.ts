@@ -1310,8 +1310,11 @@ export const fr: Catalogue = {
   'logs.agent.running': 'au travail depuis {time}',
   'logs.agent.over': 'terminé en {time}',
   'logs.agent.silent': 'Il a terminé sans rien dire.',
+  'logs.agent.quiet': 'Il ne s’est encore servi d’aucun outil.',
   'logs.agent.hint':
-    'Ses derniers mots arrivent ici quand il termine. Ce qu’il fait avant est dans les fichiers de l’agent, que Dummy-Proof ne lit pas.',
+    'Chaque outil dont il se sert, au moment où il le demande. Ce qu’il dit arrive ici quand il termine.',
+  'logs.agent.partly':
+    'Ses étapes, puis ses derniers mots. Le reste de ce qu’il a dit est dans un fichier de l’agent que Dummy-Proof ne sait pas lire.',
   'logs.program': 'Programme',
   'logs.program.running': 'en cours',
   'logs.program.over': 'arrêté',
