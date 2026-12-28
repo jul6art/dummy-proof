@@ -50,6 +50,12 @@ export async function connectionsOf(
   return { hooks: now.some(isOfHook), server: now.some(({ event }) => event === 'session/server') };
 }
 
+/** Whether the app started the agent, and no hook has said anything since: nothing holds it. By hand, nobody can tell. */
+export async function isUnheld(project: Project): Promise<boolean> {
+  const lines = await readLines(project.root, '.dummy-proof/journal.jsonl');
+  return lines.some(({ event }) => event === 'session/start') && !(await connectionsOf(project)).hooks;
+}
+
 /** Whether the agent asked something of the state since a place in the journal, and was refused: its hooks do not run. */
 export async function unheldSince({ root }: Project, from: number): Promise<boolean> {
   const events = await readLines(root, '.dummy-proof/journal.jsonl');

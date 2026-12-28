@@ -318,6 +318,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'isCopy',
       'connectionsOf',
       'unheldSince',
+      'isUnheld',
       'conversationOf',
       'pendingOf',
       'placeAtWork',

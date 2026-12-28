@@ -5,6 +5,7 @@ import {
   connectionsOf,
   costsAt,
   EngineError,
+  isUnheld,
   type ModelsChosen,
   modelsAt,
   note,
@@ -60,19 +61,24 @@ export async function findProject(folder: string): Promise<Project | undefined> 
   }
 }
 
+/** Why the hooks of an agent do not run, as it is told to say it. */
+const whyUnheld = isCodex
+  ? 'they type "/hooks" here, read and trust the ones of Dummy-Proof, then start the session again in the app'
+  : 'a setting of this agent leaves them out, of theirs or of their organization, and no box is proven until they run';
+
 /**
- * The same, for what the agent asks of the state. Codex leaves out the hooks that the person has not trusted in it, and works
- * without them: nothing is proven then, and it is told why. It begins a turn with them, so they come before any tool.
+ * The same, for what the agent asks of the state. An agent works without the hooks that a setting turns off, and Codex without
+ * the ones that the person has not trusted in it: nothing is proven then, and it is told why. It begins a turn with them, so
+ * they come before any tool.
  */
 export async function heldProject(folder: string): Promise<Project | undefined> {
   const project = await findProject(folder);
-  if (project && isCodex && !(await connectionsOf(project)).hooks) {
-    // The app reads it, and interrupts it.
+  if (project && (isCodex ? !(await connectionsOf(project)).hooks : await isUnheld(project))) {
+    // The app reads it, and interrupts the one that they can have run.
     await note(project, 'unheld');
     throw new EngineError(
       'too-soon',
-      'The hooks of Dummy-Proof do not run in this session, and nothing here holds it. Change nothing, and tell the person: ' +
-        'they type "/hooks" here, read and trust the ones of Dummy-Proof, then start the session again in the app',
+      `The hooks of Dummy-Proof do not run in this session, and nothing here holds it. Change nothing, and tell the person: ${whyUnheld}`,
     );
   }
   return project;

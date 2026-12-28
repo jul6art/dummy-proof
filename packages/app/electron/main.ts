@@ -623,7 +623,8 @@ function serveSessions(
     agents.approve(agents.of(path), files, false);
     wait(path, true);
   };
-  workspaces.unheldBy = holdBack;
+  // The other ones have nothing that the person could approve: they tell them why.
+  workspaces.unheldBy = (path) => isToHear(path) && holdBack(path);
   workspaces.isHeldBack = (path) => agents.waiting.has(path);
   /** What the person chose there, by the names of its agent. */
   const choiceFor = (path: string, stage: number | undefined) =>

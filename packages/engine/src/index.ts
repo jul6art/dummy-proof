@@ -144,7 +144,7 @@ export {
   waitingIn,
 } from './packs.ts';
 export { addressOf, askPreview, previewSince } from './previews.ts';
-export { connectionsOf, type Progress, readProgress, unheldSince } from './progress.ts';
+export { connectionsOf, isUnheld, type Progress, readProgress, unheldSince } from './progress.ts';
 export { createProject, type Documents, isCopy, openProject, type Project, pathInside } from './project.ts';
 export { filesToSign, outputOf, printedFor, prove, type ToRead, toSign } from './prove.ts';
 export {

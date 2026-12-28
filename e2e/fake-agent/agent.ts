@@ -84,6 +84,14 @@ async function act(step: Record<string, unknown>): Promise<string> {
   throw new Error(`unknown step ${JSON.stringify(step)}`);
 }
 
+let isBegun = false;
+/** The same, in a session: the real one tells its hooks that it begins before it calls any tool. */
+async function actInSession(step: Record<string, unknown>): Promise<string> {
+  if (step.call && !isBegun) await act({ event: 'SessionStart', with: { source: 'startup' } });
+  isBegun ||= Boolean(step.call ?? step.event);
+  return act(step);
+}
+
 async function play(file: string): Promise<void> {
   const scenario = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>[];
   const input = createInterface({ input: process.stdin });
@@ -119,5 +127,5 @@ if (process.argv.includes('--version')) {
 } else if (process.stdin.isTTY) {
   const session = process.argv.indexOf('--session-id');
   const prompt = session < 0 ? undefined : process.argv[session + 2];
-  talk({ act, prompt, close: () => loaded?.close() });
+  talk({ act: actInSession, prompt, close: () => loaded?.close() });
 }

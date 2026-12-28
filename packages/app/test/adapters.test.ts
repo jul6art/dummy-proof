@@ -123,8 +123,10 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
     expect(play(codex, steps)[0]).not.toContain('too-soon');
     await note(project, 'start');
     expect(play(codex, steps)[0]).toContain('too-soon');
-    // The usual one is given a plugin whole, or not at all.
-    expect(play(claudeCode, steps)[0]).not.toContain('too-soon');
+    // The usual one can have them turned off by a setting, and there is nothing to approve in it.
+    const said = play(claudeCode, steps)[0];
+    expect(said).toContain('too-soon');
+    expect(said).not.toContain('/hooks');
   });
 
   it('has the same answers of the same server as the other agent', () => {

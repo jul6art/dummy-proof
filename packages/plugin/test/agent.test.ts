@@ -538,6 +538,24 @@ describe('the hooks', () => {
     expect(raw).toEqual(['a-1.txt']);
   });
 
+  it('are what the server waits for, when the app has started the agent', async () => {
+    const project = await start();
+    // By hand, nobody can tell.
+    expect((await play(project.root, [{ call: 'state' }]))[0]).not.toContain('do not run');
+    await note(project, 'start');
+    const prove = { call: 'prove', input: { box: 'brief' } };
+    for (const step of [{ call: 'state' }, prove])
+      expect((await play(project.root, [step]))[0]).toMatch(/do not run in this session.*their organization/);
+    const [, state] = await play(project.root, [
+      { event: 'SessionStart', with: { source: 'startup' } },
+      { call: 'state' },
+    ]);
+    expect(state).not.toContain('do not run');
+    // Another session of the app: they are to be heard again.
+    await note(project, 'start');
+    expect((await play(project.root, [prove]))[0]).toContain('do not run in this session');
+  });
+
   it('send it back to its boxes whatever became of what is kept beside it', async () => {
     const project = await start();
     await note(project, 'start');
