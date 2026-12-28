@@ -156,6 +156,18 @@ describe('the gate of a stage', () => {
     expect(page.querySelector('[role=alert]')?.textContent).toContain('has changed since it was shown');
   });
 
+  it('is signed once for a button pressed twice, and says nothing of the second time', async () => {
+    const signStage = vi.fn(async () => true);
+    signStage.mockImplementationOnce(async () => true).mockRejectedValue(new Error('Not the one at work'));
+    const { button, page } = await panel(gate({ open: true, missing: [] }), { signStage });
+    const sign = button('Sign and move to stage 4');
+    sign.click();
+    sign.click();
+    await vi.waitFor(() => expect(sign.disabled).toBe(false));
+    expect(signStage).toHaveBeenCalledOnce();
+    expect(page.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('says when the next stage cannot be opened, which reading the gate again would not change', async () => {
     const signStage = vi.fn(async () => Promise.reject(new Error('No pack here')));
     const { page, press } = await panel(gate({ open: true, missing: [] }), { signStage });

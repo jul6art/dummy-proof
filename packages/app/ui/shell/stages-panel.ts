@@ -266,6 +266,8 @@ export class StagesPanel {
   }
 
   protected async sign({ print }: Checklist): Promise<void> {
+    // Pressed twice at once, it is not drawn yet as a button that waits.
+    if (this.signing()) return;
     const path = this.path();
     this.signing.set(true);
     this.refused.set(undefined);
