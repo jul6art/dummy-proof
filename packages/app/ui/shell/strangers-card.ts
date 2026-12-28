@@ -29,7 +29,7 @@ const origins = {
   changed: 'strangers.from.changed',
 } as const satisfies Record<Stranger['from'], PlainKey>;
 /** What opens no gate, and lets nothing stand for proven. Each one of the others is shown, however many. */
-const quiet = ['answer', 'correct', 'refuse', 'refuse-change', 'remark', 'return'];
+const quiet = ['correct', 'refuse', 'refuse-change', 'remark', 'return'];
 /** Of these, enough to know what they are about: the rest is counted. */
 const most = 12;
 
@@ -44,7 +44,10 @@ const most = 12;
     @if (strangers(); as found) {
       <dp-card>
         <h2>{{ 'strangers.title' | t }}</h2>
-        <p>{{ 'strangers.why' | t }}</p>
+        <!-- What the state says alone has no line that somebody wrote. -->
+        @if (shown().length > 0) {
+          <p>{{ 'strangers.why' | t }}</p>
+        }
         <!-- Long, it is gone through with the keyboard too. -->
         <ul class="strangers" tabindex="0" [attr.aria-label]="'strangers.title' | t">
           @for (one of shown(); track one.print) {

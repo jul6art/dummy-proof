@@ -91,9 +91,11 @@ describe('what was not done from the app', () => {
   });
 
   it('cannot be left out when the state says it, and counts what it does not show', async () => {
-    const many = Array.from({ length: 15 }, (_, i) => ({ ...waiver, act: 'answer', print: `l${i}` }));
+    const many = Array.from({ length: 15 }, (_, i) => ({ ...waiver, act: 'remark', print: `l${i}` }));
     // What lets something go is never one of those that are only counted, wherever it is.
     const hidden = { ...waiver, about: 'the one that matters', print: 'first' };
+    // Nor an answer: a box can rest on it.
+    const said = { ...waiver, act: 'answer', about: 'Which hours?', print: 'second' };
     const state = {
       checklist: true,
       out: ['0003-reminders'],
@@ -107,11 +109,12 @@ describe('what was not done from the app', () => {
       gone: [...state.gone],
       stages: [0],
       batches: ['0001-base'],
-      lines: [hidden, ...many],
+      lines: [hidden, said, ...many],
       keyIs: 'not-kept',
     }));
-    expect(page.querySelectorAll('li')).toHaveLength(1 + 12 + 6);
+    expect(page.querySelectorAll('li')).toHaveLength(2 + 12 + 6);
     expect(page.textContent).toContain('the one that matters');
+    expect(page.textContent).toContain('Which hours?');
     expect(page.textContent).toContain('The batch 0003-reminders will not be made');
     expect(page.textContent).toContain('What the files were when this stage started');
     expect(page.textContent).toContain('are missing: 2');
