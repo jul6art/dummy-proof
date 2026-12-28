@@ -88,8 +88,11 @@ export type Expected =
     }
   /** Images, as wide as they should be. */
   | { type: 'capture'; images: { path: string; width: number; height?: number }[] }
-  /** The signature of the person, for these files as they are. `joined`: for images that they join to it, one at least. */
-  | { type: 'signature'; of?: string[]; joined?: true }
+  /**
+   * The signature of the person, for these files as they are. `joined`: for images that they join to it, one at least.
+   * `optional`: some of these files may not be there. They are told, and sign that there is nothing.
+   */
+  | { type: 'signature'; of?: string[]; joined?: true; optional?: true }
   /**
    * Every ruling of the person, named by its id in one of these files or folders, but the ones that the engine wrote in their
    * place itself. `about`: only the ones on this, and one at least, that nothing has to name when there is no `in`.
@@ -222,7 +225,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     },
   ],
   capture: [{ images }, {}],
-  signature: [{}, { of: texts, joined: (value) => value === true }],
+  signature: [{}, { of: texts, joined: (value) => value === true, optional: (value) => value === true }],
   rulings: [{}, { in: texts, about: isTopic }],
   identity: [{}, { of: (value) => texts(value) && (value as string[]).every(isField) }],
   mockups: [{ holds: (value) => ['proposals', 'choices', 'images'].includes(String(value)) }, {}],
@@ -261,6 +264,7 @@ export function wrongIn(expected: unknown): string | undefined {
     if (!(name in needed) && !possible[name]?.(value)) return `${type}, and its ${name}`;
   }
   if (type === 'signature' && given.of && given.joined) return `${type}, and its joined`;
+  if (type === 'signature' && given.optional && !given.of) return `${type}, and its optional`;
   if (type === 'rulings' && !given.in && !given.about) return `${type}, and its in`;
   if (type === 'score' && given.atLeast === undefined && given.atMost === undefined)
     return `${type}, and its atLeast`;

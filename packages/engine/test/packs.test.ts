@@ -93,6 +93,12 @@ describe('a pack', () => {
       'damaged',
       'audit has no text in "en"',
     ],
+    [
+      'a file that may not be there, and that it does not name',
+      { 'batch.yaml': { boxes: [{ ...audit, expects: { type: 'signature', optional: true } }] } },
+      'damaged',
+      'signature, and its optional',
+    ],
   ])('is refused with %s', async (_, files, code, said) => {
     const refused = readPack(await pack(files));
     await expect(refused).rejects.toMatchObject({ code, message: expect.stringContaining(said) });
@@ -125,6 +131,17 @@ describe('a pack', () => {
       { type: 'signature', of: ['b'] },
     ],
     [{ type: 'signature' }, { type: 'signature', of: ['a'] }, { type: 'file', path: 'a' }],
+    [
+      { type: 'signature', of: ['a'] },
+      { type: 'signature', of: ['a', 'b'] },
+      { type: 'signature', of: ['a'], optional: true },
+    ],
+    [
+      { type: 'signature', of: ['a'], optional: true },
+      { type: 'signature', of: ['a'] },
+      { type: 'signature', of: ['b'], optional: true },
+    ],
+    [{ type: 'signature' }, { type: 'signature', of: ['a'], optional: true }, { type: 'file', path: 'a' }],
     [
       { type: 'tests' },
       { type: 'tests', command: ['npm', 'test'], report: 'a.xml', atLeast: 3 },

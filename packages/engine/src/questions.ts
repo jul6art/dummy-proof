@@ -346,7 +346,7 @@ export async function pendingOf(project: Project): Promise<Pending[]> {
       (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
     );
     // Without its files, there is nothing to sign yet: they are for the agent to write. The person joins their images.
-    if (expects.joined || files.every((some) => some && some.length > 0))
+    if (expects.joined || files.every((some) => some && (expects.optional || some.length > 0)))
       toSign.push({ signature: { place, box, ...early } });
   }
   // Drawn again after a remark, an element waits for them, and the box they had ticked too.

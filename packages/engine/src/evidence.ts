@@ -771,10 +771,10 @@ export async function printToSign(root: string, of: string[] = []): Promise<stri
 const hasNoMockup = async (root: string, of: string[]): Promise<boolean> =>
   of.length > 0 && of.every((path) => isUnder(path, keptFolder)) && (await mockupsOf({ root })).isNothing;
 
-const signature: Read<'signature'> = async (root, { of = [] }, { isSigned }) => {
+const signature: Read<'signature'> = async (root, { of = [], optional }, { isSigned }) => {
   if (await hasNoMockup(root, of)) return { elements: [] };
   for (const path of of) {
-    if ((await filesAt(root, [path])).length === 0) return { reason: 'no-file', files: [path] };
+    if ((await filesAt(root, [path])).length === 0 && !optional) return { reason: 'no-file', files: [path] };
   }
   const tree = await printToSign(root, of);
   return { tree, ...((await isSigned(tree)) ? {} : { reason: 'not-signed' as const }) };

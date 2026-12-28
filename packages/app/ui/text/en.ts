@@ -764,6 +764,7 @@ export const en = {
   'sign.done': 'Signed: {when}',
   'sign.changed': 'It has changed since you opened it. Here it is as it is now: read it again.',
   'sign.failed': 'What you sign could not be read.',
+  'sign.missing': 'Nothing was written in {file}: this file does not exist.',
   'sign.no-text': 'This file is not a text, or it is too long to be shown here.',
   'sign.site': 'Take {site}',
   'sign.site.hint':

@@ -179,15 +179,15 @@ export async function prove(
   return alone(root, run, { path: lock, wait: Number.POSITIVE_INFINITY });
 }
 
-const signatureOf = ({ id, expects }: Box): string[] | undefined => {
-  if (expects.type === 'signature') return expects.of;
+const signatureOf = ({ id, expects }: Box): Extract<Box['expects'], { type: 'signature' }> => {
+  if (expects.type === 'signature') return expects;
   throw new EngineError('unproven', `The box ${id} expects ${expects.type}, not a signature`);
 };
 
 /** The mark of what a box asks the person to sign, as it is now. The app shows the files, then signs this. */
 export async function toSign(project: Project, place: Place, id: string): Promise<string> {
   const { box } = await boxAtWork(project, place, id);
-  return printToSign(project.root, signatureOf(box));
+  return printToSign(project.root, signatureOf(box).of);
 }
 
 /** What a box asks the person to sign, for them to read it. */
@@ -195,6 +195,8 @@ export interface ToRead {
   label: Box['label'];
   /** Without its text when it is not one, or too long to be read there. */
   files: { path: string; text?: string }[];
+  /** The ones it names that are not there, and that may not be. */
+  missing?: string[];
   /** The mark of these files as they are here. */
   print: string;
 }
@@ -204,8 +206,10 @@ const longestText = 1024 * 1024;
 /** The files a box asks the person to sign, of the gate at work or of one behind. */
 export async function filesToSign({ root }: Project, place: Place, id: string): Promise<ToRead> {
   const box = boxOf(await readChecklist({ root } as Project, place), place, id);
-  const of = signatureOf(box);
-  const [names, print] = [of ? await filesAt(root, of) : [], await printToSign(root, of)];
+  const { of = [], optional } = signatureOf(box);
+  const [names, print] = [await filesAt(root, of), await printToSign(root, of)];
+  const missing: string[] = [];
+  if (optional) for (const path of of) if ((await filesAt(root, [path])).length === 0) missing.push(path);
   const files = await Promise.all(
     names.map(async (path) => {
       const text = await read(root, path, longestText).catch(() => undefined);
@@ -215,7 +219,7 @@ export async function filesToSign({ root }: Project, place: Place, id: string): 
   // Changed meanwhile, it would be the mark of what they do not have in front of them.
   if ((await printToSign(root, of)) !== print)
     throw new EngineError('changed', `What the box ${id} is about is changing`);
-  return { label: box.label, files, print };
+  return { label: box.label, files, ...(missing.length > 0 ? { missing } : {}), print };
 }
 
 /**

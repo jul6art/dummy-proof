@@ -408,6 +408,7 @@ export async function lead(person: Person, work: Work): Promise<void> {
   await person.banner.getByRole('button', { name: 'Read and sign' }).click();
   for (const text of ['workarounds', 'server']) {
     await expect(signing).toContainText(text);
+    if (text === 'workarounds') await expect(signing).toContainText('this file does not exist');
     await person.picture(`signing-${text}`);
     await (text === 'server' ? word : promise).click();
   }

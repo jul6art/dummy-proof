@@ -4024,8 +4024,9 @@ for (const [theme, language] of [
         .getByRole('button', { name: said('Read and sign', 'Lire et signer') })
         .click();
     };
-    const sign = async (label: string, button: string) => {
+    const sign = async (label: string, button: string, shown = '') => {
       await read(label);
+      await expect(page).toContainText(shown);
       await page.getByRole('button', { name: button }).click();
       if (await page.isVisible()) await back.click();
       await seen();
@@ -4040,7 +4041,8 @@ for (const [theme, language] of [
     const promise = said('I give my word, and I sign', 'Je donne ma parole, et je signe');
     await sign(
       said('You read the workarounds still in place', 'Vous avez relu les contournements encore en place'),
-      promise,
+      word,
+      'Tool pinned',
     );
     // They were writing to the agent: what the app has to say comes after, and not in the middle.
     await window.getByRole('tab', { name: 'Session' }).click();

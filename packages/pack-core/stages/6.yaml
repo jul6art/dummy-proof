@@ -17,7 +17,7 @@ boxes:
     label:
       en: You read the workarounds still in place
       fr: Vous avez relu les contournements encore en place
-    expects: { type: signature }
+    expects: { type: signature, of: [docs/workarounds.md], optional: true }
     when: { goesOnline: "yes" }
   - id: server
     label:

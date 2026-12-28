@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import {
   advance,
   type Expected,
+  filesToSign,
   finishBatch,
   gateOf,
   outputOf,
+  pendingOf,
   planBatches,
   prove,
   readState,
@@ -339,6 +341,26 @@ describe('each other kind of proof', () => {
     });
     await expect(toSign(project, stage, 'other')).rejects.toMatchObject({ code: 'unproven' });
     await expect(signBox(project, stage, 'other', seen)).rejects.toMatchObject({ code: 'unproven' });
+  });
+
+  it('the signature of the person, also when a file that may not be there is not', async () => {
+    const project = await repository({ it: { type: 'signature', of: ['left.md'], optional: true } });
+    const waits = async () => (await pendingOf(project)).map((one) => Object.keys(one)[0]);
+    expect(await waits()).toEqual(['signature']);
+    const none = await filesToSign(project, stage, 'it');
+    expect(none).toMatchObject({ files: [], missing: ['left.md'] });
+    expect(await signBox(project, stage, 'it', none.print)).toMatchObject({ passed: true });
+    expect(await waits()).toEqual([]);
+    // They had signed that there was nothing.
+    await writeFile(join(project.root, 'left.md'), 'Pinned\n');
+    expect((await gateOf(project, stage)).missing).toEqual(['it']);
+    expect(await waits()).toEqual(['signature']);
+    const some = await filesToSign(project, stage, 'it');
+    expect(some.files).toEqual([{ path: 'left.md', text: 'Pinned\n' }]);
+    expect(some).not.toHaveProperty('missing');
+    expect(await signBox(project, stage, 'it', some.print)).toMatchObject({ passed: true });
+    await rm(join(project.root, 'left.md'));
+    expect((await gateOf(project, stage)).missing).toEqual(['it']);
   });
 });
 

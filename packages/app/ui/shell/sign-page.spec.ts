@@ -214,6 +214,12 @@ describe('what the person signs', () => {
     // They have read nothing, and do not say so.
     expect(page.textContent).toContain('I give my word, and I sign');
     expect(page.textContent).not.toContain(act);
+    expect(page.textContent).not.toContain('Nothing was written');
+    // A file that is asked for, and that may not be there.
+    await change(about({ files: [], missing: ['docs/workarounds.md'] }));
+    expect(page.textContent).toContain(
+      'Nothing was written in docs/workarounds.md: this file does not exist.',
+    );
     await change(undefined);
     expect(page.querySelector('[role=alert]')?.textContent).toContain('could not be read');
   });

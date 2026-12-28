@@ -105,6 +105,9 @@ const online = { 'no-answer': 'sign.site.no-answer', elsewhere: 'sign.site.elsew
               <p class="hint">{{ 'sign.join.hint' | t }}</p>
               <button dpButton [disabled]="signing()" (click)="join()">{{ 'sign.join' | t }}</button>
             }
+            @for (file of about.missing; track file) {
+              <p>{{ 'sign.missing' | t: { file: drawn(file) } }}</p>
+            }
             @if (!about.isToJoin || about.files.length > 0) {
               <p class="hint">{{ said().hint | t }}</p>
             }

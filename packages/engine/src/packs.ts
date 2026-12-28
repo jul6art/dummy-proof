@@ -364,6 +364,8 @@ function isAsStrong(before: Expected, now: Expected): boolean {
     before.type === 'signature' &&
     now.type === 'signature' &&
     (!before.joined || !!now.joined) &&
+    // A file that had to be there still has.
+    (!now.optional || !!before.optional || !before.of?.length) &&
     holdsAll(now.of, before.of)
   );
 }

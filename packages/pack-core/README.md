@@ -35,6 +35,9 @@ A box can ask for `faults`: what a `tool` of the project, a script that runs in 
 the app takes them. The tool is axe-core, or answers as it does. The proof keeps the version that it gives, and the mark of
 its file: the project has it, and could have something else under its name. A batch has one tool for all its screens.
 
+A box that asks for a `signature` names the files that the person reads before they sign, in `of`. With `optional`, some of
+them may not be there: the page says which ones, and the person signs that there is nothing.
+
 Another pack has the same files, and three more:
 
 - `gates/<name>.yaml`: the gates that a project can take or leave. `boxes` are for each batch, and `stages` for the stages, by

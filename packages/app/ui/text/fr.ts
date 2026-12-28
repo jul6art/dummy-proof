@@ -776,6 +776,7 @@ export const fr: Catalogue = {
   'sign.changed':
     "Il a changé depuis que vous l'avez ouvert. Le voici tel qu'il est maintenant : relisez-le.",
   'sign.failed': "Ce que vous signez n'a pas pu être lu.",
+  'sign.missing': 'Rien n’a été écrit dans {file} : ce fichier n’existe pas.',
   'sign.no-text': "Ce fichier n'est pas un texte, ou il est trop long pour être affiché ici.",
   'sign.site': 'Prendre {site}',
   'sign.site.hint':
