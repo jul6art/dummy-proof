@@ -29,7 +29,6 @@ import {
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
 import {
-  isTooHeavy,
   joinImages,
   readImage,
   removeJoined,
