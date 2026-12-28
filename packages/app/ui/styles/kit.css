@@ -8,6 +8,11 @@
   white-space: nowrap;
 }
 
+/* It stays with the words that it goes with: out of a list that scrolls, it would have the whole app scroll. */
+:where(:has(> .unseen)) {
+  position: relative;
+}
+
 /* Underlined, as a link is: the colour alone would not say it. */
 a {
   color: var(--selected);

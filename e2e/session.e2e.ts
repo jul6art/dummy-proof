@@ -890,8 +890,16 @@ for (const theme of ['dark', 'light'] as const) {
     await window.setViewportSize({ width: 800, height: 560 });
     await expect(window.getByRole('button', { name: 'Arrêter' })).toBeVisible();
     await photograph(window, `session-${theme}-small-fr.png`);
-    const wide = await window.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    expect(wide).toBeLessThanOrEqual(0);
+    const past = () =>
+      window.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return [scrollWidth - innerWidth, scrollHeight - innerHeight];
+      });
+    expect(await past()).toEqual([0, 0]);
+    // What only a screen reader has is in the list that scrolls, and does not have the whole app scroll.
+    await window.getByRole('tab', { name: 'Étapes' }).click();
+    await expect(window.locator('dp-stages-panel')).toBeVisible();
+    expect(await past()).toEqual([0, 0]);
     expect(refused).toEqual([]);
     await quit(app);
   });

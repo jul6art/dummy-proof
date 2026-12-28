@@ -661,7 +661,9 @@ button.project {
   margin-bottom: auto;
 }
 
+/* The wall is the edge of the page, and not of this. */
 .launch-head {
+  position: static;
   display: flex;
   flex-direction: column;
   align-items: center;
