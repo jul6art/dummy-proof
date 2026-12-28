@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { longestLines, read, write } from './files.ts';
-import { acceptanceFolder } from './identity.ts';
-import { documents, type Project, readSheet } from './project.ts';
+import { acceptancePlace, identityOf } from './identity.ts';
+import { documents, type Project } from './project.ts';
 import { allowedNow, isAllowed, settingsOf } from './rules.ts';
 import { canSign, isOfApp, isWatched, saidIn, sayOfApp, signedHere } from './signed.ts';
 import { filesAt, isLitter, isUnder, listed, recall, remember, type Seen, treeOf } from './tree.ts';
@@ -18,7 +18,7 @@ interface Reference {
   at: string;
   /** Every file git does not ignore: its mark, and when it was read. */
   files: Record<string, Seen>;
-  /** What the engine wrote since, without the app: see `isWritten`. */
+  /** What the engine wrote since, without the app: see `writtenIn`. */
   also?: Record<string, Seen>;
   /** What the app signed of it: the marks, and not when each one was read. */
   seal?: object;
@@ -85,14 +85,35 @@ async function saveOurs(root: string, { at, files }: Reference): Promise<void> {
   if (!(await wasKnown(root))) await sayOfApp(root, 'known');
 }
 
+/** The batches whose acceptance tests are written after the breakdown, as the person had it, and that are not over since. */
+async function openedIn(root: string): Promise<Set<string>> {
+  const open = new Set<string>();
+  const listIn = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+  for (const { act, batch, change, place } of await saidIn(root)) {
+    const { added, reopened } = Object(change) as Record<string, unknown>;
+    if (act === 'accept') for (const id of [...listIn(added), ...listIn(reopened)]) open.add(id);
+    if (act === 'correct') open.add(String(batch));
+    if (act === 'close') open.delete(String(Object(place).batch));
+  }
+  return open;
+}
+
 /**
  * What the engine writes when the agent asks for it, and that the stage does not let change otherwise: the register of the
- * workarounds, and the acceptance tests once they are seen red. The app takes them in what it signs, the next time it does.
+ * workarounds, and the acceptance tests of a batch that the person opened after the breakdown, once they are seen red. The
+ * app takes them in what it signs, the next time it does. Any program can write there: no other file is known by it.
  */
 async function writtenIn(root: string, { also = {} }: Reference): Promise<Record<string, Seen>> {
-  const folder = acceptanceFolder(await readSheet(root));
-  const isWritten = (name: string) => name === register || (folder !== undefined && isUnder(name, folder));
-  return Object.fromEntries(Object.entries(also).filter(([name]) => isWritten(name)));
+  const all = Object.entries(also);
+  if (all.length === 0) return {};
+  const { acceptance } = (await identityOf({ root })).values;
+  const folders =
+    typeof acceptance === 'string'
+      ? [...(await openedIn(root))].map((id) => acceptancePlace(acceptance, id))
+      : [];
+  return Object.fromEntries(
+    all.filter(([name]) => name === register || folders.some((folder) => isUnder(name, folder))),
+  );
 }
 
 /** Takes the project as it is now for the reference. Without a repository, there is none. */
@@ -102,6 +123,20 @@ export async function takeReference(project: Project): Promise<void> {
   if (!names) return;
   const tree = await treeOf(root, names);
   await saveOurs(root, { at: new Date().toISOString(), files: recall(root, tree) });
+}
+
+/**
+ * Signs the reference that is there again, with what the engine wrote since. One that somebody changed is not signed on the
+ * way, nor one that the app has never signed: that one is for the person to take on.
+ */
+export async function sealReference(
+  root: string,
+  { isTaken = false }: { isTaken?: boolean } = {},
+): Promise<void> {
+  const reference = canSign() ? await readReference(root) : undefined;
+  if (!reference || !(isTaken || (await wasKnown(root))) || (await isReferenceMoved(root))) return;
+  const files = { ...reference.files, ...(await writtenIn(root, reference)) };
+  await saveOurs(root, { ...reference, files });
 }
 
 /** Takes some files as they are now: the person approved them, and nothing else that changed becomes known. */

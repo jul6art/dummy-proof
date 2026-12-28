@@ -59,7 +59,8 @@ export const printOfLine = (line: object): string =>
 export interface Known {
   /** Signed for another project, a line says nothing of this one. */
   project?: string;
-  taken: Set<string>;
+  /** Where each of them goes: after which line of this app, by its rank, and in which order. */
+  taken: Map<string, { after: number; order: number }>;
   /** The lines that they were shown, and left out. */
   left: Set<string>;
   /** The lines of this app that are not there any more, and that they were told of. */
@@ -68,16 +69,18 @@ export interface Known {
 
 /** What a line says, without its signature: the same one can be written in more than one way. */
 const wordsOf = ({ signature: _, ...said }: Line): string => JSON.stringify(said);
-const rankOf = ({ n }: Line): number => (typeof n === 'number' ? n : 0);
+export const rankOf = ({ n }: Line): number => (typeof n === 'number' ? n : 0);
 
 function knownIn(lines: Line[]): Known {
   const mine = lines.filter((line) => isSignedBy(line, own?.key));
   const project = mine.find(({ act }) => act === 'begin')?.project;
-  const [taken, left, gone] = [new Set<string>(), new Set<string>(), new Set<string>()];
-  for (const { act, project: its, lines: prints, gone: ranks } of mine) {
+  const taken: Known['taken'] = new Map();
+  const [left, gone] = [new Set<string>(), new Set<string>()];
+  for (const { act, project: its, lines: prints, after, gone: ranks } of mine) {
     if (its !== project) continue;
-    for (const print of Array.isArray(prints) ? prints : []) {
-      if (act === 'own') taken.add(print);
+    for (const [i, print] of (Array.isArray(prints) ? prints : []).entries()) {
+      const rank = Array.isArray(after) ? Number(after[i] ?? 0) : 0;
+      if (act === 'own' && !taken.has(print)) taken.set(print, { after: rank, order: taken.size });
       if (act === 'leave') left.add(print);
     }
     if (act === 'own' && Array.isArray(ranks)) for (const one of ranks) gone.add(one);
@@ -121,19 +124,25 @@ export async function linesOf(root: string, file: string): Promise<{ lines: Line
   return { lines, known: knownIn(file === personFile ? lines : await readLines(root, personFile)) };
 }
 
-/** The lines that the person wrote from this app, or that they took on. */
+/**
+ * The lines that the person wrote from this app, or that they took on: in the order that this app signed, and not in the one
+ * of the file. A line that comes after another one can undo it.
+ */
 export async function saidIn(root: string, file: string = personFile): Promise<Line[]> {
   if (!own) return readLines(root, file);
   const { lines, known } = await linesOf(root, file);
-  const ours = oursIn(lines, known);
+  const all = oursIn(lines, known).map((line, order) => ({ line, after: rankOf(line), order: -1, i: order }));
   const seen = new Set<string>();
-  return lines.flatMap((line) => {
-    if (isOurs(line, known)) return ours.splice(0, 1);
+  for (const line of lines) {
     const print = printOfLine(line);
-    if (!known.taken.has(print) || seen.has(print)) return [];
+    const place = isOurs(line, known) ? undefined : known.taken.get(print);
+    if (!place || seen.has(print)) continue;
     seen.add(print);
-    return [line];
-  });
+    all.push({ line, ...place, i: 0 });
+  }
+  return all
+    .sort((one, other) => one.after - other.after || one.order - other.order || one.i - other.i)
+    .map(({ line }) => line);
 }
 
 const now = () => new Date().toISOString();

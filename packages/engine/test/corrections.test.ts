@@ -19,11 +19,14 @@ import {
   setScreens,
   startBatch,
   startReview,
+  strangersOf,
   untested,
   untold,
+  useKeys,
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
+  answerStrangers,
   fillIdentity,
   goOn,
   lookAt,
@@ -35,8 +38,9 @@ import {
   takeScreens,
   writeCorrections,
 } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { at, boxes, change, developed, marks, next, said, write } from './helpers/developed.ts';
+import { installation } from './helpers/keys.ts';
 import { box, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
 
@@ -399,6 +403,19 @@ describe('a point that the person takes out of a report', () => {
     expect((await readState(other)).next).toEqual([batch()]);
     await takeOut(other, batch(), ['P-1']);
     expect((await readState(other)).next).toBeUndefined();
+  });
+
+  it('drops a batch by the hand of the person, and nobody asks them who took it out', async () => {
+    const project = await planned();
+    useKeys(installation());
+    onTestFinished(() => useKeys(undefined));
+    const answer = async () =>
+      answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+    await answer();
+    expect(await strangersOf(project)).toBeUndefined();
+    await takeOut(project, batch(), ['P-1', 'P-2', 'P-3']);
+    expect((await readState(project)).batches.at(-1)).toMatchObject({ status: 'dropped' });
+    expect(await strangersOf(project)).toBeUndefined();
   });
 
   it('is told to the agent once, with the others that were taken out before it heard of them', async () => {

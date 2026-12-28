@@ -19,7 +19,7 @@ import type { Project } from './project.ts';
 import { seal } from './seals.ts';
 import { saidIn, sayOfApp } from './signed.ts';
 import { checkName, readState, type State, writeState } from './state.ts';
-import { takeFiles, takeReference } from './strays.ts';
+import { sealReference, takeFiles, takeReference } from './strays.ts';
 import { workInSheet } from './work.ts';
 
 /**
@@ -192,6 +192,8 @@ export async function finish(project: Project, state: State, id: string): Promis
   plan.set('finished', new Date().toISOString());
   plan.delete('reopened');
   await write(root, fileOf({ batch: id }), plan.toString(format));
+  // Its tests are known from here on, whoever saw them red: nothing is kept for a batch that is over.
+  await sealReference(root);
   await sayOfApp(root, 'close', { place: { batch: id }, gate: print });
   if (boxes.some(({ expects, status }) => expects.type === 'commit' && status === 'ticked'))
     await mark(root, id);

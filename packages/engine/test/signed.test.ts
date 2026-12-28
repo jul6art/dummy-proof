@@ -30,6 +30,15 @@ import {
   waive,
 } from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  accept,
+  change,
+  boxes as inBatch,
+  developed as led,
+  next,
+  said,
+  write,
+} from './helpers/developed.ts';
 import { installation } from './helpers/keys.ts';
 import { box, file, put, start, text } from './helpers/project.ts';
 import { git, node, repository, tests } from './helpers/repository.ts';
@@ -444,6 +453,118 @@ describe('what the files were when the stage started', () => {
     kept.also['code/a.ts'] = [`file ${mine}`, ''];
     await put(project, reference, JSON.stringify(kept));
     expect((await gateOf(project, stage)).strays).toEqual(['code/a.ts']);
+  });
+});
+
+describe('a project that was begun before the app signed anything', () => {
+  /** The person takes it on as it is. */
+  async function taken(): Promise<Project> {
+    useKeys(undefined);
+    const project = await led('base', 'slots');
+    useKeys(ours);
+    const found = await strangersOf(project);
+    await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
+    expect(await strangersOf(project)).toBeUndefined();
+    return project;
+  }
+  const reference = 'proofs/raw/reference.json';
+  const testOf = (id: string) => `tests/acceptance/${id}/works.js`;
+
+  it('has a breakdown and files that are known from then on', async () => {
+    const project = await taken();
+    expect((await linesOf(project)).at(-1)).toMatchObject({ act: 'known' });
+    const kept = await text(project, reference);
+    await put(project, reference, kept.replace(/"at":"/, '"at":"1'));
+    expect(await strangersOf(project)).toMatchObject({ reference: true });
+    await put(project, reference, kept);
+    const state = JSON.parse(await text(project, 'state.json'));
+    state.batches = state.batches.filter(({ id }: { id: string }) => id !== 'notes');
+    await put(project, 'state.json', JSON.stringify(state));
+    expect(await strangersOf(project)).toMatchObject({ out: ['notes'] });
+  });
+
+  it('is taken on once, also when it is over', async () => {
+    useKeys(undefined);
+    const project = await start();
+    await put(
+      project,
+      'stages/7.yaml',
+      (await text(project, 'stages/0.yaml')).replace('stage: 0', 'stage: 7'),
+    );
+    const over = { schema: 1, stage: 7, status: 'signed', batches: [] };
+    await put(project, 'state.json', JSON.stringify(over));
+    useKeys(ours);
+    const found = await strangersOf(project);
+    expect(found).toMatchObject({ stages: [0, 1, 2, 3, 4, 5, 6, 7], checklist: true });
+    await answerStrangers(project, { print: found?.print ?? '', isTaken: true });
+    expect(await strangersOf(project)).toBeUndefined();
+    expect(await readState(project)).toMatchObject({ stage: 7, status: 'signed' });
+  });
+
+  it('knows what the agent wrote for the batch that is open again, and no other file', async () => {
+    const project = await taken();
+    const place = { batch: 'slots' };
+    await write(project, change, said({ Supersedes: 'ADR-0002', Reopens: '`slots`' }));
+    await accept(project);
+    await runBatches(project, ['slots'], inBatch);
+    expect(await readState(project)).toMatchObject({
+      batches: [{}, { id: 'slots', status: 'in-progress' }, {}, {}],
+    });
+    const strays = async (at: Parameters<typeof gateOf>[1] = place) => (await gateOf(project, at)).strays;
+    const claim = async (path: string) => {
+      const kept = JSON.parse(await text(project, reference));
+      const print = createHash('sha256')
+        .update(await readFile(join(project.root, path)))
+        .digest('hex');
+      kept.also = { ...kept.also, [path]: [`file ${print}`, ''] };
+      await put(project, reference, JSON.stringify(kept));
+    };
+    // Neither the specifications, nor the tests of another batch.
+    for (const path of ['docs/specs.md', testOf('base')]) {
+      const before = await readFile(join(project.root, path), 'utf8');
+      await write(project, path, 'slots, base, another\n');
+      await claim(path);
+      expect(await strays(), path).toEqual([path]);
+      await write(project, path, before);
+    }
+    await write(project, testOf('slots'), 'time zones');
+    expect((await proveAsAgent(project, place, 'red')).passed).toBe(true);
+    expect(await strays()).toEqual([]);
+    await write(project, 'src/slots.js', 'slots with time zones\n');
+    for (const { id } of inBatch.slice(1)) {
+      if (id === 'commit') {
+        git(project, 'add', '-A');
+        git(project, 'commit', '-qm', 'feat: the batch slots');
+      }
+      expect(await prove(project, place, id), id).toMatchObject({ passed: true });
+    }
+    // Its tests stay the ones of this batch once it is over.
+    expect(await goOn(project, next)).toMatchObject({ finished: 'slots' });
+    expect(await strays({ stage: 4 })).toEqual([]);
+    expect(await strangersOf(project)).toBeUndefined();
+  });
+
+  it('reads what the person took on in the order that they had it, wherever it is put since', async () => {
+    const project = await start();
+    const line = (reason: string) => forged({ act: 'waive', place: stage, box: 'one', reason });
+    await waive(project, stage, 'two', 'Not for this one');
+    const its = [line('The first one'), line('The last one')];
+    for (const one of its) await add(project, one);
+    await mark(project, 'one', 'waived');
+    await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+    const reason = async () =>
+      (await gateOf(project, stage)).boxes.find(({ id }) => id === 'one')?.waiver?.reason;
+    expect(await reason()).toBe('The last one');
+    const lines = (await text(project, 'person.jsonl')).trim().split('\n');
+    const [first, last] = its.map((one) => JSON.stringify(one));
+    const others = lines.filter((one) => one !== first && one !== last);
+    for (const moved of [
+      [last, first, ...others],
+      [...others, last, first],
+    ]) {
+      await put(project, 'person.jsonl', `${moved.join('\n')}\n`);
+      expect(await reason()).toBe('The last one');
+    }
   });
 });
 

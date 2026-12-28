@@ -7,10 +7,10 @@ import { alone } from './files.ts';
 import { follow, log } from './gate.ts';
 import type { Project } from './project.ts';
 import { rulingsFile } from './rulings.ts';
-import { isMoved, type Moved, movedIn, seal } from './seals.ts';
-import { isOurs, isSignedBy, isWatched, linesOf, personFile, printOfLine, say } from './signed.ts';
+import { isMoved, type Moved, movedIn, seal, sealFirst } from './seals.ts';
+import { isOurs, isSignedBy, isWatched, linesOf, personFile, printOfLine, rankOf, say } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
-import { takeReference } from './strays.ts';
+import { sealReference, takeReference } from './strays.ts';
 
 /** A line that says to be of the person. */
 export interface Stranger {
@@ -70,33 +70,36 @@ function strangerIn(line: Record<string, unknown>, isRuling: boolean): Stranger 
   };
 }
 
-async function readStrangers(project: Project): Promise<Strangers & { prints: string[] }> {
+async function readStrangers(project: Project): Promise<Strangers & { prints: string[]; after: number[] }> {
   const { root } = project;
-  const [lines, prints]: [Stranger[], string[]] = [[], []];
+  const [lines, prints, after]: [Stranger[], string[], number[]] = [[], [], []];
   for (const file of [personFile, rulingsFile]) {
     const { lines: all, known } = await linesOf(root, file);
+    let rank = 0;
     for (const line of all) {
+      if (isOurs(line, known)) rank = rankOf(line);
       const print = printOfLine(line);
       if (isOurs(line, known) || known.taken.has(print) || known.left.has(print)) continue;
       const isRuling = file === rulingsFile;
       // Nobody takes it on for the app: it says nothing here, and the person is told of what the state says without it.
       if (!isRuling && ofApp.includes(String(line.act))) continue;
       prints.push(print);
+      after.push(rank);
       lines.push(strangerIn(line, isRuling));
     }
   }
   const state = await readState(project);
   const moved = await movedIn(root, state, await readChecklist(project, placeAtWork(state)));
   const print = createHash('sha256')
-    .update(JSON.stringify([prints, moved]))
+    .update(JSON.stringify([prints, after, moved]))
     .digest('hex');
-  return { ...moved, lines, prints, print };
+  return { ...moved, lines, prints, after, print };
 }
 
 /** What does not come from here, for the person to read it. Nothing when all of it does. */
 export async function strangersOf(project: Project): Promise<Strangers | undefined> {
   if (!isWatched()) return undefined;
-  const { prints: _, ...all } = await readStrangers(project);
+  const { prints: _, after: __, ...all } = await readStrangers(project);
   return all.lines.length > 0 || isMoved(all) ? all : undefined;
 }
 
@@ -110,7 +113,16 @@ export async function answerStrangers(
 ): Promise<void> {
   const { root } = project;
   await alone(root, async () => {
-    const { prints, print, lines, checklist, out = [], reference, gone = [] } = await readStrangers(project);
+    const {
+      prints,
+      after,
+      print,
+      lines,
+      checklist,
+      out = [],
+      reference,
+      gone = [],
+    } = await readStrangers(project);
     if (print !== seen) throw new EngineError('changed', 'What does not come from here has changed');
     const state = await readState(project);
     const place = placeAtWork(state);
@@ -122,13 +134,20 @@ export async function answerStrangers(
     const by = { at: new Date().toISOString(), by: 'the person' };
     if (isTaken) {
       const rest = { ...(out.length > 0 ? { out } : {}), ...(gone.length > 0 ? { gone } : {}) };
-      await say(root, personFile, { ...by, act: 'own', lines: prints, places, ...rest });
+      // First, since a gate that the app opens is not over: what they take on says which ones are.
       if (checklist) await seal(root, place);
+      // The one of the stage comes back once the batch at work is over: they are not asked twice.
+      await sealFirst(root, { stage: state.stage });
+      // From now on the batches are the ones that they see: one that goes away is told.
+      const plan = state.batches.map(({ id }) => id);
+      await say(root, personFile, { ...by, act: 'own', lines: prints, after, places, plan, ...rest });
       if (reference) await takeReference(project);
+      else await sealReference(root, { isTaken });
     } else {
       await say(root, personFile, { ...by, act: 'leave', lines: prints });
     }
-    await follow(project, place, isTaken);
+    // The last stage that they take on as signed is over, like the ones before it.
+    if (!isTaken || state.status !== 'signed') await follow(project, place, isTaken);
     await log(project, isTaken ? 'taken-on' : 'left-out', { lines: lines.length, places });
   });
 }

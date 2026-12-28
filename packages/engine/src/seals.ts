@@ -28,6 +28,14 @@ export async function seal(root: string, place: Place): Promise<void> {
   await sayOfApp(root, 'open', { place, checklist: markOf(document) });
 }
 
+/** The same, for a gate that the app has never opened: its checklist is the one of a project that the person takes on. */
+export async function sealFirst(root: string, place: Place): Promise<void> {
+  const isKnown = (await saidIn(root)).some(
+    (one) => one.act === 'open' && nameOf(one.place) === nameOf(place),
+  );
+  if (!isKnown) await seal(root, place);
+}
+
 /** What the state says, and that nobody has done from the app. */
 export interface Moved {
   /** They are behind, and the person has not signed them. */
@@ -80,6 +88,7 @@ export async function movedIn(
       dropped.add(line.batch);
     } else if (act === 'own') {
       for (const one of listIn(line.places)) closed.set(nameOf(one), true);
+      for (const id of listIn(line.plan)) planned.add(id);
       for (const id of listIn(line.out)) dropped.add(id);
     }
   }
