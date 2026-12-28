@@ -114,6 +114,16 @@ it('keeps the end of what was printed, from the start of a line, with the modes 
   expect(endOf('x'.repeat(21), 10)).toBe('x'.repeat(10));
 });
 
+it('keeps the screen of an agent that draws all over it, and ends no line', () => {
+  const cell = (n: number) => `\x1b[${(n % 40) + 1};1H${String(n).padStart(6, '0')}`;
+  const drawn = Array.from({ length: 5_000 }, (_, n) => cell(n)).join('');
+  // Its only end of a line is far after: all that comes before it would be lost.
+  const kept = endOf(`\x1b[?1049;1000;1006h${drawn}\r\nend`, 20_000);
+  expect(kept.replaceAll('\x1b', '^')).toMatch(/^\^\[\?1049h\^\[\?1000h\^\[\?1006h\^\[\d+;1H\d{6}\^/);
+  expect(kept.length).toBeGreaterThan(19_900);
+  expect(kept.endsWith(`${cell(4_999)}\r\nend`)).toBe(true);
+});
+
 describe('the sessions', () => {
   const agent = {
     file: fileURLToPath(

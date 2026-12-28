@@ -123,13 +123,16 @@ const blank = '\x1bc';
 
 /** A terminal keeps ten thousand lines. */
 const mostKept = 2_000_000;
+/** With its colours. */
+const longestLine = 4_096;
 
 /** The end of what was printed. What is dropped still counts for the modes that it turned on, or off. */
 export function endOf(printed: string, most: number = mostKept): string {
   if (printed.length <= 2 * most) return printed;
   const from = printed.length - most;
-  // Not in the middle of a sequence.
-  const cut = printed.indexOf('\n', from) + 1 || from;
+  // Not in the middle of a sequence. An agent that draws all over the screen ends no line: a sequence begins soon there.
+  const line = printed.slice(from, from + longestLine).indexOf('\n') + 1;
+  const cut = from + (line || Math.max(0, printed.slice(from, from + longestLine).indexOf('\x1b')));
   const modes = new Map<string, string>();
   for (const [, names = '', set = ''] of printed.slice(0, cut).matchAll(modeSet))
     for (const name of names.split(';')) modes.set(name, set);
