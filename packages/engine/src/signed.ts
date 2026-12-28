@@ -2,7 +2,7 @@
 // said. The app signs what they do, with a key that the system keeps for it, and what is not signed counts for nothing.
 import { createHash, createPublicKey, hash, randomUUID, verify } from 'node:crypto';
 import { afterwards, append, readLines } from './files.ts';
-import { farthest, further, type Head, readHeads, together, withHead, writeHeads } from './heads.ts';
+import { farthest, further, type Head, isSame, readHeads, together, withHead, writeHeads } from './heads.ts';
 
 /** What the person did, one line for each: they signed, waived, refused, or approved. What the app closed is there too. */
 export const personFile = '.dummy-proof/person.jsonl';
@@ -21,6 +21,8 @@ let own: Keys | undefined;
 const verified = new Map<string, boolean>();
 /** What the app knows since it is open: an older file, put back meanwhile, does not change it. */
 let heads: Head[] = [];
+/** What the list is signed for, in the place of a project. */
+const listName = 'heads';
 let writing: Promise<void> = Promise.resolve();
 
 export function useKeys(keys: Keys | undefined): void {
@@ -86,7 +88,8 @@ async function allHeads(): Promise<Head[]> {
   if (!own?.heads) return [];
   const { heads: file, key } = own;
   const found = await readHeads(file);
-  const all = together(heads, found && isSignedBy(found, key) ? found.heads : []);
+  const isOurList = found?.project === listName && isSignedBy(found, key);
+  const all = together(heads, isOurList ? found.heads : []);
   // The app remembers it, in case an older one is put back.
   if (canSign()) heads = all;
   return all;
@@ -97,32 +100,33 @@ export async function rememberHeads(): Promise<void> {
   await allHeads();
 }
 
-/** Whether a project is still in one of the folders where the app knew it. */
-async function isElsewhere(its: Head[]): Promise<boolean> {
-  for (const { root, project } of its) {
-    const lines = root === '' ? [] : await readLines(root, personFile).catch(() => []);
-    if (lines.some((line) => line.project === project && isSignedBy(line, own?.key))) return true;
+/** The folders that a project has left, of the ones where the app knew it. The others have a copy of it. */
+async function leftOf(its: Head[]): Promise<Head[]> {
+  const left: Head[] = [];
+  for (const one of its) {
+    const lines = one.root === '' ? [] : await readLines(one.root, personFile).catch(() => []);
+    if (!lines.some((line) => line.project === one.project && isSignedBy(line, own?.key))) left.push(one);
   }
-  return false;
+  return left;
 }
 
 /**
- * How far the app went in the project of a folder. `begun`: the one that its files say that they are of. A folder that moved is
- * known by it, and a copy goes on from it. Where the app knew another project, its files were put in the place of the others,
- * unless it has left its own folder for this one.
+ * How far the app went in the project of a folder. `begun`: the one that its files say that they are of. One that moved, or a
+ * copy, is known by it, as far as the project went in any folder. Where the app knew another project, files that have left no
+ * folder were put in the place of the ones that were there.
  */
 async function headIn(all: Head[], root: string, begun: unknown): Promise<Head | undefined> {
   const here = all.find((one) => one.root === root);
   if (here && (begun === undefined || here.project === begun)) return here;
   const its = all.filter(({ project }) => project === begun);
-  if (here && (its.length === 0 || (await isElsewhere(its)))) return here;
+  if (here && (await leftOf(its)).length === 0) return here;
   return farthest(its, root);
 }
 
 /** Keeps the list as it is known then: each write has all that was said before it. */
 function keepHeads(file: string): Promise<void> {
   // What was said is said. Not kept, the person is asked about it the next time.
-  writing = writing.then(() => writeHeads(file, signed({ heads }, 'heads'))).catch(() => {});
+  writing = writing.then(() => writeHeads(file, signed({ heads }, listName))).catch(() => {});
   return writing;
 }
 
@@ -131,10 +135,13 @@ async function goFurther(head: Head, to: Partial<Pick<Head, 'lines' | 'reference
   const { heads: file } = own ?? {};
   if (!file) return;
   await afterwards(async () => {
-    await allHeads();
+    const its = (await allHeads()).filter(({ project }) => project === head.project);
+    // It is known here from now on. What was known of where it was would say less than that, one day.
+    const left = its.some((one) => isSame(one, head)) ? [] : await leftOf(its);
     // From here to the write, nothing else changes it: two projects can go on at the same time.
-    const known = heads.find(({ project, root }) => project === head.project && root === head.root);
-    heads = withHead(heads, further(known ? further(known, head) : head, to));
+    const known = heads.find((one) => isSame(one, head));
+    const others = heads.filter((one) => !left.some((gone) => isSame(one, gone)));
+    heads = withHead(others, further(known ? further(known, head) : head, to));
     await keepHeads(file);
   });
 }

@@ -1,6 +1,6 @@
 // The end of what the app signed. A program can cut the last lines of a file, or put an older one back: between the lines that
 // are left, nothing is missing.
-import { access, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   addWorkaround,
@@ -233,14 +233,14 @@ describe('a project whose end the app does not know', () => {
   it('is each of them, when somebody takes out what the app knows of one', async () => {
     const [project, other] = [await start(), await start()];
     await waive(project, stage, 'one', 'Not for this one');
-    // It moved, and the app still has where it was: what it knew of it then says less than what was signed since.
     const to = join(await folder(), 'moved');
     await rename(project.root, to);
     again();
     const moved = await openProject(to);
     await waive(moved, stage, 'two', 'Neither this one');
     const list = await listNow();
-    expect(list.heads.filter(({ project: name }) => name === list.heads.at(-1)?.project)).toHaveLength(2);
+    // Where it was says less than what they signed since: nothing is left of it.
+    expect(list.heads.map(({ root }) => root).sort()).toEqual([other.root, to].sort());
     await writeFile(heads, JSON.stringify({ ...list, heads: list.heads.filter(({ root }) => root !== to) }));
     await cut(moved, 1);
     again();
@@ -249,6 +249,59 @@ describe('a project whose end the app does not know', () => {
     for (const one of [moved, other]) await take(one);
     again();
     for (const one of [moved, other]) expect(await strangersOf(one)).toBeUndefined();
+  });
+
+  it.each(['back where it was', 'behind a link'])(
+    'is not forgotten once it moved, and is %s',
+    async (how) => {
+      const project = await start();
+      await waive(project, stage, 'one', 'Not for this one');
+      const to = join(await folder(), 'moved');
+      await rename(project.root, to);
+      again();
+      const moved = await openProject(to);
+      await waive(moved, stage, 'two', 'Neither this one');
+      await cut(moved, 1);
+      // What the app knew of the first folder says less than what they signed since.
+      await rename(to, project.root);
+      if (how === 'behind a link') await symlink(project.root, to);
+      again();
+      const found = await openProject(how === 'behind a link' ? to : project.root);
+      expect(await strangersOf(found)).toMatchObject({ gone: ['.dummy-proof/person.jsonl 4'] });
+    },
+  );
+
+  it('is not forgotten when a copy goes on before it is opened where it is now', async () => {
+    const boxes = ['one', 'two', 'three'];
+    const project = await createProject(await folder(), {
+      documents: 'repository',
+      checklist: boxes.map((id) => box(id)),
+    });
+    const [to, moved] = [join(await folder(), 'copy'), join(await folder(), 'moved')];
+    await cp(project.root, to, { recursive: true });
+    const copy = await openProject(to);
+    await waive(copy, stage, 'one', 'Only in the copy');
+    for (const id of boxes) await waive(project, stage, id, 'Not in this one');
+    await rename(project.root, moved);
+    await waive(copy, stage, 'two', 'Neither in the copy');
+    await cut({ ...project, root: moved }, 1);
+    again();
+    expect(await strangersOf(await openProject(moved))).toMatchObject({
+      gone: ['.dummy-proof/person.jsonl 5'],
+    });
+  });
+
+  it('is not one whose copy went further, then was thrown away', async () => {
+    const project = await start();
+    const to = join(await folder(), 'copy');
+    await cp(project.root, to, { recursive: true });
+    await waive(await openProject(to), stage, 'one', 'Only in the copy');
+    await rm(to, { recursive: true });
+    again();
+    expect(await strangersOf(project)).toBeUndefined();
+    await waive(project, stage, 'two', 'Neither this one');
+    again();
+    expect(await strangersOf(project)).toBeUndefined();
   });
 
   it('is not one that took the folder of another, nor the one that was there', async () => {

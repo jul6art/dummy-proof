@@ -37,18 +37,17 @@ export function farthest(heads: Head[], root: string): Head | undefined {
   return first && { ...others.reduce(further, first), root };
 }
 
+export const isSame = (one: Head, other: Head): boolean =>
+  one.project === other.project && one.root === other.root;
+
 /** A list with one more. The project that was in its folder before is not there any more, and is not forgotten. */
 export function withHead(heads: Head[], head: Head): Head[] {
-  const others = heads.flatMap((one) => {
-    if (one.project === head.project) return one.root === head.root || one.root === '' ? [] : [one];
-    return [one.root === head.root ? { ...one, root: '' } : one];
-  });
-  return [...others, head];
+  const others = heads.filter((one) => !isSame(one, head));
+  return [...others.map((one) => (one.root === head.root ? { ...one, root: '' } : one)), head];
 }
 
 /** What is known, then what is written beside: of two projects in one folder, the first one is there now. */
 export function together(known: Head[], written: Head[]): Head[] {
-  const isSame = (one: Head, other: Head) => one.project === other.project && one.root === other.root;
   const both = known.map((one) => written.filter((other) => isSame(one, other)).reduce(further, one));
   return [...both, ...written.filter((one) => !known.some((other) => isSame(one, other)))];
 }
@@ -60,7 +59,7 @@ const placeOf = async (file: string): Promise<[string, string]> => {
 };
 
 /** The list as it is written. Nobody has looked yet at who wrote it. */
-export async function readHeads(file: string): Promise<{ heads: Head[] } | undefined> {
+export async function readHeads(file: string): Promise<{ heads: Head[]; project?: unknown } | undefined> {
   try {
     const value: unknown = JSON.parse((await read(...(await placeOf(file)))) ?? '');
     const { heads } = Object(value) as { heads?: unknown };
