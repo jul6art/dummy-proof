@@ -72,8 +72,12 @@ function isInnocent(value: string, isAlone: boolean, isPassword = false): boolea
   return (value.replace(/sha\d+|base\d+|utf\d+|md5/gi, '').match(/\d/g)?.length ?? 0) < 3;
 }
 
+/** The shortest text that a rule sees something in: `://:x@`. A file that is no text can have lines by the million. */
+const shortest = 6;
+
 /** The rules that see something in a line. They can be wrong, and say nothing of what they do not know. */
 function rulesOf(line: string): SecretRule[] {
+  if (line.length < shortest) return [];
   const found = (Object.entries(forms) as [SecretRule, RegExp][]).flatMap(([rule, form]) =>
     form.test(line) ? [rule] : [],
   );
