@@ -78,7 +78,8 @@ Say it before the review, that reads all of it:
 ## The commit
 
 A batch is **one** commit, at its end. Until the other boxes are full, `git commit` is refused, and the refusal names them: make no
-commit in between, not even for yourself. `git stash` puts something aside.
+commit in between, not even for yourself. To put something aside: `git stash push -u -- . ':!.dummy-proof'`. Without that end, a
+command that puts files back takes the state of the project and what the person said with it, and is refused.
 
 1. Commit all of the project, with `.dummy-proof`, by the rule of `commit` in `development`. The message says what the batch
    brings, and has its name as the project writes it.

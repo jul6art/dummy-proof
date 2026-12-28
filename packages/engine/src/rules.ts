@@ -4,6 +4,7 @@ import { isOfBefore } from './adoption.ts';
 import { agreementsFile } from './agreements.ts';
 import { specsOpen } from './amendments.ts';
 import { acceptedIn, breakdownOf, numberOf, refusedIn } from './breakdown.ts';
+import { commits, leavesOut, pushes, takesBack, takesMore } from './commands.ts';
 import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read } from './files.ts';
@@ -130,6 +131,13 @@ const isKept = (name: string) => name.split('/')[0]?.toLowerCase() === '.dummy-p
 const isOfGit = (name: string) => name.toLowerCase().split('/').includes('.git');
 const kept = '.dummy-proof/ belongs to the engine: neither a tool nor a command of yours touches it.';
 const instead = 'Read the state with the tool "state", and prove a box with the tool "prove".';
+
+const alsoTaken =
+  'This command takes .dummy-proof/ back as well: where the project is, and what the person has said since the last commit.';
+const leaveOut =
+  "Name the files that you mean, or leave it out: `git stash push -u -- . ':!.dummy-proof'`. `git restore` and `git clean` " +
+  "have the same end, and `git restore --source=<commit> --staged --worktree -- . ':!.dummy-proof'` is for `git reset --hard` " +
+  'and `git revert`.';
 
 const theirs =
   'What the person agreed to have run is kept by the app: only the person agrees to more, there.';
@@ -314,52 +322,6 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
   return (await isAgreements(project, path)) ? theirs : undefined;
 }
 
-/** Where a command starts, and not in the words that another one is given. */
-const starts =
-  /(?:^|[;&|({`\n]|\b(?:sudo|env|exec|command|time|then|do|else|xargs)\s|\b(?:ba|z|da)?sh\s+-\w*c\s)\s*/;
-/** What git is asked, whatever is set for it, its folder, and the options it is given before. */
-const gitDoes = (what: string) =>
-  new RegExp(
-    `${starts.source}(?:\\w+=\\S*\\s+)*(?:[^\\s;&|]*\\/)?git(?:\\.exe)?` +
-      `(?:\\s+(?:-c|-C|--git-dir|--work-tree|--namespace)\\s+\\S+|\\s+-\\S+)*\\s+(?:${what})(?![\\w-])(?!\\s+(?:--help|-h)(?!\\S))`,
-    'i',
-  );
-const [commits, pushes] = [gitDoes('commit'), gitDoes('push|send-pack')];
-/** The options of a commit that are given a value apart. */
-const givenApart =
-  /^(-m|-F|-C|-c|-t|--(message|file|author|date|template|reuse-message|reedit-message|fixup|squash|trailer|cleanup))$/;
-
-/** Another index, another folder or another repository than the one that is read here. */
-const elsewhere = /\bGIT_\w+=|\s-C\s|--(?:git-dir|work-tree|namespace)\b/;
-
-/**
- * Whether a commit can take more than what is staged now: it says so, or names files. Whatever runs before it in the same
- * command can stage something too, and so can another index: a list of the ways to do it would miss one.
- */
-function takesMore(command: string): boolean {
-  const all = [...command.matchAll(new RegExp(commits, 'gi'))];
-  const last = all.at(-1);
-  // Written in a way that hides it from this reading: nobody knows what it takes.
-  if (!last) return true;
-  const before = command.slice(0, last.index).replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*/, '');
-  if (/[^\s;&]/.test(before) || elsewhere.test(last[0])) return true;
-  return all.some((one) => {
-    const rest = command.slice(one.index + one[0].length);
-    const words = rest.match(/(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|"'\\])+|[;&|\n]/g) ?? [];
-    const end = words.findIndex((word) => /^[;&|\n]$/.test(word));
-    const its = end < 0 ? words : words.slice(0, end);
-    return its.some((word, i) => {
-      if (givenApart.test(its[i - 1] ?? '')) return false;
-      // Several letters in one: the last one is the one that is given a value.
-      if (/^-[a-z]*[mFCct]$/i.test(its[i - 1] ?? '') && !word.startsWith('-')) return false;
-      return (
-        /^-(?!-)\w*[aiop]/.test(word) ||
-        /^--(all|include|only|patch|interactive|pathspec|$)/.test(word) ||
-        !/^-/.test(word)
-      );
-    });
-  });
-}
 const unlicensed =
   'The first commit of a project holds its license, and no license is staged. At the kickoff, the person makes this ' +
   'commit from the app, with the starter kit they approve. If they ask you for it, stage the file of the license first, ' +
@@ -377,7 +339,7 @@ async function refusalToCommit(project: Project): Promise<string | undefined> {
     `The batch "${place.batch}" has one commit, at its end, once the other boxes of its gate are full. These are not:`,
     ...left.map(lineOf),
     ...strays.map((name) => `- ${name}: it changed, and the stage does not allow it`),
-    'To keep something aside meanwhile, use "git stash".',
+    `To keep something aside meanwhile: "git stash push -u -- . ':!.dummy-proof'".`,
   ].join('\n');
 }
 
@@ -400,13 +362,16 @@ export async function refusalToRun(project: Project, command: string): Promise<s
   }
   if (isAsked(pushes) && (await noPushOf(project)) === 'never')
     return 'The identity sheet says that this project is never pushed: only the person changes that.';
+  const isTaken = takesBack(command, project.documents === 'local');
   const files = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const folders = files.flatMap((file) => (file ? [placesIn(folderOf(file))] : []));
   const isTheirs =
     /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS)/i.test(said) ||
     folders.some((folder) => isKeptIn(folder, placesIn(command)));
-  if (!isTheirs && !/\.dummy-proof(?![\w-])/i.test(said)) return undefined;
+  const isNamed = /\.dummy-proof(?![\w-])/i.test(said.replace(leavesOut, ' '));
+  if (!isTheirs && !isNamed && !isTaken) return undefined;
   const { stage } = await readState(project);
   const allowed = allowedAt(stage, await readSheet(project.root));
-  return isTheirs ? refusal(theirs, stage, allowed, askFor) : refusal(kept, stage, allowed, instead);
+  if (isTheirs) return refusal(theirs, stage, allowed, askFor);
+  return isNamed ? refusal(kept, stage, allowed, instead) : refusal(alsoTaken, stage, allowed, leaveOut);
 }

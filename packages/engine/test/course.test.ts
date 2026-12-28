@@ -201,7 +201,7 @@ describe('the commit of a batch', () => {
     ];
     for (const command of pushes)
       expect(await refusalToRun(never, command), command).toContain('never pushed');
-    for (const command of ['git stash push', 'git log --grep push', 'git status', 'git push --help'])
+    for (const command of ['git stash push -- src', 'git log --grep push', 'git status', 'git push --help'])
       expect(await refusalToRun(never, command), command).toBeUndefined();
     await startBatch(never, 'base', boxes);
     await made(never, 'base');
