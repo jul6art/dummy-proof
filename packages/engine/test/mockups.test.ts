@@ -665,13 +665,21 @@ describe('the logos that the person brings', () => {
     const entity = `<!DOCTYPE svg [<!ENTITY a "b">]>${picture()}`;
     const none = await bringLogos(project, 'logo', runs);
     expect(none).toEqual({ proposals: [], refused: runs.map(({ name }) => ({ name, why: 'runs' })) });
+    const heavy = Buffer.alloc(20 * 1024 * 1024 + 1);
+    heavy.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    heavy.write('IHDR', 12, 'latin1');
+    heavy.writeUInt32BE(8, 16);
+    heavy.writeUInt32BE(8, 20);
+    heavy.write('IEND', heavy.length - 8, 'latin1');
     const { proposals, refused } = await bringLogos(project, 'logo', [
       ...runs.slice(0, 1),
+      { name: 'heavy.png', content: heavy },
       { name: 'entity.svg', content: Buffer.from(entity) },
       { name: 'page.svg', content: Buffer.from('<!doctype html><p>a</p>') },
       { name: 'nothing.svg', content: Buffer.from('<svg viewBox="0 0 8 8"/>') },
       { name: 'heavy.svg', content: picture(`<!--${'a'.repeat(2 * 1024 * 1024)}-->`) },
       { name: 'unread.png' },
+      { name: 'key.svg', content: picture(`<title>AKIA${'ABCDEFGH23456789'}</title>`) },
       { name: 'good.svg', content: picture() },
     ]);
     expect(proposals).toEqual(['logo/1']);
@@ -681,7 +689,9 @@ describe('the logos that the person brings', () => {
       'page.svg': 'not-an-image',
       'nothing.svg': 'not-an-image',
       'heavy.svg': 'too-heavy',
+      'heavy.png': 'too-heavy',
       'unread.png': 'too-heavy',
+      'key.svg': 'secret',
     });
   });
 

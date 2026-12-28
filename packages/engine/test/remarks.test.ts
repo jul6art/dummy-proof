@@ -466,6 +466,11 @@ describe('a rule for all the projects of the person', () => {
     // The other way round, a link of theirs opens nothing of a program.
     await symlink(join(root, '.agent/agents/reviewer.md'), join(root, 'notes/linked.md'));
     await expect(checkRulesFile(join(root, 'notes/linked.md'))).rejects.toMatchObject({ code: 'outside' });
+    // Nor does one that is kept with the commands: it is the one that is read there.
+    await symlink(join(root, 'notes/rules.md'), join(root, 'dotfiles/agent/Commands/linked.md'));
+    await expect(checkRulesFile(join(root, 'dotfiles/agent/Commands/linked.md'))).rejects.toMatchObject({
+      code: 'outside',
+    });
     vi.unstubAllEnvs();
   });
 });
