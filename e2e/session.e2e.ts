@@ -927,13 +927,12 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
-/** The colour behind these words of the agent, and the one of a token. */
+/** The colour behind these words of the agent, and the one of a token. Asked at once: a line that is drawn again is new. */
 const behind = (window: Page, words: string) =>
-  screen(window)
-    .locator('span')
-    .filter({ hasText: words })
-    .first()
-    .evaluate((span) => getComputedStyle(span).backgroundColor);
+  screen(window).evaluate((rows, words) => {
+    const one = [...rows.querySelectorAll('span')].find((span) => span.textContent.includes(words));
+    return one && getComputedStyle(one).backgroundColor;
+  }, words);
 const token = (window: Page, name: string) =>
   window.evaluate((name) => {
     const probe = document.body.appendChild(document.createElement('i'));
