@@ -121,6 +121,14 @@ describe('a command that puts files back', () => {
     expect(refused).toBeUndefined();
   });
 
+  it('is read at once, however long it is', async () => {
+    const project = await working('repository');
+    const command = `cat > a.ts <<'EOF'\n${'\n'.repeat(100_000)}EOF\ngit stash`;
+    const start = performance.now();
+    expect(await refusalToRun(project, command)).toContain('takes .dummy-proof/ back');
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it('is refused when it undoes a commit that the person had said something in', async () => {
     const project = await working('repository');
     const [before, command] = [await kept(project), 'git revert --no-edit HEAD'];

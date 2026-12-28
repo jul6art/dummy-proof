@@ -1,8 +1,8 @@
 // What a command asks of git, as far as its text tells. It stops a mistake, not somebody who hides one.
 
-/** Where a command starts, and not in the words that another one is given. */
+/** Where a command starts, and not in the words that another one is given. Each line is a start of its own. */
 const starts =
-  /(?:^|[;&|({`\n]|\b(?:sudo|env|exec|command|time|then|do|else|xargs)\s|\b(?:ba|z|da)?sh\s+-\w*c\s)\s*/;
+  /(?:^|[;&|({`\n]|\b(?:sudo|env|exec|command|time|then|do|else|xargs)\s|\b(?:ba|z|da)?sh\s+-\w*c\s)[^\S\n]*/;
 /** What git is asked, whatever is set for it, its folder, and the options it is given before. */
 const gitDoes = (what: string) =>
   new RegExp(
@@ -69,7 +69,7 @@ export function takesBack(command: string, isHidden: boolean): boolean {
   // A text that is given to a command asks nothing, and what is between quotes is one word, unless a shell reads it. Where
   // the output goes is no file of the project.
   const said = command
-    .replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n(?:[\s\S]*?\n)?\s*\2(?!\w)/g, ' ')
+    .replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n(?:[\s\S]*?\n)?[^\S\n]*\2(?!\w)/g, ' ')
     .replace(/"[^"]*"|'[^']*'/g, (one, at: number, all: string) =>
       /^"\$\(/.test(one) || /sh\s+-\w*c\s*$/.test(all.slice(0, at)) ? one : one.replace(/[\s;&|`]/g, '_'),
     )
