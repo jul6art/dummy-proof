@@ -32,7 +32,7 @@ import { refusalOf } from './requests';
       <div class="leaving-notice">
         <p class="leaving-from"><dp-mark [size]="16" /><strong>Dummy-Proof</strong><span>{{ 'away.now' | t }}</span></p>
         <p class="leaving-name">{{ drawn(name()) }}</p>
-        <p class="hint">{{ seen().sample }}</p>
+        <p class="hint">{{ translator.own(seen().sample) }}</p>
       </div>
     </figure>
     <div class="leaving-text">
@@ -86,7 +86,7 @@ export class AwayPage {
   protected readonly isSending = signal(false);
   protected readonly refusal = signal<PlainKey | undefined>(undefined);
   private readonly bridge = inject(BRIDGE);
-  private readonly translator = inject(Translator);
+  protected readonly translator = inject(Translator);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   constructor() {

@@ -625,7 +625,7 @@ export class ProjectPage {
     const meanwhile = await this.bridge.comeBack(path).catch(() => undefined);
     if (this.project().path !== path) return;
     this.away.update((seen) => {
-      const { since: _, hasFailed, ...there } = seen ?? { channels: [], sample: '' };
+      const { since: _, hasFailed, ...there } = seen ?? { channels: [], sample: { en: '', fr: '' } };
       return there;
     });
     if (!this.isWhere() || this.active() !== 'session' || this.isElsewhere()) {

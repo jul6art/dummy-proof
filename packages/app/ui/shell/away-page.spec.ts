@@ -10,7 +10,10 @@ const phone = {
 };
 const seen: AwaySeen = {
   channels: [phone, { ...phone, id: 'chat', label: { en: 'A chat channel', fr: 'Un salon' } }],
-  sample: 'The agent is waiting for an answer: 2 questions in the queue.',
+  sample: {
+    en: 'The agent is waiting for an answer: 2 questions in the queue.',
+    fr: 'L’agent attend une réponse : 2 questions.',
+  },
 };
 
 async function open(what: Partial<AwaySeen> = {}, language: 'en' | 'fr' = 'en') {
@@ -18,7 +21,9 @@ async function open(what: Partial<AwaySeen> = {}, language: 'en' | 'fr' = 'en') 
   const stepAway = vi.fn(async (_path: string, _channel?: ChannelChosen): Promise<Outcome> => 'kept');
   const readSettings = async () => ({ theme: 'dark', language });
   TestBed.configureTestingModule({
-    providers: [{ provide: BRIDGE, useValue: { stepAway, readSettings } }],
+    providers: [
+      { provide: BRIDGE, useValue: { stepAway, readSettings, saveSettings: async (all: object) => all } },
+    ],
   });
   await TestBed.inject(Preferences).load();
   const fixture = TestBed.createComponent(AwayPage);
@@ -51,7 +56,14 @@ afterEach(() => vi.unstubAllGlobals());
 it('has them choose how they are told, and read what runs and what leaves', async () => {
   const { choose, move, over, page, press, stepAway } = await open();
   expect(page.querySelector('.leaving-notice')?.textContent).toContain('Clinic bookings');
-  expect(page.querySelector('.leaving-notice')?.textContent).toContain(seen.sample);
+  const notice = () => page.querySelector('.leaving-notice')?.textContent;
+  expect(notice()).toContain(seen.sample.en);
+  // It would leave in the language of the app, that they can change meanwhile.
+  await TestBed.inject(Preferences).change({ language: 'fr' });
+  await move();
+  expect(notice()).toContain(seen.sample.fr);
+  await TestBed.inject(Preferences).change({ language: 'en' });
+  await move();
   // Nothing leaves unless they say so.
   expect(page.textContent).toContain('No notification will leave.');
   expect(page.querySelector('code')).toBeNull();

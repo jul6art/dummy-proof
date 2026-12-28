@@ -891,7 +891,7 @@ export class Workspaces {
 
   /** Whether the person is away, and the ways that the packs of the project bring to tell them. */
   async away(path: string): Promise<AwaySeen> {
-    const sample = awayText(this.language(), 2);
+    const sample = { en: awayText('en', 2), fr: awayText('fr', 2) };
     const project = await this.open(path);
     if (!project) return { channels: [], sample };
     // A pack that cannot be read is said where the packs are.

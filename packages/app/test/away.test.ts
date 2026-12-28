@@ -86,7 +86,10 @@ it(
     open(packs);
     expect(await workspaces.away(root)).toEqual({
       channels: [{ ...chosen, label: { en: 'Phone', fr: 'Téléphone' } }],
-      sample: 'The agent is waiting for an answer: 2 questions in the queue.',
+      sample: {
+        en: 'The agent is waiting for an answer: 2 questions in the queue.',
+        fr: expect.stringContaining('2 questions'),
+      },
     });
     expect(await workspaces.stepAway(root, chosen)).toBe('kept');
     expect(await workspaces.away(root)).toMatchObject({

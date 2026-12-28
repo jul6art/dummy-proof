@@ -643,8 +643,8 @@ export interface AwaySeen {
   isGone?: true;
   /** The last notification did not leave. */
   hasFailed?: true;
-  /** What leaves for two questions. */
-  sample: string;
+  /** What leaves for two questions, in the language of the app: they can change it while they read. */
+  sample: Record<Language, string>;
 }
 
 /** What the preload script gives the interface, under `window.dummyProof`. */
