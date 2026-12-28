@@ -2,6 +2,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   effect,
   Injector,
@@ -158,6 +159,7 @@ export class IdentityPanel {
   private readonly bridge = inject(BRIDGE);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
+  private readonly life = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private reads = 0;
 
@@ -332,6 +334,8 @@ export class IdentityPanel {
    * meanwhile, to the agent say, keeps it: what they type is not for a field.
    */
   private focus(selector: string): void {
+    // They left the page before the answer came.
+    if (this.life.destroyed) return;
     const panel = this.host.nativeElement;
     const go = () => {
       const { activeElement, body } = document;

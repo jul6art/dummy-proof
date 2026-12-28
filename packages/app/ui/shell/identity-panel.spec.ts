@@ -310,6 +310,23 @@ describe('the identity sheet on screen', () => {
     expect(document.activeElement).toBe(isElsewhere ? elsewhere : page.querySelector('.identity-row'));
   });
 
+  it('asks nothing of the keyboard once it is gone', async () => {
+    const { bridge, press, fixture } = await show(started);
+    let made = () => {};
+    const isMade = new Promise<Outcome>((resolve) => {
+      made = () => resolve('kept');
+    });
+    bridge.makeRepository.mockReturnValueOnce(isMade);
+    await press('Make it a repository');
+    const broken = vi.fn();
+    process.on('unhandledRejection', broken);
+    fixture.destroy();
+    made();
+    await new Promise((done) => setTimeout(done, 20));
+    process.off('unhandledRejection', broken);
+    expect(broken).not.toHaveBeenCalled();
+  });
+
   it('shows the address that the repository would have, whoever wrote it in the sheet', async () => {
     // The third letter is not the one it looks like.
     const remote = 'https://ex\u0430mple.com/clinic.git';
