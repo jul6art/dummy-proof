@@ -283,6 +283,29 @@ test('nobody drives the one of a person: it says so, and opens nothing', async (
   }
 });
 
+test('the one of a person opens, once', async () => {
+  const data = join(folder, 'opened');
+  await mkdir(data);
+  await writeFile(join(data, 'alerts.json'), JSON.stringify({ notices: false }));
+  const open = () => spawn(app.program, quiet(data), { env: environment(), stdio: 'ignore' });
+  const first = open();
+  running = first;
+  // It is made once its window is about to show.
+  await expect
+    .poll(
+      () =>
+        access(join(data, 'person.key')).then(
+          () => true,
+          () => false,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  const second = open();
+  expect(await new Promise((done) => second.on('close', done))).toBe(0);
+  expect(first.exitCode).toBe(null);
+});
+
 test('its fuses are blown, but the one that runs the plugin', async () => {
   const wire = await getCurrentFuseWire(app.program);
   const states = Object.fromEntries(

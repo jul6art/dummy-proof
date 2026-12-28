@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { delimiter, join } from 'node:path';
@@ -15,6 +15,29 @@ test('the app opens its window and closes it', async () => {
   await window.close();
   // On every system, the app ends with its last window.
   await closed;
+});
+
+test('started once more, the app comes forward, and nothing else is opened', async () => {
+  const data = test.info().outputPath('data');
+  const app = await launch(data);
+  const window = await app.firstWindow();
+  await expect(window.getByRole('heading', { name: 'What are we building today?' })).toBeVisible();
+  const isMinimized = () =>
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => one.isMinimized()));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize());
+  await expect.poll(isMinimized).toEqual([true]);
+  const kept = async () => {
+    const names = ['settings.json', 'alerts.json', 'person.key'];
+    return Promise.all(names.map(async (name) => (await stat(join(data, name))).mtimeMs));
+  };
+  const before = await kept();
+  const args = ['--use-mock-keychain', appFolder, `--user-data-dir=${data}`];
+  const again = spawn(electronPath, args, { env: environment(), stdio: 'ignore' });
+  expect(await new Promise((done) => again.on('close', done))).toBe(0);
+  // The one that was open, and it alone.
+  await expect.poll(isMinimized).toEqual([false]);
+  expect(await kept()).toEqual(before);
+  await app.close();
 });
 
 test('the only agent the app sees is the fake one', async () => {

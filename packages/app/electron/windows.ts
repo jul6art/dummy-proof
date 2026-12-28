@@ -52,7 +52,15 @@ export class Windows {
   }
 
   show(path: string): void {
-    const window = this.of(path);
+    this.bring(this.of(path));
+  }
+
+  /** The app was started once more: the one that is open comes forward. */
+  front(): void {
+    this.bring(this.main);
+  }
+
+  private bring(window: BrowserWindow): void {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.show();

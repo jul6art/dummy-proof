@@ -782,6 +782,11 @@ async function open(): Promise<void> {
     window.loadURL(`${origin}/index.html#project=${encodeURIComponent(path)}`).catch(console.error);
     return window;
   });
+  app.on('second-instance', () => {
+    windows.front();
+    // The one that was just started had the attention of the system.
+    app.focus({ steal: true });
+  });
   const data = app.getPath('userData');
   const own = { file: join(data, 'person.key'), heads: join(data, 'heads') };
   const { keys, keyIs } = await keysIn(own, vault);
@@ -833,4 +838,10 @@ if (theirs.length > 0) {
   console.error(`${title}. ${why}`);
   dialog.showErrorBox(title, why);
   app.exit(1);
-} else start();
+}
+// Two of them would each keep what the person did, and one would write over the other.
+else if (app.requestSingleInstanceLock()) start();
+else {
+  console.error('Dummy-Proof is open already.');
+  app.exit(0);
+}
