@@ -56,10 +56,18 @@ export function takesMore(command: string): boolean {
   );
 }
 
-const puttingBack = gitDoes('stash|checkout|restore|reset|switch|clean|revert');
+const puttingBack = gitDoes('stash|checkout|restore|reset|switch|clean|revert|rm');
 /** The way to leave out what the engine keeps, whatever else is taken: git calls it a pathspec. */
 export const leavesOut: RegExp = /:(?:[!^]|\([a-z,]*exclude[a-z,]*\))\.dummy-proof(?:\/\*{0,2})?/gi;
-const isAll = (path: string) => /^(\.\/?|\*{1,2}|:\/?\*{0,2})$/.test(path);
+const isAll = (path: string) => /^(?::(?:\/|\([a-z,]*\)?)?)?(?:\.?\/?|\*{1,2})$/i.test(path);
+/** What it leaves out names nothing to take: alone, all of the rest is taken. */
+const isLeftOut = (path: string) => /^:(?:[!^]|\([a-z,]*exclude)/i.test(path);
+/** The options that are given a value apart, that is no file. */
+const valued: Record<string, RegExp> = {
+  stash: /^(-[a-z]*m|--message)$/,
+  clean: /^(-[a-z]*e|--exclude)$/,
+  restore: /^(-[a-z]*s|--source)$/,
+};
 
 /**
  * Whether a command puts files back as they were, or takes them out, and `.dummy-proof/` with them: it asks for all of the
@@ -78,32 +86,40 @@ export function takesBack(command: string, isHidden: boolean): boolean {
   return asked(said, puttingBack).some((one) => {
     const [verb = ''] = /\w+$/.exec(one[0].toLowerCase()) ?? [];
     const words = wordsAfter(said, one).flatMap((word) => word.replace(/[)}`]+$/, '') || []);
-    if (words.some((word) => word.replace(leavesOut, '') === '')) return false;
+    // Written the old way, all that follows is a message.
+    const isSaid = verb === 'stash' && words[0] === 'save';
+    if (!isSaid && words.some((word) => word.replace(leavesOut, '') === '')) return false;
     const has = (letter: RegExp, ...long: string[]) =>
       words.some((word) => long.includes(word) || (/^-[a-zA-Z]+$/.test(word) && letter.test(word)));
     if (isHidden && !(verb === 'clean' && has(/x/i)) && !(verb === 'stash' && has(/a/, '--all')))
       return false;
-    const paths = words.filter(
-      (word, i) => !word.startsWith('-') && !/^(-[a-z]*[me]|--message|--exclude)$/.test(words[i - 1] ?? ''),
-    );
-    const isWhole = paths.length === 0 || paths.some(isAll);
+    const given = words.filter((word, i) => !word.startsWith('-') && !valued[verb]?.test(words[i - 1] ?? ''));
+    const paths = given.filter((word) => !isLeftOut(word));
+    // After this mark, there are files and nothing else. Before it, or without it, there can be the name of a commit.
+    const mark = words.indexOf('--');
+    const files = mark < 0 ? paths : paths.filter((word) => words.includes(word, mark));
+    const isWhole = files.some(isAll) || files.length === 0;
     switch (verb) {
       case 'reset':
         return words.some((word) => /^--(hard|merge|keep)$/.test(word));
       case 'switch':
-        return has(/f/, '--force', '--discard-changes');
-      case 'checkout':
-        return has(/f/, '--force') || paths.some(isAll);
+        return has(/[fm]/, '--force', '--discard-changes', '--merge');
+      case 'checkout': {
+        const isMoving = has(/[fm]/, '--force', '--merge') && (mark < 0 || files.length === 0);
+        const isRest = paths.length < given.length && files.length < (mark < 0 ? 2 : 1);
+        return isMoving || isRest || files.some(isAll);
+      }
       case 'restore':
-        return paths.some(isAll) && (!has(/S/, '--staged') || has(/W/, '--worktree'));
+        return isWhole && (!has(/S/, '--staged') || has(/W/, '--worktree'));
       case 'clean':
-        return !has(/n/, '--dry-run') && isWhole;
+        return isWhole && !has(/n/, '--dry-run');
+      case 'rm':
+        return isWhole && !has(/n/, '--dry-run', '--cached');
       case 'revert':
         return !words.some((word) => /^--(abort|quit|skip|continue)$/.test(word));
       default: {
         const [what, ...rest] = paths;
-        if (what === 'save') return true;
-        if (what !== 'push') return what === undefined || isAll(what);
+        if (what !== 'push') return isSaid || what === undefined || isAll(what);
         return (
           (rest.length === 0 && !words.some((word) => word.startsWith('--pathspec-from'))) || rest.some(isAll)
         );
