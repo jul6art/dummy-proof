@@ -80,11 +80,15 @@ describe('the last lines that the app signed', () => {
     const [project, other] = [await start(), await start()];
     await waive(project, stage, 'one', 'Not for this one');
     await waive(other, stage, 'one', 'Of the other one');
-    for (const words of ['', await text(other, person)]) {
+    for (const [words, from] of [
+      ['', []],
+      [await text(other, person), ['project']],
+    ] as const) {
       await put(project, person, words);
       again();
       const found = await strangersOf(project);
       expect(found?.gone).toEqual([1, 2, 3].map((n) => `.dummy-proof/person.jsonl ${n}`));
+      expect(found?.lines.map((line) => line.from)).toEqual(from);
       expect((await gateOf(project, stage)).boxes.map(({ status }) => status)).toEqual(['empty', 'empty']);
     }
   });

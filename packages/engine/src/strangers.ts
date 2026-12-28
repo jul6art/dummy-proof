@@ -13,6 +13,7 @@ import {
   isSignedBy,
   isWatched,
   linesOf,
+  ownKey,
   personFile,
   printOfLine,
   rankOf,
@@ -28,8 +29,11 @@ export interface Stranger {
   at: string;
   /** What it says that they did: `sign`, `waive`, `answer`… */
   act: string;
-  /** `elsewhere`: another installation signed it. `changed`: it was signed, and is not what was signed. */
-  from: 'nobody' | 'elsewhere' | 'changed';
+  /**
+   * `elsewhere`: another installation signed it. `project`: this one did, for another project. `changed`: it was signed, and is
+   * not what was signed.
+   */
+  from: 'nobody' | 'elsewhere' | 'project' | 'changed';
   place?: Place;
   /** What it is about: a box, a file, a question. */
   about?: string;
@@ -66,14 +70,14 @@ function whatIn({
 
 function strangerIn(line: Record<string, unknown>, isRuling: boolean): Stranger {
   const { at, act, place, reason, answer, text: said, key, signature } = line;
-  const isSigned = isSignedBy(line, key);
+  const from = isSignedBy(line, ownKey()) ? 'project' : isSignedBy(line, key) ? 'elsewhere' : 'changed';
   const about = text(isRuling ? said : whatIn(line));
   const words = text(isRuling ? answer : (reason ?? said));
   return {
     print: printOfLine(line),
     at: String(at ?? ''),
     act: isRuling ? 'answer' : String(act ?? ''),
-    from: isSigned ? 'elsewhere' : signature === undefined ? 'nobody' : 'changed',
+    from: signature === undefined ? 'nobody' : from,
     ...(typeof place === 'object' && place !== null ? { place: place as Place } : {}),
     ...(about === undefined ? {} : { about }),
     ...(words === undefined ? {} : { words }),

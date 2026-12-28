@@ -26,6 +26,7 @@ const acts: Record<string, PlainKey> = {
 const origins = {
   nobody: 'strangers.from.nobody',
   elsewhere: 'strangers.from.elsewhere',
+  project: 'strangers.from.project',
   changed: 'strangers.from.changed',
 } as const satisfies Record<Stranger['from'], PlainKey>;
 /** What opens no gate, and lets nothing stand for proven. Each one of the others is shown, however many. */

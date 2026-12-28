@@ -434,6 +434,7 @@ export const fr: Catalogue = {
   'strangers.act.other': 'Vous avez dit quelque chose',
   'strangers.from.nobody': 'signé par personne',
   'strangers.from.elsewhere': 'signé par une autre installation',
+  'strangers.from.project': 'signé ici, pour un autre projet',
   'strangers.from.changed': 'changé après sa signature',
   'strangers.stage.name': 'étape {n}',
   'strangers.stage': "Le projet dit que l'{stage} est finie, et vous ne l'avez pas signée ici",

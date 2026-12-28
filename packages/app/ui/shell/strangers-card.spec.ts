@@ -56,13 +56,13 @@ describe('what was not done from the app', () => {
         words: 'Mornings',
       },
       { print: 'l3', at: waiver.at, act: 'sign', from: 'changed', place: { stage: 1 } },
-      { print: 'l4', at: waiver.at, act: 'something', from: 'nobody' },
+      { print: 'l4', at: waiver.at, act: 'something', from: 'project' },
     ] as const;
     const { page, buttons } = await card(async () => ({ ...found, lines: [...lines] }));
     const said = [...page.querySelectorAll('li')].map((one) =>
       [...one.children].map(({ textContent }) => textContent?.trim()).join(' | '),
     );
-    expect(said[0]).toMatch(/^You said something \| .* · signed by nobody$/);
+    expect(said[0]).toMatch(/^You said something \| .* · signed here, for another project$/);
     expect(said[1]).toMatch(/^You signed · stage 1 \| .* · changed after it was signed$/);
     expect(said[2]).toBe('You answered · Which hours? | Mornings | — · signed by another installation');
     expect(said[3]).toMatch(/^You let go · tests · 0002-booking \| Trust me \| .* · signed by nobody$/);

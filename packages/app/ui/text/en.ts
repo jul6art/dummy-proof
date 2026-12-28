@@ -428,6 +428,7 @@ export const en = {
   'strangers.act.other': 'You said something',
   'strangers.from.nobody': 'signed by nobody',
   'strangers.from.elsewhere': 'signed by another installation',
+  'strangers.from.project': 'signed here, for another project',
   'strangers.from.changed': 'changed after it was signed',
   'strangers.stage.name': 'stage {n}',
   'strangers.stage': 'The project says that {stage} is over, and you did not sign it here',
