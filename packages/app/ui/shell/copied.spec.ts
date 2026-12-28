@@ -15,7 +15,7 @@ describe('what the agent asks the terminal to copy', () => {
       expect(textToCopy(asked), asked).toBeUndefined();
   });
 
-  it('presses no key where it is pasted', () => {
+  it('presses no key where it is pasted, but for the ends of its lines', () => {
     expect(textToCopy(`c;${coded('rm -rf x\r\u001b[201~\u0003y')}`)).toBe('rm -rf x[201~y');
   });
 });

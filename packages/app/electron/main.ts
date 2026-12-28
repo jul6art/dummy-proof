@@ -159,7 +159,7 @@ function serveCosts(costs: OwnCosts): () => string {
   };
 }
 
-/** What the app alone writes in its folder is written again as soon as another program has changed it. */
+/** What the app alone writes in its folder is written again when the system says that another program has changed it. */
 function keepOwn(folder: string, files: Record<string, { putRight(): unknown }>): void {
   const watcher = watch(folder, { persistent: false }, (_, name) => {
     try {

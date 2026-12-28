@@ -1,4 +1,4 @@
-/** Nothing that presses a key where it is pasted. What a person selects on a screen has none of these. */
+/** The signs that press a key where they are pasted, but for the ends of the lines, that are in what a person selects. */
 const unseen = /[^\P{Cc}\n\t]/gu;
 
 /** The text that the agent asks the terminal to copy (OSC 52). Nothing when it asks to read what was copied before. */

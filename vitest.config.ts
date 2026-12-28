@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-/** A program takes ten times longer to start on Windows, and most of these tests start many. */
+/** A program takes much longer to start on Windows, and most of these tests start many. */
 const patience = process.platform === 'win32' ? 4 : 1;
 const project = (name: string, root: string, testTimeout = 5_000) => ({
   test: {

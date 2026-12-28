@@ -39,8 +39,9 @@ What matters most:
   landing anywhere but inside the project or the app's own data directory.
 - **The embedded terminal and the pages of a project** — terminal output, a mockup, a card or a delivery
   record acting on the app, its privileged APIs, the clipboard, the system or another project. One thing is
-  meant: when you select with the mouse in an agent that draws all over the terminal, it copies what you
-  selected as you let go. At any other moment the terminal refuses, and it never says what was copied before.
+  meant: just after you let go of the mouse on an agent that draws all over the terminal, the agent can have a text
+  copied, for it to copy what you selected. At any other moment the terminal refuses, and it never says what was
+  copied before.
 - **A credential on screen** — a panel, a delivery record or a screenshot that shows a key, a password or
   a token.
 
