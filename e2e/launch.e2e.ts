@@ -68,7 +68,7 @@ for (const theme of ['dark', 'light'] as const) {
     const app = await launch(data(), { settings: { theme, language: 'en' } });
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
-    await expect(window.getByText('0.0.0')).toBeVisible();
+    await expect(window.getByText('2.1.9999')).toBeVisible();
     await window.evaluate(async () => {
       await document.fonts.ready;
       (document.activeElement as HTMLElement).blur();
@@ -359,7 +359,7 @@ test('nothing is read outside the data of the app before a folder is chosen', as
   });
   const window = await app.firstWindow();
   await answerPickers(app, [folder]);
-  await expect(window.getByText('0.0.0')).toBeVisible();
+  await expect(window.getByText('2.1.9999')).toBeVisible();
   await idea(window).fill('A booking tool');
   const packages = dirname(appFolder);
   const mine = [packages, join(packages, '../node_modules'), data()];
@@ -437,7 +437,7 @@ test('the whole screen is reached with the keyboard, in the order it is read', a
   await projects();
   const app = await launch(data());
   const window = await app.firstWindow();
-  await expect(window.getByText('0.0.0')).toBeVisible();
+  await expect(window.getByText('2.1.9999')).toBeVisible();
   // The field is where everything starts.
   await expect(idea(window)).toBeFocused();
   await window.getByRole('button', { name: 'New project' }).focus();

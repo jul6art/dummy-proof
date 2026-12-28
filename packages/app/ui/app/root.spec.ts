@@ -513,6 +513,21 @@ describe('the card of the agent', () => {
     expect(page.querySelector<HTMLButtonElement>('.agent:disabled')?.textContent).toContain('Codex');
   });
 
+  it.each([
+    ['en', 'version 2.1.328 or a later one, and before 3.0.0'],
+    ['fr', 'la version 2.1.328 ou une plus récente, et avant la 3.0.0'],
+  ] as const)('says when a version may not hold a project to its stages: %s', async (language, words) => {
+    const { page } = await open({ theme: 'dark', language }, undefined, {
+      detectAgent: async () => ({
+        found: true,
+        version: '2.0.1',
+        tried: { from: '2.1.328', before: '3.0.0' },
+      }),
+    });
+    expect(cards(page)[0]).toContain('2.0.1');
+    expect(cards(page)[0]).toContain(words);
+  });
+
   it('has a project start with the one that is picked, and with the usual one otherwise', async () => {
     const openProject = vi.fn(async () => clinic);
     const { page, press } = await open({ theme: 'dark', language: 'en' }, undefined, {

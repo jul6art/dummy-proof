@@ -149,7 +149,7 @@ leaves out.
 
 Dummy-Proof launches the Claude Code **you installed**, unmodified, in an embedded terminal. It never
 touches the sign-in: you log in yourself, with your own plan or key, exactly as you do without it, and
-your usage is billed to you as before.
+your usage is billed to you as before. It takes Claude Code 2.1.328 or later, and git 2.38 or later.
 
 It adds a plugin to the agent:
 

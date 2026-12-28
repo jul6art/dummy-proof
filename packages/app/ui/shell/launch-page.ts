@@ -57,6 +57,9 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
               <span class="agent-text">
                 <strong>{{ one.name }}</strong>
                 <span>{{ agent.version ? agent.version + ' · ' : '' }}{{ 'agent.sign-in' | t }}</span>
+                @if (agent.tried; as tried) {
+                  <span class="agent-other">{{ 'agent.other' | t: tried }}</span>
+                }
               </span>
               @if (one.id === chosen()) {
                 <span class="agent-check"><dp-icon name="check" [size]="12" [stroke]="4" /></span>

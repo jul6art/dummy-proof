@@ -26,7 +26,7 @@ const run = async (scenario: unknown, input = '', args: string[] = []) => {
 describe('the fake agent', () => {
   it('gives a version in the format of the real one', async () => {
     const result = await run([], '', ['--version']);
-    expect(result.stdout).toBe('0.0.0 (Claude Code)\n');
+    expect(result.stdout).toBe('2.1.9999 (Claude Code)\n');
   });
 
   it('replays a scenario: says, waits for what is typed, then ends', async () => {
@@ -71,7 +71,7 @@ describe('the fake agent', () => {
     const launcher = fileURLToPath(new URL('../../e2e/fake-agent/bin/claude', import.meta.url));
     const env = { PATH: '', DUMMY_PROOF_NODE: process.execPath };
     expect(spawnSync(launcher, ['--version'], { encoding: 'utf8', env }).stdout).toBe(
-      '0.0.0 (Claude Code)\n',
+      '2.1.9999 (Claude Code)\n',
     );
   });
 });

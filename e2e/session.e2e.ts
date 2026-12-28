@@ -807,7 +807,7 @@ test('the keys of the person, which the agent has, go nowhere else', async () =>
     ]);
     return JSON.stringify(answers) + document.documentElement.outerHTML;
   }, paths[0] as string);
-  expect(told).toContain('0.0.0');
+  expect(told).toContain('2.1.9999');
   expect(told).not.toContain(secret);
   await quit(app);
   expect(printed.join('')).not.toContain(secret);
@@ -1352,7 +1352,7 @@ for (const [theme, language] of [
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     const picture = (name: string) => photograph(window, `${name}-${theme}.png`);
-    await expect(window.getByText('0.0.0')).toBeVisible();
+    await expect(window.getByText('2.1.9999')).toBeVisible();
     await picture('launch');
     await project(window, 'clinic').click();
     await expect(screen(window)).toContainText('ready');

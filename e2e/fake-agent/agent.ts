@@ -116,8 +116,9 @@ async function play(file: string): Promise<void> {
 
 const scenario = process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO;
 if (process.argv.includes('--version')) {
-  // The words of the real one: the app reads them. No real version is 0.0.0.
-  console.log('0.0.0 (Claude Code)');
+  // The words of the real one: the app reads them. It is one that
+  // the plugin takes, and no real one has this number.
+  console.log('2.1.9999 (Claude Code)');
 } else if (scenario) {
   // No process.exit(): it can cut what is still being written to a pipe.
   await play(scenario).catch((error: Error) => {

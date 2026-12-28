@@ -42,6 +42,8 @@ export interface Adapter {
   programs: { win32: string[]; other: string[] };
   /** The line that says its version. Anything else it prints can hold another number. */
   version: RegExp;
+  /** The versions that it was tried with, as its plugin says them too: from the first one, up to the last one, not in it. */
+  tried?: { from: string; before: string };
   /** The plugin gives it no agent for each role: it plays them one after the other. */
   isAlone: boolean;
   /** What the plugin is told of it. */
@@ -80,6 +82,7 @@ export const claudeCode: Adapter = {
   isAlone: false,
   programs: { win32: ['claude.exe', 'claude.cmd'], other: ['claude'] },
   version: /^(\d+\.\d+\.\d+\S*) \(Claude Code\)$/m,
+  tried: { from: '2.1.328', before: '3.0.0' },
   env: {},
   models: modelsOf['claude-code'],
   efforts: effortsOf['claude-code'],

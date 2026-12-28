@@ -1,8 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findAgent, loginEnvironment, versionOf } from '../electron/agent.ts';
+import { claudeCode, codex } from '../electron/adapters.ts';
+import { describeAgent, findAgent, loginEnvironment, versionOf } from '../electron/agent.ts';
 
 let folder: string;
 beforeEach(() => {
@@ -55,6 +56,25 @@ describe.skipIf(process.platform === 'win32')('asking the agent and the shell', 
     expect(await versionOf(script('two', 'echo "9.9.9 is available"'), {})).toBeUndefined();
     expect(await versionOf(script('three', 'exec /bin/sleep 20'), {}, 200)).toBeUndefined();
     expect(await versionOf(join(folder, 'gone'), {})).toBeUndefined();
+  });
+
+  it('says which versions hold a project to its stages, when the one that is here is none of them', async () => {
+    const seen = (version: string, adapter = claudeCode) =>
+      describeAgent({ file: script(`v${version}`, `echo "${version} (Claude Code)"`), env: {}, adapter });
+    const { tried } = claudeCode;
+    for (const version of ['2.1.328', '2.1.1000', '2.2.0', '2.10.3-beta.1'])
+      expect(await seen(version)).toEqual({ found: true, version });
+    for (const version of ['2.1.327', '2.0.999', '1.9.400', '3.0.0', '3.0.0-beta.2', '10.0.0'])
+      expect(await seen(version)).toEqual({ found: true, version, tried });
+    // It would not say it, or nobody tried this one.
+    expect(await seen('soon')).toEqual({ found: true });
+    const file = script('codex', 'echo "codex-cli 0.1.0"');
+    expect(await describeAgent({ file, env: {}, adapter: codex })).toEqual({ found: true, version: '0.1.0' });
+    // The plugin says the same to the agent.
+    const manifest = join(import.meta.dirname, '../../plugin/.claude-plugin/plugin.json');
+    expect(JSON.parse(readFileSync(manifest, 'utf8')).engines).toEqual({
+      'claude-code': `>=${tried?.from} <${tried?.before}`,
+    });
   });
 
   it('does not wait for what a program leaves behind it', async () => {

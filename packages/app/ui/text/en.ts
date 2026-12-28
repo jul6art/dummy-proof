@@ -39,6 +39,8 @@ export const en = {
   'agent.sign-in': 'Your own sign-in',
   'agent.searching': 'Looking for it…',
   'agent.missing': 'Not found on this computer',
+  'agent.other':
+    'This version may not be held to the stages. It takes version {from} or a later one, and before {before}.',
   'agent.install': 'How to install it',
   'agent.later': 'Coming next',
   'hooks.title': '{agent} asks you to approve the hooks first',

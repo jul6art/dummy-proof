@@ -804,6 +804,10 @@ button.project {
   color: var(--accent-text);
 }
 
+.agent-text .agent-other {
+  color: var(--text);
+}
+
 .agent-check {
   display: flex;
   align-items: center;

@@ -41,6 +41,8 @@ export const fr: Catalogue = {
   'agent.sign-in': 'Votre connexion',
   'agent.searching': 'Recherche en cours…',
   'agent.missing': 'Introuvable sur cet ordinateur',
+  'agent.other':
+    'Cette version peut ne pas être tenue aux étapes. Il faut la version {from} ou une plus récente, et avant la {before}.',
   'agent.install': "Comment l'installer",
   'agent.later': 'Bientôt',
   'hooks.title': "{agent} vous demande d'abord d'approuver les hooks",

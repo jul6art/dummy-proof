@@ -172,8 +172,12 @@ export interface Settings {
   language: Language;
 }
 
-/** The agent on this machine. Its version is missing when it would not say it. */
-export type Found = { found: false } | { found: true; version?: string };
+/**
+ * The agent on this machine. Its version is missing when it would not say it. `tried`: the ones that hold a project to its
+ * stages, when it is none of them.
+ */
+export type Found =
+  { found: false } | { found: true; version?: string; tried?: { from: string; before: string } };
 /** The usual one. `others`: the ones that a project can be started with too. */
 export type Agent = Found & { others?: Partial<Record<AgentName, Found>> };
 

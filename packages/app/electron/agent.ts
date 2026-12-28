@@ -128,8 +128,19 @@ export async function locateAgent(adapter: Adapter = claudeCode): Promise<Instal
   return file ? { file, env, adapter } : undefined;
 }
 
+/** Which of two versions comes first, by their three numbers. */
+function order(one: string, other: string): number {
+  const numbers = (version: string) => version.split(/[.\-+]/, 3).map(Number);
+  const [mine, theirs] = [numbers(one), numbers(other)];
+  return mine.map((number, i) => number - (theirs[i] ?? 0)).find((gap) => gap !== 0) ?? 0;
+}
+
 export async function describeAgent(installed: Installed | undefined): Promise<Found> {
   if (!installed) return { found: false };
-  const version = await versionOf(installed.file, installed.env, undefined, installed.adapter);
-  return version ? { found: true, version } : { found: true };
+  const { file, env, adapter } = installed;
+  const version = await versionOf(file, env, undefined, adapter);
+  if (!version) return { found: true };
+  const { tried } = adapter;
+  const isTried = !tried || (order(version, tried.from) >= 0 && order(version, tried.before) < 0);
+  return { found: true, version, ...(isTried ? {} : { tried }) };
 }
