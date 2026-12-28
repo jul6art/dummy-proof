@@ -205,4 +205,4 @@ here. What you build with it, and the files it writes into your projects, are yo
 Claude and Claude Code are trademarks of Anthropic; Codex is a trademark of OpenAI. Dummy-Proof is an
 independent project, not affiliated with, endorsed by or sponsored by either.
 
-&copy; 2026 [Jul6art](https://devinthehood.com/)
+&copy; 2027 [Jul6art](https://devinthehood.com/)

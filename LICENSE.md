@@ -1,6 +1,6 @@
 # Dummy-Proof License
 
-Copyright (c) 2026 Geoffrey Kratz, Jul6art, DevInTheHood — <https://github.com/jul6art/dummy-proof>
+Copyright (c) 2027 Geoffrey Kratz, Jul6art, DevInTheHood — <https://github.com/jul6art/dummy-proof>
 
 Dummy-Proof is **source-available software**. It is licensed under the
 [PolyForm Strict License 1.0.0](https://polyformproject.org/licenses/strict/1.0.0), reproduced in full
