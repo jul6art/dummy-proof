@@ -136,6 +136,19 @@ it('reads a document once more when the person signs, and runs nothing again', a
   expect(runs()).toBe(2);
 });
 
+it('reads a document once more also when they sign while the rest runs', async () => {
+  await proveAll();
+  writeFileSync(join(work, 'runs-slow'), '');
+  await workspaces.checklist(root);
+  await vi.waitFor(() => expect(runs()).toBe(2), soon);
+  // The brief was read before the check, that still runs.
+  const { print } = await gateOf(project, stage);
+  writeFileSync(join(root, 'docs/history.md'), 'Nothing of what is asked');
+  expect(await workspaces.sign(root, print)).toBe(false);
+  expect(await workspaces.checklist(root)).toMatchObject({ open: false, missing: ['brief'] });
+  expect(runs()).toBe(2);
+});
+
 it('reads a proof that another program wrote while it was running the others', async () => {
   const list = join(root, '.dummy-proof/stages/0.yaml');
   await proveAll();

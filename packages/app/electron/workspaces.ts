@@ -696,11 +696,12 @@ export class Workspaces {
 
   /**
    * An open gate rests on what the agent had run: the app runs it once more by itself, before it ends a batch, and before
-   * the person signs a stage. Never under an agent at work, that changes the files meanwhile.
+   * the person signs a stage. Never under an agent at work, that changes the files meanwhile. `isSure`: from now on, and not
+   * by a reading that has begun already, that can be past a document that changed since.
    */
   private readAgain(path: string, { isSure = false } = {}): Promise<void> {
     const running = this.atRead.get(path);
-    if (running) return running.done;
+    if (running) return isSure ? running.done.then(() => this.readAgain(path, { isSure })) : running.done;
     const stop = new AbortController();
     const read = async () => {
       const project = await this.open(path);
