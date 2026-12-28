@@ -45,10 +45,21 @@ import {
   setScreens,
   startBatch,
   startReview,
+  strangersOf,
   untold,
+  useKeys,
 } from '@dummy-proof/engine';
-import { fillIdentity, NotTaken, rule, sign, type Take, type Took, waive } from '@dummy-proof/engine/person';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  answerStrangers,
+  fillIdentity,
+  NotTaken,
+  rule,
+  sign,
+  type Take,
+  type Took,
+  waive,
+} from '@dummy-proof/engine/person';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Quick } from '../electron/api.ts';
 import { OwnRules } from '../electron/own-rules.ts';
 import {
@@ -68,6 +79,7 @@ import {
   type Say,
   Workspaces,
 } from '../electron/workspaces.ts';
+import { installation } from './installation.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 /** The default is one second: git, and a file that is watched, take more on a computer that does other things. */
@@ -1007,14 +1019,18 @@ async function developing(ids: string[]): Promise<(...args: string[]) => string>
   return git;
 }
 /** Every box of the batch is let go, but for the commit, that is made. */
-async function commitBatch(batch: string, git: (...args: string[]) => string): Promise<void> {
+async function commitBatch(
+  batch: string,
+  git: (...args: string[]) => string,
+  proves = () => prove(project, { batch }, 'commit'),
+): Promise<void> {
   mkdirSync(join(root, 'src'), { recursive: true });
   writeFileSync(join(root, `src/${batch}.js`), `${batch}\n`);
   for (const { id, expects } of (await gateOf(project, { batch })).boxes)
     if (expects.type !== 'commit') await waive(project, { batch }, id, 'Not this time');
   git('add', '-A');
   git('commit', '-qm', `The batch ${batch}`);
-  expect(await prove(project, { batch }, 'commit')).toMatchObject({ passed: true });
+  expect(await proves()).toMatchObject({ passed: true });
 }
 const batchesOf = async () =>
   Object.fromEntries((await readState(project)).batches.map(({ id, status }) => [id, status]));
@@ -1071,6 +1087,44 @@ it('has a range of batches follow each other, once the turn of the agent is over
     'dummy-proof/batch-base',
     'dummy-proof/batch-slots',
   ]);
+}, 20_000);
+
+it('has the next batch start when the turn ends while the app looks at the gate', async () => {
+  const git = await developing(['base', 'slots']);
+  // The app reads a gate by itself when it signs. What was there before is taken on by the person.
+  const keys = installation();
+  useKeys(keys);
+  onTestFinished(() => useKeys(undefined));
+  await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+  workspaces.say = () => true;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  expect(await workspaces.runBatches(root, ['base', 'slots'])).toBe('kept');
+  await note(project, 'UserPromptSubmit');
+  // Past the look that the app takes by itself, a second after it began to follow the project.
+  await new Promise((done) => setTimeout(done, 1_200));
+  // It has seen the agent at work, and takes a while to say so: the end of the turn comes meanwhile, and nothing after it.
+  const looks = vi.spyOn(workspaces as unknown as { isToWait: () => Promise<boolean> }, 'isToWait');
+  looks.mockImplementationOnce(async () => {
+    await note(project, 'Stop');
+    await new Promise((done) => setTimeout(done, 500));
+    return true;
+  });
+  await commitBatch('base', git, async () => {
+    // As the agent does it, that has no key: the app has to read it again.
+    useKeys({ key: keys.key });
+    try {
+      return await prove(project, { batch: 'base' }, 'commit');
+    } finally {
+      useKeys(keys);
+    }
+  });
+  await vi.waitFor(
+    async () => expect(await batchesOf()).toMatchObject({ base: 'done', slots: 'in-progress' }),
+    soon,
+  );
+  expect(looks).toHaveBeenCalled();
 }, 20_000);
 
 it('leads the agent once it has started, when the person was faster than it', async () => {

@@ -407,6 +407,13 @@ const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch', '', 'go-l
 const leadOf = (state: State): string | undefined =>
   'stage' in placeAtWork(state) && leftIn(state) > 0 ? undefined : leads[state.stage];
 
+/** A look at a gate, that reads its proofs again when it can. */
+interface AtRead {
+  stop: AbortController;
+  hasRead: boolean;
+  done: Promise<void>;
+}
+
 /** The images of a project, being made or made: what they are from, and whether it failed. */
 interface Made {
   left: string;
@@ -709,7 +716,8 @@ export class Workspaces {
 
   /** The open gates that the app has read by itself, each by its mark. */
   private readonly wasRead = new Map<string, string>();
-  private readonly atRead = new Map<string, { stop: AbortController; done: Promise<void> }>();
+  /** The looks at a gate that are not over. One that has read nothing may have begun before what it waited for. */
+  private readonly atRead = new Map<string, AtRead>();
 
   /**
    * An open gate rests on what the agent had run: the app runs it once more by itself, before it ends a batch, and before
@@ -718,8 +726,13 @@ export class Workspaces {
    */
   private readAgain(path: string, { isSure = false } = {}): Promise<void> {
     const running = this.atRead.get(path);
-    if (running) return isSure ? running.done.then(() => this.readAgain(path, { isSure })) : running.done;
+    if (running)
+      return running.done.then(() => {
+        const isEnough = running.hasRead || running.stop.signal.aborted;
+        return isSure || !isEnough ? this.readAgain(path, { isSure }) : undefined;
+      });
     const stop = new AbortController();
+    const look: AtRead = { stop, hasRead: false, done: Promise.resolve() };
     const read = async () => {
       const project = await this.open(path);
       if (!project || !isSigning()) return;
@@ -729,6 +742,7 @@ export class Workspaces {
       const gate = await gateOf(project, place).catch(() => undefined);
       if (!gate || !(this.isToRead(path, gate, state) || (isSure && gate.open))) return;
       if (await this.isToWait(path, project)) return;
+      look.hasRead = true;
       this.changed(path);
       const options = { env: await this.environment(), signal: stop.signal };
       const lost: string[] = [];
@@ -748,9 +762,9 @@ export class Workspaces {
         lost.map((id) => ({ id })),
       );
     };
-    const done = read().finally(() => this.atRead.delete(path));
-    this.atRead.set(path, { stop, done });
-    return done;
+    look.done = read().finally(() => this.atRead.delete(path));
+    this.atRead.set(path, look);
+    return look.done;
   }
 
   /** Whether something is left to run, and an agent is at work: it changes the files meanwhile. */
