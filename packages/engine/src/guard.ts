@@ -4,7 +4,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { unlessOutside } from './errors.ts';
-import { inside, read, write } from './files.ts';
+import { inside, read, whenFree, write } from './files.ts';
 import { isCommit } from './forms.ts';
 import { eachBlob, gitWith } from './git.ts';
 import { usualIn } from './identity.ts';
@@ -109,7 +109,7 @@ async function suspectsOf(root: string, path: string): Promise<Line[]> {
   const real = await inside(root, path).catch(unlessOutside);
   if (!real) return [];
   const about = await stat(real).catch(() => undefined);
-  return about?.isFile() && about.size <= heaviest ? suspectsIn(await readFile(real)) : [];
+  return about?.isFile() && about.size <= heaviest ? suspectsIn(await whenFree(() => readFile(real))) : [];
 }
 
 /** The same for each of these files, so many at once. */

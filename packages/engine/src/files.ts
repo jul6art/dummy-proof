@@ -28,6 +28,19 @@ const longest = 1024 * 1024;
 export const longestLines: number = 64 * longest;
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
+const isHeld = (error: unknown): boolean => ['EPERM', 'EACCES', 'EBUSY'].includes(codeOf(error) ?? '');
+
+/** Looks at a file. For the instant when another program puts one in its place, Windows says that it is not allowed. */
+export async function whenFree<T>(look: () => Promise<T>): Promise<T> {
+  for (let left = process.platform === 'win32' ? 10 : 0; ; left--) {
+    try {
+      return await look();
+    } catch (error) {
+      if (left === 0 || !isHeld(error)) throw error;
+    }
+    await pause(20);
+  }
+}
 
 export function isIn(root: string, path: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -82,7 +95,7 @@ async function withFile<T>(
   { flags, most }: { flags: number; most: number },
   use: (file: FileHandle, size: number) => Promise<T>,
 ): Promise<T> {
-  const handle = await open(await inside(root, path), flags | constants.O_NONBLOCK);
+  const handle = await whenFree(async () => open(await inside(root, path), flags | constants.O_NONBLOCK));
   try {
     const found = await handle.stat();
     if (found.isFile() && found.size <= most) return await use(handle, found.size);
@@ -147,7 +160,7 @@ export async function replace(draft: string, file: string): Promise<void> {
     try {
       return await rename(draft, file);
     } catch (error) {
-      if (left === 0 || !['EPERM', 'EACCES', 'EBUSY'].includes(codeOf(error) ?? '')) throw error;
+      if (left === 0 || !isHeld(error)) throw error;
     }
     await pause(50);
   }
@@ -329,7 +342,7 @@ async function remember(root: string, path: string, grows = false): Promise<void
   };
   before[path] = grows
     ? await stat(file).then(({ size }) => ({ size }), missing)
-    : await readFile(file, 'base64').then((held) => ({ held }), missing);
+    : await whenFree(() => readFile(file, 'base64')).then((held) => ({ held }), missing);
   const kept = await inside(root, unfinished);
   await writeFile(`${kept}.tmp`, JSON.stringify({ of: await folderHere(kept), before }));
   await replace(`${kept}.tmp`, kept);
@@ -349,7 +362,7 @@ async function folderHere(file: string): Promise<string> {
 /** What a change that was cut short on this computer had written, or nothing. */
 async function cutIn(root: string): Promise<Before | undefined> {
   const kept = await inside(root, unfinished);
-  const said = await readFile(kept, 'utf8').catch(() => undefined);
+  const said = await whenFree(() => readFile(kept, 'utf8')).catch(() => undefined);
   if (said === undefined) return undefined;
   try {
     const { of, before } = Object(JSON.parse(said)) as { of?: unknown; before?: unknown };

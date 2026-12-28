@@ -5,7 +5,7 @@ import { adoptionOf } from './adoption.ts';
 import { languageNamed } from './conversation.ts';
 import { plain } from './ends.ts';
 import { EngineError } from './errors.ts';
-import { alone, isByLink, longestLines, read, readAsIs, write } from './files.ts';
+import { alone, isByLink, longestLines, read, readAsIs, whenFree, write } from './files.ts';
 import { log } from './gate.ts';
 import { git } from './git.ts';
 import { gatesIn } from './guard.ts';
@@ -229,7 +229,7 @@ async function placeOf(root: string, path: string): Promise<{ text: string } | '
     if (!found.isFile() || found.size > 1024 * 1024) return 'taken';
     return {
       text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-        await readFile(join(root, path)),
+        await whenFree(() => readFile(join(root, path))),
       ),
     };
   } catch (error) {

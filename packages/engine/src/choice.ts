@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { EngineError } from './errors.ts';
 import { type Context, evidenceOf } from './evidence.ts';
 import type { Expected } from './expected.ts';
-import { alone, inside, read, write, writeImage } from './files.ts';
+import { alone, inside, read, whenFree, write, writeImage } from './files.ts';
 import { log } from './gate.ts';
 import {
   brandFolder,
@@ -77,6 +77,8 @@ export interface Page {
   isClear: boolean;
 }
 
+const imageAt = (file: string): Promise<Buffer> => whenFree(() => readFile(file));
+
 /** A picture alone in its page, whole, whatever the size it says it has. */
 const pictureIn = (picture: string | Buffer, padding = 0, ground = 'transparent'): string =>
   '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:' +
@@ -96,7 +98,7 @@ export async function pageOf(
 ): Promise<Page | undefined> {
   const path = files[theme];
   if (path?.endsWith('.png')) {
-    const image = await readFile(await inside(root, path)).catch(() => undefined);
+    const image = await imageAt(await inside(root, path)).catch(() => undefined);
     // A logo is seen whole, on the ground of the page. A screen, from its top.
     const isPicture = isOfBrand(element);
     const html = image && (isPicture ? pictureIn(image) : screenIn(image));
@@ -169,7 +171,7 @@ export async function keepImages(project: Project, draw: (page: Page) => Promise
   if (from) {
     const contentAt = async (path = ''): Promise<string | Buffer> =>
       path.endsWith('.png')
-        ? readFile(await inside(root, path))
+        ? imageAt(await inside(root, path))
         : ((await read(root, path, heaviestPicture)) ?? '');
     const [logo, icon] = [await contentAt(from.logo.files[theme]), await contentAt(from.icon.files[theme])];
     const square = (side: number, padding = 0, ground?: string) =>
@@ -219,4 +221,4 @@ export const readImage = async (
   { root }: Pick<Project, 'root'>,
   path: string,
 ): Promise<Uint8Array | undefined> =>
-  path.endsWith('.png') ? readFile(await inside(root, path)).catch(() => undefined) : undefined;
+  path.endsWith('.png') ? imageAt(await inside(root, path)).catch(() => undefined) : undefined;

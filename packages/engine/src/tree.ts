@@ -4,20 +4,22 @@ import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
 import { join, matchesGlob, posix, relative, resolve, sep } from 'node:path';
 import { digestOfContent } from './ends.ts';
 import { unlessOutside } from './errors.ts';
-import { inside, isIn } from './files.ts';
+import { inside, isIn, whenFree } from './files.ts';
 import { git } from './git.ts';
 
 const digest = (content: string): string => createHash('sha256').update(content).digest('hex');
 
 /** The mark of a file as it is, whatever its size. */
 export async function exactDigestOf(path: string): Promise<string> {
-  return (await read(path)).digest;
+  return (await whenFree(() => read(path))).digest;
 }
 
 /** The same, that does not see the ends of lines of a text: git can change them, and nobody else. */
 export async function digestOf(path: string): Promise<string> {
-  const { digest, hasBack } = await read(path);
-  return hasBack ? digestOfContent(await readFile(path)) : digest;
+  return whenFree(async () => {
+    const { digest, hasBack } = await read(path);
+    return hasBack ? digestOfContent(await readFile(path)) : digest;
+  });
 }
 
 /** Longer than any text. */

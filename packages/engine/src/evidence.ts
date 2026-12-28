@@ -20,7 +20,7 @@ import { deliveredIn, deliveryFiles, deliveryFolder } from './delivery.ts';
 import { digestOfContent, plain } from './ends.ts';
 import { unlessOutside } from './errors.ts';
 import { type Expected, longestRun } from './expected.ts';
-import { inside, isByLink, read } from './files.ts';
+import { inside, isByLink, read, whenFree } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { isCommand, isReport } from './forms.ts';
 import { git } from './git.ts';
@@ -312,7 +312,7 @@ async function content(root: string, path: string): Promise<Buffer | undefined> 
   const file = await inside(root, path);
   try {
     const found = await stat(file);
-    return found.isFile() && found.size <= longest ? await readFile(file) : undefined;
+    return found.isFile() && found.size <= longest ? await whenFree(() => readFile(file)) : undefined;
   } catch {
     return undefined;
   }

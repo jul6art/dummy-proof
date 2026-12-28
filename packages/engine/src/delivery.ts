@@ -12,7 +12,7 @@ import { languageNamed } from './conversation.ts';
 import { pageOf } from './delivery-page.ts';
 import { digestOfContent, plain } from './ends.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, readYaml, write, writeImage } from './files.ts';
+import { alone, inside, read, readYaml, whenFree, write, writeImage } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { type BoxSeen, gateOf, log } from './gate.ts';
 import { git } from './git.ts';
@@ -508,7 +508,7 @@ export async function makeDelivery(
     // All of it is of the engine. Without its last file, it is not whole.
     await rm(await inside(root, deliveryFolder), { recursive: true, force: true });
     for (const { from, to } of picturesOf(delivery)) {
-      const image = await readFile(await inside(root, from));
+      const image = await whenFree(async () => readFile(await inside(root, from)));
       await writeImage(root, `${deliveryFolder}/${to}`, image);
       files[to] = digestOfContent(image);
     }
