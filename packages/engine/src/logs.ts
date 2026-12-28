@@ -134,7 +134,8 @@ export async function noteWords(
   // The end is what they look for.
   const isCut = all.length > longestWords;
   await write(root, wordsOf(id), isCut ? `…\n\n${all.slice(3 - longestWords)}` : all);
-  const start = Date.parse((await lastSession({ root })).start);
+  // Windows is a little late when it dates a file.
+  const start = Date.parse((await lastSession({ root })).start) - 1_000;
   const folder = await inside(root, dirname(wordsOf(id)));
   for (const name of await readdir(folder)) {
     const file = join(folder, name);
