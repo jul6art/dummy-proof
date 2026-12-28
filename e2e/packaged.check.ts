@@ -134,12 +134,14 @@ async function start(data: string, more: string[] = [], env: object = {}): Promi
     .poll(() => readFile(port, 'utf8').catch(() => ''), { timeout: 30_000 * patience })
     .toMatch(/^\d+\n/);
   const [number] = (await readFile(port, 'utf8')).split('\n');
-  browser = await chromium.connectOverCDP(`http://127.0.0.1:${number}`);
-  const context = browser.contexts()[0];
-  return (
-    context?.pages()[0] ??
-    (context as NonNullable<typeof context>).waitForEvent('page', { timeout: 30_000 * patience })
-  );
+  const at = `http://127.0.0.1:${number}`;
+  // Who drives it is told of no window that opens after they have come.
+  const opened = async () => (await fetch(`${at}/json/list`).then((all) => all.json())) as { type: string }[];
+  await expect
+    .poll(async () => (await opened()).map(({ type }) => type), { timeout: 30_000 * patience })
+    .toContain('page');
+  browser = await chromium.connectOverCDP(at);
+  return browser.contexts()[0]?.pages()[0] as Page;
 }
 
 test('it opens a project, starts the agent, and its plugin answers, without the network', async () => {
