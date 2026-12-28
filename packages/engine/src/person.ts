@@ -11,6 +11,7 @@ import { boxAtWork, changeBox, follow, lastRunOf, log, openGate, type Proof, pro
 import { secretsLeft } from './guard.ts';
 import { type Identity, isCommandField, valueFrom } from './identity.ts';
 import { fillIn } from './kickoff.ts';
+import { agreeToLaunch } from './launch.ts';
 import { elementsFrom } from './mockups.ts';
 import { type PackSources, waitingIn } from './packs.ts';
 import type { Project } from './project.ts';
@@ -66,6 +67,7 @@ export {
   ruleToRead,
 } from './keep.ts';
 export { fillIdentity, initRepository, keepUsual } from './kickoff.ts';
+export { forgetLaunch } from './launch.ts';
 export {
   type Failure,
   lookAt,
@@ -327,9 +329,7 @@ export async function agree(project: Project, sources: PackSources, print: strin
   const waiting = await waitingIn(project, sources);
   if (waiting?.print !== print) return false;
   const { launch } = waiting;
-  if (launch)
-    // There is one at a time: the one before has started, or is not asked for any more.
-    return changeAgreement(project, (before) => ({ ...before, launch }));
+  if (launch) return agreeToLaunch(project, launch);
   return changeAgreement(project, ({ pack, commands, ...rest }) => {
     const others = commands.filter((one) => !waiting.commands.some((other) => isDeepStrictEqual(one, other)));
     const taken = waiting.pack?.print ?? pack;

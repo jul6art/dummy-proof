@@ -235,6 +235,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'isTooHeavy',
       'isSigning',
       'keepAgreements',
+      'forgetLaunch',
       'rememberHeads',
       'isProvenHere',
       'proveAgain',

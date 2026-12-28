@@ -48,14 +48,16 @@ permissions you gave it. Dummy-Proof constrains the stages of a project; it is n
 
 ## How far what you sign is yours
 
-The app signs what you sign, waive or answer, with a key that the system keeps for it. A line that a program writes in
-your place, an older journal put back, or the last lines cut off one, is shown to you, and the gate stays closed
-until you answer. A proof that the app signed once is another matter: put back, it is believed as long as the files that
-it is about are the ones that it names. This is there for a cheat to be seen.
+The app signs what you sign, waive or answer, with a key that the system keeps for it. A line that a program writes in your
+place, an older journal put back, or the last lines cut off one, is shown to you, and the gate stays closed until you
+answer. A proof that the app signed once is another matter: put back, it is believed as long as the files that it is about
+are the ones that it names. In the same way, what you signed holds again when the files are again the ones that you signed,
+or when there is no file again where you signed that there was none. This is there for a cheat to be seen.
 
 What you agree to is signed the same way: the commands of a project, a deployment, the folders you open, the sites you let
 the preview load, the document of your own rules, the command of your status line, and the one that tells your phone. What
-another program writes there starts nothing, and you are asked again. A deployment that you agreed to starts once. An older
+another program writes there starts nothing, and you are asked again. A deployment that you agreed to starts once, and only
+with the code that was there when you said yes: the app takes your word back as soon as it sees that it started. An older
 copy of one of these files is not seen when it is put back while the app is closed, or read before the app has put its own
 back.
 

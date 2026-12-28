@@ -16,7 +16,7 @@ export interface Agreement {
   /** The commands its files can have run, to the last argument. */
   commands: string[][];
   /** The one it can have run one time, that the person has just agreed to: see launch.ts. */
-  launch?: Launch;
+  launch?: Agreed;
   /** The folders and the files out of the project that its agent can read. */
   reads: string[];
 }
@@ -27,6 +27,11 @@ export interface Launch {
   command: string[];
   /** When it was asked: the person agrees to this one. */
   at: string;
+}
+
+/** The same, once the person has said yes: for the code that was there. */
+export interface Agreed extends Launch {
+  tree: string;
 }
 
 /**
@@ -97,9 +102,9 @@ export async function keepAgreements(path: string): Promise<void> {
   await oneByOne(file, async () => writeAll(file, await agreementsIn(file)));
 }
 
-const isLaunch = (value: unknown): value is Launch => {
-  const { box, command, at } = Object(value) as Partial<Launch>;
-  return typeof box === 'string' && isCommand(command) && typeof at === 'string';
+const isLaunch = (value: unknown): value is Agreed => {
+  const { box, command, at, tree } = Object(value) as Partial<Agreed>;
+  return typeof box === 'string' && isCommand(command) && typeof at === 'string' && typeof tree === 'string';
 };
 
 /** Without a place to look, or when it cannot be read, there is no agreement. */

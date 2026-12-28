@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -113,7 +112,7 @@ describe('a step of the go-live', () => {
   it('deploys when the person agrees, each time, and once', async () => {
     const project = await repository({ one: step('deployment') });
     // Out of the project, like a server.
-    const there = join(dirname(project.agreements ?? file(project, '')), `${Date.now()}.log`);
+    const there = join(await folder(), 'there.log');
     const command = script(
       "fs.appendFileSync(process.argv[1], 'deployed\\n'); process.exit(fs.existsSync('broken') ? 1 : 0)",
       there,
@@ -156,8 +155,8 @@ describe('a step of the go-live', () => {
     const ours = installation();
     useKeys(ours);
     try {
-      const at = (name: string) => join(tmpdir(), `${name}-${Date.now()}.log`);
-      const [there, checked] = [at('online'), at('check')];
+      const out = await folder();
+      const [there, checked] = [join(out, 'online.log'), join(out, 'check.log')];
       const counted = (path: string) =>
         script("fs.appendFileSync(process.argv[1], 'x'); console.log('ok')", path);
       const [launch, check] = [counted(there), counted(checked)];

@@ -16,7 +16,14 @@ import {
   useKeys,
   waitingIn,
 } from '@dummy-proof/engine';
-import { agree, closeReading, fillIdentity, openReading, waive } from '@dummy-proof/engine/person';
+import {
+  agree,
+  closeReading,
+  fillIdentity,
+  forgetLaunch,
+  openReading,
+  waive,
+} from '@dummy-proof/engine/person';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installation } from './helpers/keys.ts';
 import { box, folder, put, text } from './helpers/project.ts';
@@ -355,6 +362,52 @@ describe('the agreements of an installation', () => {
     expect(await agreeNow(project)).toBe(true);
     expect((await proven()).passed).toBe(true);
     expect(await count()).toBe(2);
+  });
+
+  it('are used up by a deployment, for the sessions that start after it too', async () => {
+    const project = await ofApp(await repository({ online: { type: 'step', is: 'deployment' } }));
+    await fillIdentity(project, { deployCommand: deploys });
+    await writeFile(join(project.root, '.gitignore'), 'out.log\n');
+    /** What another program can put back: the question as it was, and a box that nothing filled. */
+    const paths = ['proofs/raw/stages/0/online.yaml', 'stages/0.yaml'];
+    /** The server of a new session remembers nothing of the one before. */
+    const later = async () => {
+      vi.resetModules();
+      const engine = await import('@dummy-proof/engine');
+      engine.useKeys({ key: ours.key });
+      return engine.prove(project, stage, 'online');
+    };
+    const times = async () =>
+      (await readFile(join(project.root, 'out.log'), 'utf8')).length / 'online'.length;
+
+    expect((await later()).reason).toBe('not-agreed');
+    // The code changes after the yes: it was not for that one.
+    expect(await agreeNow(project)).toBe(true);
+    await writeFile(join(project.root, 'more.md'), 'More\n');
+    expect((await waitingIn(project, sources))?.launch).toMatchObject({ box: 'online' });
+    expect((await later()).reason).toBe('not-agreed');
+    await rm(join(project.root, 'more.md'));
+
+    const before = await Promise.all(paths.map((path) => text(project, path)));
+    const putBack = async () => {
+      for (const [i, path] of paths.entries()) await put(project, path, before[i] ?? '');
+    };
+    expect(await agreeNow(project)).toBe(true);
+    // The app looks each time that something moves in the project: it keeps what waits.
+    await forgetLaunch(project);
+    expect(await waitingIn(project, sources)).toBeUndefined();
+    expect(await later()).toMatchObject({ passed: true });
+    expect(await times()).toBe(1);
+    await putBack();
+    await writeFile(join(project.root, 'more.md'), 'More\n');
+    expect((await later()).reason).toBe('not-agreed');
+
+    await forgetLaunch(project);
+    await rm(join(project.root, 'more.md'));
+    await putBack();
+    expect((await later()).reason).toBe('not-agreed');
+    expect(await times()).toBe(1);
+    expect((await waitingIn(project, sources))?.launch).toMatchObject({ box: 'online' });
   });
 
   it('ask again for a deployment that was stopped on its way, and not while it runs', async () => {

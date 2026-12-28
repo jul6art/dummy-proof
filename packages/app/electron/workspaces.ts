@@ -125,6 +125,7 @@ import {
   deliveryFolder,
   deliveryOf,
   fillIdentity,
+  forgetLaunch,
   goOn,
   hasToRun,
   imagesLeft,
@@ -576,6 +577,9 @@ export class Workspaces {
     this.takeLeft(path).catch(console.error);
     this.takeTheirs(path).catch(console.error);
     this.lookIfDue(path).catch(console.error);
+    this.open(path)
+      .then((project) => project && forgetLaunch(project))
+      .catch(console.error);
   }
 
   /** How they want to be told when they are away, in each project. */

@@ -377,6 +377,28 @@ it('shows the batch at work in its stage, and where it is among the others', asy
   });
 });
 
+it('takes back the word of the person for a deployment, once it has started', soon, async () => {
+  const label = { en: 'a', fr: 'b' };
+  const boxes = [{ id: 'online', label, expects: { type: 'step', is: 'deployment' }, status: 'empty' }];
+  const since = new Date().toISOString();
+  writeFileSync(join(root, '.dummy-proof/stages/0.yaml'), JSON.stringify({ stage: 0, since, boxes }));
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  await fillIdentity(project, { deployCommand: [process.execPath, '-e', ''] });
+  const known = { ...project, agreements: join(work, 'agreements.json') };
+  const kept = () => readFileSync(known.agreements, 'utf8');
+  await workspaces.checklist(root);
+  expect((await prove(known, { stage: 0 }, 'online')).reason).toBe('not-agreed');
+  expect(await workspaces.agree(root, (await workspaces.waiting(root))?.print ?? '')).toBe(true);
+  // Something else moves: it still waits for the agent.
+  changed.mockClear();
+  await note(project, 'UserPromptSubmit');
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled(), soon);
+  await new Promise((done) => setTimeout(done, 300));
+  expect(kept()).toContain('"launch"');
+  await prove(known, { stage: 0 }, 'online');
+  await vi.waitFor(() => expect(kept()).not.toContain('"launch"'), soon);
+});
+
 it('says that a project has changed, whoever changed it, and not when it is only read', async () => {
   await workspaces.checklist(root);
   await new Promise((done) => setTimeout(done, 300));
