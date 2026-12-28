@@ -415,7 +415,10 @@ class Preview {
     return own;
   }
 
-  /** Whether a name is the one of this computer. Only one that can be is looked for: the others are not told to anybody. */
+  /**
+   * Whether a name is the one of this computer. Only one that can be is looked for, and the system can ask the network for it:
+   * the others are not told to anybody.
+   */
   private isHere(name: string): Promise<boolean> {
     if (isNamedHere(name)) return Promise.resolve(true);
     if (!mayBeHere(name)) return Promise.resolve(false);

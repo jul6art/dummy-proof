@@ -10,7 +10,7 @@ const longest = 1_000;
 const kept = 60_000;
 const known = new Map<string, { until: number; places: Promise<string[]> }>();
 
-/** Where a name leads, when it is only on this computer. */
+/** Where a name leads, when it is only on this computer. The system can ask it of the network, as for any name. */
 function placesOf(host: string): Promise<string[]> {
   const now = performance.now();
   const before = known.get(host);
@@ -23,7 +23,7 @@ function placesOf(host: string): Promise<string[]> {
   return places;
 }
 
-/** Whether something listens at this address, on this computer. Nothing is asked of it, and no other machine is reached. */
+/** Whether something listens at this address, on this computer. Nothing is asked of it. */
 async function answers(address: string): Promise<boolean> {
   const { protocol, hostname, port } = new URL(address);
   const host = hostname.replace(/^\[|\]$/g, '');
