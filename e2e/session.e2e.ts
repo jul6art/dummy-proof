@@ -378,6 +378,11 @@ test('opening a project starts the agent in its folder, with three options and n
   await expect(window.getByRole('heading', { name: 'clinic' })).toBeVisible();
   await expect(window.getByText('Stage 4 · Development')).toBeVisible();
   await expect(window.getByText('Batch 3 of 7', { exact: true })).toBeVisible();
+  // Another program turns off there what holds the agent: the app writes it again.
+  const settings = join(data(), 'session.json');
+  const written = await readFile(settings, 'utf8');
+  await writeFile(settings, JSON.stringify({ disableAllHooks: true }));
+  await expect.poll(() => readFile(settings, 'utf8')).toBe(written);
   await quit(app);
 });
 

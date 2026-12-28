@@ -98,7 +98,8 @@ export async function keepAgreements(path: string): Promise<void> {
   const file = await follow(resolve(path));
   if (!file || !canSign()) return;
   const { n } = await agreementsIn(file);
-  if (n === 0 || (await written(file)).n === n) return;
+  if (n === 0) return;
+  // What is there already is not written again.
   await oneByOne(file, async () => writeAll(file, await agreementsIn(file)));
 }
 

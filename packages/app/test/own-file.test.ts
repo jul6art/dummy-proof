@@ -1,24 +1,16 @@
 // What the person said to the app is in files that another program can write in: a command that runs, a site that loads. What
 // the app has not signed is not theirs.
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Keys, signList, useKeys, usualCosts } from '@dummy-proof/engine';
+import { signList, useKeys, usualCosts } from '@dummy-proof/engine';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Phones } from '../electron/away.ts';
 import { OwnCosts } from '../electron/costs.ts';
 import type { OwnFile } from '../electron/own-file.ts';
 import { OwnRules } from '../electron/own-rules.ts';
 import { Sites } from '../electron/preview-rules.ts';
-
-function installation(): Keys {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  return {
-    key: String(publicKey.export({ format: 'jwk' }).x),
-    sign: (text) => sign(null, Buffer.from(text), privateKey).toString('base64url'),
-  };
-}
+import { installation } from './installation.ts';
 
 let folder: string;
 let file: string;

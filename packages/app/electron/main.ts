@@ -2,6 +2,7 @@ import { watch } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import {
   choiceAt,
   costsFile,
@@ -159,11 +160,9 @@ function serveCosts(costs: OwnCosts): () => string {
 }
 
 /** What the app alone writes in its folder is written again as soon as another program has changed it. */
-function keepOwn(folder: string, files: Record<string, OwnFile<object>>): void {
-  const agreements = agreementsFile();
+function keepOwn(folder: string, files: Record<string, { putRight(): unknown }>): void {
   const watcher = watch(folder, { persistent: false }, (_, name) => {
-    if (name === basename(agreements)) keepAgreements(agreements).catch(console.error);
-    else if (name !== null && Object.hasOwn(files, name)) files[name]?.putRight();
+    if (name !== null && Object.hasOwn(files, name)) files[name]?.putRight();
   });
   watcher.on('error', console.error);
 }
@@ -202,7 +201,7 @@ function serveProjects(
 ): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models; agents: Agents } {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
-  const agents = new Agents(join(app.getPath('userData'), 'agents.json'));
+  const agents = new Agents(join(app.getPath('userData'), 'agents.json'), agentsHere);
   const describe = async ({ path, name }: KnownProject): Promise<Project> => {
     const progress = await progresses.of(path);
     const isApart = windows.isApart(path) ? { isApart: true as const } : {};
@@ -258,6 +257,10 @@ function serveProjects(
     'rules.json': rules,
     'sites.json': sites,
     'channels.json': phones,
+    'agents.json': agents,
+    [basename(agreementsFile())]: {
+      putRight: () => keepAgreements(agreementsFile()).catch(console.error),
+    },
   });
   workspaces.ownRules = rules;
   workspaces.phones = phones;
@@ -548,12 +551,19 @@ function serveSessions(
     (file) => `'${join(pluginFolder(), file).replaceAll("'", "'\\''")}'`,
   );
   const statusLine = { type: 'command', command: quoted.join(' ') };
+  let wanted: object = {};
+  /** Another program could turn off there what holds the agent, or bring it other agreements. */
+  const putRight = () => {
+    if (!isDeepStrictEqual(readJson(settings), wanted)) writeJson(settings, wanted);
+  };
   const getReady = () => {
     env.DUMMY_PROOF_LINE = lineOf();
     models.write();
-    writeJson(settings, { disableAllHooks: false, env, statusLine });
+    wanted = { disableAllHooks: false, env: { ...env }, statusLine };
+    putRight();
   };
   getReady();
+  keepOwn(app.getPath('userData'), { [sessionFile]: { putRight } });
   let known = '';
   const files = { plugin: pluginFolder(), settings, env };
   const sessions = new Sessions(files, (event) => {
