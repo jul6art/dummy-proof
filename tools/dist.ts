@@ -144,6 +144,8 @@ async function configuration(): Promise<Configuration> {
       // The ones that its question is written in.
       installerLanguages: ['en_US', 'fr_FR'],
       differentialPackage: false,
+      // For an update that the app would make by itself.
+      packElevateHelper: false,
       include: join(root, 'tools/windows/uninstall.nsh'),
     },
     // The usual one starts nothing where the system has no FUSE 2, like Ubuntu since 24.04.
@@ -162,6 +164,8 @@ async function configuration(): Promise<Configuration> {
 await rm(staged, { recursive: true, force: true });
 await Promise.all([stageApp(), stageResources(), stageLicenses()]);
 const config = await configuration();
-// The app of this computer alone, to try it before it is packed.
+// The app of this computer alone, to try it before it is packed. The one of Windows is made for one processor, that the
+// others can do.
 const isAlone = isTried || process.argv.includes('--dir');
-await pack({ config, projectDir: root, publish: 'never', ...(isAlone ? { dir: true } : {}) });
+const alone = { dir: true, ...(process.platform === 'win32' ? { x64: true } : {}) };
+await pack({ config, projectDir: root, publish: 'never', ...(isAlone ? alone : {}) });
