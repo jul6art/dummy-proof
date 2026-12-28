@@ -16,8 +16,8 @@ vi.mock('node:fs', async (original) => ({
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
 
 it('reads a project once more after it starts to follow it, unless it was left', async () => {
-  const work = realpathSync(mkdtempSync(join(tmpdir(), 'watching-')));
-  onTestFinished(() => rmSync(work, { recursive: true, force: true }));
+  const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'watching-')));
+  onTestFinished(() => rmSync(work, { recursive: true, force: true, maxRetries: 10 }));
   const [kept, left] = [join(work, 'clinic'), join(work, 'stock')];
   const expects = { type: 'file' as const, path: 'docs/history.md' };
   const checklist = [{ id: 'brief', label: 'The brief', expects }];

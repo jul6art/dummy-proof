@@ -92,7 +92,7 @@ let changed: ReturnType<typeof vi.fn<(path: string) => void>>;
 let workspaces: Workspaces;
 
 beforeEach(async () => {
-  work = realpathSync(mkdtempSync(join(tmpdir(), 'workspaces-')));
+  work = realpathSync.native(mkdtempSync(join(tmpdir(), 'workspaces-')));
   root = join(work, 'clinic');
   mkdirSync(root);
   const label = { en: 'The brief', fr: 'Le brief' };
@@ -106,7 +106,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   workspaces.leave(root);
-  rmSync(work, { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true, maxRetries: 10 });
 });
 
 /** Puts the project at a stage, with the checklist that comes with the app, without the ones before. */
@@ -1087,7 +1087,7 @@ it('has a range of batches follow each other, once the turn of the agent is over
     'dummy-proof/batch-base',
     'dummy-proof/batch-slots',
   ]);
-}, 20_000);
+});
 
 it('has the next batch start when the turn ends while the app looks at the gate', async () => {
   const git = await developing(['base', 'slots']);
@@ -1125,7 +1125,7 @@ it('has the next batch start when the turn ends while the app looks at the gate'
     soon,
   );
   expect(looks).toHaveBeenCalled();
-}, 20_000);
+});
 
 it('leads the agent once it has started, when the person was faster than it', async () => {
   await developing(['base', 'slots']);
@@ -1294,7 +1294,7 @@ it('holds a range for the answer of the person, that the agent reads first', asy
   await note(project, 'Stop');
   await vi.waitFor(async () => expect(await batchesOf()).toMatchObject({ slots: 'in-progress' }), soon);
   await vi.waitFor(() => expect(say.mock.calls.at(-1)?.[1]).toEqual({ skill: 'batch' }), soon);
-}, 20_000);
+});
 
 it('ends a range where the person says, and has the last batch lead to the end of the stage', async () => {
   const git = await developing(['base', 'slots']);
@@ -1308,7 +1308,7 @@ it('ends a range where the person says, and has the last batch lead to the end o
   await vi.waitFor(async () => expect(await batchesOf()).toEqual({ base: 'done', slots: 'done' }), soon);
   // The boxes of the stage are for the agent to prove.
   expect(await workspaces.firstLead(root)).toEqual({ skill: 'batch' });
-}, 20_000);
+});
 
 it('starts the batches of the person after the turn of the agent, and not under it', async () => {
   await developing(['base', 'slots']);
@@ -1376,7 +1376,7 @@ it('has a change of decision wait for the person, and tells the agent once they 
     readFileSync(state, 'utf8').replace('"reopened"', '"dropped"').replace('"todo"', '"done"'),
   );
   expect((await workspaces.asked(root)).isToStart).toBeUndefined();
-}, 20_000);
+});
 
 it('returns to a batch as the person saw it, not under the agent, and tells it', async () => {
   const git = await developing(['base', 'slots']);
@@ -1407,7 +1407,7 @@ it('returns to a batch as the person saw it, not under the agent, and tells it',
   expect(existsSync(join(root, 'src/slots.js'))).toBe(false);
   expect(git('log', '-1', '--format=%s').trim()).toBe('Return to batch base');
   expect(await batchesOf()).toEqual({ base: 'done', slots: 'todo' });
-}, 20_000);
+});
 
 it('shows a file that looks like it holds a key, and lets it go as it is', async () => {
   // In two parts: what looks for keys in this repository would find one.

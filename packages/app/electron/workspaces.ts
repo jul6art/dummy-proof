@@ -342,6 +342,9 @@ const leftIn = ({ stage, batches }: State): number =>
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
 const passing = /^proofs[\\/]raw[\\/](?!(running|message|away)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
+/** Windows says of a folder that it has changed as soon as a file does in it: that file is said too. */
+const isPassing = (event: string, name: string): boolean =>
+  passing.test(name) || (event === 'change' && /^proofs[\\/]raw$/.test(name));
 
 const refusals: Outcome[] = [
   'changed',
@@ -541,9 +544,9 @@ export class Workspaces {
       this.fetch(path);
     };
     try {
-      const watcher = watch(join(path, '.dummy-proof'), { recursive: true, persistent: false }, (_, name) => {
+      const watcher = watch(join(path, '.dummy-proof'), { recursive: true, persistent: false }, (event, name) => {
         // Several files change for one box: they are told once.
-        if (isTold || (name && passing.test(name))) return;
+        if (isTold || (name && isPassing(event, name))) return;
         isTold = true;
         setTimeout(tell, 100);
       });
