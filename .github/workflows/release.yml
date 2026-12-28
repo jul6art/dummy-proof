@@ -29,6 +29,8 @@ jobs:
       - name: The tag is the version
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      # The tests commit in projects of their own, as the person would: a runner has no name to sign with.
+      - run: git config --global user.name Runner && git config --global user.email runner@example.com
       # Ubuntu forbids the user namespaces the Electron sandbox needs. The sandbox stays on.
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
