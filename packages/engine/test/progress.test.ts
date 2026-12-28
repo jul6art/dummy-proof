@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readProgress } from '@dummy-proof/engine';
+import { isUnheld, readProgress } from '@dummy-proof/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { put, start } from './helpers/project.ts';
 
 let project: string;
 beforeEach(async () => {
@@ -32,6 +33,21 @@ it('reads the stage and the batch of a project', async () => {
   expect(await readProgress(project)).toEqual({ stage: 7, isDelivered: true });
   await state(at(4, { batches }));
   expect(await readProgress(project)).toEqual({ stage: 4 });
+});
+
+it('knows an agent that the app started, and that no hook has said anything of', async () => {
+  const opened = await start();
+  const said = async (...events: string[]) => {
+    const lines = events.map((event) => JSON.stringify({ at: new Date().toISOString(), event }));
+    await put(opened, 'journal.jsonl', lines.map((line) => `${line}\n`).join(''));
+    return isUnheld(opened);
+  };
+  // By hand, nobody can tell.
+  expect(await said()).toBe(false);
+  expect(await said('session/server')).toBe(false);
+  expect(await said('session/start', 'session/server')).toBe(true);
+  expect(await said('session/start', 'session/SessionStart')).toBe(false);
+  expect(await said('session/start', 'session/SessionStart', 'session/start')).toBe(true);
 });
 
 it('puts a folder that has no state yet at the kickoff', async () => {
