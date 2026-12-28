@@ -47,8 +47,8 @@ const plugin: Step = { name: 'plugin files', run: join(root, 'tools', 'plugin.ts
 const stages: Record<string, Step[][]> = {
   check: [
     [{ name: 'format and lint', run: beside('@biomejs/biome', 'bin/biome'), args: ['ci', '.'] }, types],
+    [plugin],
     [
-      plugin,
       {
         // On its own settings: with those of the specs, the interface would see the types of Node.
         name: 'interface',
