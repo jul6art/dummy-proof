@@ -247,11 +247,20 @@ export class Sessions {
         cols: size.columns,
         rows: size.rows,
         env: environmentOf(agent.env, { ...this.files.env, ...agent.adapter.env }),
+        // The one of Windows itself keeps the mouse, and draws again what the agent prints. This one comes with its library.
+        useConptyDll: true,
       },
     );
     session.terminal = terminal;
     this.sessions.set(path, session);
-    terminal.onData((data) => {
+    let isAsked = process.platform === 'win32';
+    terminal.onData((all) => {
+      const data = isAsked ? all.replace(question, '') : all;
+      if (data !== all) {
+        isAsked = false;
+        terminal.write(answer);
+      }
+      if (!data) return;
       const printed = session.end + data;
       session.marked = marksPastes(printed, session.marked);
       session.end = printed.slice(-32);
@@ -310,7 +319,12 @@ export class Sessions {
 
   resize(path: string, { columns, rows }: Size): void {
     const session = this.running(path);
-    session.terminal.resize(columns, rows);
+    try {
+      session.terminal.resize(columns, rows);
+    } catch {
+      // It has just left, and nobody has been told yet.
+      return;
+    }
     session.size = { columns, rows };
   }
 
@@ -331,10 +345,20 @@ export class Sessions {
   }
 }
 
+/**
+ * What the terminal of Windows asks before it starts anything: which one shows it. The app answers, in the words of the
+ * terminal of its page, that is not always open yet: without an answer, the agent would start seconds later.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: this is how a terminal is asked something.
+const question = /(\x1b\[1t)?\x1b\[c/;
+const answer = '\x1b[?1;2c';
+
 function stopNow(terminal: IPty): void {
+  // Windows does it by itself, five seconds after the terminal is closed.
+  if (process.platform === 'win32') return;
   try {
-    // With what it runs: the agent leads the group of its terminal. On Windows, closing the terminal ended it all.
-    if (process.platform !== 'win32') process.kill(-terminal.pid, 'SIGKILL');
+    // With what it runs: the agent leads the group of its terminal.
+    process.kill(-terminal.pid, 'SIGKILL');
   } catch {
     // It has just left.
   }

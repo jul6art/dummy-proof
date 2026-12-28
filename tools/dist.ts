@@ -79,6 +79,8 @@ async function stageLicenses(): Promise<void> {
       await cp(join(modules, name, file), join(licenses, `${name}.txt`));
   }
   await cp(join(modules, 'node-pty/deps/winpty/LICENSE'), join(licenses, 'winpty.txt'));
+  // Its module does not come with this one.
+  await cp(join(root, 'tools/windows/windows-terminal.txt'), join(licenses, 'windows-terminal.txt'));
   await cp(join(from, 'app/dist/ui/3rdpartylicenses.txt'), join(licenses, 'interface.txt'));
   for await (const file of glob('packages/app/dist/ui/licenses/*', { cwd: root }))
     await cp(join(root, file), join(licenses, `font-${basename(file)}`));

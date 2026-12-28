@@ -12,6 +12,7 @@ import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 import { type Browser, chromium, expect, type Page, test } from '@playwright/test';
 import { environment } from './app.ts';
 import { clinic, lead } from './clinic.ts';
+import { patience } from './patience.ts';
 import { Person } from './whole.ts';
 
 const release = fileURLToPath(new URL('../release/', import.meta.url));
@@ -103,7 +104,7 @@ test.afterEach(async () => {
   await end(running);
   [browser, running] = [undefined, undefined];
 });
-test.afterAll(() => rm(folder, { recursive: true, force: true }));
+test.afterAll(() => rm(folder, { recursive: true, force: true, maxRetries: 10 }));
 
 /** What each of them is started with. The keychain of the person is left alone. */
 const quiet = (data: string): string[] => [
@@ -129,12 +130,15 @@ async function start(data: string, more: string[] = [], env: object = {}): Promi
   const port = join(data, 'DevToolsActivePort');
   const args = [...quiet(data), '--remote-debugging-port=0', ...more];
   running = spawn(tried.program, args, { env: { ...environment(), ...env }, stdio: 'ignore' });
-  await expect.poll(() => readFile(port, 'utf8').catch(() => ''), { timeout: 30_000 }).toMatch(/^\d+\n/);
+  await expect
+    .poll(() => readFile(port, 'utf8').catch(() => ''), { timeout: 30_000 * patience })
+    .toMatch(/^\d+\n/);
   const [number] = (await readFile(port, 'utf8')).split('\n');
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${number}`);
   const context = browser.contexts()[0];
   return (
-    context?.pages()[0] ?? (context as NonNullable<typeof context>).waitForEvent('page', { timeout: 30_000 })
+    context?.pages()[0] ??
+    (context as NonNullable<typeof context>).waitForEvent('page', { timeout: 30_000 * patience })
   );
 }
 
@@ -166,7 +170,7 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
 
   await window.getByRole('button', { name: /^clinic/ }).click();
   const screen = window.locator('.xterm-rows');
-  await expect(screen).toContainText('ready', { timeout: 20_000 });
+  await expect(screen).toContainText('ready', { timeout: 20_000 * patience });
   const tell = async (words: string) => {
     await window.locator('.xterm-screen').click();
     await window.keyboard.type(words);
@@ -177,17 +181,14 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
   expect((await screen.textContent())?.replace(/\s/g, '')).toContain(
     JSON.stringify(join(tried.resources, 'plugin')).replace(/\s/g, ''),
   );
-  // The launcher of the plugin is a script of the other systems.
-  if (!isWindows) {
-    await tell(JSON.stringify({ use: 'Write', input: { file_path: join(root, 'a.ts'), content: '' } }));
-    await expect(screen).toContainText('refused: "a.ts" is not written now', { timeout: 20_000 });
-    await mkdir(join(root, 'docs'), { recursive: true });
-    await writeFile(join(root, 'docs/history.md'), 'A booking tool');
-    await tell(JSON.stringify({ call: 'prove', input: { box: 'brief' } }));
-    await expect
-      .poll(async () => (await gateOf(project, { stage: 0 })).missing, { timeout: 20_000 })
-      .toEqual([]);
-  }
+  await tell(JSON.stringify({ use: 'Write', input: { file_path: join(root, 'a.ts'), content: '' } }));
+  await expect(screen).toContainText('refused: "a.ts" is not written now', { timeout: 20_000 * patience });
+  await mkdir(join(root, 'docs'), { recursive: true });
+  await writeFile(join(root, 'docs/history.md'), 'A booking tool');
+  await tell(JSON.stringify({ call: 'prove', input: { box: 'brief' } }));
+  await expect
+    .poll(async () => (await gateOf(project, { stage: 0 })).missing, { timeout: 20_000 * patience })
+    .toEqual([]);
   await tell('bye');
   await expect(screen).toContainText('goodbye');
 
@@ -206,8 +207,7 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
 // Without the windows of the system, which nothing can answer here: the folder is known already, and it ends where an image
 // of their disk is to be picked.
 test('it leads a project from an empty folder to its first version online', async () => {
-  test.setTimeout(240_000);
-  test.skip(isWindows, 'The launcher of the plugin is a script of the other systems');
+  test.setTimeout(240_000 * patience);
   const [data, work] = ['data-whole', 'whole'].map((name) => join(folder, name)) as [string, string];
   await mkdir(data);
   await mkdir(work);
@@ -219,7 +219,7 @@ test('it leads a project from an empty folder to its first version online', asyn
 
   const window = await start(data, [], { DUMMY_PROOF_FAKE_AGENT_OWN: own });
   await window.setViewportSize({ width: 1440, height: 900 });
-  window.setDefaultTimeout(10_000);
+  window.setDefaultTimeout(10_000 * patience);
   // What the launch screen asks for, once the folder is picked.
   await window.evaluate(async (path) => {
     type Bridge = { dummyProof: { beginProject(path: string, idea: string): Promise<unknown> } };
@@ -277,7 +277,7 @@ test('nobody drives the one of a person: it says so, and opens nothing', async (
     running = driven;
     let said = '';
     driven.stderr.on('data', (text) => (said += text));
-    await expect.poll(() => said, { timeout: 30_000 }).toContain(words);
+    await expect.poll(() => said, { timeout: 30_000 * patience }).toContain(words);
     expect(said).toContain('--remote-debugging-port');
     // Its window waits for the person: nothing answers behind it, and it has made no key.
     await new Promise((done) => setTimeout(done, 2_000));
@@ -301,7 +301,7 @@ test('the one of a person opens, once', async () => {
           () => true,
           () => false,
         ),
-      { timeout: 30_000 },
+      { timeout: 30_000 * patience },
     )
     .toBe(true);
   const second = open();
@@ -335,7 +335,9 @@ test('the licenses of what it is made of come with it', async () => {
   expect(used).toContain('yaml');
   const files = await readdir(join(app.resources, 'licenses'));
   expect(
-    [...used, 'node-pty', 'node-addon-api', 'winpty'].filter((one) => !files.includes(`${one}.txt`)),
+    [...used, 'node-pty', 'node-addon-api', 'winpty', 'windows-terminal'].filter(
+      (one) => !files.includes(`${one}.txt`),
+    ),
   ).toEqual([]);
   for (const font of ['archivo', 'inter', 'jetbrains-mono']) expect(files).toContain(`font-${font}.txt`);
   const screens = await readFile(join(app.resources, 'licenses/interface.txt'), 'utf8');

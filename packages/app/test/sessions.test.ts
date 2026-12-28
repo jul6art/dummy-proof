@@ -140,7 +140,7 @@ describe('the sessions', () => {
   let events: SessionEvent[];
   let sessions: Sessions;
   beforeEach(() => {
-    folders = ['one', 'two'].map((name) => realpathSync(mkdtempSync(join(tmpdir(), `${name}-`))));
+    folders = ['one', 'two'].map((name) => realpathSync.native(mkdtempSync(join(tmpdir(), `${name}-`))));
     events = [];
     sessions = new Sessions(
       {
@@ -155,13 +155,15 @@ describe('the sessions', () => {
   afterEach(async () => {
     await sessions.end();
     await vi.waitFor(() => expect(sessions.open).toEqual([]));
-    for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+    for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const said = (path = folders[0]) =>
     events.flatMap((event) => (event.path === path && 'data' in event ? [event.data] : [])).join('');
   const until = (text: string, path = folders[0]) =>
     vi.waitFor(() => expect(said(path)).toContain(text), { timeout: 4_000 });
+  /** The app stops at once an agent that does not leave. Windows does it by itself, after five seconds. */
+  const stopped = process.platform === 'win32' ? 8_000 : 4_000;
   const ends = (path = folders[0]) =>
     events.filter((event) => event.path === path && 'ended' in event).length;
 
@@ -173,7 +175,7 @@ describe('the sessions', () => {
     await Promise.all([until('ready', one), until('ready', two)]);
     for (const path of [one, two]) {
       sessions.type(path, 'where\r');
-      await until(`"cwd":"${path}"`, path);
+      await until(`"cwd":${JSON.stringify(path)}`, path);
     }
     const ids = [one, two].map((path) => said(path).match(/"--session-id","([\w-]{36})"/)?.[1]);
     expect(new Set(ids).size).toBe(2);
@@ -243,7 +245,8 @@ describe('the sessions', () => {
       await until('"pid"', path);
     }
     sessions.type(one, 'deaf\r');
-    await until('deaf\r\r\ndeaf', one);
+    // What was typed, and what it answers.
+    await vi.waitFor(() => expect(said(one)).toMatch(/deaf\r+\ndeaf/), { timeout: 4_000 });
     const pids = [one, two].map((path) => Number(said(path).match(/"pid":(\d+)/)?.[1]));
     const alive = () => pids.map((pid) => isAlive(pid));
     expect(alive()).toEqual([true, true]);
@@ -251,7 +254,7 @@ describe('the sessions', () => {
     const ending = sessions.end(2_000);
     await vi.waitFor(() => expect(alive()).toEqual([true, false]), { timeout: 1_800 });
     await ending;
-    await vi.waitFor(() => expect(alive()).toEqual([false, false]), { timeout: 1_000 });
+    await vi.waitFor(() => expect(alive()).toEqual([false, false]), { timeout: stopped });
   });
 
   it('stop the turn of the agent, not the agent', async () => {
@@ -375,7 +378,7 @@ describe('the sessions', () => {
     expect(last).toEqual(['--session-id', expect.not.stringMatching(id)]);
     expect(ends()).toBe(0);
     expect(sessions.open).toEqual([path]);
-  }, 20_000);
+  });
 
   it('go on with the same conversation twice, when the agent said nothing of itself in between', async () => {
     const [path = ''] = folders;
@@ -407,17 +410,17 @@ describe('the sessions', () => {
     expect(await where(3)).toEqual(['resume', current]);
     await sessions.replace(path, 'new', its, async () => ({}));
     expect(sessions.goesOn(path)).toBe(false);
-  }, 20_000);
+  });
 
   it('are over for the person when the one that takes over cannot start', async () => {
     const [path = ''] = folders;
     sessions.start(path, 'open', size, agent);
     await until('ready');
     sessions.type(path, 'deaf\r');
-    await until('deaf\r\r\ndeaf');
+    await vi.waitFor(() => expect(said()).toMatch(/deaf\r+\ndeaf/), { timeout: 4_000 });
     const failed = sessions.replace(path, 'resume', agent, () => Promise.reject(new Error('No')), 200);
     await expect(failed).rejects.toThrow('No');
-    expect(ends()).toBe(1);
+    await vi.waitFor(() => expect(ends()).toBe(1), { timeout: stopped });
     expect(sessions.open).toEqual([]);
   });
 
