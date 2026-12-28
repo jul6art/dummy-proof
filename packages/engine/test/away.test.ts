@@ -1,6 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ask,
@@ -244,63 +243,29 @@ describe.skipIf(process.platform === 'win32')('a program that the settings of a 
   it('does not run for a repository inside of this one', async () => {
     const project = await held();
     const { spy, seen } = await spies();
-    const inner = { ...project, root: join(project.root, 'inner') };
-    const deep = { ...project, root: join(inner.root, 'deep') };
-    for (const [one, name] of [
-      [deep, 'deep'],
-      [inner, 'inner'],
-    ] as const) {
-      await write(one, 'a.txt', 'a\n');
-      git(one, 'init', '-q');
-      git(one, '-c', 'advice.addEmbeddedRepo=false', 'add', '-A');
-      git(one, 'commit', '-qm', 'Inside');
-      git(one, 'config', `filter.${name}.clean`, await spy(name));
-      await write(one, '.git/info/attributes', `* filter=${name}\n`);
+    // One that this repository keeps, and one that it does not know. Git goes in none of them: it would run what they name,
+    // and never end in one that has itself inside. That one is not tried here.
+    const at = (name: string) => ({ ...project, root: join(project.root, name) });
+    for (const name of ['kept', 'other']) {
+      await write(at(name), 'a.txt', 'a\n');
+      git(at(name), 'init', '-q');
+      git(at(name), 'add', '-A');
+      git(at(name), 'commit', '-qm', 'Inside');
+      git(at(name), 'config', 'filter.spy.clean', await spy(name));
+      await write(at(name), '.git/info/attributes', '* filter=spy\n');
     }
-    git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'inner');
+    git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'kept');
+    await write(project, '.gitmodules', '[submodule "kept"]\n\tpath = kept\n\turl = x\n\tignore = none\n');
+    git(project, 'add', '.gitmodules');
     git(project, 'commit', '-qm', 'With another one');
-    // One of them has git work in another folder: it looks there with its settings all the same.
-    git(deep, 'config', 'core.worktree', inner.root);
-    for (const one of [inner, deep]) await write(one, 'a.txt', 'b\n');
+    await write(project, '.git/info/exclude', 'other\n');
+    for (const name of ['kept', 'other']) await write(at(name), 'a.txt', 'b\n');
     expect(await setAside(project, next)).toEqual({ aside: 'slots', started: 'notes' });
     expect(await read(project, 'src/half.js')).toBeUndefined();
-    expect(await read(inner, 'a.txt')).toBe('b\n');
+    for (const name of ['kept', 'other']) expect(await read(at(name), 'a.txt')).toBe('b\n');
     expect(await seen()).toEqual([]);
     spawnSync('git', ['status'], { cwd: project.root, timeout: 5_000 });
-    expect(await seen()).toContain('inner');
-  });
-
-  it('has git write nothing when one inside names a folder out of itself', async () => {
-    const project = await held();
-    const inner = { ...project, root: join(project.root, 'inner') };
-    await write(inner, 'a.txt', 'a\n');
-    git(inner, 'init', '-q');
-    git(inner, 'add', '-A');
-    git(inner, 'commit', '-qm', 'Inside');
-    const commit = git(inner, 'rev-parse', 'HEAD').trim();
-    git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'inner');
-    git(project, 'commit', '-qm', 'With another one');
-    const inside = async (name: string, says = name) => {
-      git(inner, 'update-index', '--add', '--cacheinfo', `160000,${commit},${name}`);
-      // Git refuses to write such a name, and reads it: the file is changed by hand, with its sum. Never the name of this one
-      // itself: git would start again for ever, if it was asked.
-      const index = join(inner.root, '.git/index');
-      const words = (await readFile(index)).subarray(0, -20).toString('latin1').replace(name, says);
-      const bytes = Buffer.from(words, 'latin1');
-      await writeFile(index, Buffer.concat([bytes, createHash('sha1').update(bytes).digest()]));
-    };
-    await inside('xx/other', '../other');
-    expect(git(inner, 'ls-files')).toContain('../other');
-    await expect(setAside(project, next)).rejects.toMatchObject({
-      code: 'git',
-      message: expect.stringContaining('../other'),
-    });
-    expect(await read(project, 'src/half.js')).toBe('half a slot\n');
-    // One that comes back to itself by a link is looked at once.
-    await rm(join(inner.root, '.git/index'));
-    await symlink('..', join(inner.root, 'link'));
-    await inside('xxxx/inner', 'link/inner');
-    expect(await setAside(project, next)).toEqual({ aside: 'slots', started: 'notes' });
+    expect(await seen()).toEqual(['kept']);
   });
 
   it('does not run when a batch comes back on what another one has changed', async () => {

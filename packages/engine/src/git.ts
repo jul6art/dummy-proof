@@ -1,9 +1,8 @@
 import { execFile } from 'node:child_process';
-import { lstat, realpath, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { EngineError } from './errors.ts';
-import { isIn } from './files.ts';
 
 /**
  * What the settings of a repository can have git run, and what it runs without them. A folder can come with its settings,
@@ -110,7 +109,7 @@ async function readSettings(root: string): Promise<Settings | undefined> {
     const [, name] = /^hook\.(.+)\.\w+$/s.exec(key) ?? [];
     if (name !== undefined) instead.set(`hook.${name}.enabled`, 'false');
   }
-  // Outside of any repository, git does not say.
+  // Outside of any repository, git does not say where it works.
   return { instead, filters: [...filters], isElsewhere: isInside?.trim() === 'false' };
 }
 
@@ -118,37 +117,21 @@ const isFilterOf = (settings: Map<string, string>, name: string): boolean =>
   ['clean', 'smudge', 'process'].some((one) => settings.has(`filter.${name}.${one}`));
 
 /**
- * What a repository inside this one names, and the ones inside it: git looks in each of them when it writes, with their own
- * settings, and what is said for this one is said to them.
+ * The repositories inside this one, by their names. Where git looks in one, it runs what its settings name, and one that has
+ * itself inside has git start again for ever: git is kept out of them.
  */
-async function withInner(root: string, its: Settings, seen = new Set<string>()): Promise<Settings> {
-  const { args, env } = saidOf(its.instead);
+async function innerOf(own: Record<string, string>, root: string, args: string[]): Promise<string[]> {
   const [kept, others] = await Promise.all([
-    run(env, root, [...args, 'ls-files', '-s', '-z']),
-    run(env, root, [...args, 'ls-files', '--others', '--exclude-standard', '-z']),
+    run(own, root, [...args, 'ls-files', '-s', '-z']),
+    run(own, root, [...args, 'ls-files', '--others', '--exclude-standard', '-z']),
   ]);
-  const names = [
+  return [
     ...(kept ?? '')
       .split('\0')
       .flatMap((line) => (line.startsWith('160000 ') ? [line.slice(line.indexOf('\t') + 1)] : [])),
     // Git goes in no other folder without saying its files.
     ...(others ?? '').split('\0').flatMap((name) => (name.endsWith('/') ? [name.slice(0, -1)] : [])),
   ];
-  const all = new Map(its.instead);
-  for (const name of names) {
-    const at = join(root, name);
-    // What git keeps can have come with the folder too. A repository that has itself inside would have git start again for ever.
-    if (at === root || !isIn(root, at))
-      throw new EngineError('git', `A repository of this folder names another folder as its own: ${name}`);
-    const real = await realpath(at).catch(() => undefined);
-    if (!real || seen.has(real)) continue;
-    seen.add(real);
-    // One that was never brought here has nothing of its own.
-    const isHere = await lstat(join(at, '.git')).catch(() => undefined);
-    const inner = isHere ? await settingsOf(at) : undefined;
-    if (inner) for (const [key, value] of (await withInner(at, inner, seen)).instead) all.set(key, value);
-  }
-  return { ...its, instead: all };
 }
 
 /** Read again after an instant, or once their file has changed: git is asked several things in a row. */
@@ -226,14 +209,28 @@ export async function gitWith(
   args: string[],
 ): Promise<string | undefined> {
   const its = await settingsOf(root);
-  // One that works in another folder is no repository of the project: the files there are not the ones of the project.
+  // This is no repository of the project: the files there are not the ones of the project.
   if (!its || its.isElsewhere) return undefined;
   const { command, at } = commandIn(args);
+  const isPut = command === 'stash' && args[at + 1] === 'push';
   const isWritten =
     ['add', 'commit', 'restore'].includes(command) ||
-    (command === 'stash' && ['push', 'apply'].includes(args[at + 1] ?? ''));
+    isPut ||
+    (command === 'stash' && args[at + 1] === 'apply');
   if (isWritten) await checkWritten(own, root, args, its);
-  const said = saidOf((isWritten ? await withInner(root, its) : its).instead);
+  const said = saidOf(its.instead);
+  const env = { ...own, ...said.env };
+  if (command === 'commit') {
+    // Asked for nothing, it says where everything is, and looks in the repositories inside for that.
+    const seen = ['diff', '--quiet', '--no-ext-diff', '--no-textconv', '--ignore-submodules=dirty', 'HEAD'];
+    const literal = args.slice(0, at).filter((word) => word === '--literal-pathspecs');
+    const paths = args.includes('--') ? args.slice(args.indexOf('--')) : [];
+    if ((await run(env, root, [...said.args, ...literal, ...seen, ...paths])) !== undefined) return undefined;
+  }
+  // What is added is named, file by file: git does not look inside for that.
+  const without = isPut
+    ? (await innerOf(env, root, said.args)).map((name) => `:(exclude,literal)${name}`)
+    : [];
   // Beside its settings, the attributes of a file can name a program that compares it, or that shows it. What is not committed
   // in a repository inside this one is not looked for.
   const plain = {
@@ -241,10 +238,11 @@ export async function gitWith(
     log: ['--no-ext-diff', '--no-textconv'],
     status: ['--ignore-submodules=dirty'],
   }[command];
-  return run({ ...own, ...said.env }, root, [
+  return run(env, root, [
     ...said.args,
     ...args.slice(0, at + 1),
     ...(plain ?? []),
     ...args.slice(at + 1),
+    ...without,
   ]);
 }

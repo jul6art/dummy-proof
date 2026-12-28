@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +33,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { box, folder, put, start, text } from './helpers/project.ts';
 import { git } from './helpers/repository.ts';
+import { spies } from './helpers/spies.ts';
 
 const sources = {
   core: fileURLToPath(new URL('../../pack-core', import.meta.url)),
@@ -539,6 +541,33 @@ describe('the first commit', () => {
     expect(git(project, 'log', '--format=%s').trim()).toBe('Start');
     expect(git(project, 'diff', '--cached', '--name-only').trim()).toBe('mine.txt');
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'runs nothing for a repository inside, with something to commit or nothing',
+    async () => {
+      const project = await kickedOff();
+      const { spy, seen } = await spies();
+      const inside = { ...project, root: join(project.root, 'kept') };
+      await mkdir(inside.root);
+      git(inside, 'init', '-q');
+      await writeFile(join(inside.root, 'a.txt'), 'a\n');
+      git(inside, 'add', 'a.txt');
+      git(inside, '-c', 'user.name=a', '-c', 'user.email=a@example.com', 'commit', '-qm', 'Inside');
+      git(inside, 'config', 'filter.spy.clean', await spy('kept'));
+      await writeFile(join(inside.root, '.git/info/attributes'), '* filter=spy\n');
+      git(project, '-c', 'advice.addEmbeddedRepo=false', 'add', 'kept');
+      await approve(project);
+      await commitKit(project, sources, 'Start');
+      git(project, 'commit', '-qm', 'With another one');
+      await writeFile(join(inside.root, 'a.txt'), 'b\n');
+      // The proof of the license came after the first one.
+      await commitKit(project, sources, 'Its proof');
+      await expect(commitKit(project, sources, 'Again')).rejects.toMatchObject({ code: 'git' });
+      expect(await seen()).toEqual([]);
+      spawnSync('git', ['commit', '-m', 'Again'], { cwd: project.root, timeout: 5_000 });
+      expect(await seen()).toEqual(['kept']);
+    },
+  );
 
   it('says when git did not make it', async () => {
     const project = await kickedOff();
