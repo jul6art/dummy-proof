@@ -1787,6 +1787,12 @@ for (const [theme, language] of [
       await expect(window.getByRole('tabpanel')).toBeVisible();
       await window.waitForTimeout(100);
       await photograph(window, `settings-${name}-${theme}.png`);
+      if (name === 'about') {
+        // The one of the browser is not in the charter, nor made for both themes.
+        const color = theme === 'dark' ? 'rgb(255, 196, 0)' : 'rgb(16, 20, 24)';
+        for (const link of await window.getByRole('tabpanel').getByRole('link').all())
+          await expect(link).toHaveCSS('color', color);
+      }
     }
     await window.getByRole('slider').fill('35');
     await window.getByRole('switch', { name: said('The agent is blocked', "L'agent est bloqué") }).uncheck();
