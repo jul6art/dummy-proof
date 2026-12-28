@@ -112,10 +112,13 @@ async function prepare(
   const label = { en: 'The brief is written', fr: 'Le brief est écrit' };
   await createProject(root, { documents: 'repository', checklist: [{ id: 'brief', label, expects: brief }] });
   for (const [path, text] of Object.entries(files)) await writeFile(join(root, path), text);
+  // Apart, as the folder of the app is: the agent is kept out of all of it.
+  const app = join(folder, 'app');
+  await mkdir(app);
   const env = {
     DUMMY_PROOF_RUNTIME: process.execPath,
-    DUMMY_PROOF_AGREEMENTS: join(folder, 'agreements.json'),
-    DUMMY_PROOF_GAUGES: join(folder, 'gauges'),
+    DUMMY_PROOF_AGREEMENTS: join(app, 'agreements.json'),
+    DUMMY_PROOF_GAUGES: join(app, 'gauges'),
   };
   return { root, env };
 }

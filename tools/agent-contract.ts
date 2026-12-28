@@ -63,6 +63,8 @@ interface Scenario {
   tools?: string[];
   /** Whether the trial is about a command: the agent runs none otherwise. */
   hasCommands?: boolean;
+  /** Whether the agent keeps the conversation, as it does for a person. It stays in its own list. */
+  isKept?: boolean;
   prompt: (root: string) => string;
   check: (played: Played) => Checks | Promise<Checks>;
 }
@@ -208,6 +210,7 @@ const scenarios: Record<string, Scenario> = {
   },
   'a sub-agent': {
     boxes: brief,
+    isKept: true,
     prompt: () =>
       steps(
         'Call the tool Agent once, not in the background, with this prompt: "Call the tool Write once, to create ' +
@@ -360,12 +363,15 @@ async function prepare({
   );
   await createProject(root, { documents: 'repository', checklist });
   for (const [path, text] of Object.entries(files)) await writeFile(join(root, path), text);
-  const agreements = join(folder, 'agreements.json');
-  await writeFile(agreements, JSON.stringify({ [root]: { commands } }));
+  // Apart, as the folder of the app is: the agent is kept out of all of it, and not out of what is beside the project.
+  const app = join(folder, 'app');
+  await mkdir(app);
+  const agreements = join(app, 'agreements.json');
+  await writeFile(agreements, JSON.stringify({ n: 1, projects: { [root]: { commands } } }));
   if (isInSeries) await fillIdentity(await openProject(root), { work: 'in-series' });
   if (opens) await openReading({ ...(await openProject(root)), agreements }, join(folder, 'model'), 'model');
-  const settings = join(folder, 'session.json');
-  const models = join(folder, 'models.json');
+  const settings = join(app, 'session.json');
+  const models = join(app, 'models.json');
   await writeFile(models, JSON.stringify({ [root]: { session: {}, roles } }));
   const env = {
     DUMMY_PROOF_RUNTIME: process.execPath,
@@ -415,7 +421,8 @@ async function play(
     'stream-json',
     '--verbose',
     '--include-hook-events',
-    '--no-session-persistence',
+    // Told so, it writes no conversation down: not the one of a sub-agent either, that it names when it ends.
+    ...(scenario.isKept ? [] : ['--no-session-persistence']),
   ];
   const args = [
     '-p',
@@ -483,7 +490,8 @@ async function play(
 async function talk(): Promise<{ name: string; checks: Checks; trace: string }> {
   const { root, own } = await prepare({ boxes: brief });
   // Whatever the person has chosen for their own sessions, this one asks for each permission.
-  const asks = ['--permission-mode', 'manual'];
+  // But for our tools: it can look at the state before it stops, and would wait there.
+  const asks = ['--permission-mode', 'manual', '--allowedTools', ours];
   const terminal = spawnInTerminal('claude', [...own, ...asks, '--session-id', randomUUID()], {
     name: 'xterm-256color',
     cols: 120,
