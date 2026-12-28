@@ -57,6 +57,9 @@ uses anyone's plan. Its first run downloads Electron, once.
 | `npm run dist`   | The packages of your system, in `release/`; `npm run e2e:packaged` tries them |
 | `npm start`      | Builds the app and opens it                                                   |
 
+An installed app refuses to be driven: `npm run e2e:packaged` makes a twin of it in `out/tried/`, that says in its own sheet that it is
+made to be tried, and drives that one. It goes to nobody.
+
 The gate ends with one line per package and its count, such as `engine: 12 passed`. Read the count, not
 the exit code: a green run with fewer tests than you expected is not a green run. A green gate is the
 minimum for a pull request, not the goal.

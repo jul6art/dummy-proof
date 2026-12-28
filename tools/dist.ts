@@ -1,4 +1,5 @@
-// Makes the packages of this system from the built app: `node tools/dist.ts`, or `--dir` for the app alone, unpacked.
+// Makes the packages of this system from the built app: `node tools/dist.ts`, or `--dir` for the app alone, unpacked. With
+// `--tried`, it is the one that the tests of the packages drive, which the app of a person refuses: it goes to nobody.
 // Only what the app needs goes in: it is gathered in out/dist first, and electron-builder packs that.
 import { cp, glob, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -12,6 +13,7 @@ const staged = join(root, 'out', 'dist');
 const [app, resources] = [join(staged, 'app'), join(staged, 'resources')];
 const from = join(root, 'packages');
 const modules = join(root, 'node_modules');
+const isTried = process.argv.includes('--tried');
 
 const read = async (file: string) => JSON.parse(await readFile(join(root, file), 'utf8'));
 
@@ -49,7 +51,8 @@ async function stageApp(): Promise<void> {
   );
   const [name, main] = ['dummy-proof', 'dist/electron/main.js'];
   const needed = { 'node-pty': dependencies['node-pty'] };
-  const sheet = { name, productName, version, description, homepage, type: 'module', main };
+  const about = { name, productName, version, description, homepage, type: 'module', main };
+  const sheet = { ...about, ...(isTried ? { isTried } : {}) };
   await writeFile(join(app, 'package.json'), JSON.stringify({ ...sheet, dependencies: needed }, null, 2));
   // Its own sheet asks for a module that only its compilation needs.
   const pty = join(app, 'node_modules/node-pty/package.json');
@@ -94,7 +97,7 @@ async function stageLicenses(): Promise<void> {
 }
 
 /** A certificate is only ever in the environment. Without one, the packages are made all the same, not signed. */
-const isSigned = Boolean(process.env.CSC_LINK);
+const isSigned = Boolean(process.env.CSC_LINK) && !isTried;
 
 async function configuration(): Promise<Configuration> {
   const { devDependencies } = await read('packages/app/package.json');
@@ -102,7 +105,11 @@ async function configuration(): Promise<Configuration> {
     appId: 'io.github.jul6art.dummy-proof',
     productName: 'Dummy-Proof',
     electronVersion: devDependencies.electron,
-    directories: { app, output: join(root, 'release'), buildResources: join(root, 'assets/brand/app') },
+    directories: {
+      app,
+      output: isTried ? join(root, 'out/tried') : join(root, 'release'),
+      buildResources: join(root, 'assets/brand/app'),
+    },
     files: [
       '**/*',
       '!node_modules/node-pty/prebuilds',
@@ -162,5 +169,5 @@ await rm(staged, { recursive: true, force: true });
 await Promise.all([stageApp(), stageResources(), stageLicenses()]);
 const config = await configuration();
 // The app of this computer alone, to try it before it is packed.
-const isAlone = process.argv.includes('--dir');
+const isAlone = isTried || process.argv.includes('--dir');
 await pack({ config, projectDir: root, publish: 'never', ...(isAlone ? { dir: true } : {}) });

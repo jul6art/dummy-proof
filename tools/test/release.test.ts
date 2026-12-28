@@ -18,7 +18,8 @@ describe('the packages', () => {
   it('are made of files that the repository has', async () => {
     const program = await readFile(join(root, 'tools/dist.ts'), 'utf8');
     const named = [...program.matchAll(/join\(root, '([^']+)'\)/g)].map(([, one]) => one ?? '');
-    const own = named.filter((one) => !['release', 'node_modules'].includes(one));
+    // Where they come out, and the modules of their lock file.
+    const own = named.filter((one) => !['release', 'out/tried', 'node_modules'].includes(one));
     expect(own).toContain('tools/windows/uninstall.nsh');
     // What git leaves out is on this computer and on no other.
     const { stdout } = spawnSync('git', ['ls-files', '-co', '--exclude-standard', '--', ...own], {
@@ -27,6 +28,14 @@ describe('the packages', () => {
     });
     const there = stdout.split('\n');
     expect(own.filter((one) => !there.some((file) => `${file}/`.startsWith(`${one}/`)))).toEqual([]);
+  });
+
+  it('are never the one that the tests drive', async () => {
+    const text = await readFile(join(root, '.github/workflows/release.yml'), 'utf8');
+    const taken = [...text.matchAll(/^ +(\S+\/Dummy-Proof-\S+)$/gm)].map(([, one]) => one ?? '');
+    expect(taken.length).toBeGreaterThan(3);
+    expect(taken.filter((one) => !one.startsWith('release/'))).toEqual([]);
+    expect(text).not.toMatch(/tried/);
   });
 
   it('are made by actions that nobody can change under their name', async () => {

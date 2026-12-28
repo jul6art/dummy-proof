@@ -53,7 +53,7 @@ import { checkCosts, readCosts } from './costs.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { actOnDemo, checkDemoAct, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
-import { writeJson } from './files.ts';
+import { readJson, writeJson } from './files.ts';
 import { Gauges } from './gauges.ts';
 import { Hearing } from './hearing.ts';
 import type { Images } from './images.ts';
@@ -71,6 +71,7 @@ import { checkQuick, wordsOf } from './quick.ts';
 import { checkKeys, checkSize, checkStart, checkText, Sessions } from './sessions.ts';
 import { checkSettings, defaultSettings, readSettings, writeSettings } from './settings.ts';
 import { speechOf } from './speech.ts';
+import { notOpened, pilotsIn } from './start.ts';
 import { vault } from './vault.ts';
 import { Windows } from './windows.ts';
 import {
@@ -796,17 +797,40 @@ async function open(): Promise<void> {
   await windows.main.loadURL(`${origin}/index.html${screen && `#${screen}`}`);
 }
 
-// Before the app is ready, or never.
-protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
+/**
+ * What keeps the app that a person installed from opening. A package that is made to be tried is driven by its tests: it says
+ * so in its own sheet, in the archive that Electron checks, and nobody is given it.
+ */
+function pilotsHere(): string[] {
+  const sheet = join(app.getAppPath(), 'package.json');
+  if (!app.isPackaged || Object(readJson(sheet)).isTried === true) return [];
+  return pilotsIn((option) => app.commandLine.hasSwitch(option));
+}
 
-app.on('window-all-closed', () => app.quit());
+function start(): void {
+  // Before the app is ready, or never.
+  protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
 
-// Not awaited at the top level: Electron is ready only once this module has finished loading.
-app
-  .whenReady()
-  .then(open)
-  .catch((error: unknown) => {
-    // Without its interface the app is a process nobody can see or close.
-    console.error(error);
-    app.exit(1);
-  });
+  app.on('window-all-closed', () => app.quit());
+
+  // Not awaited: Electron is ready only once this module has finished loading.
+  app
+    .whenReady()
+    .then(open)
+    .catch((error: unknown) => {
+      // Without its interface the app is a process nobody can see or close.
+      console.error(error);
+      app.exit(1);
+    });
+}
+
+const theirs = pilotsHere();
+if (theirs.length > 0) {
+  for (const option of theirs) app.commandLine.removeSwitch(option);
+  const first = defaultSettings(app.getPreferredSystemLanguages());
+  const { language } = readSettings(join(app.getPath('userData'), 'settings.json'), first);
+  const { title, why } = notOpened(language, theirs);
+  console.error(`${title}. ${why}`);
+  dialog.showErrorBox(title, why);
+  app.exit(1);
+} else start();

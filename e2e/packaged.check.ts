@@ -1,9 +1,11 @@
-// Tries the package of this system as a person gets it: installed from its file, started from there, and driven from
-// the outside. Its fuses are blown, so nothing can be loaded in it: Playwright only speaks to its page.
+// Tries the package of this system as a person gets it: installed from its file, and started from there. That one lets nobody
+// drive it. The tests drive its twin, that is the same to the last file but for the word in its sheet that says what it is.
+// Its fuses are blown too, so nothing can be loaded in it: Playwright only speaks to its page.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BoxTemplate, createProject, gateOf, packsToTake } from '@dummy-proof/engine';
 import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
@@ -68,42 +70,72 @@ async function install(folder: string): Promise<Installed> {
   };
 }
 
+/** The one that the tests drive, as it is made: nobody installs it. */
+async function twin(): Promise<Omit<Installed, 'remove'>> {
+  const made = fileURLToPath(new URL('../out/tried/', import.meta.url));
+  const [place = ''] = (await readdir(made)).filter((name) => /^(mac|win|linux)\b(?!.*\.)/.test(name));
+  const at = join(made, place);
+  if (process.platform === 'darwin') {
+    const contents = join(at, 'Dummy-Proof.app/Contents');
+    return { program: join(contents, 'MacOS/Dummy-Proof'), resources: join(contents, 'Resources') };
+  }
+  return {
+    program: join(at, isWindows ? 'Dummy-Proof.exe' : 'dummy-proof'),
+    resources: join(at, 'resources'),
+  };
+}
+
 const label = { en: 'The brief', fr: 'Le brief' };
 const checklist: BoxTemplate[] = [{ id: 'brief', label, expects: { type: 'file', path: 'docs/history.md' } }];
 
 let folder: string;
 let app: Installed;
+let tried: Omit<Installed, 'remove'>;
 let running: ChildProcess | undefined;
 let browser: Browser | undefined;
 
 test.beforeAll(async () => {
   folder = await realpath(await mkdtemp(join(tmpdir(), 'packaged-')));
-  app = await install(folder);
+  [app, tried] = [await install(folder), await twin()];
 });
 test.afterEach(async () => {
   await browser?.close();
-  running?.kill('SIGKILL');
+  await end(running);
   [browser, running] = [undefined, undefined];
 });
 test.afterAll(() => rm(folder, { recursive: true, force: true }));
 
+/** What each of them is started with. The keychain of the person is left alone. */
+const quiet = (data: string): string[] => [
+  `--user-data-dir=${data}`,
+  '--use-mock-keychain',
+  '--mute-audio',
+  // macOS would ask whether to open its windows again before it lets it start, once it has seen it end in a hurry.
+  ...(process.platform === 'darwin' ? ['-ApplePersistenceIgnoreState', 'YES'] : []),
+];
+
+/** Ends it as the system does, and in a hurry only when it does not. */
+async function end(one: ChildProcess | undefined): Promise<void> {
+  if (!one || one.exitCode !== null || one.signalCode !== null) return;
+  const ended = new Promise((done) => one.once('close', done));
+  one.kill();
+  const late = setTimeout(() => one.kill('SIGKILL'), 5_000);
+  await ended;
+  clearTimeout(late);
+}
+
 /** Starts it on its own data, with the fake agent, and gives its page. */
 async function start(data: string, more: string[] = [], env: object = {}): Promise<Page> {
   const port = join(data, 'DevToolsActivePort');
-  const args = [
-    `--user-data-dir=${data}`,
-    // The keychain of the person is left alone.
-    '--use-mock-keychain',
-    '--remote-debugging-port=0',
-    '--mute-audio',
-    ...more,
-  ];
-  running = spawn(app.program, args, { env: { ...environment(), ...env }, stdio: 'ignore' });
+  const args = [...quiet(data), '--remote-debugging-port=0', ...more];
+  running = spawn(tried.program, args, { env: { ...environment(), ...env }, stdio: 'ignore' });
   await expect.poll(() => readFile(port, 'utf8').catch(() => ''), { timeout: 30_000 }).toMatch(/^\d+\n/);
   const [number] = (await readFile(port, 'utf8')).split('\n');
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${number}`);
   const context = browser.contexts()[0];
-  return context?.pages()[0] ?? (context as NonNullable<typeof context>).waitForEvent('page');
+  return (
+    context?.pages()[0] ?? (context as NonNullable<typeof context>).waitForEvent('page', { timeout: 30_000 })
+  );
 }
 
 test('it opens a project, starts the agent, and its plugin answers, without the network', async () => {
@@ -125,9 +157,9 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
   await window.getByRole('button', { name: 'Settings' }).click();
   await window.getByRole('tab', { name: 'About' }).click();
   await expect(window.getByText(`Dummy-Proof ${version}`)).toBeVisible();
-  const sheet = join(app.resources, 'plugin/.claude-plugin/plugin.json');
+  const sheet = join(tried.resources, 'plugin/.claude-plugin/plugin.json');
   // The packs are beside one another: the engine looks for the ones of the product there.
-  const packs = { core: join(app.resources, 'pack-core'), packs: '/nowhere' };
+  const packs = { core: join(tried.resources, 'pack-core'), packs: '/nowhere' };
   expect((await packsToTake(packs)).map(({ name }) => name)).toEqual(['web-typescript']);
   expect(JSON.parse(await readFile(sheet, 'utf8')).version).toBe(version);
   await window.getByRole('button', { name: 'Close the settings' }).click();
@@ -143,7 +175,7 @@ test('it opens a project, starts the agent, and its plugin answers, without the 
   await tell('where');
   await expect(screen).toContainText('--plugin-dir');
   expect((await screen.textContent())?.replace(/\s/g, '')).toContain(
-    JSON.stringify(join(app.resources, 'plugin')).replace(/\s/g, ''),
+    JSON.stringify(join(tried.resources, 'plugin')).replace(/\s/g, ''),
   );
   // The launcher of the plugin is a script of the other systems.
   if (!isWindows) {
@@ -198,6 +230,57 @@ test('it leads a project from an empty folder to its first version online', asyn
   }, root);
   await window.getByRole('button', { name: /^clinic-bookings/ }).click();
   await lead(await Person.at(window, 'en'), { root, server });
+});
+
+/** Each file that comes with the app, by its mark. The ones of its archive are named there, with theirs. */
+async function filesOf({ resources }: Pick<Installed, 'resources'>): Promise<Record<string, string>> {
+  const all: Record<string, string> = {};
+  const markOf = (content: Buffer) => createHash('sha256').update(content).digest('hex');
+  for (const one of await readdir(resources, { recursive: true, withFileTypes: true })) {
+    const path = join(one.parentPath, one.name);
+    if (one.isFile() && one.name !== 'app.asar')
+      all[relative(resources, path)] = markOf(await readFile(path));
+  }
+  const archive = await readFile(join(resources, 'app.asar'));
+  type Entry = { files?: Record<string, Entry>; integrity?: { hash: string } };
+  const read = (entry: Entry, at: string): void => {
+    for (const [name, its] of Object.entries(entry.files ?? {})) read(its, `${at}/${name}`);
+    if (entry.integrity) all[at] = entry.integrity.hash;
+  };
+  read(JSON.parse(archive.subarray(16, 16 + archive.readUInt32LE(12)).toString()) as Entry, 'app.asar');
+  return all;
+}
+
+test('the one that the tests drive is the same, but for the word that says so', async () => {
+  const [theirs, ours] = [await filesOf(app), await filesOf(tried)];
+  expect(Object.keys(theirs).length).toBeGreaterThan(50);
+  expect(Object.keys(ours).sort()).toEqual(Object.keys(theirs).sort());
+  expect(Object.keys(theirs).filter((name) => theirs[name] !== ours[name])).toEqual([
+    'app.asar/package.json',
+  ]);
+  expect(await readFile(join(app.resources, 'app.asar'), 'latin1')).not.toContain('"isTried"');
+});
+
+test('nobody drives the one of a person: it says so, and opens nothing', async () => {
+  for (const [language, words] of [
+    ['en', 'another program could then sign in your place'],
+    ['fr', 'un autre programme pourrait alors signer à votre place'],
+  ] as const) {
+    const data = join(folder, `driven-${language}`);
+    await mkdir(data);
+    await writeFile(join(data, 'settings.json'), JSON.stringify({ theme: 'dark', language }));
+    const args = [...quiet(data), '--remote-debugging-port=0'];
+    const driven = spawn(app.program, args, { env: environment(), stdio: ['ignore', 'ignore', 'pipe'] });
+    running = driven;
+    let said = '';
+    driven.stderr.on('data', (text) => (said += text));
+    await expect.poll(() => said, { timeout: 30_000 }).toContain(words);
+    expect(said).toContain('--remote-debugging-port');
+    // Its window waits for the person: nothing answers behind it, and it has made no key.
+    await new Promise((done) => setTimeout(done, 2_000));
+    expect((await readdir(data)).filter((name) => /DevTools|person/.test(name))).toEqual([]);
+    await end(driven);
+  }
 });
 
 test('its fuses are blown, but the one that runs the plugin', async () => {
