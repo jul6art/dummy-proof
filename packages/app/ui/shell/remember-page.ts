@@ -175,7 +175,13 @@ export class RememberPage {
     const outcome = await this.bridge.chooseRules().catch(() => 'broken' as const);
     if (outcome === undefined) return;
     this.refusal.set(
-      outcome === 'broken' ? 'ask.broken' : outcome === 'kept' ? undefined : 'remember.not-a-document',
+      outcome === 'broken'
+        ? 'ask.broken'
+        : outcome === 'kept'
+          ? undefined
+          : outcome === 'outside'
+            ? 'remember.of-a-program'
+            : 'remember.not-a-document',
     );
     await this.read(this.path());
     if (outcome === 'kept' && !this.keeping()?.isLost && !this.rule()) this.scope.set('all');

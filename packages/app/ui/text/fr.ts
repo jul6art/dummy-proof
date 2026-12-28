@@ -1235,6 +1235,8 @@ export const fr: Catalogue = {
   'remember.choose.other': 'Choisir un autre document',
   'remember.not-a-document':
     'Ce n’est pas un document de texte où écrire une règle : choisissez un fichier Markdown ou un fichier texte.',
+  'remember.of-a-program':
+    'Ce fichier est celui d’un programme : une commande, un sous-agent, un skill, ou ce qu’un programme garde pour lui. Choisissez le document que votre agent lit en premier, ou un des vôtres.',
   'remember.box': 'En faire une case de la checklist',
   'remember.box.hint': 'Quand un programme peut la prouver, elle est vérifiée à chaque lot',
   'remember.then':

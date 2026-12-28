@@ -429,7 +429,15 @@ describe('a rule for all the projects of the person', () => {
         ({ code }) => code,
       );
     };
-    for (const right of ['.agent/CLAUDE.md', '.other/AGENTS.md', '.config/agent/AGENTS.md', 'notes/rules.md'])
+    for (const right of [
+      '.agent/CLAUDE.md',
+      '.other/AGENTS.md',
+      '.config/agent/AGENTS.md',
+      'notes/rules.md',
+      'notes/skills.md',
+      // A project of theirs that has this name.
+      'code/agents/AGENTS.md',
+    ])
       expect(await at(right), right).toBe(true);
     for (const wrong of [
       '.agent/agents/reviewer.md',
@@ -442,6 +450,11 @@ describe('a rule for all the projects of the person', () => {
       'code/other/.forge/instructions.md',
       '.ssh/notes.txt',
       'Library/Application Support/App/rules.txt',
+      // Kept in a folder that is not hidden, they are what they are.
+      'dotfiles/agent/agents/reviewer.md',
+      'dotfiles/agent/Commands/git/commit.md',
+      'dotfiles/agent/skills/review/notes.md',
+      'code/review/SKILL.md',
     ])
       expect(await at(wrong), wrong).toBe('outside');
     // Kept elsewhere, it is read there by a link: that is where the person sees it.

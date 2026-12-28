@@ -53,11 +53,13 @@ export async function keepRemark(
   });
 }
 
+const firstRead = /^(CLAUDE|AGENTS|GEMINI)\.md$/;
+
 /** Whether it is the document that an agent reads before anything, at the top of its folder in the home of the person. */
 async function isReadFirst(path: string): Promise<boolean> {
   const home = await realpath(homedir()).catch(homedir);
   const above = dirname(dirname(path));
-  return /^(CLAUDE|AGENTS|GEMINI)\.md$/.test(basename(path)) && [home, join(home, '.config')].includes(above);
+  return firstRead.test(basename(path)) && [home, join(home, '.config')].includes(above);
 }
 
 /** In a project too, a hidden folder is what a program is set with. */
@@ -65,6 +67,17 @@ const isHidden = (path: string): boolean =>
   dirname(path)
     .split(sep)
     .some((name) => name.startsWith('.'));
+
+/**
+ * Whether it is a skill, a command or a sub-agent, kept in a folder of the person that is not hidden: a rule there would
+ * change what one of them does, and hold no project.
+ */
+const isForOneTask = (path: string): boolean =>
+  /^skill\.mdc?$/i.test(basename(path)) ||
+  (!firstRead.test(basename(path)) &&
+    dirname(path)
+      .split(sep)
+      .some((name) => /^(agents|commands|skills)$/i.test(name)));
 
 /** The file that the person named for the rules of all their projects: a document, that is there. By the place it is at. */
 export async function checkRulesFile(chosen: unknown): Promise<string> {
@@ -81,6 +94,11 @@ export async function checkRulesFile(chosen: unknown): Promise<string> {
   const isTheirs = (await isOfPrograms(real, true)) || isHidden(real);
   if (isTheirs && !(await isReadFirst(real)) && !(await isReadFirst(named)))
     throw new EngineError('outside', 'This is where programs keep what is theirs');
+  if (isForOneTask(real) || isForOneTask(named))
+    throw new EngineError(
+      'outside',
+      'This is a skill, a command or a sub-agent, and not the rules of the person',
+    );
   return real;
 }
 

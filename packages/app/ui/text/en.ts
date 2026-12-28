@@ -1217,6 +1217,8 @@ export const en = {
   'remember.choose.other': 'Choose another document',
   'remember.not-a-document':
     'This is not a text document that a rule can go in: choose a Markdown or a text file.',
+  'remember.of-a-program':
+    'This file is for a program: a command, a sub-agent, a skill, or what a program keeps for itself. Choose the document that your agent reads first, or one of yours.',
   'remember.box': 'Make it a checklist box',
   'remember.box.hint': 'When a program can prove it, it is checked on each batch',
   'remember.then':

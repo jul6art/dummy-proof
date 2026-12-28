@@ -104,6 +104,9 @@ describe('what the person wants kept', () => {
     );
     await press('Choose the document of my rules');
     expect(alert()).toMatch(/^This is not a text document/);
+    chooseRules.mockImplementation(async () => 'outside');
+    await press('Choose the document of my rules');
+    expect(alert()).toMatch(/^This file is for a program/);
     expect(radio('project').checked).toBe(true);
     chooseRules.mockImplementation(async () => undefined);
     await press('Choose the document of my rules');
