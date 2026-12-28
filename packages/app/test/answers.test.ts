@@ -138,7 +138,15 @@ it('says which screen the app could not take, and what to do about it', () => {
   const theirs = failureOf(en, { name: 'Agenda', why: 'too-slow', about: '/x', isTheirs: true });
   expect(theirs).toContain('name this screen again with the tool "mockup_there"');
   expect(theirs).not.toContain('"prove"');
-  for (const why of ['no-answer', 'elsewhere', 'error-page', 'no-step', 'too-slow', 'not-drawn'] as const) {
+  for (const why of [
+    'no-answer',
+    'elsewhere',
+    'here',
+    'error-page',
+    'no-step',
+    'too-slow',
+    'not-drawn',
+  ] as const) {
     const [first = '', next] = failureOf(fr, { name: 'Agenda', why, about: '/x' }).split('\n\n');
     expect(first).toMatch(/^L'application n'a pas pu prendre l'écran « Agenda » : .{10}/);
     expect(next).toContain('« prove »');

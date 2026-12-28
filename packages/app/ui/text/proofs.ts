@@ -344,6 +344,7 @@ const ofBatches = {
 export const failures = {
   'no-answer': 'screens.failure.no-answer',
   elsewhere: 'screens.failure.elsewhere',
+  here: 'screens.failure.here',
   'error-page': 'screens.failure.error-page',
   'no-step': 'screens.failure.no-step',
   'too-slow': 'screens.failure.too-slow',

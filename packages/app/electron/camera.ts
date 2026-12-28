@@ -90,7 +90,7 @@ async function openOnly(places: readonly string[]): Promise<void> {
   await its.closeAllConnections();
 }
 
-const isHere = (address: string): boolean => address === '::1' || /^127\./.test(address);
+const isHere = (address: string): boolean => /^(::1$|(::ffff:)?(127\.|0\.0\.0\.0$)|::$)/i.test(address);
 
 /** A name can be the one of another machine, whatever it ends with: only the system knows. */
 async function checkIsHere(address: string): Promise<void> {
@@ -100,6 +100,13 @@ async function checkIsHere(address: string): Promise<void> {
   const found = await lookup(hostname, { all: true }).catch(() => undefined);
   if (!found) throw new NotTaken('no-answer', origin);
   if (!found.every((one) => isHere(one.address))) throw new NotTaken('elsewhere', origin);
+}
+
+/** Some names are for everybody, and lead to the computer of who asks. The browser says what it cannot find. */
+async function checkIsOnline(address: string): Promise<void> {
+  const { hostname, origin } = new URL(address);
+  const found = await lookup(hostname, { all: true }).catch(() => []);
+  if (found.some((one) => isHere(one.address))) throw new NotTaken('here', origin);
 }
 
 /** Waits for the page to load what it needs. */
@@ -226,6 +233,7 @@ export function take(one: Take): Promise<Took> {
   const next = last.then(async () => {
     [isOnline, sentTo, blocked] = [one.isOnline === true, '', new Set()];
     if (isOnline) {
+      await checkIsOnline(one.address);
       await openOnly([new URL(one.address).origin]);
       return takeOne(one);
     }

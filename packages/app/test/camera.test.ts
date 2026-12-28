@@ -75,8 +75,15 @@ it('opens the site of the person where it is, and nothing beside it', async () =
   expect(setProxy).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ proxyBypassRules: '<-loopback>;far.test:443' }),
   );
-  // It is another machine: the system finds it, and the browser says whether it can be believed.
-  expect(lookup).not.toHaveBeenCalled();
+  // One that the system does not find is for the browser to say.
+  await expect(at('https://nobody.test/', site)).rejects.toThrow('a page opens');
+  setProxy.mockReset();
+  for (const address of ['https://clinic.test/', 'https://both.test/clinic'])
+    await expect(at(address, site), address).rejects.toMatchObject({
+      why: 'here',
+      about: new URL(address).origin,
+    });
+  expect(setProxy).not.toHaveBeenCalled();
   const said = (hostname: string) => {
     const decide = vi.fn();
     its.verify?.({ hostname }, decide);

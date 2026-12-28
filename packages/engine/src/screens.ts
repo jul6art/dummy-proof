@@ -79,6 +79,8 @@ export const failures = [
   'no-answer',
   /** The name of the product leads to another machine. */
   'elsewhere',
+  /** The site leads to this computer: it is not online. */
+  'here',
   /** The page answers with an error. */
   'error-page',
   /** A step names something that is not on the page. */

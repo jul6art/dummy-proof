@@ -42,6 +42,7 @@ const texts = {
     why: {
       'no-answer': (about: string) => `nothing answers at ${about}. The product has to be started.`,
       elsewhere: (about: string) => `${about} is not on this computer.`,
+      here: (about: string) => `${about} is on this computer.`,
       'error-page': (about: string) => `the page answers with an error, ${about}.`,
       'no-step': (about: string) => `"${about}" is not on the page.`,
       'too-slow': () => 'the page took more than a minute.',
@@ -102,6 +103,7 @@ const texts = {
     why: {
       'no-answer': (about: string) => `rien ne répond à ${about}. Il faut démarrer le produit.`,
       elsewhere: (about: string) => `${about} n'est pas sur cet ordinateur.`,
+      here: (about: string) => `${about} est sur cet ordinateur.`,
       'error-page': (about: string) => `la page répond par une erreur, ${about}.`,
       'no-step': (about: string) => `« ${about} » n'est pas dans la page.`,
       'too-slow': () => "la page a pris plus d'une minute.",
