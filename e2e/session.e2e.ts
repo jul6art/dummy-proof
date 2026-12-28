@@ -708,7 +708,13 @@ test('what the agent prints cannot reach the clipboard, the title or an unsafe a
   expect(await opened()).toEqual([]);
   for (const text of ['file-one', 'script-one', 'safe-one']) {
     const [x, y] = await inside(window, new RegExp(`^${text}$`));
-    await window.mouse.move(x - 2, y);
+    // The mouse of who runs this can cross the window: the terminal then lets go of the link, until another cell is pointed at.
+    await expect(async () => {
+      await window.mouse.move(x, y - 60);
+      await window.mouse.move(x - 2, y);
+      if (text === 'safe-one')
+        await expect(window.getByTitle('https://outside.example/page')).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
     await window.mouse.click(x, y);
     if (text !== 'safe-one')
       await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
