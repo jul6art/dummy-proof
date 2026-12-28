@@ -23,7 +23,7 @@ import { box, put, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
 const core = fileURLToPath(new URL('../../pack-core', import.meta.url));
-async function write({ root }: Project, path: string, content: string): Promise<void> {
+async function write({ root }: Project, path: string, content: string | Buffer): Promise<void> {
   await mkdir(join(root, path, '..'), { recursive: true });
   await writeFile(join(root, path), content);
 }
@@ -47,7 +47,7 @@ async function made(sheet = ''): Promise<Project> {
   git(project, 'commit', '-qm', 'The start');
   return project;
 }
-const stage = async (project: Project, path: string, content: string) => {
+const stage = async (project: Project, path: string, content: string | Buffer) => {
   await write(project, path, content);
   git(project, 'add', '--', path);
 };
@@ -125,6 +125,53 @@ describe('a commit that holds a key', () => {
     for (const name of names) expect(refused).toContain(`- ${name}:2:`);
   });
 
+  const line = `const pay = "${key}";\n`;
+  it.each<[string, string, (text: string) => string | Buffer]>([
+    ['an attribute takes out of its differences', '*.dat -diff\n', (text) => text],
+    ['an attribute calls a binary', '*.dat binary\n', (text) => text],
+    ['an empty byte makes a binary', '', (text) => `// \0\n${text}`],
+    [
+      'an empty byte is in, that an attribute calls a text',
+      '*.dat diff\n',
+      (text) => `// \0abcdef1\n${text}`,
+    ],
+    ['has two bytes for each letter', '', (text) => Buffer.from(`\ufeff\n${text}`, 'utf16le')],
+    [
+      'has two bytes for each letter, and an attribute calls it a text',
+      '*.dat diff\n',
+      (text) => Buffer.from(`\ufeff\n${text}`, 'utf16le'),
+    ],
+    ['is a binary', '', (text) => Buffer.concat([Buffer.alloc(3e6, '\0\u0001\n'), Buffer.from(text)])],
+  ])('is read in a file that git does not show: it %s', async (_, attributes, as) => {
+    const project = await made();
+    const at = 'code/a.dat';
+    if (attributes) await stage(project, '.gitattributes', attributes);
+    git(project, 'commit', '-q', '--allow-empty', '-m', 'The attributes');
+    await noteCommits(project, true);
+    // Not known to git yet, then staged, then in a commit.
+    await write(project, at, as(line));
+    expect(await refusalToRun(project, 'git add -A && git commit -m "x"')).toContain(`- ${at}:`);
+    git(project, 'add', at);
+    expect(await refusalToRun(project, commit)).toContain('(payment-key)');
+    git(project, 'commit', '-qm', 'With it');
+    expect(await noteCommits(project)).toContain(`- ${at}:`);
+    // It is there already: a change beside it adds no key, and another key is one.
+    await write(project, at, as(`${line}const a = 1;\n`));
+    expect(await refusalToRun(project, 'git commit -am "x"')).toBeUndefined();
+    git(project, 'add', at);
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+    git(project, 'commit', '-qm', 'Beside it');
+    expect(await noteCommits(project)).toBeUndefined();
+    await write(
+      project,
+      at,
+      as(`${line}const other = "${key.toUpperCase().replace('SK_LIVE', 'sk_live')}";\n`),
+    );
+    expect(await refusalToRun(project, 'git commit -am "x"')).toContain('(payment-key)');
+    await stage(project, at, as('const a = 1;\n'));
+    expect(await refusalToRun(project, commit)).toBeUndefined();
+  });
+
   it('is refused by hand too, with the index that git gives its hook', async () => {
     const project = await made();
     await stage(project, config, `const pay = "${key}";\n`);
@@ -138,6 +185,18 @@ describe('a commit that holds a key', () => {
 });
 
 describe('something that looks like a key, and is none', () => {
+  it('is in a picture, whose bytes read as an address with a password', async () => {
+    const project = await made();
+    const address = (between: string) =>
+      Buffer.from(`\0\n9k://aZ3x${between}:q7Lm2Wd9@b4.example.com/\n`, 'latin1');
+    for (const between of ['\u0001', '\u001b[', '\xff']) {
+      await stage(project, 'code/a.png', address(between));
+      expect(await refusalToRun(project, commit)).toBeUndefined();
+    }
+    await stage(project, 'code/a.png', address(''));
+    expect(await refusalToRun(project, commit)).toContain('- code/a.png:2: an address with a password in it');
+  });
+
   it('is let go by the person, as it is there, and for no other', async () => {
     const project = await made();
     const place = { stage: 0 };

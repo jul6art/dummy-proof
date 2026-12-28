@@ -31,11 +31,15 @@ const always = [
   'safe.bareRepository=explicit',
 ].flatMap((one) => ['-c', one]);
 
+/** Past it, git is stopped, and has given no answer. */
+const most = 256 * 1024 * 1024;
+
 function run(
   own: Record<string, string>,
   root: string,
   args: string[],
   input?: string,
+  encoding: BufferEncoding = 'utf8',
 ): Promise<string | undefined> {
   // A program started by git itself inherits variables that name another repository.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
@@ -45,7 +49,7 @@ function run(
     const child = execFile(
       'git',
       [...always, ...args],
-      { cwd: root, env: { ...env, ...own, ...alone }, maxBuffer: 256 * 1024 * 1024, windowsHide: true },
+      { cwd: root, env: { ...env, ...own, ...alone }, maxBuffer: most, windowsHide: true, encoding },
       (error, printed) => done(error ? undefined : printed),
     );
     // It can end before it has read all of it.
@@ -259,4 +263,46 @@ export async function gitWith(
     ...args.slice(at + 1),
     ...without,
   ]);
+}
+
+/**
+ * Has each of these files read as git keeps it, by its name there, but the ones that are heavier than that. They are asked by
+ * so many at once: all of them together can be more than what is given in one go.
+ */
+export async function eachBlob(
+  root: string,
+  names: string[],
+  heaviest: number,
+  see: (name: string, bytes: Buffer) => void,
+): Promise<void> {
+  const its = names.length > 0 ? await settingsOf(root) : undefined;
+  if (!its || its.isElsewhere) return;
+  const { args, env } = saidOf(its.instead);
+  // One byte by letter: a size is a number of bytes.
+  const ask = (how: string, asked: string[]) =>
+    run(env, root, [...args, 'cat-file', how], `${asked.join('\n')}\n`, 'latin1');
+  const about = await ask('--batch-check', [...new Set(names)]);
+  const groups: string[][] = [];
+  let left = 0;
+  for (const line of about?.split('\n') ?? []) {
+    const [, name, size] = /^(\S+) blob (\d+)$/.exec(line) ?? [];
+    if (name === undefined || Number(size) > heaviest) continue;
+    if (groups.length === 0 || left < Number(size)) {
+      groups.push([]);
+      left = most / 4;
+    }
+    groups.at(-1)?.push(name);
+    left -= Number(size);
+  }
+  for (const group of groups) {
+    const said = (await ask('--batch', group)) ?? '';
+    for (let at = 0; at < said.length; ) {
+      const start = said.indexOf('\n', at) + 1;
+      const [, name, size] = /^(\S+) blob (\d+)\n$/.exec(said.slice(at, start)) ?? [];
+      if (name === undefined) break;
+      const end = start + Number(size);
+      see(name, Buffer.from(said.slice(start, end), 'latin1'));
+      at = end + 1;
+    }
+  }
 }

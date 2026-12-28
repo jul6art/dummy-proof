@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { unlessOutside } from './errors.ts';
 import { inside, read, write } from './files.ts';
 import { isCommit } from './forms.ts';
-import { gitWith } from './git.ts';
+import { eachBlob, gitWith } from './git.ts';
 import { usualIn } from './identity.ts';
 import { type Project, readSheet } from './project.ts';
 import { isNeverThere, type SecretRule, secretRules, secretsIn } from './secrets.ts';
@@ -25,10 +25,24 @@ export interface Found {
 /** What is looked at: what is staged, all that a commit could take, or what changed since a commit. */
 export type Scope = 'staged' | 'all' | { since: string } | 'whole';
 
-/** Heavier, it is not a text that somebody wrote. */
-const longest = 2 * 1024 * 1024;
+/** Heavier, it is nothing that somebody wrote. */
+const heaviest = 16 * 1024 * 1024;
 
 type Line = [number, string];
+
+/** A file that is not the same any more, and its names in git: before, and after when git keeps it already. */
+interface Change {
+  path: string;
+  before: string;
+  after: string;
+}
+
+/** What git says of a commit, or of what is about to be one: the files, and the lines that each adds. */
+interface Part {
+  commit: string;
+  changes: Change[];
+  added: Map<string, Line[]>;
+}
 
 /** A name that git writes between quotes. */
 const unquoted = (name: string): string =>
@@ -42,34 +56,123 @@ const unquoted = (name: string): string =>
         )
     : name;
 
-/** The lines that a difference adds, by file. The ones of a file are counted: none can pass for the name of another. */
-function addedIn(patch: string): Map<string, Line[]> {
-  const files = new Map<string, Line[]>();
+/** A text whose letters have two bytes has an empty one in each, when it is a key. */
+const whole = (text: string): string => text.replaceAll('\0', '');
+
+/** The lines that a difference adds. The ones of a file are counted: none can pass for the name of another, or of a commit. */
+function partsOf(printed: string): Part[] {
+  let part: Part = { commit: '', changes: [], added: new Map() };
+  const parts = [part];
   let lines: Line[] = [];
   let [at, less, more] = [0, 0, 0];
-  for (const line of patch.split('\n')) {
+  for (const line of printed.split('\n')) {
     if (more > 0 && line.startsWith('+')) {
-      lines.push([at++, line.slice(1)]);
+      lines.push([at++, whole(line.slice(1))]);
       more--;
     } else if (less > 0 && line.startsWith('-')) less--;
-    else if (line.startsWith('+++ ')) {
+    else if (line.startsWith('\0')) {
+      part = { commit: line.slice(1), changes: [], added: new Map() };
+      parts.push(part);
+    } else if (line.startsWith(':')) {
+      const [, before = '', after = '', name = ''] = /^:\d+ \d+ (\w+) (\w+) \w+\t(.+)$/.exec(line) ?? [];
+      if (name) part.changes.push({ path: unquoted(name), before, after });
+    } else if (line.startsWith('+++ ')) {
       lines = [];
-      files.set(unquoted(line.slice(4).replace(/\t$/, '')), lines);
+      part.added.set(unquoted(line.slice(4).replace(/\t$/, '')), lines);
     } else {
       const [, before, from, after] = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line) ?? [];
       if (from) [at, less, more] = [Number(from), Number(before ?? 1), Number(after ?? 1)];
     }
   }
-  return files;
+  return parts;
 }
 
-async function linesOf(root: string, path: string): Promise<Line[]> {
+/** What nobody types in a key. It is read as the end of a text: what a picture holds would pass for a password. */
+const noText = /(?:(?!\t)[\p{Cc}\ufffd])+/u;
+
+const looksHeld = (text: string): boolean => secretsIn(text).length > 0;
+
+/** The lines of a file that look like they hold a key, whatever the file is. The others are let go: it can be heavy. */
+const suspectsIn = (bytes: Buffer): Line[] =>
+  whole(bytes.toString('utf8'))
+    .split(/\r?\n/)
+    .flatMap((line, i) =>
+      looksHeld(line)
+        ? line
+            .split(noText)
+            .filter(looksHeld)
+            .map((text): Line => [i + 1, text])
+        : [],
+    );
+
+async function suspectsOf(root: string, path: string): Promise<Line[]> {
   const real = await inside(root, path).catch(unlessOutside);
   if (!real) return [];
   const about = await stat(real).catch(() => undefined);
-  if (!about?.isFile() || about.size > longest) return [];
-  const text = await readFile(real, 'utf8');
-  return text.includes('\0') ? [] : text.split(/\r?\n/).map((line, i): Line => [i + 1, line]);
+  return about?.isFile() && about.size <= heaviest ? suspectsIn(await readFile(real)) : [];
+}
+
+/** The same for each of these files, so many at once. */
+async function suspectsBy(root: string, paths: string[]): Promise<[string, Line[]][]> {
+  const seen: [string, Line[]][] = [];
+  for (let i = 0; i < paths.length; i += 32) {
+    const some = paths.slice(i, i + 32);
+    seen.push(
+      ...(await Promise.all(
+        some.map(async (path): Promise<[string, Line[]]> => [path, await suspectsOf(root, path)]),
+      )),
+    );
+  }
+  return seen;
+}
+
+/**
+ * Asks git for a difference, and reads by itself each file that it does not show: one that an attribute or an empty byte
+ * makes a binary, and all of them when there is more than git can give in one go.
+ */
+async function differences(
+  root: string,
+  ask: (...how: string[]) => Promise<string | undefined>,
+): Promise<Part[] | undefined> {
+  const how = [
+    '--no-ext-diff',
+    '--no-textconv',
+    '--no-renames',
+    '--relative',
+    '--diff-filter=ACMT',
+    '--no-color',
+  ];
+  const names = [...how, '--no-prefix', '--raw', '--no-abbrev'];
+  const printed = (await ask(...names, '-p', '-U0')) ?? (await ask(...names));
+  if (printed === undefined) return undefined;
+  const parts = partsOf(printed);
+  const hidden = parts.flatMap(({ changes, added }) =>
+    changes
+      .filter(({ path, before, after }) => !added.has(path) && before !== after)
+      .map((change) => ({ ...change, added, lines: [] as Line[] })),
+  );
+  const isKept = (name: string) => !/^0+$/.test(name);
+  const now = new Map<string, Line[]>();
+  await eachBlob(root, hidden.map(({ after }) => after).filter(isKept), heaviest, (name, bytes) =>
+    now.set(name, suspectsIn(bytes)),
+  );
+  for (const one of hidden)
+    one.lines = (isKept(one.after) ? now.get(one.after) : await suspectsOf(root, one.path)) ?? [];
+  // What was there already is not added.
+  const then = new Map<string, Set<string>>();
+  const olds = hidden.filter(({ before, lines }) => lines.length > 0 && isKept(before));
+  await eachBlob(
+    root,
+    olds.map(({ before }) => before),
+    heaviest,
+    (name, bytes) => then.set(name, new Set(suspectsIn(bytes).map(([, text]) => text))),
+  );
+  for (const { path, before, added, lines } of hidden)
+    added.set(
+      path,
+      lines.filter(([, text]) => !then.get(before)?.has(text)),
+    );
+  return parts;
 }
 
 const namesIn = (printed: string | undefined) => printed?.split('\0').filter(Boolean) ?? [];
@@ -85,28 +188,15 @@ async function changedBy(
   const from = typeof scope === 'object' ? [scope.since] : hasCommit ? ['HEAD'] : [];
   // Before the first commit, there is nothing to compare with but what is staged.
   const what = scope === 'staged' || from.length === 0 ? ['--cached', ...(hasCommit ? ['HEAD'] : [])] : from;
-  const options = ['--no-ext-diff', '--no-textconv', '--no-renames', '--relative', '--diff-filter=ACMT'];
-  const [names, patch, others] = await Promise.all([
-    git('diff', ...what, ...options, '--name-only', '-z', '--', '.'),
-    git(
-      '-c',
-      'core.quotePath=false',
-      'diff',
-      ...what,
-      ...options,
-      '--no-color',
-      '--no-prefix',
-      '-U0',
-      '--',
-      '.',
-    ),
+  const [parts, others] = await Promise.all([
+    differences(root, (...how) => git('-c', 'core.quotePath=false', 'diff', ...what, ...how, '--', '.')),
     scope === 'staged' ? '' : git('ls-files', '-z', '--others', '--exclude-standard'),
   ]);
-  if (names === undefined || patch === undefined || others === undefined) return undefined;
-  const added = addedIn(patch);
-  const files = new Map(namesIn(names).map((path) => [path, added.get(path) ?? []]));
-  for (const path of namesIn(others)) files.set(path, await linesOf(root, path));
-  return files;
+  if (parts === undefined || others === undefined) return undefined;
+  const changed = parts.flatMap(({ changes, added }) =>
+    changes.map(({ path }): [string, Line[]] => [path, added.get(path) ?? []]),
+  );
+  return new Map([...changed, ...(await suspectsBy(root, namesIn(others)))]);
 }
 
 /** The mark of a file as it is about to be committed: what the person lets go is this one, and no other. */
@@ -165,16 +255,11 @@ export async function secretsLeft(
   index?: string,
 ): Promise<{ found: Found[]; prints: Map<string, string> } | undefined> {
   const own: Record<string, string> = index ? { GIT_INDEX_FILE: index } : {};
-  const whole = async () => {
+  const all = async () => {
     const names = await listed(root);
-    if (!names) return undefined;
-    return new Map(
-      await Promise.all(
-        names.map(async (name): Promise<[string, Line[]]> => [name, await linesOf(root, name)]),
-      ),
-    );
+    return names && new Map(await suspectsBy(root, names));
   };
-  const files = await (scope === 'whole' ? whole() : changedBy(root, scope, own));
+  const files = await (scope === 'whole' ? all() : changedBy(root, scope, own));
   if (!files) return undefined;
   const left = await foundIn(root, files);
   if (left.length === 0) return { found: [], prints: new Map() };
@@ -216,17 +301,15 @@ const mostCommits = 200;
  * the ones that lead to `to`, and not to `from`.
  */
 export async function secretsOfCommits(root: string, to: string[], from: string[]): Promise<Found[]> {
-  const log = await gitWith({}, root, [
-    ...['-c', 'core.quotePath=false', 'log', `--max-count=${mostCommits}`, '--format=%x00%h', '-p', '-U0'],
-    ...['--no-ext-diff', '--no-textconv', '--no-renames', '--relative', '--diff-filter=ACMT'],
-    ...['--no-color', '--no-prefix', ...to, '--not', ...from, '--', '.'],
-  ]);
+  const command = ['-c', 'core.quotePath=false', 'log', `--max-count=${mostCommits}`, '--format=%x00%h'];
+  const parts = await differences(root, (...how) =>
+    gitWith({}, root, [...command, ...how, ...to, '--not', ...from, '--', '.']),
+  );
   const letGo = await letGoIn(root);
   const found: Found[] = [];
-  for (const one of log?.split('\0').slice(1) ?? []) {
-    const end = one.indexOf('\n');
-    const commit = one.slice(0, end < 0 ? undefined : end);
-    for (const seen of await foundIn(root, addedIn(one.slice(commit.length)))) {
+  for (const { commit, changes, added } of parts ?? []) {
+    const files = new Map(changes.map(({ path }): [string, Line[]] => [path, added.get(path) ?? []]));
+    for (const seen of await foundIn(root, files)) {
       const print = (
         await gitWith({}, root, ['rev-parse', '-q', '--verify', `${commit}:./${seen.path}`])
       )?.trim();

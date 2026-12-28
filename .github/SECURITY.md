@@ -30,7 +30,7 @@ What matters most:
 - **Content turned into an order** — a file of the project, a card or a mockup that it holds, or the
   output of a command being treated as an instruction to the engine instead of as data.
 - **The secrets gate bypassed** — a commit carrying a key, a password or a token accepted while that
-  gate is on.
+  gate is on. A file of more than 16 MB is out of scope: it may not be read.
 - **Commands built from project data** — a value read from a file of the project reaching a shell
   without being passed as an argument, or a proof command running outside the project it belongs to.
 - **A folder that runs something when it is opened** — a program that a repository or an archive brings, by the settings of its
