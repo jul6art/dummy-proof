@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  ask,
   type BoxTemplate,
   createProject,
   type Expected,
@@ -201,6 +202,29 @@ test('the name of the project stays in sight in each tab, down to the smallest w
       await expect(tab(window, label)).toHaveAttribute('aria-selected', 'true');
       expect(await window.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
+  }
+  await quit(app);
+});
+
+test('the buttons of the session stay in the window, whatever is beside the terminal', async () => {
+  const made = await inBatch(mocked);
+  await ask(made, [{ text: 'Which one?', options: ['Yes', 'No'], recommended: 'Yes', why: 'It is simpler' }]);
+  const { app, window } = await open();
+  await expect(window.locator('.banner')).toContainText('Waiting for you');
+  // The window as it opens, and on the screens of laptops.
+  for (const height of [900, 800, 720]) {
+    await window.setViewportSize({ width: 1440, height });
+    const foot = await window.locator('.footer').boundingBox();
+    for (const name of ['Stop', 'Search']) {
+      const button = window
+        .locator('dp-session-panel')
+        .getByRole('button', { name, exact: name === 'Search' });
+      const { y, height: tall } = (await button.boundingBox()) ?? { y: 0, height: 0 };
+      expect(y, name).toBeGreaterThan(0);
+      expect(y + tall, `${name}, ${height}`).toBeLessThanOrEqual(foot?.y ?? 0);
+    }
+    // What the stages are comes first: it is why the person looks there.
+    await expect(window.locator('.work-side .eight').getByText('Development')).toBeInViewport({ ratio: 1 });
   }
   await quit(app);
 });

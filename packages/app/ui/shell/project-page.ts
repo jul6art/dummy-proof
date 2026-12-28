@@ -360,17 +360,17 @@ import { afterOf, Workbench } from './workbench';
                 @if (progress.stage === 1 && !isWhere()) {
                   <dp-identity-panel [path]="project().path" [isOfStack]="true" />
                 }
+                @if (!isWhere()) {
+                  <dp-card class="eight">
+                    <h2 class="overline">{{ 'project.stages' | t }}</h2>
+                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" />
+                  </dp-card>
+                }
                 @if (!isWhere() && !asksFor()) {
                   <dp-card>
                     <h2 class="overline">{{ 'readings.title' | t }}</h2>
                     <p class="hint">{{ 'readings.hint' | t }}</p>
                     <dp-readings [path]="project().path" />
-                  </dp-card>
-                }
-                @if (!isWhere()) {
-                  <dp-card class="eight">
-                    <h2 class="overline">{{ 'project.stages' | t }}</h2>
-                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" />
                   </dp-card>
                 }
                 @if (workbench.start(); as start) {

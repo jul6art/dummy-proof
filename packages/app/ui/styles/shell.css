@@ -1008,7 +1008,8 @@ button.project {
 .session-screen {
   position: relative;
   flex: 1;
-  min-height: 320px;
+  /* Twelve lines or so: on a small screen, the buttons under it are worth more than the next one. */
+  min-height: 240px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--terminal);
@@ -1141,10 +1142,9 @@ button.project {
   flex-basis: 300px;
 }
 
-/* Beside the terminal, a long panel scrolls: it does not push the buttons of the session out of the window. */
+/* Beside the terminal, what is long scrolls: it does not push the buttons of the session out of the window. */
 @media (min-width: 1100px) {
-  .work-side.work-long,
-  .work-side:has(.identity-rows) {
+  .work-side {
     overflow-y: auto;
     contain: size;
   }
