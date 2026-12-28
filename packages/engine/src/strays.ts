@@ -85,34 +85,39 @@ async function saveOurs(root: string, { at, files }: Reference): Promise<void> {
   if (!(await wasKnown(root))) await sayOfApp(root, 'known');
 }
 
-/** The batches whose acceptance tests are written after the breakdown, as the person had it, and that are not over since. */
-async function openedIn(root: string): Promise<Set<string>> {
-  const open = new Set<string>();
+/**
+ * The batches that are not over, and whose acceptance tests can come after the breakdown. `open`: the person opened them since.
+ * `planned`: they are of the breakdown, that can be signed before their tests are there.
+ */
+async function comingIn(root: string): Promise<{ open: Set<string>; planned: Set<string> }> {
+  const [open, planned] = [new Set<string>(), new Set<string>()];
   const listIn = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
-  for (const { act, batch, change, place } of await saidIn(root)) {
+  for (const { act, change, place, plan } of await saidIn(root)) {
     const { added, reopened } = Object(change) as Record<string, unknown>;
+    for (const id of listIn(plan)) planned.add(id);
     if (act === 'accept') for (const id of [...listIn(added), ...listIn(reopened)]) open.add(id);
-    if (act === 'correct') open.add(String(batch));
-    if (act === 'close') open.delete(String(Object(place).batch));
+    if (act === 'close') for (const all of [open, planned]) all.delete(String(Object(place).batch));
   }
-  return open;
+  return { open, planned };
 }
 
 /**
  * What the engine writes when the agent asks for it, and that the stage does not let change otherwise: the register of the
- * workarounds, and the acceptance tests of a batch that the person opened after the breakdown, once they are seen red. The
- * app takes them in what it signs, the next time it does. Any program can write there: no other file is known by it.
+ * workarounds, and the acceptance tests that come after the breakdown, once they are seen red. The app takes them in what it
+ * signs, the next time it does. Any program can write there: no other file is known by it.
  */
-async function writtenIn(root: string, { also = {} }: Reference): Promise<Record<string, Seen>> {
+async function writtenIn(root: string, { files, also = {} }: Reference): Promise<Record<string, Seen>> {
   const all = Object.entries(also);
   if (all.length === 0) return {};
   const { acceptance } = (await identityOf({ root })).values;
-  const folders =
-    typeof acceptance === 'string'
-      ? [...(await openedIn(root))].map((id) => acceptancePlace(acceptance, id))
-      : [];
+  const { open, planned } = await comingIn(root);
+  const placesOf = (ids: Set<string>) =>
+    typeof acceptance === 'string' ? [...ids].map((id) => acceptancePlace(acceptance, id)) : [];
+  // One whose tests were there has no other ones.
+  const isEmpty = (place: string) => !Object.keys(files).some((name) => isUnder(name, place));
+  const places = [...placesOf(open), ...placesOf(planned).filter(isEmpty)];
   return Object.fromEntries(
-    all.filter(([name]) => name === register || folders.some((folder) => isUnder(name, folder))),
+    all.filter(([name]) => name === register || places.some((place) => isUnder(name, place))),
   );
 }
 

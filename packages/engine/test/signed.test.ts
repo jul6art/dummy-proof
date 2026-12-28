@@ -470,6 +470,16 @@ describe('a project that was begun before the app signed anything', () => {
   const reference = 'proofs/raw/reference.json';
   const testOf = (id: string) => `tests/acceptance/${id}/works.js`;
 
+  /** What any program can write, for a file to be one that the engine wrote. */
+  const claim = async (project: Project, path: string) => {
+    const kept = JSON.parse(await text(project, reference));
+    const print = createHash('sha256')
+      .update(await readFile(join(project.root, path)))
+      .digest('hex');
+    kept.also = { ...kept.also, [path]: [`file ${print}`, ''] };
+    await put(project, reference, JSON.stringify(kept));
+  };
+
   it('has a breakdown and files that are known from then on', async () => {
     const project = await taken();
     expect((await linesOf(project)).at(-1)).toMatchObject({ act: 'known' });
@@ -511,19 +521,11 @@ describe('a project that was begun before the app signed anything', () => {
       batches: [{}, { id: 'slots', status: 'in-progress' }, {}, {}],
     });
     const strays = async (at: Parameters<typeof gateOf>[1] = place) => (await gateOf(project, at)).strays;
-    const claim = async (path: string) => {
-      const kept = JSON.parse(await text(project, reference));
-      const print = createHash('sha256')
-        .update(await readFile(join(project.root, path)))
-        .digest('hex');
-      kept.also = { ...kept.also, [path]: [`file ${print}`, ''] };
-      await put(project, reference, JSON.stringify(kept));
-    };
     // Neither the specifications, nor the tests of another batch.
     for (const path of ['docs/specs.md', testOf('base')]) {
       const before = await readFile(join(project.root, path), 'utf8');
       await write(project, path, 'slots, base, another\n');
-      await claim(path);
+      await claim(project, path);
       expect(await strays(), path).toEqual([path]);
       await write(project, path, before);
     }
@@ -542,6 +544,52 @@ describe('a project that was begun before the app signed anything', () => {
     expect(await goOn(project, next)).toMatchObject({ finished: 'slots' });
     expect(await strays({ stage: 4 })).toEqual([]);
     expect(await strangersOf(project)).toBeUndefined();
+    // And nobody writes them again.
+    await write(project, testOf('slots'), 'anything');
+    await claim(project, testOf('slots'));
+    expect(await strays({ stage: 4 })).toEqual([testOf('slots')]);
+  });
+
+  it('knows the tests of a batch that a decision adds', async () => {
+    const project = await taken();
+    await write(project, change, said({ Adds: '`zones`' }));
+    await accept(project);
+    await runBatches(project, ['zones'], inBatch);
+    await write(project, testOf('zones'), 'zones');
+    expect((await proveAsAgent(project, { batch: 'zones' }, 'red')).passed).toBe(true);
+    expect((await gateOf(project, { batch: 'zones' })).strays).toEqual([]);
+  });
+
+  it('knows the tests of a batch that had none when the breakdown was signed, once they are red', async () => {
+    useKeys(undefined);
+    const project = await led('base', 'slots');
+    await rm(join(project.root, 'tests/acceptance/booking'), { recursive: true });
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'No test yet');
+    await rm(file(project, reference));
+    await noteStrays(project);
+    useKeys(ours);
+    await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+    await runBatches(project, ['booking'], inBatch);
+    const place = { batch: 'booking' };
+    const strays = async () => (await gateOf(project, place)).strays;
+    await write(project, testOf('booking'), 'booking');
+    expect((await proveAsAgent(project, place, 'red')).passed).toBe(true);
+    expect(await strays()).toEqual([]);
+    // Once the app has them, they are the ones that it knows.
+    await waive(project, place, 'suite', 'Not for this one');
+    await addWorkaround(project, {
+      what: 'A version',
+      files: ['src/base.js'],
+      why: 'It breaks',
+      remove: 'Take the next one',
+      check: 'It is out',
+    });
+    const kept = JSON.parse(await text(project, reference));
+    expect(Object.keys(kept.files)).toContain(testOf('booking'));
+    await write(project, testOf('booking'), 'anything');
+    await claim(project, testOf('booking'));
+    expect(await strays()).toEqual([testOf('booking')]);
   });
 
   it('reads what the person took on in the order that they had it, wherever it is put since', async () => {
