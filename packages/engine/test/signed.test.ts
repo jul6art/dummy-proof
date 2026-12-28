@@ -480,6 +480,18 @@ describe('a project that was begun before the app signed anything', () => {
     await put(project, reference, JSON.stringify(kept));
   };
 
+  /** Once its tests are red, and its code is there. */
+  const finishSlots = async (project: Project) => {
+    for (const { id } of inBatch.slice(1)) {
+      if (id === 'commit') {
+        git(project, 'add', '-A');
+        git(project, 'commit', '-qm', 'feat: the batch slots');
+      }
+      expect(await prove(project, { batch: 'slots' }, id), id).toMatchObject({ passed: true });
+    }
+    expect(await goOn(project, next)).toMatchObject({ finished: 'slots' });
+  };
+
   it('has a breakdown and files that are known from then on', async () => {
     const project = await taken();
     expect((await linesOf(project)).at(-1)).toMatchObject({ act: 'known' });
@@ -491,6 +503,19 @@ describe('a project that was begun before the app signed anything', () => {
     state.batches = state.batches.filter(({ id }: { id: string }) => id !== 'notes');
     await put(project, 'state.json', JSON.stringify(state));
     expect(await strangersOf(project)).toMatchObject({ out: ['notes'] });
+  });
+
+  it('is taken on once, also in the middle of a batch', async () => {
+    useKeys(undefined);
+    const project = await led('base');
+    await runBatches(project, ['slots'], inBatch);
+    useKeys(ours);
+    await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+    expect((await proveAsAgent(project, { batch: 'slots' }, 'red')).passed).toBe(true);
+    await write(project, 'src/slots.js', 'slots\n');
+    await finishSlots(project);
+    // The checklist of the stage is the one at work again.
+    expect(await strangersOf(project)).toBeUndefined();
   });
 
   it('is taken on once, also when it is over', async () => {
@@ -533,15 +558,8 @@ describe('a project that was begun before the app signed anything', () => {
     expect((await proveAsAgent(project, place, 'red')).passed).toBe(true);
     expect(await strays()).toEqual([]);
     await write(project, 'src/slots.js', 'slots with time zones\n');
-    for (const { id } of inBatch.slice(1)) {
-      if (id === 'commit') {
-        git(project, 'add', '-A');
-        git(project, 'commit', '-qm', 'feat: the batch slots');
-      }
-      expect(await prove(project, place, id), id).toMatchObject({ passed: true });
-    }
+    await finishSlots(project);
     // Its tests stay the ones of this batch once it is over.
-    expect(await goOn(project, next)).toMatchObject({ finished: 'slots' });
     expect(await strays({ stage: 4 })).toEqual([]);
     expect(await strangersOf(project)).toBeUndefined();
     // And nobody writes them again.
@@ -590,6 +608,22 @@ describe('a project that was begun before the app signed anything', () => {
     await write(project, testOf('booking'), 'anything');
     await claim(project, testOf('booking'));
     expect(await strays()).toEqual([testOf('booking')]);
+  });
+
+  it('reads what the person took on among what they said here, where it came', async () => {
+    const theirs = () => forged({ act: 'waive', place: stage, box: 'one', reason: 'Theirs' });
+    const reason = async (project: Project) => {
+      await answerStrangers(project, { print: (await strangersOf(project))?.print ?? '', isTaken: true });
+      return (await gateOf(project, stage)).boxes.find(({ id }) => id === 'one')?.waiver?.reason;
+    };
+    const [before, after] = [await start(), await start()];
+    await waive(before, stage, 'one', 'Ours');
+    await add(before, theirs());
+    expect(await reason(before)).toBe('Theirs');
+    await waive(after, stage, 'two', 'Not for this one');
+    await add(after, theirs());
+    await waive(after, stage, 'one', 'Ours');
+    expect(await reason(after)).toBe('Ours');
   });
 
   it('reads what the person took on in the order that they had it, wherever it is put since', async () => {
