@@ -330,11 +330,12 @@ describe.skipIf(process.platform === 'win32')(
           'for one in extension.spy.clean customtransfer.spy.path standalonetransferagent; do\n' +
             '  one=$(git config "lfs.$one"); [ -z "$one" ] || "$one" < /dev/null\ndone\ncat',
         );
-        await home(['filter.lfs.clean', large]);
+        // Under a name of ours: the system can have one for `lfs`, that goes first.
+        await home(['filter.large.clean', large]);
         git(project, 'config', 'lfs.extension.spy.clean', await spy('extension'));
         git(project, 'config', 'lfs.customtransfer.spy.path', await spy('transfer'));
         git(project, 'config', 'lfs.standalonetransferagent', await spy('agent'));
-        await attributes(project, '* filter=lfs\n');
+        await attributes(project, '* filter=large\n');
         await again(project, 'code/a.ts');
         await whereOf(project);
         expect(await seen()).toEqual(['large']);
