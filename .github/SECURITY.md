@@ -47,20 +47,23 @@ permissions you gave it. Dummy-Proof constrains the stages of a project; it is n
 ## How far what you sign is yours
 
 The app signs what you sign, waive or answer, with a key that the system keeps for it. A line that a program writes in
-your place, an older file put back, or the last lines cut off a journal, is shown to you, and the gate stays closed
-until you answer. This is there for a cheat to be seen. It does not stop a program that is after the key itself, and runs
+your place, an older journal put back, or the last lines cut off one, is shown to you, and the gate stays closed
+until you answer. A proof that the app signed once is another matter: put back, it is believed as long as the files that
+it is about are the ones that it names. This is there for a cheat to be seen. It does not stop a program that is after the key itself, and runs
 as you:
 
 - **macOS** — the keychain knows a program by its signature. The app also runs its own plugin, as Node.js would: a script
   that is started that way, with a native library of its own, has the same signature and reads the key without a question. As
   long as the packages are not signed with a certificate, a library can be put in the app from its environment too.
 - **Windows** — the key is locked for the other people of the computer, and not for the other programs of yours.
-- **Linux** — it is as safe as your keyring. Without one, the key lasts as long as the app is open.
+- **Linux** — it is as safe as your keyring, and a library can be put in the app from its environment. Without a keyring, the
+  key lasts as long as the app is open.
 - **Everywhere** — a program that you let use the accessibility tools of the system can press the buttons. One that keeps an
   older copy of a project and of the folder of the app, and puts both back while the app is closed, is not seen.
 
 An installed app does not open when it is told to be driven by another program (`--remote-debugging-port` and the like), and
-opens only once. A way around the signature that asks for less than the above is in scope.
+opens only once for a folder of data. Told to use another one (`--user-data-dir`), it opens beside, in a window that you see,
+with what that folder holds. A way around the signature that asks for less than the above is in scope.
 
 ## Reporting a vulnerability
 
