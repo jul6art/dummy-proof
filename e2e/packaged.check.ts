@@ -253,6 +253,8 @@ async function filesOf({ resources }: Pick<Installed, 'resources'>): Promise<Rec
 
 test('the one that the tests drive is the same, but for the word that says so', async () => {
   const [theirs, ours] = [await filesOf(app), await filesOf(tried)];
+  // What lets its sandbox run on Ubuntu, that the package puts in the system.
+  delete theirs['apparmor-profile'];
   expect(Object.keys(theirs).length).toBeGreaterThan(50);
   expect(Object.keys(ours).sort()).toEqual(Object.keys(theirs).sort());
   // A certificate signs what the system runs, each file with its hour: these are the same by their names alone.

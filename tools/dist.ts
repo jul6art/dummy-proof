@@ -27,7 +27,7 @@ async function gather(folder: string, patterns: string[], to: string): Promise<v
 
 /** The app itself: one program, its interface, and the one module that is not JavaScript. */
 async function stageApp(): Promise<void> {
-  const { version, description, homepage } = await read('package.json');
+  const { version, description, homepage, license } = await read('package.json');
   const { productName, dependencies } = await read('packages/app/package.json');
   await build({
     entryPoints: [join(from, 'app/dist/electron/main.js')],
@@ -51,7 +51,7 @@ async function stageApp(): Promise<void> {
   );
   const [name, main] = ['dummy-proof', 'dist/electron/main.js'];
   const needed = { 'node-pty': dependencies['node-pty'] };
-  const about = { name, productName, version, description, homepage, type: 'module', main };
+  const about = { name, productName, version, description, homepage, license, type: 'module', main };
   const sheet = { ...about, ...(isTried ? { isTried } : {}) };
   await writeFile(join(app, 'package.json'), JSON.stringify({ ...sheet, dependencies: needed }, null, 2));
   // Its own sheet asks for a module that only its compilation needs.
@@ -156,10 +156,14 @@ async function configuration(): Promise<Configuration> {
       differentialPackage: false,
       include: join(root, 'tools/windows/uninstall.nsh'),
     },
+    // The usual one starts nothing where the system has no FUSE 2, like Ubuntu since 24.04.
+    toolsets: { appimage: '1.0.3' },
     linux: {
       icon: join(root, 'assets/brand/app/icons'),
       category: 'Development',
       maintainer: 'jul6art <jul6art@users.noreply.github.com>',
+      // The one of its window: the system puts them under the same icon.
+      desktop: { entry: { StartupWMClass: 'dummy-proof' } },
       target: ['AppImage', 'deb'].map((target) => ({ target, arch: ['x64'] })) as never,
     },
   };
