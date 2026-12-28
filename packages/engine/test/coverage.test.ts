@@ -166,20 +166,25 @@ describe('a proof by the lines that the tests ran', () => {
   });
 
   it('runs what the sheet says when it has no command, once the person has agreed to it, and is seen at work', async () => {
-    const { command, ...without } = measured(record('code/a.ts', 1)) as Extract<
+    const { command: measuring, ...without } = measured(record('code/a.ts', 1)) as Extract<
       Expected,
       { type: 'coverage' }
     >;
     const project = await repository({ it: without });
     const sheet = parse(await text(project, 'project.yaml'));
+    // It lasts until it is seen: it would be over before anybody looks.
+    const seen = join(project.root, '.git/seen');
+    const wait = `while (!require('node:fs').existsSync(${JSON.stringify(seen)}));`;
+    const command = [...(measuring ?? [])].map((word, i, all) => (i === all.length - 1 ? wait + word : word));
     await put(project, 'project.yaml', JSON.stringify({ ...sheet, tests: { ...sheet.tests, command } }));
     const asked = { agreement: { place: stage, box: 'it', command } };
     expect(await pendingOf(project)).toContainEqual(asked);
     expect(await prove(project, stage, 'it')).toMatchObject({ reason: 'not-agreed' });
-    const agreed = await agreeTo(project, command ?? []);
+    const agreed = await agreeTo(project, command);
     expect(await pendingOf(agreed)).not.toContainEqual(asked);
     const run = prove(agreed, stage, 'it');
     await expect.poll(() => runningOf(agreed)).toMatchObject({ place: stage, box: 'it' });
+    await writeFile(seen, '');
     expect(await run).toMatchObject({ passed: true, files: ['code/a.ts'] });
   });
 
