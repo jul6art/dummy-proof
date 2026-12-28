@@ -443,7 +443,8 @@ export const fr: Catalogue = {
   'strangers.out': "Le lot {batch} ne sera pas fait, et vous ne l'avez pas retiré",
   'strangers.reference':
     "Ce qu'étaient les fichiers au début de cette étape n'est pas ce que l'application a écrit",
-  'strangers.gone': 'Des lignes que vous avez écrites ici manquent : {count}',
+  'strangers.gone':
+    'Des lignes que vous avez écrites ici manquent : {count}. Si vous venez de lancer « git stash », « git stash pop » les ramène',
   'strangers.head':
     "L'application ne sait pas jusqu'où ce projet était allé : il a commencé avant cette version, ou ce qu'elle en savait a été effacé",
   'strangers.more': 'Et {count} de plus, avant celles-ci.',

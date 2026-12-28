@@ -436,7 +436,8 @@ export const en = {
   'strangers.checklist': 'The checklist of the gate at work is not the one that the app wrote',
   'strangers.out': 'The batch {batch} will not be made, and you did not take it out',
   'strangers.reference': 'What the files were when this stage started is not what the app wrote',
-  'strangers.gone': 'Lines that you wrote here are missing: {count}',
+  'strangers.gone':
+    'Lines that you wrote here are missing: {count}. If you have just run “git stash”, “git stash pop” brings them back',
   'strangers.head':
     'The app does not know how far this project went: it began before this version, or what the app knew of it was erased',
   'strangers.more': 'And {count} more, before these.',

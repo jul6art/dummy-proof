@@ -1203,7 +1203,7 @@ for (const [theme, language] of [
   ['light', 'fr'],
 ] as const) {
   test(`the last thing that the person said is missed when it goes, also the next day: ${theme}`, async () => {
-    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const said = <T>(english: T, french: T) => (language === 'fr' ? french : english);
     const cut = await kickoff('cut');
     const file = join(cut.root, '.dummy-proof/person.jsonl');
     const settings = { theme, language };
@@ -1228,7 +1228,10 @@ for (const [theme, language] of [
     await writeFile(file, `${lines.slice(0, -1).join('\n')}\n`);
     await card(async (card, window) => {
       await expect(card.getByRole('listitem')).toHaveText(
-        said('Lines that you wrote here are missing: 1', 'Des lignes que vous avez écrites ici manquent : 1'),
+        said(
+          /^\s*Lines that you wrote here are missing: 1\. .*“git stash pop” brings them back\s*$/,
+          /^\s*Des lignes que vous avez écrites ici manquent : 1\. .*« git stash pop » les ramène\s*$/,
+        ),
       );
       expect(await isOpen()).toBe(false);
       await photograph(window, `cut-${theme}.png`);
