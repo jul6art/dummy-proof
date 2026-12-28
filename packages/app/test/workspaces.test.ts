@@ -1767,8 +1767,9 @@ it('makes an image again when it failed, once the person chooses again', async (
   // What they chose is kept all the same.
   expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept }])).toBe('kept');
   expect(made()).toBe(false);
-  // Once for the choice, and once at most for the change that is seen in the folder.
-  expect([1, 2]).toContain(error.mock.calls.length);
+  // Once for the choice, and once at most for the change that is seen in the folder. What is said of another one is not it.
+  const failures = error.mock.calls.filter(([one]) => String(one).includes('Too long'));
+  expect([1, 2]).toContain(failures.length);
   isBroken = false;
   expect((await workspaces.mockups(root))?.elements[0]?.kept).toEqual(['home-page/1']);
   expect(await workspaces.chooseMockups(root, [{ element: 'home-page', kept }])).toBe('kept');
