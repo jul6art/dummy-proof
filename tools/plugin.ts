@@ -1,9 +1,13 @@
 // Makes the four programs of the plugin, one file each: the agent runs them where nothing is installed.
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { gatherPlugin } from './plugin-files.ts';
 import { word } from './word.ts';
 
-const dist = fileURLToPath(new URL('../packages/plugin/dist/', import.meta.url));
+const plugin = fileURLToPath(new URL('../packages/plugin/', import.meta.url));
+const dist = join(plugin, 'dist/');
 
 await build({
   entryPoints: {
@@ -25,3 +29,9 @@ await build({
   legalComments: 'linked',
   logLevel: 'warning',
 });
+
+// Windows starts them in another way: there, the agent is given this copy.
+if (process.platform === 'win32') {
+  await rm(join(dist, 'windows'), { recursive: true, force: true });
+  await gatherPlugin(plugin, join(dist, 'windows'));
+}

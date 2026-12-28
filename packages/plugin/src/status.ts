@@ -1,8 +1,10 @@
 // The program of the status line: it keeps for the app the few numbers that the agent gives, then prints a line.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
-import { keepGauge, markOfLine } from '@dummy-proof/engine';
+import { keepGauge, markOfLine, ofWindows, startOf } from '@dummy-proof/engine';
 import { lineOf, told } from './telling.ts';
 
 const { DUMMY_PROOF_GAUGES: gauges, DUMMY_PROOF_COSTS: costs, DUMMY_PROOF_LINE: mark } = process.env;
@@ -23,6 +25,17 @@ async function theirs(): Promise<string | undefined> {
   }
 }
 
+/** The shell that the agent gives such a line to: on Windows, the one of Git when it is there, or PowerShell. */
+function shellFor(command: string, env: NodeJS.ProcessEnv): [file: string, args: string[]] {
+  if (process.platform !== 'win32') return ['/bin/sh', ['-c', command]];
+  const git = startOf(['git'], { env })?.file;
+  // The one that a shell of Git finds first is a folder further than the one of the system.
+  const places = git ? ['../../bin/bash.exe', '../../../bin/bash.exe'].map((place) => join(git, place)) : [];
+  const bash = places.find((place) => existsSync(place));
+  if (bash) return [bash, ['-c', command]];
+  return [ofWindows('WindowsPowerShell\\v1.0\\powershell.exe', env), ['-NoProfile', '-Command', command]];
+}
+
 /** Runs it the way the agent would, with the same words on its input. Nothing when it fails. */
 function printedBy(command: string, said: Buffer): Promise<Buffer | undefined> {
   // What the app tells its plugin is not for the programs of the person.
@@ -32,11 +45,13 @@ function printedBy(command: string, said: Buffer): Promise<Buffer | undefined> {
   return new Promise((done) => {
     // A group of its own: a shell that is stopped alone leaves behind what it started, and what that holds open.
     const detached = process.platform !== 'win32';
-    const run = spawn(command, { shell: true, env, stdio: ['pipe', 'pipe', 'ignore'], detached });
+    const [file, args] = shellFor(command, env);
+    const run = spawn(file, args, { env, stdio: ['pipe', 'pipe', 'ignore'], detached, windowsHide: true });
     const stop = () => {
       try {
-        if (detached && run.pid) process.kill(-run.pid, 'SIGKILL');
-        else run.kill();
+        if (!run.pid) return;
+        if (detached) process.kill(-run.pid, 'SIGKILL');
+        else execFile(ofWindows('taskkill.exe'), ['/pid', String(run.pid), '/T', '/F'], () => {});
       } catch {
         // It is over.
       }

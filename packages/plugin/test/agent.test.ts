@@ -41,6 +41,7 @@ import { parse } from 'yaml';
 import {
   agreeTo,
   box,
+  core,
   folder,
   goTo,
   node,
@@ -54,7 +55,7 @@ import {
 
 const place = { stage: 0 };
 /** What the app tells the plugin of the packs. */
-const packs = { DUMMY_PROOF_CORE: join(pluginFolder, '../pack-core'), DUMMY_PROOF_PACKS: '/nowhere' };
+const packs = { DUMMY_PROOF_CORE: core, DUMMY_PROOF_PACKS: '/nowhere' };
 const question = { text: 'Which name?', options: ['Alpha', 'Beta'], recommended: 'Beta', why: 'Shorter' };
 
 describe('the hooks', () => {
@@ -174,7 +175,7 @@ describe('the hooks', () => {
     expect(read(state).value.readings).toEqual([]);
   });
 
-  it.skipIf(process.platform === 'win32')('see what a command has written, and close the gate', async () => {
+  it('see what a command has written, and close the gate', async () => {
     const project = await start(box('brief', { type: 'file', path: 'docs/history.md' }));
     const { root } = project;
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -229,19 +230,16 @@ describe('the hooks', () => {
     expect((await readState(project)).stage).toBe(4);
   });
 
-  it.skipIf(process.platform === 'win32')(
-    'follow no link out of the project, and leave the rest of the machine alone',
-    async () => {
-      const { root } = await start();
-      const outside = await folder();
-      await symlink(outside, join(root, 'docs/link'));
-      const said = await play(root, [
-        { use: 'Write', input: { file_path: join(root, 'docs/link/a.md'), content: '' } },
-        { use: 'Write', input: { file_path: join(outside, 'b.md'), content: '' } },
-      ]);
-      expect(said).toEqual([expect.stringContaining('leads elsewhere by a link'), 'done']);
-    },
-  );
+  it('follow no link out of the project, and leave the rest of the machine alone', async () => {
+    const { root } = await start();
+    const outside = await folder();
+    await symlink(outside, join(root, 'docs/link'));
+    const said = await play(root, [
+      { use: 'Write', input: { file_path: join(root, 'docs/link/a.md'), content: '' } },
+      { use: 'Write', input: { file_path: join(outside, 'b.md'), content: '' } },
+    ]);
+    expect(said).toEqual([expect.stringContaining('leads elsewhere by a link'), 'done']);
+  });
 
   it('know the folder of the documents, however it is spelt', async () => {
     const { root } = await start();
@@ -1066,8 +1064,11 @@ describe('the server', () => {
       'DUMMY_PROOF_PACKS',
       'DUMMY_PROOF_PERSON',
       'DUMMY_PROOF_RUNTIME',
+      // Nothing stands there between the agent and the runtime of the app.
+      ...(process.platform === 'win32' ? ['ELECTRON_RUN_AS_NODE'] : []),
     ]);
-    for (const [name, value] of Object.entries(env)) expect(value).toBe(`\${${name}:-}`);
+    const { ELECTRON_RUN_AS_NODE: _, ...own } = env;
+    for (const [name, value] of Object.entries(own)) expect(value).toBe(`\${${name}:-}`);
   });
 
   it('has no tool that signs, waives or ticks without a proof', async () => {
@@ -1389,7 +1390,7 @@ it('has a skill for what the person opened, that leaves the keys and brings no o
 it('has a skill for the planning, that asks for the fields of the stack and proves the boxes of its gate', async () => {
   const text = await readFile(join(pluginFolder, 'skills/planning/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'planning' });
-  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const { stages } = await readPack(core);
   const boxes = stages[1] ?? [];
   expect(text).toContain('Never a percentage of success');
   expect(text).toContain('ask with the tool `ask` before the first search');
@@ -1430,7 +1431,7 @@ it('has a skill for the mockups, that asks for the list and the themes, and prop
   const text = await readFile(join(pluginFolder, 'skills/mockups/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'mockups' });
   expect(text).toContain('`proposalsForEach` says in the tool `state`: three,\nor more');
-  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const { stages } = await readPack(core);
   const project = await start(...(stages[2] ?? []));
   await goTo(project, 2);
   const page = '<!doctype html><p>Two columns</p>';
@@ -1498,7 +1499,7 @@ it('has a skill for the mockups, that asks for the list and the themes, and prop
 it('has a skill for the breakdown, that plans the batches, and leaves the records for the person to accept', async () => {
   const text = await readFile(join(pluginFolder, 'skills/breakdown/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'breakdown' });
-  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const { stages } = await readPack(core);
   const boxes = stages[3] ?? [];
   const project = await start(...boxes);
   await goTo(project, 3);
@@ -1555,7 +1556,7 @@ it('has a skill for the breakdown, that plans the batches, and leaves the record
 it('has a skill for a batch, that commits once, when every other box is full, and lets the person start the next', async () => {
   const text = await readFile(join(pluginFolder, 'skills/batch/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'batch' });
-  const { stages, batch: boxes } = await readPack(join(pluginFolder, '../pack-core'));
+  const { stages, batch: boxes } = await readPack(core);
   for (const { id } of [...boxes, ...(stages[4] ?? [])]) expect(text, id).toContain(`\`${id}\``);
   const project = await start(box('brief'));
   const { root } = project;
@@ -1818,7 +1819,7 @@ it('has a skill for what the person wants kept, and proposes the rule without wr
 it('has a skill for the go-live, that asks once for what the project has of its own', async () => {
   const text = await readFile(join(pluginFolder, 'skills/go-live/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'go-live' });
-  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const { stages } = await readPack(core);
   for (const { id } of stages[6] ?? []) expect(text, id).toContain(`\`${id}\``);
   for (const name of fieldsOfOnline) expect(text, name).toContain(`- \`${name}\`: `);
   const project = await start(box('variables', { type: 'step', is: 'variables' }));
@@ -1876,7 +1877,7 @@ it('counts the variables without a word of what the project prints, for the agen
 it('has a skill for the showcase, that knows the version and the images that the person saw', async () => {
   const text = await readFile(join(pluginFolder, 'skills/showcase/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'showcase' });
-  const { stages } = await readPack(join(pluginFolder, '../pack-core'));
+  const { stages } = await readPack(core);
   for (const { id } of stages[7] ?? []) expect(text, id).toContain(`\`${id}\``);
   const project = await start(box('tag', { type: 'version' }));
   const { root } = project;

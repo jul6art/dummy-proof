@@ -9,7 +9,7 @@ let folder: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'agent-'));
 });
-afterEach(() => rmSync(folder, { recursive: true, force: true }));
+afterEach(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }));
 
 const script = (name: string, body: string) => {
   const file = join(folder, name);
@@ -42,7 +42,31 @@ describe('looking for the agent', () => {
   });
 });
 
-// Written with shell scripts, which Windows cannot run. There, the fake agent of the e2e tests answers.
+describe.runIf(process.platform === 'win32')('asking the agent on Windows', () => {
+  /** As npm installs it: a script, that its own shell starts. */
+  const installed = (name: string, body: string) => {
+    mkdirSync(join(folder, name));
+    writeFileSync(join(folder, name, 'claude.cmd'), `@echo off\r\n${body}\r\n`);
+    return join(folder, name, 'claude.cmd');
+  };
+
+  it('reads the version, wherever it is installed', async () => {
+    for (const name of ['usual', 'A & B (x86)', '100% a^b!', "d'été"])
+      expect(await versionOf(installed(name, 'echo 2.1.7 (Claude Code)'), {}), name).toBe('2.1.7');
+  });
+
+  it('has no version when the agent fails, says nothing of the kind, or never ends', async () => {
+    expect(await versionOf(installed('one', 'echo 1.2.3 (Claude Code)\r\nexit /b 1'), {})).toBeUndefined();
+    expect(await versionOf(installed('two', 'echo 9.9.9 is available'), {})).toBeUndefined();
+    const start = Date.now();
+    const endless = `"${process.execPath}" -e "setInterval(() => {}, 1000)"`;
+    expect(await versionOf(installed('three', endless), {}, 500)).toBeUndefined();
+    expect(Date.now() - start).toBeLessThan(5_000);
+    expect(await versionOf(join(folder, 'gone.cmd'), {})).toBeUndefined();
+  });
+});
+
+// Written with shell scripts, which Windows cannot run.
 describe.skipIf(process.platform === 'win32')('asking the agent and the shell', () => {
   it('reads the version, whatever is around it', async () => {
     expect(await versionOf(script('one', 'echo "2.1.7 (Claude Code)"'), {})).toBe('2.1.7');

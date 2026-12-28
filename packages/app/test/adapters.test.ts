@@ -32,13 +32,13 @@ const box = (id: string): BoxTemplate => ({
 let work: string;
 let project: Project;
 beforeEach(async () => {
-  work = realpathSync(mkdtempSync(join(tmpdir(), "the agent's-")));
+  work = realpathSync.native(mkdtempSync(join(tmpdir(), "the agent's-")));
   const root = join(work, 'clinic');
   for (const one of [root, join(work, 'app')]) mkdirSync(one);
   execFileSync('git', ['init', '-q'], { cwd: root });
   project = await createProject(root, { documents: 'repository', checklist: [box('history'), box('sheet')] });
 });
-afterEach(() => rmSync(work, { recursive: true, force: true }));
+afterEach(() => rmSync(work, { recursive: true, force: true, maxRetries: 10 }));
 
 /** Has a fake agent do these things, started as the app starts the real one. One line for each. */
 function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): string[] {
@@ -49,7 +49,7 @@ function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): str
   };
   // The app of the person can be in a folder whose name has a space.
   const files = {
-    plugin: here('../../plugin'),
+    plugin: here(process.platform === 'win32' ? '../../plugin/dist/windows' : '../../plugin'),
     settings: join(work, 'app/session.json'),
     env,
     display: 'modern' as const,
@@ -72,7 +72,7 @@ function play(adapter: Adapter, steps: object[], beginning: Beginning = {}): str
 const patch = (path: string, ...lines: string[]) =>
   `*** Begin Patch\n*** Add File: ${path}\n${lines.map((line) => `+${line}\n`).join('')}*** End Patch`;
 
-describe.skipIf(process.platform === 'win32')('Codex', () => {
+describe('Codex', () => {
   it('writes nothing out of its stage, and does not stop with an empty box', () => {
     const said = play(codex, [
       { event: 'SessionStart', with: { source: 'startup' } },
@@ -82,7 +82,7 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
       { stop: true },
     ]);
     expect(said[0]).toContain('Dummy-Proof leads this project through eight stages');
-    expect(said[0]).toMatch(/The file \S.*\/skills\/kickoff\/SKILL\.md leads this stage\./);
+    expect(said[0]).toMatch(/The file \S.*[\\/]skills[\\/]kickoff[\\/]SKILL\.md leads this stage\./);
     expect(said[1]).toMatch(/^refused: "src\/slots\.js" is not written now/);
     expect(existsSync(join(project.root, 'src'))).toBe(false);
     expect(said[2]).toMatch(/^refused: \.dummy-proof\/ belongs to the engine/);
@@ -108,7 +108,7 @@ describe.skipIf(process.platform === 'win32')('Codex', () => {
   it('is told of what a command left where the stage writes nothing', () => {
     const [, said = ''] = play(codex, [
       { event: 'SessionStart', with: { source: 'startup' } },
-      { run: 'mkdir src && touch src/a.js' },
+      { run: 'mkdir src && echo a > src/a.js' },
     ]);
     expect(said).toMatch(/^done\n[\s\S]*\["src\/a\.js"\]/);
   });
@@ -227,7 +227,7 @@ describe('the command line of Codex', () => {
   it('has the conversation that it says and the message, and no model of the other agent', () => {
     const usual = codex.argumentsOf(files, 'some-id', false);
     const chosen = { model: 'opus', effort: 'high' } as const;
-    const words = 'Read the file /app/plugin/skills/kickoff/SKILL.md and follow it.';
+    const words = `Read the file ${join('/app/plugin/skills/kickoff/SKILL.md')} and follow it.`;
     const lead = { skill: 'kickoff' };
     expect(codex.argumentsOf(files, 'some-id', false, { chosen, lead })).toEqual([...usual, words]);
     expect(codex.wordsOf({ ...lead, about: 'model' }, '/app/plugin')).toBe(
@@ -247,21 +247,23 @@ describe('the command line of Codex', () => {
   });
 });
 
-it.skipIf(process.platform === 'win32')(
-  'is found by its own name, with its own words for its version',
-  async () => {
-    const bin = join(work, 'bin');
-    mkdirSync(bin);
-    for (const [name, says] of [
-      ['claude', '2.1.7 (Claude Code)'],
-      ['codex', 'codex-cli 0.150.1'],
-    ] as const) {
-      writeFileSync(join(bin, name), `#!/bin/sh\necho "${says}"\n`);
-      chmodSync(join(bin, name), 0o755);
-    }
-    expect(findAgent(bin, 'darwin', codex)).toBe(join(bin, 'codex'));
-    expect(findAgent(bin, 'win32', codex)).toBeUndefined();
-    expect(await versionOf(join(bin, 'codex'), {}, undefined, codex)).toBe('0.150.1');
-    expect(await versionOf(join(bin, 'claude'), {}, undefined, codex)).toBeUndefined();
-  },
-);
+it('is found by its own name, with its own words for its version', async () => {
+  const isWindows = process.platform === 'win32';
+  const end = isWindows ? '.cmd' : '';
+  const bin = join(work, 'bin');
+  mkdirSync(bin);
+  for (const [name, says] of [
+    ['claude', '2.1.7 (Claude Code)'],
+    ['codex', 'codex-cli 0.150.1'],
+  ] as const) {
+    writeFileSync(
+      join(bin, `${name}${end}`),
+      isWindows ? `@echo ${says}\r\n` : `#!/bin/sh\necho "${says}"\n`,
+    );
+    chmodSync(join(bin, `${name}${end}`), 0o755);
+  }
+  expect(findAgent(bin, process.platform, codex)).toBe(join(bin, `codex${end}`));
+  if (!isWindows) expect(findAgent(bin, 'win32', codex)).toBeUndefined();
+  expect(await versionOf(join(bin, `codex${end}`), {}, undefined, codex)).toBe('0.150.1');
+  expect(await versionOf(join(bin, `claude${end}`), {}, undefined, codex)).toBeUndefined();
+});

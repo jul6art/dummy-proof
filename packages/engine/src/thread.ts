@@ -39,9 +39,10 @@ export const unlocked = (text: string): string =>
 /** One tool that it asks for, in a line: its name, and what it is about. */
 export function stepOf(root: string, tool: unknown, input: unknown): string {
   const given = Object(input) as Record<string, unknown>;
-  const about = abouts.map((name) => given[name]).find((one) => typeof one === 'string' && one.trim());
-  const [first = '', ...others] = String(about ?? '')
-    .replaceAll(`${root}/`, '')
+  const by = abouts.find((one) => typeof given[one] === 'string' && given[one].trim());
+  const about = String(by ? given[by] : '').replaceAll(`${root}${sep}`, '');
+  // The name of a file is the same on any system.
+  const [first = '', ...others] = (by?.endsWith('path') ? about.split(sep).join('/') : about)
     .trim()
     .split(/\r?\n/);
   const name = String(tool).split('__').at(-1);

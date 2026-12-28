@@ -63,6 +63,7 @@ import { Gauges } from './gauges.ts';
 import { Hearing } from './hearing.ts';
 import type { Images } from './images.ts';
 import { keysIn } from './keys.ts';
+import { startLineOf } from './launcher.ts';
 import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
@@ -517,8 +518,11 @@ const packSources = (): PackSources => ({
   guard: [process.execPath, join(pluginFolder(), 'dist/guard.mjs')],
 });
 
-const pluginFolder = (): string =>
-  app.isPackaged ? join(process.resourcesPath, 'plugin') : beside('../../../plugin');
+/** The plugin, as the agent of this system can start it. Its packages hold no other. */
+const pluginFolder = (): string => {
+  if (app.isPackaged) return join(process.resourcesPath, 'plugin');
+  return beside(process.platform === 'win32' ? '../../../plugin/dist/windows' : '../../../plugin');
+};
 
 /** What the person agreed to, for each project. The plugin reads it too, to know what a proof can run. */
 const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
@@ -556,10 +560,7 @@ function serveSessions(
     DUMMY_PROOF_GAUGES: join(app.getPath('userData'), 'gauges'),
   };
   // Of the settings, only this one is a line for a shell.
-  const quoted = ['launcher/run', 'dist/status.mjs'].map(
-    (file) => `'${join(pluginFolder(), file).replaceAll("'", "'\\''")}'`,
-  );
-  const statusLine = { type: 'command', command: quoted.join(' ') };
+  const statusLine = { type: 'command', command: startLineOf('status', pluginFolder(), 'claude-code') };
   let wanted: object = {};
   /** Another program could turn off there what holds the agent, or bring it other agreements. */
   const putRight = () => {

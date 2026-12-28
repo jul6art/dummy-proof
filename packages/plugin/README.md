@@ -31,4 +31,5 @@ one: the app does not offer it yet.
 
 `npm run plugin` makes the two programs, `dist/hook.mjs` and `dist/server.mjs`, once the packages are compiled.
 `launcher/run` starts them with the runtime of the app, or with `node` when there is no app: Node 24 or
-later, then.
+later, then. Windows starts no script by itself: there, `npm run plugin` also makes `dist/windows`, the same plugin with
+`launcher/on windows.cmd` in its hooks, and that is the folder to give to the agent.

@@ -7,7 +7,12 @@ import { type BoxTemplate, createProject, type Expected, type Project } from '@d
 import { onTestFinished } from 'vitest';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-export const pluginFolder: string = join(root, 'packages/plugin');
+/** The plugin, as the agent of this system is given it. */
+export const pluginFolder: string = join(
+  root,
+  process.platform === 'win32' ? 'packages/plugin/dist/windows' : 'packages/plugin',
+);
+export const core: string = join(root, 'packages/pack-core');
 const agent = join(root, 'e2e/fake-agent/agent.ts');
 
 export const node: string = process.execPath;
@@ -23,7 +28,7 @@ export const box = (
 
 export async function folder(): Promise<string> {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'plugin-')));
-  onTestFinished(() => rm(path, { recursive: true, force: true }));
+  onTestFinished(() => rm(path, { recursive: true, force: true, maxRetries: 10 }));
   return path;
 }
 

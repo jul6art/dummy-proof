@@ -2,10 +2,11 @@
 // `--tried`, it is the one that the tests of the packages drive, which the app of a person refuses: it goes to nobody.
 // Only what the app needs goes in: it is gathered in out/dist first, and electron-builder packs that.
 import { cp, glob, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Configuration, build as pack } from 'electron-builder';
 import { build } from 'esbuild';
+import { gather, gatherPlugin } from './plugin-files.ts';
 import { word } from './word.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -16,14 +17,6 @@ const modules = join(root, 'node_modules');
 const isTried = process.argv.includes('--tried');
 
 const read = async (file: string) => JSON.parse(await readFile(join(root, file), 'utf8'));
-
-/** Copies what the patterns find, at the same place. */
-async function gather(folder: string, patterns: string[], to: string): Promise<void> {
-  for await (const file of glob(patterns, { cwd: folder })) {
-    await mkdir(dirname(join(to, file)), { recursive: true });
-    await cp(join(folder, file), join(to, file), { recursive: true });
-  }
-}
 
 /** The app itself: one program, its interface, and the one module that is not JavaScript. */
 async function stageApp(): Promise<void> {
@@ -62,21 +55,7 @@ async function stageApp(): Promise<void> {
 
 /** What the agent reads: files like any others, out of the archive of the app. */
 async function stageResources(): Promise<void> {
-  const plugin = [
-    '.claude-plugin',
-    '.mcp.json',
-    'agents',
-    'hooks',
-    'launcher',
-    'skills',
-    'themes',
-    'README.md',
-  ];
-  await gather(
-    join(from, 'plugin'),
-    [...plugin, 'dist/*.mjs', 'dist/*.LEGAL.txt'],
-    join(resources, 'plugin'),
-  );
+  await gatherPlugin(join(from, 'plugin'), join(resources, 'plugin'));
   await gather(
     join(from, 'pack-core'),
     ['*.yaml', 'README.md', 'documents', 'gates', 'kit', 'licenses', 'stages'],

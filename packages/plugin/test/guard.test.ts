@@ -22,6 +22,7 @@ async function guarded(program = join(pluginFolder, 'dist/guard.mjs')): Promise<
     ['user.email', 't@example.com'],
     ['commit.gpgsign', 'false'],
     ['maintenance.auto', 'false'],
+    ['core.autocrlf', 'false'],
   ])
     git('config', name ?? '', value ?? '');
   await appendFile(join(project.root, '.dummy-proof/project.yaml'), 'license: MIT\n');

@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { effortsOf, modelsOf } from '@dummy-proof/engine';
 import type { Display, NamedChoice } from './api.ts';
+import { startLineOf } from './launcher.ts';
 
 export interface Files {
   /** The plugin the agent loads for the session, and only for it. */
@@ -116,9 +117,6 @@ const toml = (value: unknown): string => {
     .join(', ')} }`;
 };
 
-/** One word of a line for a shell. */
-const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
-
 /** It has no skill of the plugin: it reads the file, where "$ARGUMENTS" is what comes with the name of a skill. */
 const fileOf = ({ skill, about }: Lead, plugin: string): string =>
   `Read the file ${join(plugin, 'skills', skill, 'SKILL.md')} and follow it.${about ? ` In it, "$ARGUMENTS" is "${about}".` : ''}`;
@@ -139,7 +137,7 @@ const events: Record<string, number> = {
 
 /** The hooks of the plugin, in its settings. */
 function hooksOf({ plugin }: Pick<Files, 'plugin'>): [name: string, value: unknown][] {
-  const command = `${quoted(join(plugin, 'launcher/run'))} ${quoted(join(plugin, 'dist/hook.mjs'))}`;
+  const command = startLineOf('hook', plugin, 'codex');
   return Object.entries(events).map(([event, timeout]) => {
     // It would keep the half of a long text otherwise, and show its beginning.
     const more = event === 'SessionStart' ? { additionalContextLimit: 10_000 } : {};
@@ -168,7 +166,9 @@ export const codex: Adapter = {
       ...(effort ? ['-c', `model_reasoning_effort=${toml(effort)}`] : []),
     ];
     const server = {
-      command: join(plugin, 'launcher/run'),
+      ...(process.platform === 'win32'
+        ? { command: env.DUMMY_PROOF_RUNTIME ?? 'node', env: { ELECTRON_RUN_AS_NODE: '1' } }
+        : { command: join(plugin, 'launcher/run') }),
       args: [join(plugin, 'dist/server.mjs')],
       // A server is given the variables that its settings name, and no other.
       env_vars: [...Object.keys(env), 'DUMMY_PROOF_AGENT'],
