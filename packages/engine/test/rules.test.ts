@@ -130,6 +130,32 @@ describe('what the agent writes', () => {
     expect((await noteStrays(project)).sort()).toEqual(theirs);
   });
 
+  it('is not the settings of an agent by another name that the system takes for theirs', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await goTo(project, 4);
+    // Their folders are not there: nothing on the disk says what these names lead to.
+    const [settings, hooks] = ['.claude/settings.json', '.codex/hooks.json'];
+    const others = {
+      darwin: [
+        settings.replace('/s', '/\u017f'),
+        settings.replace('s.json', '\u017f.LOCAL.json'),
+        hooks.replace('k', '\u212a'),
+      ],
+      win32: [
+        ...['.', '. .', ' ', '::$DATA', ':$DATA'].flatMap((end) => [settings + end, hooks + end]),
+        ...['.', ' ', '::$INDEX_ALLOCATION'].map((end) => settings.replace('/', `${end}/`)),
+        `\\\\?\\${join(project.root, hooks)}.`,
+      ],
+    };
+    for (const name of others[process.platform as keyof typeof others] ?? [])
+      expect(await refusalToWrite(project, name), name).toContain('is for the person to write');
+    const engine = { win32: ['.dummy-proof./state.json', '.dummy-proof::$INDEX_ALLOCATION/new.json'] };
+    for (const name of engine[process.platform as keyof typeof engine] ?? [])
+      expect(await refusalToWrite(project, name), name).toContain('belongs to the engine');
+    // A name that only looks like one of them is a file like any other.
+    expect(await refusalToWrite(project, `${settings}.md`)).toBeUndefined();
+  });
+
   it('is still asked for at the end of a turn in the middle of which the stage was signed', async () => {
     const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
     await note(project, 'UserPromptSubmit');

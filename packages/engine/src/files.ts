@@ -46,8 +46,23 @@ export function isIn(root: string, path: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 }
 
+/**
+ * A path under the name that Windows gives to what it leads to: the dots and the spaces at the end of a name count for
+ * nothing there, and what follows a colon is a part of the same file. A rule on a name would be gone around with these.
+ */
+const asKept = (path: string): string =>
+  process.platform === 'win32'
+    ? path
+        .split(sep)
+        .map((part) =>
+          /^[a-z]:$/i.test(part) ? part : part.replace(/:.*$/s, '').replace(/(?<=[^. ])[. ]+$/, ''),
+        )
+        .join(sep)
+    : path;
+
 /** Where a path really leads, its links followed. It may not exist yet. Nothing for a link that leads nowhere. */
-export async function follow(asked: string): Promise<string | undefined> {
+export async function follow(path: string): Promise<string | undefined> {
+  const asked = asKept(path);
   // The part that exists can have links in it. The rest cannot.
   for (let known = asked; ; ) {
     try {
@@ -69,7 +84,7 @@ export async function inside(root: string, path: string): Promise<string> {
   if (typeof path !== 'string' || path.includes('\0')) {
     throw new EngineError('outside', `Not a path: ${JSON.stringify(path)}`);
   }
-  const asked = resolve(root, path);
+  const asked = asKept(resolve(root, path));
   const real = await follow(asked);
   // What the engine keeps is never a link: it would write over a file of the person.
   if (!real || !isIn(root, real) || (real !== asked && isIn(join(root, '.dummy-proof'), asked))) {

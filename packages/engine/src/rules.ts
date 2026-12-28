@@ -16,7 +16,7 @@ import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
 import { market, specs } from './sections.ts';
 import { placeAtWork, readState, stages } from './state.ts';
-import { folded, isOne, nameOf } from './tree.ts';
+import { alike, folded, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
 import { register } from './workarounds.ts';
 
@@ -92,7 +92,7 @@ const settings = [
   '.codex/config.toml',
   '.codex/hooks.json',
 ];
-const isSettings = (name: string) => settings.includes(name.toLowerCase());
+const isSettings = (name: string) => settings.includes(alike(name));
 
 /** The settings of the agents in a project, under each name they have: a session reads what a link leads to. */
 export async function settingsOf(root: string): Promise<string[]> {
@@ -126,9 +126,9 @@ function refusal(why: string, stage: number, allowed: Allowed, way: string): str
   return `${why} The project is at the stage ${stage}, ${stages[stage]}, where is written: ${now}. ${way}`;
 }
 
-const isKept = (name: string) => name.split('/')[0]?.toLowerCase() === '.dummy-proof';
+const isKept = (name: string) => alike(name).split('/')[0] === '.dummy-proof';
 /** Its settings and its hooks name programs, that the next command would run. */
-const isOfGit = (name: string) => name.toLowerCase().split('/').includes('.git');
+const isOfGit = (name: string) => alike(name).split('/').includes('.git');
 const kept = '.dummy-proof/ belongs to the engine: neither a tool nor a command of yours touches it.';
 const instead = 'Read the state with the tool "state", and prove a box with the tool "prove".';
 

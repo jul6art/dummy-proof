@@ -116,9 +116,12 @@ export async function nameOf(root: string, path: string): Promise<string> {
 export const isUnder = (path: string, folder: string): boolean =>
   folder === '.' || path === folder || path.startsWith(`${folder}/`);
 
+/** One name for all the ones that a disk takes for the same, when it does not tell capitals apart: "ſ" is an "s" there. */
+export const alike = (text: string): string => text.normalize('NFC').replaceAll('ſ', 's').toLowerCase();
+
 /** Where a system does not tell capitals apart, neither do the rules. */
 export const folded = (text: string): string =>
-  process.platform === 'win32' || process.platform === 'darwin' ? text.toLowerCase() : text;
+  process.platform === 'win32' || process.platform === 'darwin' ? alike(text) : text;
 
 /** Whether a file is one of a pattern, or in a folder. */
 export function isOne(name: string, pattern: string): boolean {

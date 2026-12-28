@@ -18,7 +18,7 @@ import { checkSource } from './readings.ts';
 import { settingsOf } from './rules.ts';
 import { looksSecret } from './secrets.ts';
 import { readState } from './state.ts';
-import { isUnder, nameOf } from './tree.ts';
+import { alike, isUnder, nameOf } from './tree.ts';
 
 /** A file the project would start with, and what is in its place. */
 export interface KitFile {
@@ -99,7 +99,7 @@ async function nameFor(root: string, path: unknown, isOfPack = false): Promise<s
     if (isOfPack) return path;
     throw damaged(`Something else is in the way: ${path}`);
   }
-  if ((await settingsOf(root)).some((one) => one.toLowerCase() === name.toLowerCase()))
+  if ((await settingsOf(root)).some((one) => alike(one) === alike(name)))
     throw outside('Only the person writes the settings of the agent');
   if (name === 'docs/history.md' || isUnder(name, 'docs/brief')) throw outside('The brief does not change');
   if (isLicense(name)) throw outside('The license is the one the person chose, word for word');
@@ -114,9 +114,9 @@ function checkText(path: string, text: unknown): asserts text is string {
 
 /** The one of these files that is in the place of another, by a name that is the same for some systems, or a folder. */
 function inTheWay(names: string[], name: string): string | undefined {
-  const wanted = name.toLowerCase();
+  const wanted = alike(name);
   return names.find((one) => {
-    const other = one.toLowerCase();
+    const other = alike(one);
     return other === wanted || other.startsWith(`${wanted}/`) || wanted.startsWith(`${other}/`);
   });
 }
