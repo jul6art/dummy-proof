@@ -887,6 +887,9 @@ function pilotsHere(): string[] {
 function start(): void {
   // Before the app is ready, or never.
   protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
+  // Where a system is told to find its way to the web by itself, as Windows is, each program asks the network around it for
+  // one as soon as it starts. Nothing here goes there. The pages of a project have their own ways.
+  if (!app.commandLine.hasSwitch('proxy-server')) app.commandLine.appendSwitch('no-proxy-server');
 
   app.on('window-all-closed', () => app.quit());
 
