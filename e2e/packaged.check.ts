@@ -230,13 +230,18 @@ test('it leads a project from an empty folder to its first version online', asyn
   const window = await start(data, [], { DUMMY_PROOF_FAKE_AGENT_OWN: own });
   await window.setViewportSize({ width: 1440, height: 900 });
   window.setDefaultTimeout(10_000 * patience);
-  // What the launch screen asks for, once the folder is picked.
+  // What the launch screen asks for, once the folder is picked. They want each step to wait for them: the package has no
+  // word for the tests alone, and takes this one from its settings.
   await window.evaluate(async (path) => {
-    type Bridge = { dummyProof: { beginProject(path: string, idea: string): Promise<unknown> } };
-    await (globalThis as unknown as Bridge).dummyProof.beginProject(
-      path,
-      'Patients book a slot, without a phone.',
-    );
+    type Bridge = {
+      dummyProof: {
+        beginProject(path: string, idea: string): Promise<unknown>;
+        setPace(path: string, waits: boolean): Promise<unknown>;
+      };
+    };
+    const { dummyProof } = globalThis as unknown as Bridge;
+    await dummyProof.beginProject(path, 'Patients book a slot, without a phone.');
+    await dummyProof.setPace(path, true);
   }, root);
   await window.getByRole('button', { name: /^clinic-bookings/ }).click();
   await lead(await Person.at(window, 'en'), { root, server });
