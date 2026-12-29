@@ -20,8 +20,9 @@
 
 Dummy-Proof wraps a coding agent — Claude Code first — and takes a project from an idea to a release in
 eight stages. Each stage has a checklist. A box is ticked by **proof**, never on the agent's word: a test
-count, a measured score, a file that exists, your signature. A stage is left through its **gate**, and
-the agent cannot write outside what the current stage allows.
+count, a measured score, a file that exists. A stage is left through its **gate**, and the agent cannot
+write outside what the current stage allows. **The project never waits for you**: say as much, or as
+little, as you want.
 
 The name is the English idiom: the tool is the thing that withstands anything. It says nothing about
 whoever uses it.
@@ -62,18 +63,26 @@ The app never checks for a new version by itself. The releases page is where to 
 
 ## The eight stages
 
-| #   | Stage             | What happens                                                                                                                                                               | The gate                                                                               |
-| --- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 0   | Kickoff           | The brief is filed as it is. The project profile is filled in once. The license is chosen. The starter kit is generated.                                                   | Brief filed, profile complete, license in the first commit, kit approved from its diff |
-| 1   | Planning          | For something to sell or to publish, a frank look first: who does it already, and what can end it. The specifications are written in the background. The stack is decided. | Stack decided, specifications signed                                                   |
-| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep, or add a logo of yours.                                                  | Choices made, kept visuals exported as PNG                                             |
-| 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.                                                     | Each batch has its tests, no open question, records accepted                           |
-| 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.                                                         | Acceptance tests green by their count, every box ticked, no open finding, one commit   |
-| 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.                                                     | Record generated                                                                       |
-| 6   | Go-live           | A checklist: domain, server, environment, deployment, and a check after deployment.                                                                                        | Every box ticked by proof                                                              |
-| 7   | Showcase          | The project card, the release and its tag, the badges of the README.                                                                                                       | Card produced, version tagged                                                          |
+| #   | Stage             | What happens                                                                                                                                                               | The gate                                                                             |
+| --- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 0   | Kickoff           | The brief is filed as it is. The project profile is filled in once. The license is chosen. The starter kit is generated.                                                   | Brief filed, profile complete, license in the first commit, starter kit in place     |
+| 1   | Planning          | For something to sell or to publish, a frank look first: who does it already, and what can end it. The specifications are written in the background. The stack is decided. | Stack decided, specifications written, no open question                              |
+| 2   | Brand and mockups | At least three proposals for each logo and each screen, side by side. You tick the ones you keep, or add a logo of yours.                                                  | Choices made, kept visuals exported as PNG                                           |
+| 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.                                                     | Each batch has its tests, no open question, records accepted                         |
+| 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.                                                         | Acceptance tests green by their count, every box ticked, no open finding, one commit |
+| 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.                                                     | Record generated                                                                     |
+| 6   | Go-live           | A checklist: domain, server, environment, deployment, and a check after deployment.                                                                                        | Every box ticked by proof                                                            |
+| 7   | Showcase          | The project card, the release and its tag, the badges of the README.                                                                                                       | Card produced, version tagged                                                        |
 
-You sign each move from one stage to the next.
+**Nobody waits for you.** The agent asks what is worth your word, with the answer that it recommends. When you
+say nothing, the project goes on with that answer, and a stage closes once all of it is proven. One list,
+“Decided without you”, holds each of these choices: change the ones you want, when you want, and the agent does
+again what comes from them. Your signature stays yours: nothing ever signs in your place, and the delivery record
+says what you did not sign.
+
+It still stops for what only you can do: a command of the project that you have never read, what leaves your
+computer, and letting a box go. And if you would rather agree to each step, one switch has the project wait for
+your word.
 
 ## What makes it hold
 
