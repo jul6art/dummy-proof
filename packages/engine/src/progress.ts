@@ -1,7 +1,8 @@
 import { realpath, stat } from 'node:fs/promises';
 import { readLines } from './files.ts';
 import type { Project } from './project.ts';
-import { findState } from './state.ts';
+import { isAsIs, isDaily, smallIn } from './small.ts';
+import { findState, placeAtWork } from './state.ts';
 
 /** Where a project is: its stage, from 0 to 7, and its batch during the development. */
 export interface Progress {
@@ -9,6 +10,12 @@ export interface Progress {
   batch?: { position: number; count: number };
   /** The person signed the last gate. */
   isDelivered?: true;
+  /** Its first stages were taken as they were: nobody led it through them. */
+  isAsIs?: true;
+  /** The small batch at work, whatever the stage. */
+  small?: { title: string };
+  /** One small batch after the other, and none is at work: it waits for what the person wants changed. */
+  isIdle?: true;
 }
 
 /**
@@ -22,11 +29,19 @@ export async function readProgress(project: string): Promise<Progress | undefine
     const state = await findState(root);
     if (!state) return { stage: 0 };
     const { stage, batch, batches, status } = state;
-    if (stage === 7) return { stage, ...(status === 'signed' ? { isDelivered: true } : {}) };
+    const place = placeAtWork(state);
+    const title = 'batch' in place ? (await smallIn(root)).get(place.batch)?.title : undefined;
+    const small = title === undefined ? {} : { small: { title } };
+    if (stage < 4) return { stage };
+    const asIs = (await isAsIs(root)) ? { isAsIs: true as const } : {};
+    if (stage === 7)
+      return { stage, ...(status === 'signed' ? { isDelivered: true } : {}), ...asIs, ...small };
     // The last one stays written once the development is behind.
-    if (stage !== 4) return { stage };
+    if (stage > 4) return { stage, ...asIs, ...small };
+    if (title !== undefined) return { stage, ...asIs, ...small };
+    if (await isDaily({ root }, state)) return { stage, ...asIs, isIdle: true };
     const position = batches.findIndex(({ id }) => id === batch) + 1;
-    return position ? { stage, batch: { position, count: batches.length } } : { stage };
+    return { stage, ...asIs, ...(position ? { batch: { position, count: batches.length } } : {}) };
   } catch {
     return undefined;
   }

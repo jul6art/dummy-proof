@@ -88,6 +88,13 @@ export async function movedIn(
       for (const id of listIn(change.dropped)) dropped.add(id);
     } else if (act === 'take-out' && line.isDropped === true) {
       dropped.add(line.batch);
+    } else if (act === 'small') {
+      planned.add(line.batch);
+    } else if (act === 'drop-small') {
+      dropped.add(line.batch);
+    } else if (act === 'enter' || act === 'catch-up') {
+      // Taken as it is, the project starts after these. The person who goes back to them goes through each one.
+      for (const stage of [0, 1, 2, 3]) closed.set(nameOf({ stage }), act === 'enter');
     } else if (act === 'own') {
       for (const one of listIn(line.places)) closed.set(nameOf(one), true);
       for (const id of listIn(line.plan)) planned.add(id);

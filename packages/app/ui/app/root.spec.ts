@@ -79,6 +79,7 @@ async function open(
           buttons: async () => ({ doing: 'reading' }),
           connections: async () => ({ hooks: false, server: false }),
           readings: async () => [],
+          smallBatches: async () => [],
           listProjects: async () => [],
           detectAgent: async () => ({ found: false }),
           ...bridge,
@@ -521,16 +522,16 @@ describe('the projects', () => {
     const field = page.querySelector('textarea');
     if (!field) throw new Error('No field');
     // To take it on without a word would leave the agent with nothing to do.
-    await press('Take on this project');
+    await press('Take it on, stage by stage');
     expect(page.textContent).toContain('Say above what you want of it');
     expect(document.activeElement).toBe(field);
     field.value = 'A page for the returns';
     field.dispatchEvent(new Event('input'));
     // The key that starts a project does not answer for them, and shows where to.
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('Take on this project'));
+    await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('Work in it now'));
     expect(beginProject).not.toHaveBeenCalled();
-    await press('Take on this project');
+    await press('Take it on, stage by stage');
     await vi.waitFor(() => expect(openProject).toHaveBeenCalledExactlyOnceWith('/work/shop'));
     expect(beginProject).toHaveBeenCalledExactlyOnceWith(
       '/work/shop',
@@ -539,6 +540,54 @@ describe('the projects', () => {
       undefined,
       true,
     );
+  });
+
+  it('lead in one page into a project that has code, and back with what was typed', async () => {
+    const beginProject = vi.fn(async () => 'kept' as const);
+    const enterProject = vi.fn(async () => 'kept' as const);
+    const openProject = vi.fn(async () => clinic);
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      beginProject,
+      enterProject,
+      openProject,
+      chooseFolder: async () => ({ path: '/work/shop', holds: 'code' as const, files: 214 }),
+      entry: async () => ({
+        files: 214,
+        commits: 9,
+        name: 'Shop',
+        nameFrom: 'readme' as const,
+        instructions: [],
+        documentsLanguage: 'en',
+        isLanguageRead: true,
+      }),
+    });
+    await press('Choose the repository');
+    await vi.waitFor(() => expect(page.textContent).toContain('“shop” already has code'));
+    const write = () => {
+      const field = page.querySelector('textarea');
+      if (!field) throw new Error('No field');
+      return field;
+    };
+    write().value = 'The button is wrong';
+    write().dispatchEvent(new Event('input'));
+    await press('Work in it now');
+    await vi.waitFor(() => expect(page.textContent).toContain('Work in shop as it is'));
+    expect(beginProject).not.toHaveBeenCalled();
+    await press('Back');
+    await vi.waitFor(() => expect(write().value).toBe('The button is wrong'));
+    await press('Choose the repository');
+    await vi.waitFor(() => expect(page.textContent).toContain('“shop” already has code'));
+    await press('Work in it now');
+    await vi.waitFor(() => expect(page.textContent).toContain('214 files of code · 9 commits'));
+    await press('Sign and enter');
+    await vi.waitFor(() => expect(openProject).toHaveBeenCalledExactlyOnceWith('/work/shop'));
+    expect(enterProject).toHaveBeenCalledExactlyOnceWith('/work/shop', {
+      name: 'Shop',
+      documentsLanguage: 'en',
+      words: 'The button is wrong',
+    });
+    expect(beginProject).not.toHaveBeenCalled();
   });
 
   it('leave a project that has code as it is when another folder is chosen', async () => {

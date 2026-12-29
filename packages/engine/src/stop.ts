@@ -13,6 +13,7 @@ import type { Project } from './project.ts';
 import { isOfRecord, type Pending, pendingOf, untold } from './questions.ts';
 import { agentsLook } from './screens.ts';
 import { settle } from './settle.ts';
+import { isDaily } from './small.ts';
 import { placeAtWork, readState, type State, writeState } from './state.ts';
 import { thereLeft } from './there.ts';
 import { isUnder } from './tree.ts';
@@ -49,6 +50,7 @@ const progress = [
   'taken',
   'looked',
   'delivered',
+  'small',
 ];
 
 /** The app makes these, once the person has chosen: the agent has nothing to do for them. With nothing to draw, it proves them. */
@@ -123,7 +125,8 @@ async function settleTheirWord(project: Project): Promise<void> {
 
 /** They have something to answer, or have answered while the agent worked: it is told once it has stopped. */
 const isTheirTurn = async (project: Project, pending: Pending[]): Promise<boolean> =>
-  pending.some((one) => 'id' in one || 'change' in one) || (await untold(project)).length > 0;
+  pending.some((one) => 'id' in one || 'change' in one || 'small' in one) ||
+  (await untold(project)).length > 0;
 
 /** The boxes that are for the agent to fill now: none when it waits for the person. */
 export async function leftForAgent(project: Project): Promise<BoxSeen[]> {
@@ -177,8 +180,11 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const missing = isOfBefore ? [] : empties;
     if (missing.length === 0 && strays.length === 0) return undefined;
     // Between two batches, the person starts the next one.
+    // Between two small ones too: the next one starts from what they want changed.
     const isBetween =
-      state.stage === 4 && 'stage' in place && state.batches.some(({ status }) => isLeft(status));
+      state.stage === 4 &&
+      'stage' in place &&
+      (state.batches.some(({ status }) => isLeft(status)) || (await isDaily(project, state)));
     if (isBetween && strays.length === 0) return undefined;
 
     const last = events.findLastIndex((event) => progress.includes(event));

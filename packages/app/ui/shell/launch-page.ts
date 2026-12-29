@@ -136,7 +136,8 @@ const nameOf = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
             <p>{{ 'launch.there.what' | t }}</p>
           </div>
           <div class="row">
-            <button dpButton="primary" #adopt (click)="begin(undefined, true)">{{ 'launch.adopt' | t }}</button>
+            <button dpButton="primary" #inside (click)="work()">{{ 'launch.work' | t }}</button>
+            <button dpButton (click)="begin(undefined, true)">{{ 'launch.adopt' | t }}</button>
             <button dpButton (click)="choose()">{{ 'launch.elsewhere' | t }}</button>
           </div>
           @if (isMute()) {
@@ -171,11 +172,11 @@ export class LaunchPage {
   protected readonly stages = stages;
   protected readonly shortcuts: readonly PlainKey[] = ['launch.model', 'launch.specs', 'launch.rules'];
   protected readonly nameOf = nameOf;
-  protected readonly idea = signal('');
+  protected readonly idea = signal(this.workbench.takeTyped());
   protected readonly folder = signal<string | undefined>(undefined);
   /** The folder is the copy of a project whose state is not there. */
   protected readonly isCopy = signal(false);
-  /** How many files of code it has, when they have to say whether they take it on. */
+  /** How many files of code it has, when they have to say how they go in. */
   protected readonly files = signal<number | undefined>(undefined);
   /** They took it on without a word of what they want of it. */
   protected readonly isMute = signal(false);
@@ -198,7 +199,7 @@ export class LaunchPage {
   protected readonly chosen = computed(() => this.picked() ?? this.agents().find(({ found }) => found)?.id);
   private readonly injector = inject(Injector);
   private readonly life = inject(DestroyRef);
-  private readonly adopt = viewChild<string, ElementRef<HTMLButtonElement>>('adopt', { read: ElementRef });
+  private readonly inside = viewChild<string, ElementRef<HTMLButtonElement>>('inside', { read: ElementRef });
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
 
   /** The target is on its way to the wall, or a sentence says so to who wants fewer things that move. */
@@ -257,6 +258,18 @@ export class LaunchPage {
     this.begin();
   }
 
+  /** One page and one signature, then they are in it. Nothing is written before they sign. */
+  protected work(): void {
+    const [path, agent, brief] = [this.folder(), this.chosen(), this.brief()];
+    if (!path || this.isStarting) return;
+    this.workbench.enter({
+      path,
+      ...(agent && { agent }),
+      ...(this.idea().trim() && { words: this.idea().trim() }),
+      ...(brief && { brief: nameOf(brief) }),
+    });
+  }
+
   /** Once: pressed again while the folder is chosen or the project is made, it would start another one there. */
   protected async begin(shortcut?: PlainKey, adopts = false): Promise<void> {
     if (this.isStarting) return;
@@ -283,7 +296,7 @@ export class LaunchPage {
     if (!folder || this.life.destroyed) return;
     // The code that is there is theirs: they say what becomes of it before anything is written beside it.
     if (this.files() && !adopts) {
-      afterNextRender(() => this.adopt()?.nativeElement.focus(), { injector: this.injector });
+      afterNextRender(() => this.inside()?.nativeElement.focus(), { injector: this.injector });
       return;
     }
     const start = {

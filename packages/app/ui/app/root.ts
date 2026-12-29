@@ -1,6 +1,7 @@
 import { Component, effect, inject } from '@angular/core';
 import { Column } from '../shell/column';
 import { ComponentsPage } from '../shell/components-page';
+import { EntryPage } from '../shell/entry-page';
 import { LaunchPage } from '../shell/launch-page';
 import { ProjectPage } from '../shell/project-page';
 import { SettingsPage } from '../shell/settings-page';
@@ -10,7 +11,7 @@ import { drawn } from '../text/written';
 
 @Component({
   selector: 'dp-root',
-  imports: [Column, ComponentsPage, LaunchPage, ProjectPage, SettingsPage, T],
+  imports: [Column, ComponentsPage, EntryPage, LaunchPage, ProjectPage, SettingsPage, T],
   host: { class: 'shell' },
   template: `
     <dp-column />
@@ -25,6 +26,8 @@ import { drawn } from '../text/written';
       <dp-settings-page />
     } @else if (workbench.current(); as project) {
       <dp-project-page [project]="project" />
+    } @else if (workbench.entrance(); as entrance) {
+      <dp-entry-page [from]="entrance" />
     } @else if (!workbench.own) {
       <dp-launch-page />
     }

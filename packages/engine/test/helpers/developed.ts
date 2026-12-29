@@ -35,7 +35,7 @@ export const needs = { base: [], slots: ['base'], booking: ['slots'], notes: ['b
 export const recordOf = (id: string) => `docs/adr/000${four.indexOf(id as 'base') + 1}-${id}.md`;
 
 /** A test is green once the code of its batch holds the word that its file asks for. */
-const runner = `
+export const runner = `
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 const at = 'tests/acceptance/';
 const cases = readdirSync(at, { recursive: true }).filter((one) => one.endsWith('.js')).map((name) => {

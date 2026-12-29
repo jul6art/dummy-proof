@@ -47,6 +47,19 @@ const texts = {
       `Nobody has chosen for "${element}": the project goes on with ${kept}.`,
     takenChange: (record: string) =>
       `Nobody has refused the change of decision ${record}: the project goes on with it.`,
+    want: (words: string) =>
+      `I want this changed: ${words}\nPropose it as a small batch, with the skill "small".`,
+    small: (title: string, sheet: string) =>
+      `I accept the small batch “${title}”, and it has started: its sheet is ${sheet}. Make it now, with the skill "small".`,
+    takenSmall: (title: string, sheet: string) =>
+      `Nobody has refused the small batch “${title}”, and it has started: its sheet is ${sheet}. Make it now, with the skill "small".`,
+    smallLeft: (title: string) => `I do not want the small batch “${title}”. Leave it.`,
+    smallOther: (title: string, words: string) =>
+      `I do not want the small batch “${title}” like that: ${words}\nPropose it again, with the skill "small".`,
+    toReview: (batch: string) =>
+      `Have the small batch "${batch}" reviewed before its commit, the way that the state says for this project.`,
+    smallDropped: (title: string) =>
+      `I give up on the small batch “${title}”: its files are as they were before it. Read the state again, and do nothing else for now.`,
     goOnAlone: (boxes: string) => `The app has done what you had stopped for. Go on: ${boxes}.`,
     waived: (what: string, reason: string) => `I let "${what}" go: ${reason}`,
     kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
@@ -73,6 +86,7 @@ const texts = {
       instead: 'I changed in the app what was decided without me, and it could not record it.',
       waiver: 'I gave my word on a waiver in the app, and it could not record it.',
       batches: 'I started the next batches in the app, or stopped them, and it could not do it.',
+      small: 'I said in the app what I want changed, and it could not record it.',
       pace: 'I changed in the app whether the project waits for me, and it could not record it.',
       alone: 'The app wanted to go on by itself, and could not.',
     },
@@ -145,6 +159,19 @@ const texts = {
       `Personne n'a choisi pour « ${element} » : le projet continue avec ${kept}.`,
     takenChange: (record: string) =>
       `Personne n'a refusé le changement de décision ${record} : le projet continue avec lui.`,
+    want: (words: string) =>
+      `Je veux que ceci change : ${words}\nPropose-le comme un petit lot, avec le skill « small ».`,
+    small: (title: string, sheet: string) =>
+      `J'accepte le petit lot « ${title} », et il a démarré : sa fiche est ${sheet}. Fais-le maintenant, avec le skill « small ».`,
+    takenSmall: (title: string, sheet: string) =>
+      `Personne n'a refusé le petit lot « ${title} », et il a démarré : sa fiche est ${sheet}. Fais-le maintenant, avec le skill « small ».`,
+    smallLeft: (title: string) => `Je ne veux pas du petit lot « ${title} ». Laisse-le.`,
+    smallOther: (title: string, words: string) =>
+      `Je ne veux pas du petit lot « ${title} » comme ça : ${words}\nPropose-le à nouveau, avec le skill « small ».`,
+    toReview: (batch: string) =>
+      `Fais relire le petit lot « ${batch} » avant son commit, de la façon que l'état donne pour ce projet.`,
+    smallDropped: (title: string) =>
+      `J'abandonne le petit lot « ${title} » : ses fichiers sont comme avant lui. Relis l'état, et ne fais rien d'autre pour l'instant.`,
     goOnAlone: (boxes: string) => `L'application a fait ce pour quoi tu t'étais arrêté. Continue : ${boxes}.`,
     waived: (what: string, reason: string) => `Je lève « ${what} » : ${reason}`,
     kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
@@ -173,6 +200,7 @@ const texts = {
         "J'ai changé dans l'application ce qui a été décidé sans moi, et elle n'a pas pu l'enregistrer.",
       waiver: "J'ai donné mon avis sur une levée dans l'application, et elle n'a pas pu l'enregistrer.",
       batches: "J'ai lancé ou arrêté les lots dans l'application, et elle n'a pas pu le faire.",
+      small: "J'ai dit dans l'application ce que je veux changer, et elle n'a pas pu l'enregistrer.",
       pace: "J'ai changé dans l'application si le projet m'attend, et elle n'a pas pu l'enregistrer.",
       alone: "L'application voulait continuer seule, et n'a pas pu.",
     },
@@ -285,6 +313,17 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
         const { path, batch, points, isNone } = one.takenOut;
         return [text.takenOut(path, batch, points.join(', '), isNone)];
       }
+      if ('want' in one) return [text.want(one.want.words)];
+      if ('small' in one) {
+        const { title, path } = one.small;
+        return [one.isTaken ? text.takenSmall(title, path) : text.small(title, path)];
+      }
+      if ('smallLeft' in one) {
+        const { title, words } = one.smallLeft;
+        return [words === undefined ? text.smallLeft(title) : text.smallOther(title, words)];
+      }
+      if ('toReview' in one) return [text.toReview(one.toReview.batch)];
+      if ('smallDropped' in one) return [text.smallDropped(one.smallDropped.title)];
       if ('rule' in one) return [text.rule(one.rule)];
       if ('remark' in one) return [text.remark(one.remark)];
       if ('refused' in one) return [text.refused(one.refused.record, one.refused.reason)];

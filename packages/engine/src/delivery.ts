@@ -29,6 +29,7 @@ import { looksSecret } from './secrets.ts';
 import { market, specs } from './sections.ts';
 import { settle } from './settle.ts';
 import { isSignedBy, isWatched, ownKey, personFile, saidIn, say, signedHere } from './signed.ts';
+import { isAsIs, smallIn } from './small.ts';
 import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
 import { decidedWithout, type Without } from './without.ts';
@@ -89,8 +90,11 @@ export interface Delivery extends MadeWith {
     dropped: string[];
     sections: string[];
   }[];
-  /** The code that was there before the project was taken on. No gate has seen it written. */
-  before?: Adoption & { untouched?: number };
+  /**
+   * The code that was there before the project was taken on. No gate has seen it written. `isAsIs`: it was taken as it was, and
+   * nobody led it through the first stages.
+   */
+  before?: Adoption & { untouched?: number; isAsIs?: true };
   batches: DeliveredBatch[];
   /** What the person kept at the mockups, in each theme. */
   visuals: (Picture & { element: string; title: string; theme: Theme })[];
@@ -117,6 +121,9 @@ export interface DeliveredBatch {
   status: BatchStatus;
   /** It describes what was there before, and changed none of it: its tests came after their code. */
   isBefore?: true;
+  /** One change that the person asked for. Without a review, nothing says that somebody else read it. */
+  isSmall?: true;
+  isReviewed?: true;
   finishedAt?: string;
   commit?: string;
   work?: Work;
@@ -166,6 +173,7 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
   const { root } = project;
   const all: DeliveredBatch[] = [];
   const isAdopted = (await adoptionOf(project)) !== undefined;
+  const small = await smallIn(root);
   for (const { id, record, status, isFoundation } of await breakdownOf(project)) {
     const [boxes, plan] = [
       await boxesOf(project, { batch: id }),
@@ -181,10 +189,12 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
     const agent = otherAgentIn(plan.agent);
     all.push({
       id,
-      title: titles.get(record) ?? id,
+      title: small.get(id)?.title ?? titles.get(record) ?? id,
       record,
       status,
       ...(isAdopted && isFoundation ? { isBefore: true as const } : {}),
+      ...(small.has(id) ? { isSmall: true as const } : {}),
+      ...(small.has(id) && seen(({ type }) => type === 'review') ? { isReviewed: true as const } : {}),
       ...(typeof plan.finished === 'string' ? { finishedAt: plan.finished } : {}),
       ...(commit ? { commit } : {}),
       ...(plan.work === 'sub-agents' || plan.work === 'in-series' ? { work: plan.work } : {}),
@@ -327,7 +337,15 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
         sections,
       }),
     ),
-    ...(adoption ? { before: { ...adoption, ...(untouched === undefined ? {} : { untouched }) } } : {}),
+    ...(adoption
+      ? {
+          before: {
+            ...adoption,
+            ...(untouched === undefined ? {} : { untouched }),
+            ...((await isAsIs(root)) ? { isAsIs: true as const } : {}),
+          },
+        }
+      : {}),
     batches,
     visuals: all
       .filter(({ path }) => isThere.has(path))

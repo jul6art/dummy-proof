@@ -46,6 +46,7 @@ import {
   imagesShown,
   inSharedReading,
   isCopy,
+  isDaily,
   isLeft,
   isLookDue,
   isSigning,
@@ -84,6 +85,7 @@ import {
   placeAtWork,
   pointsOf,
   previewSince,
+  prove,
   type Reading,
   type ReadingFor,
   type Report,
@@ -92,11 +94,14 @@ import {
   readPack,
   readState,
   recordsOf,
+  refusalOfSmall,
   reportsOf,
   repositoryOf,
   rulesProposed,
   type Shown,
   type Signal,
+  type SmallDone,
+  type SmallProposed,
   type Standing,
   type State,
   saidAtTerminal,
@@ -105,6 +110,9 @@ import {
   signals,
   signalsSince,
   slugOf,
+  smallBatchesOf,
+  smallProposed,
+  stageNow,
   standingOf,
   strangersOf,
   type There,
@@ -125,6 +133,7 @@ import {
 } from '@dummy-proof/engine';
 import {
   acceptRecords,
+  acceptSmall,
   agree,
   agreeToCorrect,
   agreeToOpen,
@@ -132,10 +141,12 @@ import {
   answerStrangers,
   answerWaiver,
   approveKit,
+  askForReview,
   type Brought,
   type BroughtIn,
   bringLogos,
   type Choice,
+  catchUp,
   checkRulesFile,
   chooseMockups,
   closeDefect,
@@ -146,6 +157,10 @@ import {
   deliveryFiles,
   deliveryFolder,
   deliveryOf,
+  dropSmall,
+  type Entry,
+  enterProject,
+  entryOf,
   fillIdentity,
   forgetLaunch,
   goOn,
@@ -166,6 +181,7 @@ import {
   keepWords,
   type Leak,
   leaveCorrection,
+  leaveSmall,
   lookAt,
   madeOf,
   makeDelivery,
@@ -208,6 +224,7 @@ import {
   takeThere,
   toRun,
   valueFrom,
+  wantChange,
   wantInstead,
   widths,
   writeBadges,
@@ -229,6 +246,7 @@ import type {
   Delivering,
   DeliverySeen,
   Drawn,
+  Entering,
   GateSeen,
   Given,
   Identity,
@@ -296,6 +314,23 @@ export function checkAnswers(message: unknown): Given[] {
 export function checkWords(message: unknown): string {
   if (typeof message !== 'string' || message.length > 10_000) throw new Error('Not a text');
   return message;
+}
+
+/** What they typed on the page of a project that they take as it is. The engine says whether each field can hold it. */
+export function checkEntering(message: unknown): Entering {
+  const { name, branch, license, documentsLanguage, tests, words } = Object(message) as Record<
+    string,
+    unknown
+  >;
+  const { command, report } = Object(tests) as Record<string, unknown>;
+  return {
+    name: checkText(name),
+    ...(branch === undefined ? {} : { branch: checkText(branch) }),
+    ...(license === undefined ? {} : { license: checkText(license) }),
+    documentsLanguage: checkText(documentsLanguage),
+    ...(tests === undefined ? {} : { tests: { command: checkText(command), report: checkText(report) } }),
+    ...(words === undefined ? {} : { words: checkWords(words) }),
+  };
 }
 
 export function checkApproval(message: unknown): Approval {
@@ -395,9 +430,18 @@ const leftIn = ({ stage, batches }: State): number =>
 async function stageToSignIn(project: Project, state: State): Promise<Asked['stageToSign']> {
   const place = placeAtWork(state);
   const isOver = state.stage === 7 && state.status === 'signed';
-  if (!('stage' in place) || isOver || leftIn(state) > 0) return undefined;
+  if (!('stage' in place) || isOver || leftIn(state) > 0 || (await isDaily(project, state))) return undefined;
   const { open, print } = await gateOf(project, place);
   return open ? { stage: place.stage, print } : undefined;
+}
+
+/**
+ * Whether the person is asked what they want changed: between two small batches, once every batch is done, and once the
+ * project is delivered. Whenever a small batch can start, they can also say it to the agent.
+ */
+async function canWantIn(project: Project, state: State): Promise<boolean> {
+  if (refusalOfSmall(state) || leftIn(state) > 0) return false;
+  return state.stage !== 5 && (state.stage > 4 || (await isDaily(project, state)));
 }
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
@@ -456,6 +500,8 @@ async function askedIn(project: Project): Promise<Asked> {
   const toKeep = pending.filter((one) => 'rule' in one).length;
   const isHeld = (await untold(project)).length > 0;
   const state = await readState(project);
+  const [toStart] = pending.flatMap((one) => ('small' in one ? [one.small] : []));
+  const canWant = !toStart && (await canWantIn(project, state));
   const isAlone = await goesAlone(project.root);
   // The app starts them, unless they have stopped them.
   const isToStart =
@@ -485,6 +531,8 @@ async function askedIn(project: Project): Promise<Asked> {
     ...(stageToSign ? { stageToSign } : {}),
     ...(isToStart ? { isToStart } : {}),
     ...(isToAgree ? { isToAgree } : {}),
+    ...(toStart ? { toStart } : {}),
+    ...(canWant ? { canWant: true as const } : {}),
     ...(toKeep > 0 ? { toKeep } : {}),
     ...(isAlone ? { goesAlone: isAlone } : {}),
     ...(taken.length > 0 ? { taken } : {}),
@@ -581,9 +629,16 @@ const starting = 1_000;
 /** The skills that lead the stages, in their order. The agent has no part in the delivery record. */
 const leads = ['kickoff', 'planning', 'mockups', 'breakdown', 'batch', '', 'go-live', 'showcase'];
 
-/** The skill that leads what is at work. Between two batches, it is for the person to start the next one. */
-const leadOf = (state: State): string | undefined =>
-  'stage' in placeAtWork(state) && leftIn(state) > 0 ? undefined : leads[state.stage];
+/**
+ * The skill that leads what is at work. Between two batches, it is for the person to start the next one, or to say what they
+ * want changed.
+ */
+async function leadOf(project: Project, state: State): Promise<string | undefined> {
+  const place = placeAtWork(state);
+  if ('batch' in place) return (await gateOf(project, place)).small ? 'small' : leads[stageNow(state)];
+  const isOver = state.stage === 7 && state.status === 'signed';
+  return isOver || leftIn(state) > 0 || (await isDaily(project, state)) ? undefined : leads[state.stage];
+}
 
 /** A look at a gate, that reads its proofs again when it can. */
 interface AtRead {
@@ -909,6 +964,7 @@ export class Workspaces {
       isAtWork: place === now,
       ...(isBeingRead ? { beingRead: (await this.isToWait(path, project)) ? 'later' : 'now' } : {}),
       ...((await goesAlone(project.root)) ? { goesAlone: true } : {}),
+      ...('stage' in place && (await isDaily(project, state)) ? { isDaily: true } : {}),
       status: state.status,
       batchesLeft: 'stage' in place && place === now ? leftIn(state) : 0,
       ...(batch
@@ -1126,7 +1182,11 @@ export class Workspaces {
     const isLate = [...(this.late.get(path)?.values() ?? [])].some(({ act }) => act !== 'alone');
     const { report, correction } = (await this.defect(path)) ?? {};
     const defect = correction ? 'correction' : report ? 'report' : undefined;
-    return { ...asked, ...(isLate ? { isLate } : {}), ...(defect ? { defect } : {}) };
+    return {
+      ...asked,
+      ...(isLate ? { isLate } : {}),
+      ...(defect ? { defect } : {}),
+    };
   }
 
   /** Whether the person is away, and the ways that the packs of the project bring to tell them. */
@@ -1802,7 +1862,9 @@ export class Workspaces {
   async records(path: string, picked: string[]): Promise<Board | undefined> {
     const project = await this.open(path);
     if (!project) return undefined;
-    const [records, batches] = [await recordsOf(project), await breakdownOf(project)];
+    const records = await recordsOf(project);
+    // One change that they asked for has a sheet, and no record.
+    const batches = (await breakdownOf(project)).filter(({ isSmall }) => !isSmall);
     const some = batches.filter(({ record }) => picked.includes(record)).map(({ id }) => id);
     const state = await readState(project);
     const place = placeAtWork(state);
@@ -1908,11 +1970,11 @@ export class Workspaces {
         this.toLead.delete(path);
         return;
       }
-      const skill = leadOf(state);
+      const skill = await leadOf(project, state);
       // It starts, or ends the turn of what was before: it is led once it reads a message.
       const isReading = !this.isHeldBack(path) && this.doing(path, await turnOf(project)) === 'reading';
       if (this.hasAgent(path) && !isReading) return;
-      const isLater = await this.isStartedAgain(path, project, state.stage);
+      const isLater = await this.isStartedAgain(path, project, stageNow(state));
       this.toLead.delete(path);
       // The one that starts again forgets what was due to the one before.
       if (isLater) this.toLead.add(path);
@@ -1925,7 +1987,7 @@ export class Workspaces {
     return this.inOrder(path, async () => {
       const project = (await this.isFree(path)) ? await this.open(path) : undefined;
       if (!project || !this.toSwitch.delete(path)) return;
-      await this.isStartedAgain(path, project, (await readState(project)).stage);
+      await this.isStartedAgain(path, project, stageNow(await readState(project)));
     });
   }
 
@@ -2599,9 +2661,14 @@ export class Workspaces {
     return doingOf(turn);
   }
 
-  /** What the folder that the person chose has of a project. One that cannot be read is there too. */
+  /** Whether a folder has a project. One that cannot be read is there too: nothing is written over it. */
+  private isThere(path: string): Promise<boolean> {
+    return this.open(path).then(Boolean, () => true);
+  }
+
+  /** What the folder that the person chose has of a project. */
   async holds(path: string): Promise<Omit<Chosen, 'path'>> {
-    if (await this.open(path).then(Boolean, () => true)) return { holds: 'project' };
+    if (await this.isThere(path)) return { holds: 'project' };
     const { kit } = await readPack(this.packs.core);
     const names = kit.files.map(({ path: name }) => name);
     if (await isCopy(path, names)) return { holds: 'copy' };
@@ -2611,9 +2678,7 @@ export class Workspaces {
 
   /** Starts a project at its kickoff, with the brief of the person. One that is there is left as it is. */
   async begin(path: string, pieces: Piece[], after?: ReadingFor, adopts = false): Promise<'kept' | 'there'> {
-    // One that cannot be read is there too: nothing is written over it.
-    const isThere = await this.open(path).then(Boolean, () => true);
-    if (isThere) return 'there';
+    if (await this.isThere(path)) return 'there';
     const { stages } = compose([await readPack(this.packs.core)], []);
     // The documents go with the code, as is usual, until the person says otherwise.
     const project = await createProject(path, {
@@ -2626,6 +2691,128 @@ export class Workspaces {
     if (after) this.after.set(path, after);
     this.follow(path);
     return 'kept';
+  }
+
+  /** What the page of a folder that has code says of it. */
+  async entry(path: string): Promise<Entry | undefined> {
+    if (await this.isThere(path)) return undefined;
+    return entryOf(path, this.packs);
+  }
+
+  /**
+   * They take a project as it is: they have signed the page, and what runs its tests is what they read there. What they had
+   * typed before is the first thing that they want changed.
+   */
+  async enter(path: string, { tests, words, ...said }: Entering): Promise<Outcome | 'there'> {
+    if (await this.isThere(path)) return 'there';
+    const { stages } = compose([await readPack(this.packs.core)], []);
+    const given: Record<string, unknown> = { ...said, conversation: this.language() };
+    try {
+      if (tests) {
+        given.testCommand = valueFrom('testCommand', tests.command);
+        given.testReport = valueFrom('testReport', tests.report);
+      }
+    } catch (error) {
+      const why = refusalIn(error);
+      if (why) return why;
+      throw error;
+    }
+    const made = await outcomeOf(enterProject(path, stages[4] ?? [], given));
+    if (made !== 'kept') return made;
+    const project = await this.open(path);
+    if (!project) return 'changed';
+    if (this.goesAlone) await startPace(project);
+    // The command that they had in front of them, and nothing else that the project would run.
+    const waiting = tests && (await waitingIn(project, this.packs));
+    if (waiting && !waiting.pack && isDeepStrictEqual(waiting.commands, [given.testCommand]))
+      await agree(project, this.packs, waiting.print);
+    if (words?.trim()) await wantChange(project, words).catch(console.error);
+    this.follow(path);
+    return 'kept';
+  }
+
+  /** They say what they want changed. The agent hears it as soon as it reads a message. */
+  async want(path: string, words: string): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => wantChange(project, words), {
+      as: 'small',
+      again: () => this.want(path, words),
+      key: 'small want',
+    });
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  async small(path: string): Promise<SmallProposed | undefined> {
+    const project = await this.open(path);
+    return project && smallProposed(project);
+  }
+
+  async acceptSmall(path: string, print: string): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => acceptSmall(project, this.packs, print));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  async leaveSmall(path: string, print: string, words?: string): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => leaveSmall(project, print, words));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  async reviewSmall(path: string, batch: string): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => askForReview(project, batch));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  /** In order with the messages: nothing is typed to the agent while its files go back. */
+  async dropSmall(path: string, batch: string): Promise<Outcome> {
+    const outcome = await this.inOrder(path, async () => {
+      const project = await this.open(path);
+      if (!project) return 'changed';
+      if (this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading') return 'agent';
+      return outcomeOf(dropSmall(project, batch));
+    });
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  /**
+   * Nothing is at work, and no agent leads the stage: the app runs what the delivery stands on when the person asks for it.
+   * They sign after that, with the proofs in front of them.
+   */
+  async prepareDelivery(path: string): Promise<Outcome> {
+    await this.atRead.get(path)?.done;
+    const project = await this.open(path);
+    if (!project || this.atRead.has(path)) return 'changed';
+    const state = await readState(project);
+    if (state.stage !== 4 || !(await isDaily(project, state))) return 'changed';
+    if (this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading') return 'agent';
+    const stop = new AbortController();
+    const run = async () => {
+      const place = { stage: 4 };
+      const { boxes } = await gateOf(project, place);
+      const options = { env: await this.environment(), signal: stop.signal };
+      for (const { id, status } of boxes)
+        if (status === 'empty' && !(await prove(project, place, id, options)).passed) return;
+    };
+    const done = run().finally(() => this.atRead.delete(path));
+    this.atRead.set(path, { stop, hasRead: true, done });
+    const outcome = await outcomeOf(done);
+    this.changed(path);
+    return outcome;
+  }
+
+  async smallBatches(path: string): Promise<SmallDone[]> {
+    const project = await this.open(path);
+    return project ? smallBatchesOf(project) : [];
+  }
+
+  /** From the first stage on, the agent leads it as it leads any project that had code. */
+  async catchUp(path: string): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => catchUp(project, this.packs));
+    if (outcome === 'kept') await this.lead(path);
+    return outcome;
   }
 
   async buttons(path: string): Promise<Buttons> {
@@ -2761,17 +2948,18 @@ export class Workspaces {
     if (project) await note(project, 'start');
   }
 
-  /** The stage of a project. Nothing when it cannot be read. */
+  /** The stage of a project, or the development for a batch at work after it. Nothing when it cannot be read. */
   async stage(path: string): Promise<number | undefined> {
     const project = await this.open(path).catch(() => undefined);
-    return project && (await readState(project).catch(() => undefined))?.stage;
+    const state = project && (await readState(project).catch(() => undefined));
+    return state && stageNow(state);
   }
 
   /** What a first conversation starts with, when the agent has something to do: the skill of the stage. */
   async firstLead(path: string): Promise<Lead | undefined> {
     const project = await this.open(path).catch(() => undefined);
     const state = project && (await readState(project));
-    const lead = state && leadOf(state);
+    const lead = state && (await leadOf(project, state));
     if (!project || !state || !lead) return undefined;
     const [left, { missing }, waiting] = await Promise.all([
       leftForAgent(project),

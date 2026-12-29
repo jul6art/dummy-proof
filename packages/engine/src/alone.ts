@@ -6,6 +6,7 @@ import { amendmentsOf } from './amendments.ts';
 import { approveKit, commitKit } from './approval.ts';
 import { recordsOf } from './breakdown.ts';
 import { chooseMockups } from './choice.ts';
+import { acceptSmall } from './daily.ts';
 import { EngineError } from './errors.ts';
 import { findingsOf } from './findings.ts';
 import { git } from './git.ts';
@@ -22,10 +23,11 @@ import { pendingOf, type Question } from './questions.ts';
 import { readingsOf } from './readings.ts';
 import { theApp } from './rulings.ts';
 import { agentsLook, lookOf, printOfShots } from './screens.ts';
+import { refusalOfSmall, smallProposed } from './small.ts';
 import { placeAtWork, readState } from './state.ts';
 
 /** What the project has just gone on with. */
-export type Taken = 'answers' | 'usual' | 'kit' | 'mockups' | 'records' | 'change' | 'screens';
+export type Taken = 'answers' | 'usual' | 'kit' | 'mockups' | 'records' | 'change' | 'small' | 'screens';
 
 /** Nothing leaves this computer, and nothing is given away, because somebody was not there to answer. */
 const safest: Partial<Record<IdentityField, string>> = {
@@ -154,6 +156,14 @@ async function takeChange(project: Project): Promise<boolean> {
   return true;
 }
 
+/** What they asked for in a sentence starts as the agent has read it: they can stop it, or give it up, at any time. */
+async function takeSmall(project: Project, sources: PackSources): Promise<boolean> {
+  const small = await smallProposed(project);
+  if (!small || refusalOfSmall(await readState(project))) return false;
+  await acceptSmall(project, sources, small.print, theApp);
+  return true;
+}
+
 /** The agent looked at each image, and said what it sees. */
 async function takeScreensRead(project: Project): Promise<boolean> {
   const place = placeAtWork(await readState(project));
@@ -177,6 +187,7 @@ export async function takeNext(project: Project, sources: PackSources): Promise<
     ['mockups', () => takeMockups(project)],
     ['records', () => takeRecords(project)],
     ['change', () => takeChange(project)],
+    ['small', () => takeSmall(project, sources)],
     ['screens', () => takeScreensRead(project)],
   ];
   for (const [name, take] of steps) {

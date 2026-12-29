@@ -193,8 +193,12 @@ In the beta:
   `node tools/verify.ts <folder> <key>`, and knows whether one letter has changed;
 - once the project is online, one click takes its page, on a computer and on a phone, for you to sign what you saw. The
   app opens the address that the button says, and no other;
-- a project that already has code can be taken on: its code stays as it is, the stages are filled from what is
-  there, the app takes its screens, and the delivery record says apart what was there before and was never proven;
+- a project that already has code can be worked in at once: one page says what was read in it and what would run,
+  you sign it, and you say in a sentence what should change. Each change is a small batch: one page that you accept in
+  one click, its tests seen red and then green, the whole suite, and one commit. When it grows, it is a batch like any
+  other. The first stages are said to be taken as they are, never done;
+- it can also be taken on stage by stage: its code stays as it is, the stages are filled from what is there, the app
+  takes its screens, and the delivery record says apart what was there before and was never proven;
 - a pack for the web in TypeScript, with Node, Vitest and Biome: take it in the identity sheet, and it brings the
   settings of its tools, says where the code and its tests go, and adds three boxes to the gate of each batch. The
   last one says that the tests run every file of code that the batch changed;
@@ -208,8 +212,6 @@ In the beta:
 The beta is the smallest product that has the whole chain: one agent, the eight stages, gates and proof, the
 delivery record. What follows is already designed, and what you say of the beta comes first:
 
-- a daily mode: open a project that exists, say what to change, and go through a gate made for a small
-  change;
 - Codex, then other agents, checked one by one;
 - packs for other stacks, and more optional gates;
 - signed updates.

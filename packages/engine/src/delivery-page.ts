@@ -82,6 +82,10 @@ const en = {
   'before.untouched':
     '{untouched} of them have not changed since: nothing here says more of them than the tests that describe them.',
   'before.unknown': 'That commit is not there any more: nobody can say which ones have changed since.',
+  'before.as-is':
+    'The person took it as it was, to work in it at once: nobody led it through the stages 0 to 3, and nothing here says that they were done.',
+  small: 'A small batch: one change that the person asked for in a sentence.',
+  'small.unread': 'No other agent reviewed it.',
   'before.batch':
     'This batch describes what was there before the project was taken on: its tests came after their code.',
   waivers: 'Waived boxes',
@@ -192,6 +196,10 @@ const fr: Record<Key, string> = {
   'before.untouched':
     "{untouched} d'entre eux n'ont pas changé depuis : ce dossier n'en dit rien de plus que les tests qui les décrivent.",
   'before.unknown': "Ce commit n'est plus là : personne ne peut dire lesquels ont changé depuis.",
+  'before.as-is':
+    "La personne l'a pris tel quel, pour y travailler tout de suite : personne n'a conduit les étapes 0 à 3, et rien ici ne dit qu'elles ont été faites.",
+  small: 'Un petit lot : un seul changement, que la personne a demandé en une phrase.',
+  'small.unread': "Aucun autre agent ne l'a relu.",
   'before.batch':
     "Ce lot décrit ce qui existait avant l'adoption du projet : ses tests sont venus après leur code.",
   waivers: 'Cases levées',
@@ -393,6 +401,7 @@ export function pageOf(delivery: Delivery): string {
       `<div class="card${one.status === 'dropped' ? ' dropped' : ''}">`,
       `<h3>${esc(nameOf(one.id))} <span class="quiet">${t(`batch.${one.status}`)}</span></h3>`,
       one.isBefore ? `<p>${t('before.batch')}</p>` : '',
+      one.isSmall ? `<p>${t('small')}${one.isReviewed ? '' : ` ${t('small.unread')}`}</p>` : '',
       isOver
         ? facts([
             ...(one.finishedAt ? [[t('finished'), minute(one.finishedAt)] as [string, string]] : []),
@@ -410,7 +419,9 @@ export function pageOf(delivery: Delivery): string {
           ])
         : '',
       ...its.map(({ number, at }) => `<p>${t('batch.reopened')} ${day(at)} (ADR ${esc(number)})</p>`),
-      isOver ? `<h4>${t('findings')}</h4>${findings.join('\n') || `<p>${t('findings.none')}</p>`}` : '',
+      isOver && (!one.isSmall || one.isReviewed)
+        ? `<h4>${t('findings')}</h4>${findings.join('\n') || `<p>${t('findings.none')}</p>`}`
+        : '',
       '</div>',
     ].join('\n');
   };
@@ -490,7 +501,7 @@ export function pageOf(delivery: Delivery): string {
                 files: before.files,
                 day: day(before.at),
                 commit: before.commit.slice(0, 7),
-              })}</p><p>${before.untouched === undefined ? t('before.unknown') : t('before.untouched', { untouched: before.untouched })}</p></div>`,
+              })}</p><p>${before.untouched === undefined ? t('before.unknown') : t('before.untouched', { untouched: before.untouched })}</p>${before.isAsIs ? `<p>${t('before.as-is')}</p>` : ''}</div>`,
             ]
           : []),
         ...(without.length > 0

@@ -6,6 +6,7 @@ import { Mark } from '../kit/mark';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
 import type { PlainKey } from '../text/en';
 import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
 import { Alerts } from './alerts';
 import { GaugesPanel } from './gauges';
 import { Preferences } from './preferences';
@@ -46,7 +47,7 @@ import { Workbench } from './workbench';
                   @if (project.isApart) {
                     <span class="project-where">{{ 'project.apart' | t }}</span>
                   }
-                  <dp-stage-rail short [current]="railOf(progress)" />
+                  <dp-stage-rail short [current]="railOf(progress)" [asIs]="progress.isAsIs === true" />
                 </button>
               } @else {
                 <div class="project project-missing" [title]="project.path">
@@ -128,8 +129,10 @@ export class Column {
   protected where({ progress }: Project): string {
     const name = progress && stages[progress.stage];
     if (!name) return '';
-    const { stage, batch, isDelivered } = progress;
+    const { stage, batch, isDelivered, small, isIdle } = progress;
+    if (small) return this.translator.text('project.where', { n: stage, stage: drawn(small.title) });
     if (isDelivered) return this.translator.text('project.delivered');
+    if (isIdle) return this.translator.text('project.where.idle', { n: stage });
     return batch
       ? this.translator.text('project.where.batch', { n: stage, ...batch })
       : this.translator.text('project.where', {

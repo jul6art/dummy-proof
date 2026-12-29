@@ -220,6 +220,23 @@ describe('the rail of the eight stages', () => {
     expect(all(element, '.segment-current')).toHaveLength(1);
   });
 
+  it('says apart the stages of a project that was taken as it is', () => {
+    @Component({
+      imports: [StageRail],
+      template: '<dp-stage-rail [current]="5" asIs /><dp-stage-rail short [current]="5" asIs />',
+    })
+    class Host {}
+    const { element } = show(Host);
+    const first = all(element, '.stage-as-is');
+    expect(first).toHaveLength(4);
+    expect(first.map((stage) => stage.querySelector('.stage-said')?.textContent)).toEqual(
+      Array(4).fill('as it is'),
+    );
+    expect(first.some((stage) => stage.querySelector('dp-icon'))).toBe(false);
+    expect(all(element, '.stage-done')).toHaveLength(1);
+    expect([all(element, '.segment-as-is').length, all(element, '.segment-done').length]).toEqual([4, 1]);
+  });
+
   it('has nothing left to do once the project is delivered', () => {
     @Component({
       imports: [StageRail],

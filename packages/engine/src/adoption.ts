@@ -33,14 +33,17 @@ export async function codeIn(root: string): Promise<{ commit: string; files: str
   return files.length > 0 ? { commit, files } : undefined;
 }
 
-/** Keeps that the person took on the code that is there. */
-export async function keepAdoption(root: string): Promise<void> {
+/**
+ * Keeps that the person took on the code that is there. `enter`: as it is, to work in it at once, and nobody leads it through
+ * the first stages.
+ */
+export async function keepAdoption(root: string, act: 'adopt' | 'enter' = 'adopt'): Promise<void> {
   const code = await codeIn(root);
   if (!code) throw new EngineError('unknown', 'There is no code in a commit here: nothing to take on');
   await say(root, personFile, {
     at: new Date().toISOString(),
     by: 'the person',
-    act: 'adopt',
+    act,
     commit: code.commit,
     files: code.files.length,
   });
@@ -48,7 +51,7 @@ export async function keepAdoption(root: string): Promise<void> {
 
 /** Nothing for a project that started from an idea. */
 export async function adoptionOf({ root }: Pick<Project, 'root'>): Promise<Adoption | undefined> {
-  const said = (await saidIn(root)).find(({ act }) => act === 'adopt');
+  const said = (await saidIn(root)).find(({ act }) => act === 'adopt' || act === 'enter');
   if (!said) return undefined;
   return { at: String(said.at), commit: String(said.commit), files: Number(said.files) };
 }

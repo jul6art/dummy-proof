@@ -5,6 +5,8 @@ languages: [en, fr]
 description:
   en: For the web in TypeScript, with Node, Vitest and Biome. No library for the pages.
   fr: Pour le web en TypeScript, avec Node, Vitest et Biome. Aucune bibliothèque pour les pages.
+# A project that has these files at its root already is of this stack.
+knownBy: [package.json, tsconfig.json]
 # The person takes these ones, or says something else. Each command still waits for their agreement.
 usual:
   code: [src, tests, package.json, package-lock.json, tsconfig.json, biome.json, vitest.config.ts]

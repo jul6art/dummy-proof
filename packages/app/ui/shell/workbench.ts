@@ -12,6 +12,16 @@ export interface Start {
   adopts?: boolean;
 }
 
+/** A folder that has code, for who wants to work in it at once, and what they had said on the launch screen. */
+export interface Entrance {
+  path: string;
+  agent?: AgentName;
+  /** What they want changed first. */
+  words?: string;
+  /** The name of the file that they had attached: this way in does not take it. */
+  brief?: string;
+}
+
 /** What the shortcut they used says the agent takes after. */
 export function afterOf(start: Start | undefined): ReadingFor | undefined {
   if (start?.shortcut === 'launch.model') return 'model';
@@ -42,6 +52,10 @@ export class Workbench {
   /** What just failed, said on the page the person is on. */
   readonly failure = signal<PlainKey | undefined>(undefined);
   readonly current = computed(() => this.projects()?.find(({ path }) => path === this.path()));
+  /** The page that they sign to work in a project as it is, in the place of the launch screen. */
+  readonly entrance = signal<Entrance | undefined>(undefined);
+  /** What they had typed on the launch screen, for them to find it there again. */
+  private typed = '';
   /** The settings are on screen, over the project or the launch screen. */
   readonly isSettings = signal(false);
   /** The gauges of the project on screen, in the place of its tabs. */
@@ -116,6 +130,7 @@ export class Workbench {
       this.projects.set(await this.bridge.listProjects());
       if (start) this.starts.update((starts) => ({ ...starts, [path]: start }));
       this.path.set(path);
+      this.entrance.set(undefined);
       this.isSettings.set(false);
     });
   }
@@ -132,6 +147,24 @@ export class Workbench {
   async forget(path: string): Promise<void> {
     await this.attempt('projects.forget.failed', () => this.bridge.forgetProject(path));
     await this.refresh();
+  }
+
+  enter(entrance: Entrance): void {
+    this.failure.set(undefined);
+    this.entrance.set(entrance);
+  }
+
+  /** Back to the launch screen, with what they had typed. */
+  leaveEntrance(): void {
+    this.typed = this.entrance()?.words ?? '';
+    this.entrance.set(undefined);
+  }
+
+  /** Once. */
+  takeTyped(): string {
+    const { typed } = this;
+    this.typed = '';
+    return typed;
   }
 
   openSettings(tab: string): void {
@@ -151,6 +184,7 @@ export class Workbench {
     if (this.own) return;
     this.failure.set(undefined);
     this.path.set(undefined);
+    this.entrance.set(undefined);
     this.isSettings.set(false);
     this.refresh();
   }

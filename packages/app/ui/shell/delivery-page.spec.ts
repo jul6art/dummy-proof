@@ -45,6 +45,7 @@ async function show(
     revealDelivery: vi.fn(async (_path: string) => {}),
     signBox: vi.fn(async (..._args: unknown[]) => 'kept'),
     listProjects: async () => [],
+    smallBatches: async () => [],
     onProject: (listener: (path: string) => void) => {
       tell = listener;
     },

@@ -9,6 +9,8 @@ settings of the agent or of the person.
   waives, or ticks a box without a proof. It speaks on its standard streams, and opens no port.
 - **Skills** lead a stage: `kickoff` fills the identity sheet and proposes the first files, `planning` writes the specs and
   has the person decide the stack. What the person signed there stays as they read it, until they decide something else.
+  `small` makes one change that the person asks for in a sentence: it proposes it on one page, and writes no code before
+  their yes.
 - **A command**, `/dummy-proof:where`, has the agent say where the project is. While it answers, it writes, commits and
   starts nothing. A project can have a shorter name for it, `/?`, in a file of its own.
 - **A theme**, `Dummy-Proof`, whose colours are numbers of the terminal and nothing else: the app gives them their values,

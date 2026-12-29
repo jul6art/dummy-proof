@@ -42,6 +42,8 @@ import type {
   RuleScope,
   Sheet,
   Signal,
+  SmallDone,
+  SmallProposed,
   Standing,
   State,
   Stranger,
@@ -55,6 +57,7 @@ import type {
   BroughtIn,
   Choice,
   Device,
+  Entry,
   Failure,
   Leak,
   Part,
@@ -78,6 +81,7 @@ export type {
   Depth,
   Device,
   Effort,
+  Entry,
   Expected,
   Failure,
   Finding,
@@ -101,6 +105,8 @@ export type {
   Role,
   Sheet,
   Signal,
+  SmallDone,
+  SmallProposed,
   Standing,
   Stranger,
   Where,
@@ -232,6 +238,8 @@ export interface Checklist extends Gate {
   isAtWork: boolean;
   /** It closes by itself once all is proven. */
   goesAlone?: true;
+  /** One small batch after the other: the project is delivered when they want, and never by itself. */
+  isDaily?: true;
   status: State['status'];
   /** The batches that are not done, when their stage is the one to sign. */
   batchesLeft: number;
@@ -273,6 +281,10 @@ export interface Asked {
   isToStart?: boolean;
   /** A command to agree to before it runs: the session has it beside the agent. */
   isToAgree?: boolean;
+  /** A small batch that the agent proposes: they read it on one page, and it starts. */
+  toStart?: { id: string; title: string };
+  /** Nothing is at work: they can say what they want changed. */
+  canWant?: true;
   /** How many rules the agent made of what they said, for them to keep or to leave. */
   toKeep?: number;
   /** The project does not wait for them: what is above is what they can do, and nothing stops for it. */
@@ -627,6 +639,17 @@ export interface Chosen {
   files?: number;
 }
 
+/** What they say on the page of a project that they take as it is, as they typed it. Without the tests, nothing runs. */
+export interface Entering {
+  name: string;
+  branch?: string;
+  license?: string;
+  documentsLanguage: string;
+  tests?: { command: string; report: string };
+  /** What they had typed on the launch screen: it is what they want changed first. */
+  words?: string;
+}
+
 /** `there`: the folder has a project already, and it stays as it is. */
 export type Begun = 'kept' | 'there' | 'not-text';
 
@@ -778,6 +801,27 @@ export interface Bridge {
     after?: ReadingFor,
     adopts?: boolean,
   ): Promise<Begun>;
+  /** What the page says of a folder that has code, for who wants to work in it at once. Nothing is written. */
+  entry(path: string): Promise<Entry | undefined>;
+  /** They have signed that page: the project is at the development, and its first stages are taken as they are. */
+  enterProject(path: string, given: Entering): Promise<Outcome | 'there'>;
+  /** They want something changed, in a sentence: the agent proposes a small batch. */
+  wantChange(path: string, words: string): Promise<Outcome>;
+  /** The small batch that waits for them, or nothing. */
+  small(path: string): Promise<SmallProposed | undefined>;
+  /** They start the one that they had in front of them. */
+  acceptSmall(path: string, print: string): Promise<Outcome>;
+  /** They do not want it. `words`: how they want it instead. */
+  leaveSmall(path: string, print: string, words?: string): Promise<Outcome>;
+  /** They want the small batch at work reviewed, or they give it up. */
+  reviewSmall(path: string, batch: string): Promise<Outcome>;
+  dropSmall(path: string, batch: string): Promise<Outcome>;
+  /** Has the app run what the delivery stands on, in a project that is led one change after the other. They sign after it. */
+  prepareDelivery(path: string): Promise<Outcome>;
+  /** The small batches, the last one first. */
+  smallBatches(path: string): Promise<SmallDone[]>;
+  /** They lead a project that was taken as it is through every stage, from the first one. */
+  catchUp(path: string): Promise<Outcome>;
   /** Opens a folder the person chose, now or before. `agent`: who works on it, for one that was never opened here. */
   openProject(path: string, agent?: AgentName): Promise<Project>;
   forgetProject(path: string): Promise<void>;

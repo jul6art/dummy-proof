@@ -23,6 +23,7 @@ import { askedFile, askedIn, isTaken, type Ruling, rulingsFile, rulingsOf } from
 import { lookOf, screensOf } from './screens.ts';
 import { inOneReading } from './shared.ts';
 import { saidIn } from './signed.ts';
+import { sheetOfSmall, smallProposed } from './small.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
 import { isUnder } from './tree.ts';
@@ -76,6 +77,8 @@ export type Pending =
   | { delivery: { place: Place; box: string; isMade: boolean } }
   /** A change of decision to read and accept, by its record. */
   | { change: { path: string; number: string; title: string } }
+  /** A small batch to read, on one page: it starts once they say yes. */
+  | { small: { id: string; title: string } }
   /** A rule that the agent made of what they said, to read where it would be written. The agent goes on without it. */
   | { rule: { remark: string; rule: string } };
 
@@ -107,6 +110,16 @@ export type Answer = {
   | { rule: RuleSaid }
   /** What they wrote in a field of the sheet, that is no value of it. */
   | { said: { field: string; words: string } }
+  /** What they want changed in the product, in a sentence: for the agent to propose a small batch. */
+  | { want: { words: string } }
+  /** They said yes to a small batch: it is at work. */
+  | { small: { id: string; title: string; path: string } }
+  /** They do not want a small batch that was proposed, or not like that: `words` is what they said of it. */
+  | { smallLeft: { title: string; words?: string } }
+  /** They want this small batch reviewed. */
+  | { toReview: { batch: string } }
+  /** They gave up on a small batch that was at work: its files are as they were before it. */
+  | { smallDropped: { id: string; title: string } }
   /** They have the agent correct Dummy-Proof itself, in a copy of it that goes in this folder. */
   | { correctApp: { folder: string } }
   /** They have read this correction, and have its pull request opened. */
@@ -383,7 +396,9 @@ async function readPending(project: Project): Promise<Pending[]> {
   const toRead = (await rulesProposed(project)).map(
     ({ remark, rule }): Pending => ({ rule: { remark: remark.id, rule } }),
   );
-  return [...left, ...toChange, ...toAgree, ...toKeep, ...toSee, ...toSign, ...toRead];
+  const small = await smallProposed(project);
+  const toStart: Pending[] = small ? [{ small: { id: small.id, title: small.title } }] : [];
+  return [...left, ...toChange, ...toStart, ...toAgree, ...toKeep, ...toSee, ...toSign, ...toRead];
 }
 
 async function namesOfScreens(project: Project, batch: string): Promise<Map<string, string>> {
@@ -505,6 +520,37 @@ export async function untold(project: Project): Promise<Answer[]> {
     }
     if (act === 'words') {
       others.set(id, { id, at: String(at), said: { field: String(line.field), words: String(line.words) } });
+      continue;
+    }
+    if (act === 'want') {
+      others.set(id, { id, at: String(at), want: { words: String(line.words) } });
+      continue;
+    }
+    if (act === 'small') {
+      const [batch, title] = [String(line.batch), String(line.title)];
+      others.set(id, {
+        id,
+        at: String(at),
+        ...takenBy(line),
+        small: { id: batch, title, path: sheetOfSmall(batch) },
+      });
+      continue;
+    }
+    if (act === 'leave-small') {
+      const said = typeof line.words === 'string' ? { words: line.words } : {};
+      others.set(id, { id, at: String(at), smallLeft: { title: String(line.title), ...said } });
+      continue;
+    }
+    if (act === 'review-small') {
+      others.set(id, { id, at: String(at), toReview: { batch: String(line.batch) } });
+      continue;
+    }
+    if (act === 'drop-small') {
+      others.set(id, {
+        id,
+        at: String(at),
+        smallDropped: { id: String(line.batch), title: String(line.title) },
+      });
       continue;
     }
     if (act === 'correct-app') {

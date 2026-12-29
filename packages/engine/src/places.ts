@@ -14,6 +14,7 @@ export const waitings = [
   'records',
   'delivery',
   'change',
+  'small',
   'rule',
   'screens',
   'stage',

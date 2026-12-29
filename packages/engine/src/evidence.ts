@@ -204,6 +204,8 @@ export interface Evidence {
   atLeast?: number;
   /** The acceptance tests of the batches to come: they are red for now, and are not in the count. */
   toCome?: number;
+  /** How many other tests were green when the ones of the batch were red: its suite keeps them. */
+  beside?: number;
   score?: number;
   /** The files or the images the reason speaks of. */
   files?: string[];
@@ -264,6 +266,7 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   },
   atLeast: isNumber,
   toCome: isNumber,
+  beside: isNumber,
   score: isNumber,
   files: isTexts,
   reports: isTexts,
@@ -958,7 +961,8 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes, inst
   // Opened again, its code is there: what the change does not touch is green.
   if (what === 'red') {
     const isRed = batch.reopenedBy ? count.failures > 0 : count.failures === count.tests;
-    return isRed ? read : { ...read, reason: 'green-tests' };
+    const beside = seen.filter((one) => one.outcome === 'green' && !its.includes(one)).length;
+    return isRed ? { ...read, beside } : { ...read, reason: 'green-tests' };
   }
   if (count.failures > 0) return { ...read, reason: 'red-tests' };
   const redAt = await context.redAt();
@@ -966,7 +970,8 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes, inst
 };
 
 const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], minutes }, context) => {
-  const all = await breakdownOf({ root });
+  // A small batch is in no breakdown: it only has to be over.
+  const all = (await breakdownOf({ root })).filter(({ isSmall }) => what === 'done' || !isSmall);
   if (all.length === 0) return { reason: 'not-planned' };
   const batches = all.map(({ id }) => id);
   if (what === 'batches') return { batches };

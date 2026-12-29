@@ -123,8 +123,11 @@ export type Expected =
    * was there before the project was taken on, and the batch changes none of it.
    */
   | { type: 'acceptance'; holds: 'red' | 'green' | 'there'; installs?: string[]; minutes?: number }
-  /** The code as it is was reviewed, and nothing that the review found is open. */
-  | { type: 'review' }
+  /**
+   * The code as it is was reviewed, and nothing that the review found is open. `past`: a small batch that changes no more files
+   * and lines than that, and none of these files, patterns of what the project installs, is not asked for it.
+   */
+  | { type: 'review'; past?: { files: number; lines: number; dependencies?: string[] } }
   /** Each screen that the batch changes was taken by the app as it is now, and the person saw that it is right. */
   | { type: 'screens' }
   /**
@@ -185,6 +188,11 @@ const images: Check = (value) =>
     return text(path) && count(width) && (height === undefined || count(height));
   });
 
+const isSize: Check = (value) => {
+  const { files, lines, dependencies } = Object(value) as Record<string, unknown>;
+  return count(files) && count(lines) && (dependencies === undefined || texts(dependencies));
+};
+
 /** What each kind needs, then what it can have. */
 const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> = {
   tests: [
@@ -238,7 +246,7 @@ const forms: Record<ProofType, [Record<string, Check>, Record<string, Check>]> =
     { holds: (value) => value === 'red' || value === 'green' || value === 'there' },
     { installs: texts, minutes: time },
   ],
-  review: [{}, {}],
+  review: [{}, { past: isSize }],
   screens: [{}, {}],
   faults: [{ tool: isPageTool }, {}],
   workarounds: [{}, {}],

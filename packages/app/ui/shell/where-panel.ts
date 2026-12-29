@@ -117,6 +117,12 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
                 <button dpButton="primary" (click)="openDelivery.emit()">{{ 'delivery.open' | t }}</button>
               </div>
             }
+            @if (theirs.small; as title) {
+              <p>{{ 'where.yours.small' | t: { title: drawn(title) } }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" (click)="openSmall.emit()">{{ 'small.open' | t }}</button>
+              </div>
+            }
             @if (theirs.isToStart) {
               <p>{{ 'where.yours.batch' | t }}</p>
               <div class="ask-acts">
@@ -170,8 +176,10 @@ export class WherePanel {
   readonly openScreens = output<void>();
   readonly openDelivery = output<void>();
   readonly openRule = output<void>();
+  readonly openSmall = output<void>();
   protected readonly imagesToSee = imagesToSee;
   protected readonly headings = headings;
+  protected readonly drawn = drawn;
   protected readonly badges: Record<Where['status'], PlainKey> = {
     working: 'where.working',
     waiting: 'where.waiting',
@@ -211,6 +219,7 @@ export class WherePanel {
       'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
     );
     const { isToSign } = where;
+    const small = this.requests.asked().toStart?.title;
     const rules = where.pending.filter((one) => 'rule' in one).length;
     return {
       commands,
@@ -223,6 +232,7 @@ export class WherePanel {
       isToSign,
       isKit,
       isToStart,
+      small,
       rules,
     };
   });
@@ -235,6 +245,7 @@ export class WherePanel {
         theirs.delivery !== undefined ||
         theirs.isToSign ||
         theirs.isToStart ||
+        theirs.small !== undefined ||
         theirs.isKit);
     return this.asked().length === 0 && !isAsked;
   });

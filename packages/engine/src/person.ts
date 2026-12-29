@@ -45,6 +45,7 @@ export {
   readImage,
 } from './choice.ts';
 export { goOn, isToGoOn, returnsOf, returnTo, runBatches, stopAfter, toRun, type Went } from './course.ts';
+export { acceptSmall, askForReview, catchUp, dropSmall, leaveSmall, wantChange } from './daily.ts';
 export { agreeToCorrect, agreeToOpen, closeDefect, leaveCorrection } from './defect.ts';
 export {
   type Delivery,
@@ -59,6 +60,7 @@ export {
   type Part,
   secretIn,
 } from './delivery.ts';
+export { type Entry, enterProject, entryOf, type Instructions } from './entry.ts';
 export { valueFrom } from './identity.ts';
 export { isTooHeavy, type Joined, joinImages, removeJoined, siteOf } from './joined.ts';
 export {

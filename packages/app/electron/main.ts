@@ -98,6 +98,7 @@ import {
   checkApproval,
   checkAs,
   checkChoices,
+  checkEntering,
   checkLate,
   checkMarks,
   checkPart,
@@ -368,6 +369,23 @@ function serveProjects(
     if (!pieces) return 'not-text';
     return workspaces.begin(path, pieces, after === undefined ? undefined : checkAs(after), adopts === true);
   });
+  answer('project:entry', (path) => workspaces.entry(list.check(path)));
+  answer('projects:enter', (path, given) => workspaces.enter(list.check(path), checkEntering(given)));
+  answer('project:want-change', (path, words) => workspaces.want(list.check(path), checkWords(words)));
+  answer('project:small', (path) => workspaces.small(list.check(path)));
+  answer('project:accept-small', (path, print) => workspaces.acceptSmall(list.check(path), checkText(print)));
+  answer('project:leave-small', (path, print, words) =>
+    workspaces.leaveSmall(
+      list.check(path),
+      checkText(print),
+      words === undefined ? undefined : checkWords(words),
+    ),
+  );
+  answer('project:review-small', (path, batch) => workspaces.reviewSmall(list.check(path), checkText(batch)));
+  answer('project:drop-small', (path, batch) => workspaces.dropSmall(list.check(path), checkText(batch)));
+  answer('project:prepare-delivery', (path) => workspaces.prepareDelivery(list.check(path)));
+  answer('project:small-batches', (path) => workspaces.smallBatches(list.check(path)));
+  answer('project:catch-up', (path) => workspaces.catchUp(list.check(path)));
   answer('projects:open', (message, agent) => {
     const path = list.check(message);
     const isKnown = list.all().some((one) => one.path === path);

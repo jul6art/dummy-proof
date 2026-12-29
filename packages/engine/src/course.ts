@@ -92,8 +92,9 @@ export async function goOn(project: Project, checklist: () => Promise<BoxTemplat
   return alone(project.root, async () => {
     const went: Went = {};
     let state = await readState(project);
-    if (state.stage !== 4) return went;
     const batch = atWork(state);
+    // A small one is made after the development too.
+    if (state.stage !== 4 && !batch) return went;
     if (batch) {
       const place = { batch: batch.id };
       if (!(await gateOf(project, place)).open || !(await isProvenHere(project, place))) return went;
@@ -130,8 +131,7 @@ export async function setAside(
 
 /** Whether something is left to do for `goOn`, before the gate is read. */
 export const isToGoOn = (state: State): boolean =>
-  state.stage === 4 &&
-  (atWork(state) ? atWork(state)?.status === 'gate-ready' : (state.next ?? []).length > 0);
+  atWork(state) ? atWork(state)?.status === 'gate-ready' : state.stage === 4 && (state.next ?? []).length > 0;
 
 /**
  * The batches that a return to each one would undo: the ones that were done after it, and the one at work. A batch that is

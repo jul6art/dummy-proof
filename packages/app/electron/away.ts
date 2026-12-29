@@ -65,5 +65,6 @@ const hasSomething = ({ toChoose, toAccept, toChange, ...asked }: Asked): boolea
   !!asked.toSee ||
   !!asked.toDeliver ||
   !!asked.isToStart ||
+  !!asked.toStart ||
   !!asked.stageToSign ||
   !!asked.isToAgree;

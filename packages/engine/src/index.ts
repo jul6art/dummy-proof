@@ -258,6 +258,21 @@ export {
   useKeys,
 } from './signed.ts';
 export {
+  changesFolder,
+  isAsIs,
+  isDaily,
+  proposeSmall,
+  refusalOfSmall,
+  type Size,
+  type Small,
+  type SmallDone,
+  type SmallProposed,
+  type SmallSeen,
+  sheetOfSmall,
+  smallBatchesOf,
+  smallProposed,
+} from './small.ts';
+export {
   advance,
   type BatchPlan,
   finishBatch,
@@ -266,7 +281,7 @@ export {
   startBatch,
 } from './stages.ts';
 export { around, ofWindows, type Start, startOf } from './start.ts';
-export { type BatchStatus, placeAtWork, readState, type State } from './state.ts';
+export { type BatchStatus, placeAtWork, readState, type State, stageNow } from './state.ts';
 export { leftForAgent, movedElsewhere, refusalToStop, strayed } from './stop.ts';
 export { type Stranger, type Strangers, strangersOf } from './strangers.ts';
 export { askForThere, type There, thereLeft } from './there.ts';

@@ -29,7 +29,19 @@ boxes:
     label:
       en: The quality review left no open finding, and each file of code the batch changed has a test
       fr: La relecture qualité ne laisse aucun manquement ouvert, et chaque fichier de code changé par le lot a un test
-    expects: { type: review }
+    expects:
+      type: review
+      # A small batch, one change that the person asks for in a sentence, is reviewed past this: more files of code, more
+      # lines, or one of the files that say what the project installs. The tests and the documents are not counted.
+      past:
+        files: 5
+        lines: 200
+        dependencies:
+          - "{,**/}{package.json,package-lock.json,npm-shrinkwrap.json,yarn.lock,pnpm-lock.yaml,bun.lock,bun.lockb,deno.lock}"
+          - "{,**/}{composer.json,composer.lock,Gemfile,Gemfile.lock,Cargo.toml,Cargo.lock,go.mod,go.sum,mix.exs,mix.lock}"
+          - "{,**/}{pyproject.toml,poetry.lock,uv.lock,Pipfile,Pipfile.lock,setup.py,requirements*.txt}"
+          - "{,**/}{pom.xml,build.gradle,build.gradle.kts,gradle.lockfile,build.sbt,Package.swift,Package.resolved,pubspec.yaml,pubspec.lock}"
+          - "{,**/}{*.csproj,*.fsproj,packages.lock.json,Directory.Packages.props}"
   - id: screens
     label:
       en: Each screen the batch changes was looked at, on a computer and on a phone, with data of demonstration

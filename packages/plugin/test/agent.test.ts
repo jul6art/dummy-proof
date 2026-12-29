@@ -1137,6 +1137,7 @@ describe('the server', () => {
       ['finding_resolve', ['finding', 'change', 'proof']],
       ['finding_ask', ['findings', 'text', 'options', 'recommended', 'why', 'language', 'leave']],
       ['rule_propose', ['remark', 'rule', 'boxes']],
+      ['small_batch', ['name', 'title', 'changes', 'stays', 'tests', 'screens', 'against']],
       ['batch_aside', []],
       ['trouble', []],
       ['repair', ['repair', 'words', 'option']],
@@ -1295,6 +1296,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'rule_propose',
     'screens_read',
     'screens_set',
+    'small_batch',
     'state',
     'template',
     'trouble',
@@ -1698,6 +1700,53 @@ it('has a skill for a batch, that commits once, when every other box is full, an
   });
   expect(working[1]).toMatch(/^refused: The batch "base" has one commit.*The box code/s);
   expect(working[2]).toMatch(/^refused: .*never pushed/);
+});
+
+it('has a skill for one change asked for in a sentence, that proposes it and writes no code before a yes', async () => {
+  const text = await readFile(join(pluginFolder, 'skills/small/SKILL.md'), 'utf8');
+  expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'small' });
+  const project = await start(box('brief'));
+  const { root } = project;
+  await goTo(project, 4);
+  const said = { at: new Date().toISOString(), by: 'the person', act: 'enter', commit: 'a', files: 3 };
+  await appendFile(join(root, '.dummy-proof/person.jsonl'), `${JSON.stringify(said)}\n`);
+  const code = { use: 'Write', input: { file_path: join(root, 'src/list.ts'), content: 'new' } };
+  const small = {
+    name: 'sort-by-date',
+    title: 'Sort the bookings by date',
+    changes: 'The first booking of the day is at the top.',
+    stays: 'The page of one booking.',
+    tests: ['Somebody opens the list, and sees 8:00 before 9:00'],
+    screens: false,
+  };
+  const all = await play(root, [
+    { event: 'SessionStart', with: { source: 'startup' } },
+    { call: 'state' },
+    code,
+    { stop: true },
+    { call: 'small_batch', input: small },
+    { call: 'state' },
+    code,
+    { stop: true },
+    { call: 'small_batch', input: { ...small, tests: [] } },
+    { tools: true },
+  ]);
+  const [welcome, idle, refused, rests, proposed, waits, still, stopped, wrong, tools] = all;
+  expect(welcome).toContain('"dummy-proof:small" leads this stage');
+  expect(read(idle).value.small).toMatchObject({ how: expect.stringContaining('small_batch') });
+  expect(refused).toMatch(/^refused: .*small_batch/s);
+  // Between two changes, nothing is left to do.
+  expect(rests).toBe('stopped');
+  expect(read(proposed).isError).toBe(false);
+  expect(JSON.stringify(read(waits).value.small)).toContain('Sort the bookings by date');
+  expect(still).toMatch(/^refused: .*no batch is at work/s);
+  expect(stopped).toBe('stopped');
+  expect(read(wrong).isError).toBe(true);
+  for (const tool of ['state', 'small_batch', 'ask', 'screens_set']) {
+    expect(text).toContain(`\`${tool}\``);
+    expect(tools).toContain(`"name":"${tool}"`);
+  }
+  expect((await readState(project)).batches).toEqual([]);
 });
 
 it('has a skill for a change of decision, whose record the engine reads', async () => {

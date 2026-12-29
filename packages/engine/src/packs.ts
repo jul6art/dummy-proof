@@ -43,6 +43,8 @@ export interface Pack {
   languages: string[];
   /** What is usual for a project of its stack. It answers nothing: the person takes it, or says something else. */
   usual: Identity;
+  /** The files that say, all of them together, that a project which has code already is of its stack. */
+  knownBy: string[];
   /** The boxes it adds to the gate of each stage, from 0 to 7. */
   stages: BoxTemplate[][];
   /** The ones it adds to the gate of each batch. */
@@ -93,6 +95,8 @@ async function readData(folder: string, path: string): Promise<Record<string, un
   }
 }
 
+const isPlainName = (one: unknown): one is string => typeof one === 'string' && /^\w[\w.-]*$/.test(one);
+
 /** What a pack says is usual, or nothing when a field is not for it, or cannot have this value. */
 function usualOf(given: unknown = {}): Identity | undefined {
   const said = Object.entries(Object(given) as Record<string, unknown>);
@@ -135,6 +139,9 @@ export async function readPack(asked: string): Promise<Pack> {
   checkTexts(description, 'the description');
   const usual = usualOf(about.usual);
   if (!usual) throw damaged(`In the pack ${name}, what is usual cannot be so`);
+  const { knownBy = [] } = about;
+  if (!Array.isArray(knownBy) || !knownBy.every(isPlainName))
+    throw damaged(`In the pack ${name}, "knownBy" has the names of files at the root of a project`);
 
   const boxesOf = async (path: string): Promise<BoxTemplate[]> => {
     const data = await readData(folder, path);
@@ -255,6 +262,7 @@ export async function readPack(asked: string): Promise<Pack> {
     description: description as Record<string, string>,
     languages: languages.map(String),
     usual,
+    knownBy,
     stages: await Promise.all(Array.from({ length: 8 }, (_, stage) => boxesOf(`stages/${stage}.yaml`))),
     batch: await boxesOf('batch.yaml'),
     gates: Object.fromEntries(
@@ -512,6 +520,22 @@ export async function offeredOf(project: Project, sources: PackSources): Promise
   return Object.fromEntries(
     Object.entries(said).filter(([name]) => fieldIn(sheet, name as IdentityField) === undefined),
   );
+}
+
+/** What runs the tests of a folder that has code, by the first pack that knows its stack. Nobody has agreed to it yet. */
+export async function offeredBy(
+  root: string,
+  sources: PackSources,
+): Promise<{ command: string[]; report: string; pack: string; known: string[] } | undefined> {
+  for (const { name } of await packsToTake(sources)) {
+    const pack = await readPack(await folderOf(name, sources));
+    const { testCommand, testReport } = pack.usual;
+    if (pack.knownBy.length === 0 || testCommand === undefined || testReport === undefined) continue;
+    const seen = await Promise.all(pack.knownBy.map((file) => read(root, file).catch(() => undefined)));
+    if (seen.some((text) => text === undefined)) continue;
+    return { command: testCommand as string[], report: String(testReport), pack: name, known: pack.knownBy };
+  }
+  return undefined;
 }
 
 /** The packs that the identity sheet names, and whether each one is there. A project whose pack is lost has no list. */

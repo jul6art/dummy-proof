@@ -35,12 +35,20 @@ export const documents: string[] = [
   'corrections/',
   'handoff.md',
   'workarounds.md',
+  'changes/',
 ];
 /** Its last line hides this file too. */
-const hidden = {
-  path: 'docs/.gitignore',
-  text: [...documents, '.gitignore'].map((name) => `/${name}\n`).join(''),
-};
+const linesFor = (names: string[]): string => [...names, '.gitignore'].map((name) => `/${name}\n`).join('');
+const hidden = { path: 'docs/.gitignore', text: linesFor(documents) };
+/** What was hidden before there were small batches: a project of then has this file as it was. */
+const hiddenBefore: string = linesFor(documents.filter((name) => name !== 'changes/'));
+const isHiding = async (root: string): Promise<boolean> =>
+  [hidden.text, hiddenBefore].includes((await read(root, hidden.path)) ?? '');
+
+/** Has git leave out the sheets of the small batches too, where it leaves out the other documents. */
+export async function hideChanges({ root, documents: kept }: Project): Promise<void> {
+  if (kept === 'local' && (await isHiding(root))) await write(root, hidden.path, hidden.text);
+}
 
 async function rootOf(folder: string): Promise<string> {
   const root = await realpath(folder).catch(() => undefined);
@@ -58,7 +66,7 @@ async function hide(root: string, kept: Documents): Promise<void> {
 
 /** To hide the documents of the project would hide the ones of the person too, where they have the same name. */
 async function checkRoom(root: string): Promise<void> {
-  if ((await read(root, hidden.path)) === hidden.text) return;
+  if (await isHiding(root)) return;
   const names = ['.gitignore', ...documents];
   const found = await Promise.all(
     names.map((name) => lstat(join(root, 'docs', name)).catch(() => undefined)),
@@ -76,7 +84,7 @@ async function checkRoom(root: string): Promise<void> {
  * person has under one of these names would be hidden: neither is done.
  */
 export async function keepDocuments({ root }: Project, kept: Documents): Promise<void> {
-  const isHidden = (await read(root, hidden.path)) === hidden.text;
+  const isHidden = await isHiding(root);
   if (kept === 'repository') {
     if (isHidden) await remove(root, hidden.path);
   } else {
@@ -111,14 +119,16 @@ export async function isCopy(folder: string, names: string[]): Promise<boolean> 
 
 /**
  * Starts a project in a folder, at the kickoff, with the checklist of that stage. `adopts`: the person takes on the code that
- * is there.
+ * is there. `enters`: they take it as it is, to work in it at once. It starts at the development, whose checklist it has, and
+ * nothing is written there but what the engine keeps.
  */
 export async function createProject(
   folder: string,
-  options: { documents: Documents; checklist: BoxTemplate[]; adopts?: boolean },
+  options: { documents: Documents; checklist: BoxTemplate[]; adopts?: boolean; enters?: boolean },
 ): Promise<Project> {
   const root = await rootOf(folder);
-  const boxes = instantiate(options.checklist, 'the kickoff');
+  const stage = options.enters ? 4 : 0;
+  const boxes = instantiate(options.checklist, stage === 0 ? 'the kickoff' : 'the development');
   if (options.documents === 'local') await checkRoom(root);
   else if (options.documents !== 'repository')
     throw new EngineError('damaged', 'Where are the documents kept?');
@@ -129,7 +139,7 @@ export async function createProject(
     for (const path of ['batches', 'mockups', 'proofs/raw', 'stages']) {
       await mkdir(await inside(root, `.dummy-proof/${path}`), { recursive: true });
     }
-    await mkdir(await inside(root, 'docs/adr'), { recursive: true });
+    if (!options.enters) await mkdir(await inside(root, 'docs/adr'), { recursive: true });
     await hide(root, options.documents);
     await write(
       root,
@@ -137,8 +147,9 @@ export async function createProject(
       `# The identity sheet of the project.\n# Where its state and its documents are kept: "repository", with the code, or "local".\ndocuments: ${options.documents}\n`,
     );
     for (const name of ['person', 'rulings']) await write(root, `.dummy-proof/${name}.jsonl`, '');
-    if (options.adopts) await keepAdoption(root);
-    await writeChecklist(root, { stage: 0 }, boxes);
+    if (options.enters) await keepAdoption(root, 'enter');
+    else if (options.adopts) await keepAdoption(root);
+    await writeChecklist(root, { stage }, boxes);
     // The first commit is then not the one of this project.
     const hadCommits = (await git(root, 'rev-parse', '-q', '--verify', 'HEAD')) !== undefined;
     await append(root, '.dummy-proof/journal.jsonl', {
@@ -148,7 +159,7 @@ export async function createProject(
     });
     await takeReference({ root, documents: options.documents });
     // The last one: until it is there, there is no project.
-    await writeState(root, { schema: 1, stage: 0, status: 'open', batches: [] });
+    await writeState(root, { schema: 1, stage, status: 'open', batches: [] });
   });
   return openProject(root);
 }

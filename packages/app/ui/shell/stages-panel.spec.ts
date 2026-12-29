@@ -53,6 +53,7 @@ async function panel(first: Checklist | undefined, more: object = {}) {
     output: vi.fn(async (): Promise<string | undefined> => 'green'),
     signStage: vi.fn(async (): Promise<Signing> => 'signed'),
     listProjects: async () => [],
+    smallBatches: async () => [],
     onProject: (listener: (path: string) => void) => {
       change = listener;
     },

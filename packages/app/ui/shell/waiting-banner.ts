@@ -35,6 +35,10 @@ import { isClosed, Requests } from './requests';
           <button dpButton="primary" (click)="open.emit()">{{ 'ask.answer' | t }}</button>
         }
       </span>
+    } @else if (requests.asked().toStart) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openSmall.emit()">{{ 'small.open' | t }}</button>
+      </span>
     } @else if (requests.asked().toSee) {
       <span class="banner-acts">
         <button dpButton="primary" (click)="openScreens.emit()">{{ 'screens.open' | t }}</button>
@@ -87,6 +91,8 @@ export class WaitingBanner {
   readonly open = output<void>();
   /** They want the page of the proposals. */
   readonly openChoice = output<void>();
+  /** They want the small batch that the agent proposes. */
+  readonly openSmall = output<void>();
   /** They want the screens of the batch. */
   readonly openScreens = output<void>();
   /** They want the decision records. */
@@ -128,6 +134,7 @@ export class WaitingBanner {
       toKeep = 0,
       goesAlone,
       isToAgree,
+      toStart,
       taken = [],
     } = this.requests.asked();
     if (!this.requests.isWaiting() && !isToAgree) {
@@ -145,6 +152,7 @@ export class WaitingBanner {
           ...(questions > 1 ? [this.translator.text('ask.questions', { count: questions })] : []),
           ...(waivers === 1 ? [this.translator.text('ask.waivers.one')] : []),
           ...(waivers > 1 ? [this.translator.text('ask.waivers', { count: waivers })] : []),
+          ...(toStart ? [this.translator.text('ask.small', { title: drawn(toStart.title) })] : []),
           ...(toSee ? [this.eyesOn(toSee)] : []),
           ...(toChoose === 1 ? [this.translator.text('ask.choices.one')] : []),
           ...(toChoose > 1 ? [this.translator.text('ask.choices', { count: toChoose })] : []),

@@ -241,11 +241,16 @@ for (const [theme, language] of [
       name: said('“Corner shop” already has code: 3 files', '« Corner shop » a déjà du code : 3 fichiers'),
     });
     await expect(there).toBeVisible();
-    const adopt = there.getByRole('button', { name: said('Take on this project', 'Adopter ce projet') });
-    await expect(adopt).toBeFocused();
+    const adopt = there.getByRole('button', {
+      name: said('Take it on, stage by stage', 'Reprendre le projet étape par étape'),
+    });
+    const inside = there.getByRole('button', {
+      name: said('Work in it now', 'Travailler dedans tout de suite'),
+    });
+    await expect(inside).toBeFocused();
     await photograph(window, `adopt-${theme}.png`);
     expect(existsSync(join(folder, '.dummy-proof'))).toBe(false);
-    await window.keyboard.press('Enter');
+    await adopt.press('Enter');
     await expect(window.getByRole('heading', { name: 'Corner shop', exact: true })).toBeVisible();
     const person = await readFile(join(folder, '.dummy-proof/person.jsonl'), 'utf8');
     // The first line is of the app, that gives the project its name.

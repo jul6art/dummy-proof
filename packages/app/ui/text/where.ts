@@ -21,7 +21,8 @@ function some(names: string[], t: Translator, most = 3): string {
 }
 
 /** What is at work: the batch during the development, otherwise the stage. */
-function whatOf({ stage, place, batches }: Where, t: Translator): string {
+function whatOf({ stage, place, batches, small }: Where, t: Translator): string {
+  if (small) return t.text('where.small', { title: drawn(small.title) });
   if ('batch' in place) {
     const position = batches.findIndex(({ id }) => id === place.batch) + 1;
     return t.text('where.batch', { position, count: batches.length, name: place.batch });
@@ -34,6 +35,7 @@ const waits: Record<NonNullable<Where['for']>, PlainKey> = {
   answer: 'where.is.answer',
   signature: 'where.is.signature',
   batch: 'where.is.batch',
+  change: 'where.is.change',
   message: 'where.is.message',
   agent: 'where.is.agent',
 };
@@ -46,14 +48,20 @@ function statusOf(where: Where, now: number, t: Translator): string {
   return since ? `${text} (${whenOf(since, now, t)})` : text;
 }
 
-function doneOf({ stage, batches, boxes, repository, status }: Where, now: number, t: Translator): string[] {
-  const signed = status === 'done' ? stage + 1 : stage;
+function doneOf(
+  { stage, batches, boxes, repository, status, isAsIs }: Where,
+  now: number,
+  t: Translator,
+): string[] {
+  // The first four were taken as they were: nobody has done them.
+  const signed = (status === 'done' ? stage + 1 : stage) - (isAsIs ? 4 : 0);
   const finished = batches.filter((one) => one.status === 'done');
   // What the person has dropped is neither done nor to be done.
   const count = batches.filter((one) => one.status !== 'dropped').length;
   const proven = boxes.filter((one) => one.status === 'ticked').length;
   const { commit, changed = 0, ahead = 0 } = repository ?? {};
   return [
+    ...(isAsIs ? [t.text('where.done.as-is')] : []),
     ...(signed === 1 ? [t.text('where.done.stages.one')] : []),
     ...(signed > 1 ? [t.text('where.done.stages', { count: signed })] : []),
     ...(finished.length > 0

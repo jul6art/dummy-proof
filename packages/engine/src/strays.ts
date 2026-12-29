@@ -101,14 +101,16 @@ async function saveOurs(root: string, { at, files }: Reference): Promise<void> {
 
 /**
  * The batches that are not over, and whose acceptance tests can come after the breakdown. `open`: the person opened them since.
- * `planned`: they are of the breakdown, that can be signed before their tests are there.
+ * `planned`: they are of the breakdown, that can be signed before their tests are there, or they are small ones.
  */
 async function comingIn(root: string): Promise<{ open: Set<string>; planned: Set<string> }> {
   const [open, planned] = [new Set<string>(), new Set<string>()];
   const listIn = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
-  for (const { act, change, place, plan } of await saidIn(root)) {
+  for (const { act, change, place, plan, batch } of await saidIn(root)) {
     const { added, reopened } = Object(change) as Record<string, unknown>;
     for (const id of listIn(plan)) planned.add(id);
+    // Its tests are written once the person said yes to it.
+    if (act === 'small') planned.add(String(batch));
     if (act === 'accept') for (const id of [...listIn(added), ...listIn(reopened)]) open.add(id);
     if (act === 'close') for (const all of [open, planned]) all.delete(String(Object(place).batch));
   }

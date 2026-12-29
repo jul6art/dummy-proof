@@ -456,6 +456,17 @@ input[type="checkbox"] {
   color: var(--on-accent);
 }
 
+/* Taken as it was: neither done nor to do. */
+.stage-as-is .stage-dot {
+  border-color: var(--text-faint);
+  background: repeating-linear-gradient(135deg, var(--text-faint) 0 1.5px, transparent 1.5px 5px);
+}
+
+.stage-said {
+  color: var(--text-quiet);
+  font-size: 12px;
+}
+
 /* Over, and nobody signed it: the check is there, and not the seal. */
 .stage-unsigned .stage-dot {
   background: transparent;
@@ -484,6 +495,10 @@ input[type="checkbox"] {
 
 .segment-current {
   background: var(--current);
+}
+
+.segment-as-is {
+  background: repeating-linear-gradient(135deg, var(--text-faint) 0 2px, transparent 2px 5px);
 }
 
 .meter {

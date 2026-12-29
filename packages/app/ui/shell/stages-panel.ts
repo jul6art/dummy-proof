@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { Checklist, Expected, Place } from '../../electron/api';
+import type { Checklist, Expected, Outcome, Place } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
@@ -17,11 +17,13 @@ import { Card, Chip } from '../kit/surfaces';
 import type { PlainKey } from '../text/en';
 import { summaryOf } from '../text/proofs';
 import { T, Translator } from '../text/translator';
+import { drawn } from '../text/written';
 import { Gauges } from './gauges';
 import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
 import { refusalOf, signStage } from './requests';
 import { ShowcaseCard } from './showcase-card';
+import { SmallList } from './small-list';
 import { Workbench } from './workbench';
 
 /** The boxes of the delivery record have a page of their own: what they are about is not read as a list of files. */
@@ -32,25 +34,26 @@ const isOfRecord = (expects: Expected): boolean =>
 /** The eight stages, and the gate of one of them: each box with its proof, and the signature that goes on. */
 @Component({
   selector: 'dp-stages-panel',
-  imports: [Box, Button, Card, Chip, ProofSheet, ShowcaseCard, StageRail, T],
+  imports: [Box, Button, Card, Chip, ProofSheet, ShowcaseCard, SmallList, StageRail, T],
   host: { class: 'gates' },
   template: `
     <dp-card class="eight gates-stages">
       <h2 class="overline">{{ 'project.stages' | t }}</h2>
-      <dp-stage-rail class="rail-down" [current]="rail()" [shown]="picked() ?? stage()" [unsigned]="unsigned()" (pick)="choose($event)" />
+      <dp-stage-rail class="rail-down" [current]="rail()" [shown]="picked() ?? stage()" [unsigned]="unsigned()" [asIs]="isAsIs()" (pick)="choose($event)" />
       <p class="stage-cost" [title]="'gauges.cost.about' | t">{{ cost(picked() ?? stage()) }}</p>
     </dp-card>
+    <div class="gates-main">
     <dp-card class="gate">
       @if (failed()) {
         <p class="failed" role="alert">{{ 'checklist.failed' | t }}</p>
       } @else if (checklist(); as gate) {
         <div class="gate-head">
           <div class="gate-title">
-            <span class="overline">{{ (gate.batch ? 'checklist.batch' : 'checklist.stage') | t }}</span>
+            <span class="overline">{{ (gate.small ? 'small.batch' : gate.batch ? 'checklist.batch' : 'checklist.stage') | t }}</span>
             <h2>{{ title() }}</h2>
           </div>
           <div class="gate-chips">
-            @if (gate.batch; as batch) {
+            @if (gate.batch && isReviewed(gate) ? gate.batch : undefined; as batch) {
               <dp-chip class="gate-way">{{ (batch.work === 'in-series' ? 'checklist.way.in-series' : 'checklist.way.sub-agents') | t }}</dp-chip>
             }
             <dp-chip>
@@ -62,6 +65,9 @@ const isOfRecord = (expects: Expected): boolean =>
             </dp-chip>
           </div>
         </div>
+        @if (sizeOf(gate); as size) {
+          <p class="gate-size">{{ size }}</p>
+        }
         <ul class="gate-boxes">
           @for (box of boxes(); track box.id) {
             <li>
@@ -119,14 +125,25 @@ const isOfRecord = (expects: Expected): boolean =>
           </div>
         } @else {
           <div class="gate-foot">
-            @if (!gate.batch && !isOver() && !gate.goesAlone) {
+            @if (gate.isDaily && gate.stage === 4 && !gate.open) {
+              <button
+                dpButton="primary"
+                aria-describedby="gate-why"
+                [disabled]="isPreparing() || signing()"
+                (click)="prepare()"
+              >
+                {{ 'daily.prepare' | t }}
+              </button>
+            } @else if (!gate.batch && !isOver() && (!gate.goesAlone || gate.isDaily)) {
               <button
                 dpButton="primary"
                 aria-describedby="gate-why"
                 [disabled]="!gate.open || !!gate.beingRead || gate.batchesLeft > 0 || signing()"
                 (click)="sign(gate)"
               >
-                @if (gate.stage < 7) {
+                @if (gate.isDaily && gate.stage === 4) {
+                  {{ 'daily.deliver' | t }}
+                } @else if (gate.stage < 7) {
                   {{ 'stage.sign' | t: { n: gate.stage + 1 } }}
                 } @else {
                   {{ 'stage.sign.last' | t }}
@@ -139,6 +156,10 @@ const isOfRecord = (expects: Expected): boolean =>
               }
               @if (isOver()) {
                 <p>{{ 'stage.over' | t }}</p>
+              } @else if (isPreparing()) {
+                <p role="status">{{ 'daily.preparing' | t }}</p>
+              } @else if (gate.isDaily) {
+                <p>{{ 'daily.none' | t }}</p>
               } @else if (gate.goesAlone && !gate.batch) {
                 <p>{{ 'gate.alone' | t }}</p>
               }
@@ -148,7 +169,9 @@ const isOfRecord = (expects: Expected): boolean =>
               @if (gate.moved) {
                 <p>{{ 'gate.moved' | t }}</p>
               }
-              @if (missing().length === 1) {
+              @if (gate.isDaily) {
+                <!-- What is missing is for the app to run: nobody has to fill it. -->
+              } @else if (missing().length === 1) {
                 <p>{{ 'gate.missing.one' | t }} {{ missing()[0] }}</p>
               } @else if (missing().length > 1) {
                 <p>{{ 'gate.missing' | t: { count: missing().length } }} {{ missing().join(' · ') }}</p>
@@ -161,6 +184,28 @@ const isOfRecord = (expects: Expected): boolean =>
               @if (gate.batchesLeft > 0 && !gate.goesAlone) {
                 <div class="ask-acts">
                   <button dpButton="primary" (click)="records.emit()">{{ 'records.choose' | t }}</button>
+                </div>
+              }
+              @if (gate.small && gate.batch; as batch) {
+                @if (isDropping()) {
+                  <p>{{ 'small.drop.sure' | t }}</p>
+                  <div class="ask-acts">
+                    <button dpButton="danger" [disabled]="signing()" (click)="drop(batch.id)">{{ 'small.drop.confirm' | t }}</button>
+                    <button dpButton (click)="isDropping.set(false)">{{ 'small.drop.keep' | t }}</button>
+                  </div>
+                } @else {
+                  <div class="ask-acts">
+                    @if (!isReviewed(gate)) {
+                      <button dpButton [disabled]="signing()" (click)="review(batch.id)">{{ 'small.review' | t }}</button>
+                    }
+                    <button dpButton (click)="isDropping.set(true)">{{ 'small.drop' | t }}</button>
+                  </div>
+                }
+              }
+              @if (gate.isDaily && isAsIs() && gate.stage === 4) {
+                <p class="hint">{{ 'daily.catch-up.about' | t }}</p>
+                <div class="ask-acts">
+                  <button dpButton [disabled]="signing()" (click)="catchUp()">{{ 'daily.catch-up' | t }}</button>
                 </div>
               }
               @if (gate.strays.length > 0) {
@@ -178,6 +223,8 @@ const isOfRecord = (expects: Expected): boolean =>
         <p>{{ 'checklist.none' | t }}</p>
       }
     </dp-card>
+    <dp-small-list [path]="path()" />
+    </div>
     @if ((picked() ?? stage()) > 5) {
       <dp-showcase-card [path]="path()" (read)="read.emit($event)" />
     }
@@ -188,6 +235,8 @@ export class StagesPanel {
   /** Where the project is. */
   readonly stage = input.required<number>();
   readonly isDelivered = input(false);
+  /** Nobody led it through its first stages. */
+  readonly isAsIs = input(false);
   /** The stages behind that nobody signed. */
   readonly unsigned = input<readonly number[]>([]);
   protected readonly rail = computed(() => railOf({ stage: this.stage(), isDelivered: this.isDelivered() }));
@@ -209,6 +258,9 @@ export class StagesPanel {
   protected readonly picked = signal<number | undefined>(undefined);
   protected readonly open = signal<string | undefined>(undefined);
   protected readonly signing = signal(false);
+  /** They are about to give up the small batch at work. */
+  protected readonly isDropping = signal(false);
+  protected readonly isPreparing = signal(false);
   /** Why their signature was not taken. */
   protected readonly refused = signal<PlainKey | undefined>(undefined);
   private readonly now = signal(Date.now());
@@ -242,6 +294,7 @@ export class StagesPanel {
       const stage = this.translator.text(stages[gate.stage] ?? 'stage.kickoff');
       return this.translator.text('project.stage', { n: gate.stage, stage });
     }
+    if (gate.small) return drawn(gate.small.title);
     // Its number is said already: `0003-booking-an-appointment` is "Booking an appointment".
     const words = gate.batch.id.replace(/^\d+-/, '').replaceAll('-', ' ');
     const name = words.charAt(0).toLocaleUpperCase() + words.slice(1);
@@ -256,6 +309,7 @@ export class StagesPanel {
       this.path();
       this.picked.set(undefined);
       this.open.set(undefined);
+      this.isDropping.set(false);
       this.checklist.set(undefined);
     });
     effect(() => {
@@ -263,6 +317,59 @@ export class StagesPanel {
       this.workbench.changesOf(path);
       untracked(() => this.load(path, picked));
     });
+  }
+
+  /** Somebody else reads what it changes. Of a small one, only when it has grown, or when they asked for it. */
+  protected isReviewed({ small }: Checklist): boolean {
+    return !small || !!small.grown || small.isToReview;
+  }
+
+  /** Which gate is there, and why: the one of a small batch is shorter. */
+  protected sizeOf({ small, isAtWork }: Checklist): string {
+    if (!small || !isAtWork) return '';
+    const { grown, size, past, isToReview } = small;
+    const t = this.translator;
+    if (grown?.dependencies.length)
+      return t.text('small.grown.dependencies', { files: drawn(grown.dependencies.join(', ')) });
+    if (grown) return t.text('small.grown', { files: grown.files, lines: grown.lines });
+    const limits = { most: past.files, far: past.lines };
+    const short = size?.files
+      ? t.text('small.gate', { files: size.files, lines: size.lines, ...limits })
+      : t.text('small.gate.none', limits);
+    return isToReview ? `${short} ${t.text('small.to-review')}` : short;
+  }
+
+  protected review(batch: string): Promise<void> {
+    return this.act((path) => this.bridge.reviewSmall(path, batch));
+  }
+
+  protected async drop(batch: string): Promise<void> {
+    await this.act((path) => this.bridge.dropSmall(path, batch));
+    this.isDropping.set(false);
+  }
+
+  /** The app runs the whole suite: it can take as long as the tests do. */
+  protected async prepare(): Promise<void> {
+    if (this.isPreparing()) return;
+    this.isPreparing.set(true);
+    await this.act((path) => this.bridge.prepareDelivery(path));
+    this.isPreparing.set(false);
+  }
+
+  protected catchUp(): Promise<void> {
+    return this.act((path) => this.bridge.catchUp(path));
+  }
+
+  private async act(act: (path: string) => Promise<Outcome>): Promise<void> {
+    if (this.signing()) return;
+    const path = this.path();
+    this.signing.set(true);
+    this.refused.set(undefined);
+    const why = await act(path).then(refusalOf, (): PlainKey => 'ask.broken');
+    this.signing.set(false);
+    if (path !== this.path()) return;
+    this.refused.set(why);
+    await this.load(path, this.picked());
   }
 
   /** Never a zero for what the agent did not say. */

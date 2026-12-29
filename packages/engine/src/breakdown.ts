@@ -7,6 +7,7 @@ import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
 import { saidIn } from './signed.ts';
+import { smallIn } from './small.ts';
 import { type BatchStatus, checkName, readState, writeState } from './state.ts';
 import { filesAt, treeOf } from './tree.ts';
 
@@ -34,6 +35,8 @@ export interface BatchSeen extends BatchToPlan {
   accepted?: string[];
   /** The decision record that had it opened again, until it is done. */
   reopenedBy?: string;
+  /** One change that the person asked for, and that is in no breakdown: its record is the sheet of the change. */
+  isSmall?: true;
 }
 
 export type RecordStatus = 'proposed' | 'accepted' | 'done' | 'superseded' | 'refused';
@@ -137,16 +140,25 @@ export async function setBreakdown(project: Project, value: unknown): Promise<st
       if (!(await read(root, record))?.trim())
         throw new EngineError('unknown', `There is no decision record ${record} yet: write it first`);
     const ids = batches.map(({ id }) => id);
-    const before = await plannedIn(root, state.batches);
+    // The small ones that were made before it stay, in front of it.
+    const small = await smallIn(root);
+    const own = state.batches.filter(({ id }) => small.has(id));
+    const others = state.batches.filter(({ id }) => !small.has(id));
+    const taken = ids.find((id) => small.has(id));
+    if (taken) throw new EngineError('exists', `There is a small batch ${taken} already`);
+    const before = await plannedIn(root, others);
     if (isDeepStrictEqual(before, batches)) return ids;
     for (const { id, record, needs, isFoundation } of batches) {
       const tests = [acceptancePlace(String(acceptance), id)];
       const plan = { batch: id, adr: record, needs, foundation: isFoundation, tests };
       await write(root, fileOf({ batch: id }), stringify(plan, format));
     }
-    for (const { id } of state.batches) if (!ids.includes(id)) await remove(root, fileOf({ batch: id }));
+    for (const { id } of others) if (!ids.includes(id)) await remove(root, fileOf({ batch: id }));
     const { batch: _, blocked: __, ...rest } = state;
-    await writeState(root, { ...rest, batches: ids.map((id) => ({ id, status: 'todo' })) });
+    await writeState(root, {
+      ...rest,
+      batches: [...own, ...ids.map((id) => ({ id, status: 'todo' as const }))],
+    });
     await log(project, 'planned', { batches: ids });
     return ids;
   });
@@ -183,9 +195,11 @@ export async function breakdownOf(project: Pick<Project, 'root'>): Promise<Batch
   const { root } = project;
   const { batches } = await readState(project as Project);
   const { acceptance } = (await identityOf(project)).values;
+  const small = await smallIn(root);
   return Promise.all(
     (await plannedIn(root, batches)).map(async (one, i) => ({
       ...one,
+      ...(small.has(one.id) ? { isSmall: true as const } : {}),
       status: batches[i]?.status ?? 'todo',
       tests: typeof acceptance === 'string' ? await filesAt(root, [acceptancePlace(acceptance, one.id)]) : [],
     })),

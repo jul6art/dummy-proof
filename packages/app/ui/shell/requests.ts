@@ -113,10 +113,11 @@ export class Requests {
       toDeliver,
       isToStart,
       stageToSign,
+      toStart,
       toKeep,
     } = this.asked();
     const count = waiting.length + toSign.length + toChoose + toAccept + toChange + (toKeep ?? 0);
-    return count > 0 || !!toSee || !!toDeliver || !!isToStart || !!stageToSign;
+    return count > 0 || !!toSee || !!toDeliver || !!isToStart || !!stageToSign || !!toStart;
   });
   /** Whether something stops until they have done it. Where nobody is waited for, few things do. */
   readonly isStopped = computed(() => {

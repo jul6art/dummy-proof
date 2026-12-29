@@ -59,6 +59,8 @@ import { T, Translator } from '../text/translator';
     <section class="stack" data-component="stage-rail">
       <dp-stage-rail [current]="4" />
       <dp-stage-rail short [current]="4" />
+      <dp-stage-rail [current]="4" asIs />
+      <dp-stage-rail short [current]="4" asIs />
     </section>
     <section data-component="meter">
       <dp-meter [label]="'demo.plan' | t" [value]="38" />

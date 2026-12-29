@@ -7,6 +7,7 @@ import type { Project } from './project.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { runningOf } from './running.ts';
 import { inOneReading } from './shared.ts';
+import { isAsIs, isDaily } from './small.ts';
 import { type BatchStatus, placeAtWork, readState } from './state.ts';
 import { isInside, turnOf } from './turn.ts';
 
@@ -24,12 +25,16 @@ export interface Where {
   status: 'working' | 'waiting' | 'blocked' | 'done';
   /**
    * What it waits for: a permission the agent asks in its terminal, an answer of any other kind, the signature of the
-   * stage, a batch that they start, a message to go on, or an agent.
+   * stage, a batch that they start, what they want changed next, a message to go on, or an agent.
    */
-  for?: 'permission' | 'answer' | 'signature' | 'batch' | 'message' | 'agent';
+  for?: 'permission' | 'answer' | 'signature' | 'batch' | 'change' | 'message' | 'agent';
   since?: string;
   stage: number;
   place: Place;
+  /** Its first stages were taken as they were: none of them is done. */
+  isAsIs?: true;
+  /** The batch at work is one change that they asked for. */
+  small?: { title: string };
   batches: { id: string; status: BatchStatus }[];
   /** The gate at work. */
   boxes: BoxSeen[];
@@ -84,7 +89,7 @@ async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
   const state = await readState(project);
   const { stage, batches, blocked } = state;
   const place = placeAtWork(state);
-  const [{ boxes, strays, open }, all, turn, running, repository] = await Promise.all([
+  const [{ boxes, strays, open, small }, all, turn, running, repository] = await Promise.all([
     gateOf(project, place),
     pendingOf(project),
     turnOf(project),
@@ -95,11 +100,12 @@ async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
   const pending = all.filter(
     (one) => !('signature' in one && one.signature.early) && !('records' in one && one.records.early),
   );
-  const isOver = stage === 7 && state.status === 'signed';
+  const isOver = stage === 7 && state.status === 'signed' && 'stage' in place;
+  const isNext = 'stage' in place && (await isDaily(project, state));
   const areLeft = stage === 4 && batches.some(({ status }) => isLeft(status));
   // In a project that goes on alone, the app closes the stage by itself.
   const isAlone = await isFree(project.root);
-  const isToSign = open && 'stage' in place && !isOver && !areLeft && !isAlone;
+  const isToSign = open && 'stage' in place && !isOver && !areLeft && !isAlone && !isNext;
 
   const now = (): Pick<Where, 'status' | 'for' | 'since'> => {
     if (isOver) return { status: 'done' };
@@ -114,7 +120,8 @@ async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
     const since = asked ?? (hasAgent ? turn?.at : undefined);
     // Between two batches, and with no range that goes on by itself, the person starts the next one.
     const isToStart = areLeft && 'stage' in place && !state.next?.length && (!isAlone || state.paused);
-    const by = isToSign ? 'signature' : isToStart ? 'batch' : hasAgent && turn ? 'message' : 'agent';
+    const isTheirs = isToSign ? 'signature' : isToStart ? 'batch' : isNext && !areLeft ? 'change' : undefined;
+    const by = isTheirs ?? (hasAgent && turn ? 'message' : 'agent');
     // A rule to read holds nobody.
     const why = pending.some((one) => !('rule' in one)) ? 'answer' : by;
     return { status: 'waiting', for: why, ...(since ? { since } : {}) };
@@ -123,6 +130,8 @@ async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
     ...now(),
     stage,
     place,
+    ...((await isAsIs(project.root)) ? { isAsIs: true as const } : {}),
+    ...(small ? { small: { title: small.title } } : {}),
     batches,
     boxes,
     strays,

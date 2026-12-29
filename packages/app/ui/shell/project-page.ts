@@ -52,6 +52,7 @@ import { ScreensPage } from './screens-page';
 import { SessionPanel } from './session-panel';
 import { SignPage } from './sign-page';
 import { Signature } from './signature';
+import { SmallPage } from './small-page';
 import { StagesPanel } from './stages-panel';
 import { StrangersCard } from './strangers-card';
 import { Terminals } from './terminals';
@@ -90,6 +91,7 @@ import { afterOf, Workbench } from './workbench';
     Signature,
     Shut,
     SignPage,
+    SmallPage,
     StageRail,
     StagesPanel,
     T,
@@ -111,6 +113,11 @@ import { afterOf, Workbench } from './workbench';
           <dp-chip tone="text">{{ 'project.stage' | t: { n: progress.stage, stage: (stage() | t) } }}</dp-chip>
           @if (progress.isDelivered) {
             <dp-chip>{{ 'project.delivered' | t }}</dp-chip>
+          }
+          @if (progress.small; as small) {
+            <dp-chip>{{ 'project.small' | t: { title: drawn(small.title) } }}</dp-chip>
+          } @else if (progress.isIdle) {
+            <dp-chip>{{ 'project.idle' | t }}</dp-chip>
           }
           @if (progress.batch; as batch) {
             <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
@@ -263,6 +270,14 @@ import { afterOf, Workbench } from './workbench';
             (over)="afterRecords()"
             (started)="watchAgent()"
           />
+        } @else if (isSmall()) {
+          <dp-small-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.session' | t"
+            [path]="project().path"
+            (over)="isSmall.set(false)"
+            (started)="watchSmall()"
+          />
         } @else if (isDelivering()) {
           <dp-delivery-page
             role="tabpanel"
@@ -293,6 +308,7 @@ import { afterOf, Workbench } from './workbench';
             [path]="project().path"
             [stage]="progress.stage"
             [isDelivered]="progress.isDelivered === true"
+            [isAsIs]="progress.isAsIs === true"
             [unsigned]="requests.asked().unsigned ?? []"
             (read)="toSign.set($event)"
             (look)="isChoosing.set(true)"
@@ -331,7 +347,7 @@ import { afterOf, Workbench } from './workbench';
             }
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openStages)="active.set('stages')" (openRule)="isRemembering.set(true)" (openAgreement)="showAgreement()" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSmall)="isSmall.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openStages)="active.set('stages')" (openRule)="isRemembering.set(true)" (openAgreement)="showAgreement()" />
             }
             @if (requests.asked().isLate) {
               <dp-card class="banner">
@@ -354,7 +370,7 @@ import { afterOf, Workbench } from './workbench';
               </dp-card>
             }
             <div class="work">
-              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" (write)="writingTo.set($event)" />
+              <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" [canWant]="requests.asked().canWant === true" (remember)="isRemembering.set(true)" (write)="writingTo.set($event)" />
               <aside #side class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
                 @if (meanwhile(); as one) {
                   <dp-card class="meanwhile">
@@ -384,6 +400,7 @@ import { afterOf, Workbench } from './workbench';
                     (openScreens)="isLooking.set(true)"
                     (openDelivery)="isDelivering.set(true)"
                     (openRule)="isRemembering.set(true)"
+                    (openSmall)="isSmall.set(true)"
                   />
                 }
                 @if (asksFor(); as only) {
@@ -415,7 +432,7 @@ import { afterOf, Workbench } from './workbench';
                 @if (!isWhere()) {
                   <dp-card class="eight">
                     <h2 class="overline">{{ 'project.stages' | t }}</h2>
-                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" [unsigned]="requests.asked().unsigned ?? []" />
+                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" [unsigned]="requests.asked().unsigned ?? []" [asIs]="progress.isAsIs === true" />
                   </dp-card>
                 }
                 @if (!isWhere() && !asksFor()) {
@@ -469,6 +486,8 @@ export class ProjectPage {
   protected readonly isReading = signal(false);
   /** They look at the screens of the batch, and say what is wrong. */
   protected readonly isLooking = signal(false);
+  /** They read the small batch that the agent proposes, and start it. */
+  protected readonly isSmall = signal(false);
   /** They have the delivery record made, and sign it. */
   protected readonly isDelivering = signal(false);
   /** They say what to keep as a rule, or read the one that the agent made of it. */
@@ -496,6 +515,7 @@ export class ProjectPage {
     this.isChoosing,
     this.isReading,
     this.isLooking,
+    this.isSmall,
     this.isDelivering,
     this.isRemembering,
     this.isWithout,
@@ -668,6 +688,13 @@ export class ProjectPage {
     this.terminals.resume(this.project().path);
   }
 
+  /** It has started: they are back where the agent makes it. */
+  protected watchSmall(): void {
+    this.isSmall.set(false);
+    this.active.set('session');
+    this.terminals.resume(this.project().path);
+  }
+
   /** They said what they had to say of the screens: the agent is told, and goes on. */
   protected async afterLooking(): Promise<void> {
     const { path } = this.project();
@@ -755,6 +782,7 @@ export class ProjectPage {
       this.isChoosing.set(false);
       this.isReading.set(false);
       this.isLooking.set(false);
+      this.isSmall.set(false);
       this.isDelivering.set(false);
       this.isRemembering.set(false);
       this.isWithout.set(false);

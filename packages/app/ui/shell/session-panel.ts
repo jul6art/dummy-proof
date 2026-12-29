@@ -22,14 +22,18 @@ import { BRIDGE } from './preferences';
 import { QuickBar } from './quick-bar';
 import type { Step } from './session-terminal';
 import { Terminals } from './terminals';
+import { WantBar } from './want-bar';
 import { Workbench } from './workbench';
 
 /** The real agent, in its terminal, for the project on screen. */
 @Component({
   selector: 'dp-session-panel',
-  imports: [Button, Icon, MessageCards, MessageSteps, QuickBar, T],
+  imports: [Button, Icon, MessageCards, MessageSteps, QuickBar, T, WantBar],
   host: { class: 'session' },
   template: `
+    @if (canWant()) {
+      <dp-want-bar [path]="path()" />
+    }
     <dp-message-cards [path]="path()" (reply)="write.emit($event)" />
     @if (project()?.isToApprove && session().state() === 'running') {
       <section class="card session-hooks" role="status">
@@ -110,6 +114,8 @@ export class SessionPanel {
   readonly path = input.required<string>();
   /** The person leaves the terminal for what is before it. */
   readonly back = output<void>();
+  /** Nothing is at work: they are asked what should change. */
+  readonly canWant = input(false);
   readonly canRemember = input(false);
   /** They want something kept as a rule. */
   readonly remember = output<void>();

@@ -17,7 +17,8 @@ import { isFree } from './pace.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
 import { market, specs } from './sections.ts';
-import { placeAtWork, readState, stages } from './state.ts';
+import { isAsIs, sheetOfSmall, smallIn } from './small.ts';
+import { placeAtWork, readState, stageNow, stages } from './state.ts';
 import { alike, folded, inSmall, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
 import { register } from './workarounds.ts';
@@ -74,11 +75,14 @@ function allowedAt(stage: number, sheet: Record<string, unknown>, frozen: string
 /** What is written in the project as it is now. */
 export async function allowedNow(project: Pick<Project, 'root'>): Promise<Allowed> {
   const { root } = project;
-  const [{ stage }, sheet] = [await readState(project as Project), await readSheet(root)];
+  const [stage, sheet] = [stageNow(await readState(project as Project)), await readSheet(root)];
   const batches = stage === 4 ? await breakdownOf(project) : [];
   const records = stage > 3 ? [...(await acceptedIn(root)).keys(), ...(await refusedIn(root)).keys()] : [];
-  const frozen = [...batches.flatMap(({ accepted = [] }) => accepted), ...records];
+  const sheets = stage === 4 ? [...(await smallIn(root)).keys()].map(sheetOfSmall) : [];
+  const frozen = [...batches.flatMap(({ accepted = [] }) => accepted), ...records, ...sheets];
   const allowed = allowedAt(stage, sheet, frozen);
+  // The documents of a project taken as it is are of the product, like its code: they were there before.
+  if (stage === 4 && (await isAsIs(root))) allowed.paths.push('docs');
   // Another answer to a question of the planning is written where the first one was, as long as nothing is made from it.
   const isAlone = (stage === 2 || stage === 3) && (await isFree(root));
   if (isAlone)
@@ -126,6 +130,9 @@ export async function writableNow(project: Project): Promise<string[]> {
 }
 
 const askFor = 'If it cannot wait, ask the person with the tool "ask".';
+const inSmallBatch =
+  'Code is written in a batch. For one change that the person wants now, propose a small batch with the tool "small_batch": ' +
+  'they say yes in one click, and it starts at once.';
 
 /** Where the project is, what is written there, and the way to what the agent wanted. */
 function refusal(why: string, stage: number, allowed: Allowed, way: string): string {
@@ -211,7 +218,7 @@ export async function refusalToWrite(
   after?: () => Promise<string | undefined>,
 ): Promise<string | undefined> {
   const { root } = project;
-  const [{ stage }, sheet] = [await readState(project), await readSheet(root)];
+  const [stage, sheet] = [stageNow(await readState(project)), await readSheet(root)];
   const allowed = await allowedNow(project);
   if (await isAgreements(project, path)) return refusal(theirs, stage, allowed, askFor);
   let name: string;
@@ -257,7 +264,12 @@ export async function refusalToWrite(
   }
   if (!isAllowed(name, allowed) && !(isFrozen(name, allowed) && isOne(name, decisions))) {
     const when = stages.findIndex((_, i) => i !== stage && isAllowed(name, allowedAt(i, sheet)));
-    const way = when < 0 ? '' : `"${name}" is written at the stage ${when}, ${stages[when]}. `;
+    const isLater = stage > 4 && when === 4;
+    const way = isLater
+      ? `${inSmallBatch} `
+      : when < 0
+        ? ''
+        : `"${name}" is written at the stage ${when}, ${stages[when]}. `;
     return refusal(`"${name}" is not written now.`, stage, allowed, way + askFor);
   }
   if (isOne(name, history) && (await read(root, name))?.trim()) {
@@ -297,9 +309,14 @@ async function refusalOfCode(
   sheet: Record<string, unknown>,
   allowed: Allowed,
 ): Promise<string | undefined> {
-  const place = placeAtWork(await readState(project));
-  if (!('batch' in place) || (table[4] ?? []).some((path) => isOne(name, path))) return undefined;
-  if (!isOfProduct(name, sheet, [])) return undefined;
+  const state = await readState(project);
+  const place = placeAtWork(state);
+  if ((table[4] ?? []).some((path) => isOne(name, path)) || !isOfProduct(name, sheet, [])) return undefined;
+  if (!('batch' in place)) {
+    // Nothing is planned in a project taken as it is: a batch is the only way in.
+    if (state.stage !== 4 || /\.(md|txt)$/i.test(name) || !(await isAsIs(project.root))) return undefined;
+    return refusal(`"${name}" is code, and no batch is at work.`, 4, allowed, inSmallBatch);
+  }
   // This one only: it is asked at each file that is written.
   const box = await boxOfGate(
     project,
@@ -419,7 +436,7 @@ export async function refusalToRun(
     folders.some((folder) => isKeptIn(folder, placesIn(command)));
   const isNamed = /\.dummy-proof(?![\w-])/i.test(said.replace(leavesOut, ' '));
   if (!isTheirs && !isNamed && !isTaken) return undefined;
-  const { stage } = await readState(project);
+  const stage = stageNow(await readState(project));
   const allowed = allowedAt(stage, await readSheet(project.root));
   if (isTheirs) return refusal(theirs, stage, allowed, askFor);
   return isNamed ? refusal(kept, stage, allowed, instead) : refusal(alsoTaken, stage, allowed, leaveOut);

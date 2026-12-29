@@ -9,6 +9,7 @@ import {
   failedIn,
   findingsOf,
   gateOf,
+  isDaily,
   isFree,
   isOpened,
   lineOf,
@@ -244,6 +245,11 @@ const sayOf = (answers: Answer[]) =>
       if ('correctApp' in one) return { correctDummyProofInThisFolder: one.correctApp.folder };
       if ('openCorrection' in one) return { openThePullRequestOf: one.openCorrection };
       if ('rule' in one) return { ruleAnswered: one.rule };
+      if ('want' in one) return { wantsChanged: one.want.words };
+      if ('small' in one) return { smallBatchStarted: one.small };
+      if ('smallLeft' in one) return { smallBatchNotWanted: one.smallLeft };
+      if ('toReview' in one) return { haveThisBatchReviewed: one.toReview.batch };
+      if ('smallDropped' in one) return { smallBatchGivenUp: one.smallDropped };
       if ('mockup' in one) return one.isTaken ? { nobodyChose: one.mockup } : one.mockup;
       return { screensSeen: one.screens };
     }),
@@ -282,6 +288,7 @@ function waitsFor(one: Pending): string {
   if ('delivery' in one)
     return `the delivery record, that they ${one.delivery.isMade ? 'read and sign' : 'make'} in the app: ${one.delivery.box}`;
   if ('change' in one) return `their word on a change of decision: ${one.change.path}`;
+  if ('small' in one) return `their yes to a small batch: ${one.small.title}`;
   if ('rule' in one) return `their word on a rule that you proposed: ${one.rule.rule}`;
   return `their eyes on the screens: ${one.screens.box}`;
 }
@@ -298,9 +305,12 @@ const handoffIn = (boxes: BoxSeen[]): string =>
 async function welcome(project: Project, isShortened: boolean): Promise<{ words: string; read: Answer[] }> {
   const state = await readState(project);
   const place = placeAtWork(state);
-  const { missing, boxes, strays, moved } = await gateOf(project, place);
+  const { missing, boxes, strays, moved, small } = await gateOf(project, place);
   const handoff = handoffIn(boxes);
-  const lead = leads[state.stage] && skillOf(leads[state.stage] ?? '');
+  // From the delivery on, what is asked for in a sentence is a small batch too, whatever the stage waits for.
+  const isSmall = small !== undefined || (await isDaily(project, state));
+  const leading = isSmall ? 'small' : leads[state.stage];
+  const lead = leading && skillOf(leading);
   const about = { ...place, stage: state.stage, status: state.status };
   const empty = boxes.filter(({ id }) => missing.includes(id)).map((one) => short(lineOf(one)));
   const [places, ready, failed] = await Promise.all([

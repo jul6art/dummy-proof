@@ -27,6 +27,7 @@ import {
   type Identity,
   identityOf,
   imagesSeen,
+  isAsIs,
   isFree,
   isLeft,
   kitOf,
@@ -54,6 +55,7 @@ import {
   proposeMessage,
   proposeMockup,
   proposeRule,
+  proposeSmall,
   prove,
   type Question,
   readingsOf,
@@ -68,12 +70,15 @@ import {
   resolveFinding,
   rulesProposed,
   rulingsOf,
+  type SmallSeen,
   type State,
   setAside,
   setBreakdown,
   setDemo,
   setScreens,
   setWorkarounds,
+  sheetOfSmall,
+  smallProposed,
   specsOpen,
   stageToSign,
   standingOf,
@@ -125,7 +130,7 @@ async function failedHere(project: Project): Promise<{ theAppCouldNot?: object[]
 async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
-  const { open, strays, boxes, moved } = await gateOf(project, place);
+  const { open, strays, boxes, moved, small } = await gateOf(project, place);
   const [work, costs, models] = await Promise.all([workHere(project), costsNow(), modelsNow(project)]);
   const isAlone = await isFree(project.root);
   return {
@@ -169,7 +174,8 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     ...(stage === 1 ? { identitySheet: await stackIn(project) } : {}),
     ...(stage === 2 ? { mockups: { proposalsForEach: costs.proposals, ...(await drawnIn(project)) } } : {}),
     ...(stage === 3 ? { breakdown: await plannedIn(project) } : {}),
-    ...(stage === 4 ? { development: await madeIn(project, place) } : {}),
+    ...(stage === 4 || 'batch' in place ? { development: await madeIn(project, place) } : {}),
+    ...(stage > 3 ? { small: await smallHere(project, place, small) } : {}),
     ...(stage === 6 ? { online: await onlineIn(project) } : {}),
     ...(stage === 7 ? { showcase: await showcaseIn(project) } : {}),
     ...(stage > 2 ? { changes: await changesIn(project) } : {}),
@@ -207,6 +213,24 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     })),
     writes: await writableNow(project),
     batches: { ...(batch ? { last: batch } : {}), all: batches },
+  };
+}
+
+/** One change that the person asked for: what they accepted and what it is now, or what is proposed, or how one starts. */
+async function smallHere(
+  project: Project,
+  place: { stage: number } | { batch: string },
+  small: SmallSeen | undefined,
+): Promise<unknown> {
+  if (small && 'batch' in place) return { sheet: sheetOfSmall(place.batch), ...small };
+  if ('batch' in place) return null;
+  const proposed = await smallProposed(project);
+  if (proposed) {
+    const { print: _, ...one } = proposed;
+    return { proposed: one };
+  }
+  return {
+    how: 'What the person asks for in a sentence is proposed with "small_batch". The skill "small" leads it.',
   };
 }
 
@@ -357,6 +381,13 @@ async function adoptedIn(project: Project, stage: number): Promise<Record<string
   const adoption = await adoptionOf(project);
   if (!adoption) return {};
   const { commit, files } = adoption;
+  if (await isAsIs(project.root)) {
+    const how =
+      'The person took this project as it was, to work in it at once: nobody led it through the stages 0 to 3, so it has no specs, ' +
+      'no mockups and no decision records of ours, and nothing says that they were done. Go by the code, and by the instructions ' +
+      'that the project had.';
+    return { adopted: { commit, files, isAsIs: true, how } };
+  }
   const license = stage === 0 ? await licenseThere(project.root) : undefined;
   const how =
     'This project had code before it came here. No stage is skipped: each one is filled from what is there. Read the code, say ' +
@@ -1196,6 +1227,66 @@ export const tools: Record<string, Tool> = {
       );
       const proposed = await proposeRule(project, { remark, rule, box }, packsHere());
       return { waiting: proposed.id, written: false };
+    },
+  },
+  small_batch: {
+    title: 'Propose a small batch',
+    description:
+      'Puts one change that the person wants in front of them, on one page: they start it in one click, and the code can be ' +
+      'written. For what they ask in a sentence, from the stage 4 on, when no batch is at work. It replaces the one that was ' +
+      'proposed before. When it goes against a decision record that they accepted, give "against": the question is asked in ' +
+      'place of it, and nothing starts.',
+    takes: {
+      name: text('A short name for it, in lower case with hyphens, like "sort-by-date"', 40),
+      title: text('What it is, in one line, in the language of the person', 120),
+      changes: text('What changes, for somebody who does not read code', 2_000),
+      stays: text('What does not change, that they could wonder about', 2_000),
+      tests: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 5,
+        items: text('An acceptance test: what somebody does, and what they see', 400),
+      },
+      screens: { type: 'boolean', description: 'Whether what people see changes' },
+    },
+    mayTake: {
+      against: {
+        type: 'object',
+        properties: {
+          record: text('The path of the decision record that it goes against', 200),
+          question: {
+            type: 'object',
+            properties: {
+              text: text('The question, that says what the record says and what they want now'),
+              options: {
+                type: 'array',
+                minItems: 2,
+                maxItems: 10,
+                items: text('An answer the person can pick'),
+              },
+              recommended: text('The option you would take, word for word'),
+              why: text('Why, in a sentence or two'),
+              language,
+            },
+            required: ['text', 'options', 'recommended', 'why', 'language'],
+            additionalProperties: false,
+          },
+        },
+        required: ['record', 'question'],
+        additionalProperties: false,
+      },
+    },
+    isReadOnly: false,
+    run: async (project, given) => {
+      const done = await proposeSmall(project, given);
+      return 'asked' in done
+        ? { asked: done.asked, next: 'Nothing starts: end your turn, and wait for the answer.' }
+        : {
+            proposed: done.id,
+            next: (await isFree(project.root))
+              ? 'End your turn: the app starts it, and tells you.'
+              : 'Say in one sentence what you propose, and end your turn: the person reads it in the app, and starts it.',
+          };
     },
   },
   batch_aside: {

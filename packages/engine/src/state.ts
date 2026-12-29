@@ -50,6 +50,9 @@ export function placeAtWork({ stage, batches }: State): Place {
   return batch ? { batch: batch.id } : { stage };
 }
 
+/** The stage whose rules hold now. A small batch after the delivery is made as in the development, and the stage stays where it is. */
+export const stageNow = (state: State): number => ('batch' in placeAtWork(state) ? 4 : state.stage);
+
 export const schema = 1;
 const path = '.dummy-proof/state.json';
 const statuses: unknown[] = ['open', 'gate-ready', 'signed'];

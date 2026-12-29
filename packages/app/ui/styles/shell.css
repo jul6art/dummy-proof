@@ -3086,3 +3086,198 @@ button.project {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* The page that takes a project as it is: what was read on one side, what they sign on the other. */
+.entry-folder {
+  overflow-wrap: anywhere;
+  font: 800 20px / 1.15 var(--title);
+}
+
+.entry-title {
+  overflow-wrap: anywhere;
+  font: 800 30px / 1.15 var(--title);
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.entry-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.entry-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 0;
+}
+
+.entry-rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.entry-rows .identity-form,
+.entry-text {
+  grid-column: 1 / -1;
+}
+
+.entry-label {
+  color: var(--text-quiet);
+}
+
+.entry-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.entry-text {
+  max-height: 320px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--terminal);
+  font: 13px / 1.55 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.entry-consent {
+  display: flex;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.entry-consent code {
+  overflow-wrap: anywhere;
+}
+
+.entry-consent .hint {
+  display: block;
+}
+
+.entry-tests {
+  align-self: flex-start;
+}
+
+/* What should change: before the terminal, and larger than what is typed in it. */
+.want {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 18px;
+  border: 2px solid var(--selected);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.want input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.want-send {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.want-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.small-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.small-tests {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* The gate has the height that is left, and the small batches scroll under it. */
+.gates-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.gates-main > .card.gate {
+  min-height: 0;
+}
+
+.gates-main > dp-small-list {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.gates-main > dp-small-list[hidden] {
+  display: none;
+}
+
+.small-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.small-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.small-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.gate-size {
+  color: var(--text-quiet);
+}
+
+@media (max-width: 900px) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

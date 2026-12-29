@@ -1,7 +1,7 @@
 import { type Document, isMap, parseDocument, stringify } from 'yaml';
 import { adoptionOf } from './adoption.ts';
 import { breakdownOf, isLeft } from './breakdown.ts';
-import { keepStart } from './changes.ts';
+import { changedNames, keepStart } from './changes.ts';
 import {
   adoptedBoxes,
   type BoxTemplate,
@@ -197,16 +197,23 @@ export async function finishBatch(project: Project): Promise<void> {
 /** The same, for who is alone at work on the project already. Its commit is marked: the person can return to it. */
 export async function finish(project: Project, state: State, id: string): Promise<State> {
   const { root } = project;
-  const { boxes, print } = await openGate(project, { batch: id });
+  const { boxes, print, small } = await openGate(project, { batch: id });
   // The person can have let them go without a red one: they stay as they are all the same.
   await acceptTests(project, id);
   const plan = await readPlan(root, id);
   plan.set('finished', new Date().toISOString());
   plan.delete('reopened');
+  if (small?.grown) plan.set('grown', plan.createNode(small.grown));
   await write(root, fileOf({ batch: id }), plan.toString(format));
   // Its tests are known from here on, whoever saw them red: nothing is kept for a batch that is over.
   await sealReference(root);
-  await sayOfApp(root, 'close', { place: { batch: id }, gate: print });
+  // After the development, the stage allows none of what it changed: these are known as they are now.
+  if (state.stage !== 4) await takeFiles(project, (await changedNames(root, id)) ?? []);
+  await sayOfApp(root, 'close', {
+    place: { batch: id },
+    gate: print,
+    ...(small?.grown ? { grown: small.grown } : {}),
+  });
   if (boxes.some(({ expects, status }) => expects.type === 'commit' && status === 'ticked'))
     await mark(root, id);
   const batches = state.batches.map((one) => (one.id === id ? { ...one, status: 'done' as const } : one));

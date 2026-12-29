@@ -20,6 +20,7 @@ import type { Project } from './project.ts';
 import { isMoved, linesOfMoved, type Moved, movedIn } from './seals.ts';
 import { inOneReading, once } from './shared.ts';
 import { ofAppIn } from './signed.ts';
+import { isAskedOf, type SmallSeen, smallNow } from './small.ts';
 import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
 import { hasReference, straysOf, takeReference } from './strays.ts';
 import { filesAt } from './tree.ts';
@@ -60,6 +61,8 @@ export interface Gate {
   strays: string[];
   /** What the state says, and that was not done from the app. It closes the gate until the person takes it on. */
   moved?: Moved;
+  /** A small batch: what it is, and whether it has grown. */
+  small?: SmallSeen;
   boxes: BoxSeen[];
   /** The mark of all that is above, proofs included: the person signs this, and nothing that is written later. */
   print: string;
@@ -257,7 +260,9 @@ async function toRead(project: Project, place: Place) {
   const atWork = isAtWork(state, place);
   const waivers = (await wordsOf(project.root, place, checklist)).filter(({ act }) => act === 'waive');
   const [isOurs, isAlone] = [await ofAppIn(project.root), await isFree(project.root)];
-  return { ...checklist, state, atWork, waivers, isOurs, isAlone };
+  const small = await smallNow(project.root, place, checklist.boxes, atWork);
+  const boxes = small ? checklist.boxes.filter(isAskedOf(small)) : checklist.boxes;
+  return { ...checklist, boxes, state, atWork, waivers, isOurs, isAlone, ...(small ? { small } : {}) };
 }
 
 /** One box of a gate, without the time that it takes to read the others. */
@@ -295,6 +300,7 @@ async function readGate(project: Project, place: Place): Promise<Gate> {
     strays,
     boxes,
     print,
+    ...(known.small ? { small: known.small } : {}),
     ...(isElsewhere ? { moved } : {}),
   };
 }

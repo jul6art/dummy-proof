@@ -9,6 +9,7 @@ import { gateOf, log, openGate } from './gate.ts';
 import { isFree } from './pace.ts';
 import type { Project } from './project.ts';
 import { canSign, isWatched, personFile, saidIn, say, sayOfApp } from './signed.ts';
+import { isAsIs, isDaily } from './small.ts';
 import { advance, atWork, planOf } from './stages.ts';
 import { readState, type State, writeState } from './state.ts';
 
@@ -21,6 +22,8 @@ export async function stageToSign(project: Project): Promise<{ stage: number; pr
   const { stage, status, batches } = state;
   if ((stage === 7 && status === 'signed') || atWork(state) || (await isFree(project.root))) return undefined;
   if (stage === 4 && batches.some((one) => isLeft(one.status))) return undefined;
+  // Taken as it is, it goes on from one small batch to the next: they deliver it when they want.
+  if (await isDaily(project, state)) return undefined;
   const { open, print } = await gateOf(project, { stage });
   return open ? { stage, print } : undefined;
 }
@@ -32,6 +35,7 @@ export async function isToPass(project: Project): Promise<boolean> {
   const isOver = stage === 7 && status === 'signed';
   if (isOver || atWork(state) || !(await isFree(project.root))) return false;
   if (stage === 4 && batches.some(({ status }) => isLeft(status))) return false;
+  if (await isDaily(project, state)) return false;
   const place = { stage };
   return (await gateOf(project, place)).open && (await isProvenHere(project, place));
 }
@@ -68,12 +72,15 @@ export interface Closed {
   stage: number;
   at?: string;
   isSigned: boolean;
+  /** Nobody led it: the person took the project as it was, from the stage after these. */
+  isAsIs?: true;
 }
 
 /** The stages behind, in their order: signed by the person, or passed without them. */
 export async function closedIn(project: Pick<Project, 'root'>): Promise<Closed[]> {
   const { stage, status } = await readState(project as Project);
   const lines = await saidIn(project.root);
+  const asIs = await isAsIs(project.root);
   const count = stage + (stage === 7 && status === 'signed' ? 1 : 0);
   return Array.from({ length: count }, (_, i): Closed => {
     const place = { stage: i };
@@ -86,6 +93,7 @@ export async function closedIn(project: Pick<Project, 'root'>): Promise<Closed[]
     );
     const signed = its.findLast(({ act }) => act === 'sign');
     const last = signed ?? its.at(-1);
+    if (asIs && i < 4 && !last) return { stage: i, isSigned: false, isAsIs: true };
     return { stage: i, isSigned: signed !== undefined, ...(last ? { at: String(last.at) } : {}) };
   });
 }
@@ -97,6 +105,8 @@ export async function signLate(project: Project, stage: number, seen: string): P
     const behind = (await closedIn(project)).find((one) => one.stage === stage);
     if (!behind) throw new EngineError('not-at-work', `The stage ${stage} is not behind`);
     if (behind.isSigned) return;
+    if (behind.isAsIs)
+      throw new EngineError('not-at-work', `Nobody led the stage ${stage}: there is nothing to sign`);
     const place = { stage };
     const { print } = await gateOf(project, place);
     if (print !== seen)

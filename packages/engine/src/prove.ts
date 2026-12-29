@@ -14,6 +14,7 @@ import { askedIn, checkOrder, takeLaunch } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
 import { lock, raw, running } from './running.ts';
 import { canSign, isOfApp, signedHere } from './signed.ts';
+import { keepSize } from './small.ts';
 import { acceptTests } from './stages.ts';
 import { checkName, readState } from './state.ts';
 import { exactDigestOf, filesAt } from './tree.ts';
@@ -46,9 +47,19 @@ async function floorOf(project: Project, place: Place, id: string): Promise<numb
     if (typeof tests === 'number')
       counts.push({ finished: String(document.get('finished') ?? since), tests });
   }
+  // The first one counted: the tests that were there when it started are not fewer at its end.
+  if (counts.length === 0) return besideIn(project, place);
   // The dates are written the same way: they sort as text. Of two at the same instant, the last one of the list.
   return counts.reduce((last, one) => (one.finished < last.finished ? last : one), { finished: '', tests: 0 })
     .tests;
+}
+
+/** How many other tests were green when the ones of this batch were seen red. */
+async function besideIn(project: Project, place: Place): Promise<number> {
+  if (!('batch' in place)) return 0;
+  const { boxes } = await gateOf(project, place);
+  const red = boxes.find(({ expects }) => expects.type === 'acceptance' && expects.holds === 'red');
+  return (red?.status === 'ticked' && red.last?.beside) || 0;
 }
 
 /** Whether two proofs say the same thing, whenever each one was read. */
@@ -164,6 +175,7 @@ export async function prove(
     const isRed = proof.passed && expected.type === 'acceptance' && expected.holds === 'red';
     // Seen red, they do not change any more.
     if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));
+    await keepSize(project, place, checklist.boxes);
     return proof;
   };
   if (isOnce) {

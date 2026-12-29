@@ -19,6 +19,7 @@ import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { BRIDGE } from './preferences';
 import { refusalOf } from './requests';
+import { SmallList } from './small-list';
 import { Workbench } from './workbench';
 
 const states = {
@@ -41,7 +42,7 @@ const parts = {
 /** The delivery record: what goes in it, for the person to have it made, read it, sign it and give it. */
 @Component({
   selector: 'dp-delivery-page',
-  imports: [Button, Card, Chip, T],
+  imports: [Button, Card, Chip, SmallList, T],
   host: { class: 'delivery' },
   template: `
     <div class="records-head">
@@ -121,6 +122,7 @@ const parts = {
           </div>
         }
       </dp-card>
+      <dp-small-list [path]="path()" isSince />
       @if (seen.sign; as sign) {
         @if (sign.signed; as at) {
           <p role="status">{{ 'sign.done' | t: { when: translator.date(at) } }}</p>
