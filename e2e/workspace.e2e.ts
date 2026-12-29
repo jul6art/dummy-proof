@@ -647,22 +647,32 @@ test('two hundred boxes scroll without a jolt', async () => {
   );
   await project(many);
   const { app, window } = await open();
-  await tab(window, 'Stages').click();
-  await expect(gate(window)).toContainText('0 of 200 boxes proven');
-  const slowest = await window.locator('.gate-boxes').evaluate(async (list) => {
-    const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
-    let [before, slowest] = [await frame(), 0];
-    for (let top = 0; top < list.scrollHeight - list.clientHeight; top += 120) {
-      list.scrollTop = top;
-      const now = await frame();
-      slowest = Math.max(slowest, now - before);
-      before = now;
-    }
-    return slowest;
-  });
-  test.info().annotations.push({ type: 'slowest frame', description: `${slowest.toFixed(1)} ms` });
+  const scroll = async () => {
+    await tab(window, 'Stages').click();
+    await expect(gate(window)).toContainText('0 of 200 boxes proven');
+    return window.locator('.gate-boxes').evaluate(async (list) => {
+      const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+      let [before, slowest] = [await frame(), 0];
+      for (let top = 0; top < list.scrollHeight - list.clientHeight; top += 120) {
+        list.scrollTop = top;
+        const now = await frame();
+        slowest = Math.max(slowest, now - before);
+        before = now;
+      }
+      return slowest;
+    });
+  };
   // Four frames of a screen at 60 Hz: what a loaded machine takes, and nobody sees as a stop.
-  expect(slowest).toBeLessThan(67);
+  const longest = 67;
+  let slowest = await scroll();
+  // The machine can stop for something else, once. What the list does by itself, it does each time that it is opened.
+  for (let left = 2; slowest >= longest && left > 0; left--) {
+    await tab(window, 'Session').click();
+    await expect(window.locator('.gate-boxes')).toHaveCount(0);
+    slowest = await scroll();
+  }
+  test.info().annotations.push({ type: 'slowest frame', description: `${slowest.toFixed(1)} ms` });
+  expect(slowest).toBeLessThan(longest);
   await expect(gate(window).getByText('The box number 199', { exact: true })).toBeInViewport();
   await quit(app);
 });
