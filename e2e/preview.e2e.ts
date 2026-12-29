@@ -9,6 +9,7 @@ import { type ElectronApplication, expect, type Page, test } from '@playwright/t
 import type { Bridge } from '../packages/app/electron/api.ts';
 import { launch, type Options, photograph, quit, stateOf } from './app.ts';
 import { allowIn } from './keys.ts';
+import { patience } from './patience.ts';
 
 // The page of the product, in the app. No test goes on the network: the sites of other machines are this one, under a name
 // that nobody has.
@@ -125,19 +126,22 @@ test('a link of the terminal opens the page in both widths, and a click in one g
   await window.keyboard.press('Enter');
   await expect(window.locator('.xterm-rows')).toContainText('received');
   const row = window.locator('.xterm-rows > div', { hasText: 'received' }).last();
-  const text = (await row.textContent()) ?? '';
-  const box = await row.boundingBox();
-  if (!box) throw new Error('Not on screen');
-  const column = await window.evaluate(() => {
-    const one = document.querySelector('.xterm-rows span');
-    const { width } = one?.getBoundingClientRect() ?? { width: 0 };
-    return width / (one?.textContent?.length || 1);
-  });
-  const at = box.x + (text.indexOf(link) + 10) * column;
-  await window.mouse.move(at - 3, box.y + box.height / 2);
-  await window.mouse.click(at, box.y + box.height / 2);
-
-  await expect(window.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
+  const tab = window.getByRole('tab', { name: 'Preview' });
+  // The terminal looks for its links on its own time: on a busy computer, a click that comes at once finds none.
+  await expect(async () => {
+    const text = (await row.textContent()) ?? '';
+    const box = await row.boundingBox();
+    if (!box) throw new Error('Not on screen');
+    const column = await window.evaluate(() => {
+      const one = document.querySelector('.xterm-rows span');
+      const { width } = one?.getBoundingClientRect() ?? { width: 0 };
+      return width / (one?.textContent?.length || 1);
+    });
+    const at = box.x + (text.indexOf(link) + 10) * column;
+    await window.mouse.move(at - 3, box.y + box.height / 2);
+    await window.mouse.click(at, box.y + box.height / 2);
+    await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 * patience });
   await expect(address(window)).toHaveValue(link);
   await expect.poll(() => inPages(app, 'document.title + innerWidth')).toEqual(['Slots1280', 'Slots390']);
   expect(await inPages(app, 'matchMedia("(pointer: coarse)").matches')).toEqual([false, true]);
