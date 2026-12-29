@@ -3837,8 +3837,19 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('radio', { name: 'To sell it' }).check();
     await page.getByRole('radio', { name: 'All rights reserved' }).check();
     await page.getByRole('radio', { name: 'Out of the repository, on this computer' }).check();
-    await page.getByRole('radio', { name: 'English, French' }).check();
+    // In their own words: one that says no language is shown on its question, and the others wait with it.
+    await page.getByRole('radio', { name: 'Another answer' }).check();
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('all of them');
     await page.getByRole('button', { name: 'Record the rulings' }).click();
+    await expect(page.getByRole('alert')).toContainText('One answer cannot be taken');
+    await expect(page.locator('.ask .failed')).toHaveText(/not something this field can hold/);
+    await expect(page.locator('.ask .failed')).toBeInViewport({ ratio: 1 });
+    expect(await readFile(join(root, '.dummy-proof/rulings.jsonl'), 'utf8')).toBe('');
+    await photograph(window, `kickoff-refused-${theme}.png`);
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('English and French');
+    await expect(page.locator('.ask .failed')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Record the rulings' }).click();
+    await expect(row('interfaceLanguages')).toContainText('English, French');
     await expect(row('license')).toContainText('All rights reserved');
     await expect(row('purpose')).toContainText('To sell it');
     await expect(row('documents')).toContainText('Out of the repository');

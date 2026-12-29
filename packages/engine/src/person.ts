@@ -237,6 +237,16 @@ async function unblock(project: Project): Promise<void> {
   if (blocked) await writeState(project.root, state);
 }
 
+/** Says which answer is refused: the person gives several at once. */
+function valueGiven(question: string, field: string, answer: string): unknown {
+  try {
+    return valueFrom(field, answer);
+  } catch (error) {
+    if (error instanceof EngineError) error.question = question;
+    throw error;
+  }
+}
+
 /** Records what the person answered, word for word. Each answer is a ruling, under an id that the documents name. */
 export async function rule(
   project: Project,
@@ -256,7 +266,7 @@ export async function rule(
       if (!isText(answer)) throw new EngineError('damaged', 'An answer has a text');
       const { text, field, about, findings } = asked.question;
       if (findings) decisions.push([findings, answer]);
-      const value = field && valueFrom(field, answer);
+      const value = field && valueGiven(id, field, answer);
       if (field === 'gates') checkGates?.(value);
       if (field === 'reads') isToRead = value !== 'none';
       else if (field) fields[field] = value;

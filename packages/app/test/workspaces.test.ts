@@ -41,6 +41,7 @@ import {
   refusalToStop,
   remarksOf,
   requestWaiver,
+  rulingsOf,
   setBreakdown,
   setScreens,
   startBatch,
@@ -1714,6 +1715,19 @@ it('has the gates in option of a project, and which ones are on', async () => {
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
   expect(await workspaces.rule(root, [{ id, answer: 'none' }])).toBe('kept');
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: false }]);
+});
+
+it('says which of several answers is refused, and keeps none of them', async () => {
+  const asked = { ...question, options: ['en', 'fr'], recommended: 'en', field: 'conversation' as const };
+  const [one = '', two = ''] = await ask(project, [question, asked]);
+  const answers = (language: string) => [
+    { id: one, answer: 'Alpha' },
+    { id: two, answer: language },
+  ];
+  expect(await workspaces.rule(root, answers('all of them'))).toEqual({ question: two, why: 'damaged' });
+  expect(await rulingsOf(project)).toEqual([]);
+  expect(await workspaces.rule(root, answers('French'))).toBe('kept');
+  expect(await rulingsOf(project)).toMatchObject([{ answer: 'Alpha' }, { answer: 'French' }]);
 });
 
 it('keeps no gate in option that would leave the project without its lists', async () => {

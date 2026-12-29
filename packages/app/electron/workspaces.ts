@@ -212,6 +212,7 @@ import type {
   Outcome,
   PageTaken,
   Quick,
+  RefusedAnswer,
   RemarkGiven,
   ReportSeen,
   Request,
@@ -1866,12 +1867,18 @@ export class Workspaces {
     });
   }
 
-  async rule(path: string, answers: Given[]): Promise<Outcome> {
+  async rule(path: string, answers: Given[]): Promise<Outcome | RefusedAnswer> {
     const project = await this.open(path);
     if (!project) return 'changed';
-    const outcome = await outcomeOf(rule(project, answers, await gatesCheck(project, this.packs)));
+    const act = rule(project, answers, await gatesCheck(project, this.packs));
+    const outcome = await outcomeOf(act);
     if (outcome === 'kept') await this.tell(path);
-    return outcome;
+    const question = await act.then(
+      () => undefined,
+      (error) => (Object(error) as { question?: string }).question,
+    );
+    // Alone, it is the one.
+    return question !== undefined && answers.length > 1 ? { question, why: outcome } : outcome;
   }
 
   async identity(path: string): Promise<Identity | undefined> {

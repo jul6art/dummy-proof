@@ -2,7 +2,8 @@ import {
   afterNextRender,
   Component,
   computed,
-  type ElementRef,
+  ElementRef,
+  Injector,
   inject,
   input,
   output,
@@ -14,14 +15,15 @@ import { Button } from '../kit/button';
 import { type Choice, Choices, Writing } from '../kit/inputs';
 import { Meter } from '../kit/meter';
 import { Card } from '../kit/surfaces';
-import { aboutOf, labelOf, optionsFor, optionText, takesOwnWords } from '../text/identity';
+import type { PlainKey } from '../text/en';
+import { aboutOf, hintOf, labelOf, optionsFor, optionText, takesOwnWords } from '../text/identity';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { Findings } from './findings';
 import { LicenseTexts } from './license-texts';
 import { Outside } from './outside';
 import { Readings } from './readings';
-import { Requests } from './requests';
+import { Requests, refusalOf } from './requests';
 import { WaiverCard } from './waiver-card';
 
 /** All that the agent asks, on one page. The person picks an option, or writes their own answer, and records them all. */
@@ -47,6 +49,14 @@ import { WaiverCard } from './waiver-card';
                 [value]="requests.draftOf(one.id).own"
                 (valueChange)="requests.write(one.id, { own: $event })"
               />
+              @if (one.question.field; as field) {
+                @if (hintOf(field); as hint) {
+                  <p class="hint">{{ hint | t }}</p>
+                }
+              }
+            }
+            @if (refusedFor(one); as why) {
+              <p class="failed">{{ why | t }}</p>
             }
             @if (one.question.field === 'documents') {
               <dp-outside />
@@ -98,8 +108,11 @@ export class QuestionsPage {
   protected readonly drawn = drawn;
   protected readonly translator = inject(Translator);
   protected readonly labelOf = labelOf;
+  protected readonly hintOf = hintOf;
   /** Whether the agent has something to read, of what they said they have. */
   protected readonly isOpened = signal(false);
+  private readonly injector = inject(Injector);
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly questions = computed(() =>
@@ -144,7 +157,19 @@ export class QuestionsPage {
     ];
   }
 
-  protected record(): void {
-    void this.requests.rule(this.path(), this.given());
+  /** Why their answer to this one is refused, next to what they wrote. */
+  protected refusedFor({ id }: Request): PlainKey | undefined {
+    const refused = this.requests.refused();
+    return refused?.question === id ? refusalOf(refused.why) : undefined;
+  }
+
+  protected async record(): Promise<void> {
+    await this.requests.rule(this.path(), this.given());
+    // It can be far above on the page.
+    if (this.requests.refused()) afterNextRender(() => this.showRefused(), { injector: this.injector });
+  }
+
+  private showRefused(): void {
+    this.host.querySelector('.ask .failed')?.scrollIntoView({ block: 'center' });
   }
 }

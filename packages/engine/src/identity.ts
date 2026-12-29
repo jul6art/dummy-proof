@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { languageNamed } from './conversation.ts';
+import { languageFrom, languageNamed } from './conversation.ts';
 import { EngineError } from './errors.ts';
 import { commandFrom, isCommand, isReport } from './forms.ts';
 import { licenses } from './licenses.ts';
@@ -327,6 +327,8 @@ export function isOfProduct(name: string, sheet: Record<string, unknown>, instal
   return !others.some((pattern) => isOne(name, pattern));
 }
 
+const ofLanguage: readonly string[] = ['codeLanguage', 'documentsLanguage', 'conversation'];
+
 /** The value of a field, from the words of an option or of the person. What they read is what is written. */
 export function valueFrom(name: string, words: string): unknown {
   const parts = () =>
@@ -341,9 +343,16 @@ export function valueFrom(name: string, words: string): unknown {
     ? 'none'
     : isCommandField(name)
       ? commandFrom(words)
-      : isList(name)
-        ? parts()
-        : words.trim();
+      : name === 'interfaceLanguages'
+        ? words
+            .split(/[,;/&\n]|\s(?:and|et)\s/i)
+            .filter((one) => one.trim())
+            .map(languageFrom)
+        : isList(name)
+          ? parts()
+          : ofLanguage.includes(name)
+            ? languageFrom(words)
+            : words.trim();
   check(name, value);
   return value;
 }

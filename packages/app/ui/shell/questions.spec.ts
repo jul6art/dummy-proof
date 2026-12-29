@@ -430,6 +430,36 @@ describe('the line of what waits', () => {
     expect(banner?.querySelector('button')).toBeNull();
   });
 
+  it('shows the answer that was refused among the others, on its own question', async () => {
+    const { bridge, page, pick, press, write } = await show([
+      question('q1'),
+      { ...question('q2'), question: { ...question('q2').question, field: 'conversation' } },
+    ]);
+    await pick(0, 0);
+    await pick(2, 1);
+    // What can be written there is said before it is refused.
+    const cards = () => [...page.querySelectorAll('.ask')].map((one) => one.textContent ?? '');
+    expect(cards()[1]).toContain('A language, by its name or its code');
+    await write('all of them');
+    bridge.rule.mockResolvedValueOnce({ question: 'q2', why: 'damaged' } as never);
+    const seen = vi.fn();
+    HTMLElement.prototype.scrollIntoView = seen;
+    onTestFinished(
+      () => Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView') as unknown as undefined,
+    );
+    await press('Record the rulings');
+    expect(seen).toHaveBeenCalledOnce();
+    const refused = 'This is not something this field can hold.';
+    expect(cards()[0]).not.toContain(refused);
+    expect(cards()[1]).toContain(refused);
+    expect(page.querySelector('.asks-side [role=alert]')?.textContent).toContain(
+      'One answer cannot be taken',
+    );
+    // They write another one: it is not the one that was refused.
+    await write('French');
+    expect(cards()[1]).not.toContain(refused);
+  });
+
   it('gives the keyboard back once the answer has left the screen, and not before', async () => {
     const { bridge } = await show([question('q1')]);
     const resume = vi.spyOn(TestBed.inject(Terminals), 'resume').mockImplementation(() => {});

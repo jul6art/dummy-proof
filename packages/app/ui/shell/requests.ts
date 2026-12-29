@@ -1,5 +1,14 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
-import type { Asked, Device, Given, Look, Outcome, Question, Request } from '../../electron/api';
+import type {
+  Asked,
+  Device,
+  Given,
+  Look,
+  Outcome,
+  Question,
+  RefusedAnswer,
+  Request,
+} from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { optionsFor } from '../text/identity';
 import { BRIDGE } from './preferences';
@@ -82,6 +91,8 @@ export class Requests {
     return count > 0 || !!toSee || !!toDeliver || !!isToStart;
   });
   readonly failure = signal<PlainKey | undefined>(undefined);
+  /** The one of their answers that had none of them recorded, until they change it. */
+  readonly refused = signal<RefusedAnswer | undefined>(undefined);
 
   read(path: string): Promise<void> {
     this.last = this.readNow(path);
@@ -100,6 +111,7 @@ export class Requests {
     this.reads++;
     this.asked.set(none);
     this.failure.set(undefined);
+    this.refused.set(undefined);
   }
 
   /** What the person has begun for a request, or nothing when they have not touched it. */
@@ -113,6 +125,7 @@ export class Requests {
   }
 
   write(id: string, change: Partial<Draft>): void {
+    if (this.refused()?.question === id) this.refused.set(undefined);
     this.drafts.update((drafts) => ({ ...drafts, [id]: { ...this.draftOf(id), ...change } }));
   }
 
@@ -136,7 +149,17 @@ export class Requests {
   }
 
   rule(path: string, answers: Given[]): Promise<void> {
-    return this.act(path, () => this.bridge.rule(path, answers));
+    let refused: RefusedAnswer | undefined;
+    return this.act(path, async () => {
+      const outcome = await this.bridge.rule(path, answers);
+      if (typeof outcome === 'string') return outcome;
+      refused = outcome;
+      return outcome.why;
+    }).then(() => {
+      if (!refused) return;
+      this.failure.set('ask.refused');
+      this.refused.set(refused);
+    });
   }
 
   answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<void> {
@@ -155,6 +178,7 @@ export class Requests {
 
   private async act(path: string, act: () => Promise<Outcome>): Promise<void> {
     this.failure.set(undefined);
+    this.refused.set(undefined);
     const why = await act().then(refusalOf, (): PlainKey => 'ask.broken');
     this.failure.set(why);
     // Read again meanwhile, what they pressed stays on screen until the last one is there.

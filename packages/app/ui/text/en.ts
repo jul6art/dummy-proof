@@ -295,7 +295,7 @@ export const en = {
   'identity.change': 'Change: {field}',
   'identity.save': 'Save',
   'identity.cancel': 'Cancel',
-  'identity.commas': 'Several of them, with commas between them.',
+  'identity.commas': 'One language or several, with commas between them: French, en.',
   'identity.packs':
     'A pack adds its boxes to the gates, and says what is usual for its stack. The neutral one, "core", is always there.',
   'identity.packs.gone':
@@ -305,7 +305,7 @@ export const en = {
   'identity.stack.hint':
     'Your packs say it, and nothing is taken without you. A program runs only once you have agreed to it.',
   'identity.work': 'A batch at work ends the way it started: this is for the next one.',
-  'identity.languages': 'The code of a language, like en, fr or pt-BR.',
+  'identity.languages': 'A language, by its name or its code: French, en, pt-BR.',
   'identity.usual': 'Take what is usual for the rest',
   'identity.usual.hint': 'What is written beside each field. The license has no usual: you choose it.',
   'identity.complete': 'Every field is filled.',
@@ -491,6 +491,7 @@ export const en = {
   'ask.record': 'Record the rulings',
   'ask.back': 'Back to the session',
   'ask.changed': 'What was asked has changed since it was shown. Read it again before you answer.',
+  'ask.refused': 'One answer cannot be taken: it is marked on its question. Nothing was recorded.',
   'ask.broken': 'Your answer could not be recorded.',
   'waiver.title.box': 'The agent asks you to waive a box',
   'waiver.title.file': 'The agent asks you to waive a change',

@@ -471,6 +471,12 @@ export interface Given {
   answer: string;
 }
 
+/** The one of several answers that has none of them recorded. */
+export interface RefusedAnswer {
+  question: string;
+  why: Outcome;
+}
+
 /** The buttons that type a message for the person. */
 export type Quick = 'ok' | 'continue' | 'commit' | 'push';
 
@@ -748,8 +754,8 @@ export interface Bridge {
   asked(path: string): Promise<Asked>;
   /** Where the project is, read again at this instant. Nothing is written, and the agent is not asked. */
   where(path: string): Promise<Where | undefined>;
-  /** Records the answers, each one a ruling, and tells the agent. All of them, or none. */
-  rule(path: string, answers: Given[]): Promise<Outcome>;
+  /** Records the answers, each one a ruling, and tells the agent. All of them, or none: then it can say which one is refused. */
+  rule(path: string, answers: Given[]): Promise<Outcome | RefusedAnswer>;
   identity(path: string): Promise<Identity | undefined>;
   /** Writes one field of the identity sheet, from the words of the person. */
   fillField(path: string, field: IdentityField, words: string): Promise<Outcome>;

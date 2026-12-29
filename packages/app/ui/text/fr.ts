@@ -305,9 +305,9 @@ export const fr: Catalogue = {
   'identity.stack.take': "Prendre l'habituel",
   'identity.stack.hint':
     'Vos paquets le disent, et rien n’est pris sans vous. Un programme ne tourne qu’une fois que vous avez dit oui.',
-  'identity.commas': 'Il peut y en avoir plusieurs, séparés par des virgules.',
+  'identity.commas': 'Une langue ou plusieurs, séparées par des virgules : français, en.',
   'identity.work': 'Un lot en cours se termine comme il a commencé : ce choix vaut pour le suivant.',
-  'identity.languages': "Le code d'une langue, comme en, fr ou pt-BR.",
+  'identity.languages': 'Une langue, par son nom ou son code : français, en, pt-BR.',
   'identity.usual': "Prendre l'habituel pour le reste",
   'identity.usual.hint':
     "Ce qui est écrit à côté de chaque champ. La licence n'a pas d'habituel : vous la choisissez.",
@@ -499,6 +499,8 @@ export const fr: Catalogue = {
   'ask.record': 'Enregistrer les arbitrages',
   'ask.back': 'Revenir à la session',
   'ask.changed': 'Ce qui est demandé a changé depuis son affichage. Relisez avant de répondre.',
+  'ask.refused':
+    "Une réponse ne peut pas être prise : elle est signalée sur sa question. Rien n'a été enregistré.",
   'ask.broken': "Votre réponse n'a pas pu être enregistrée.",
   'waiver.title.box': "L'agent vous demande de lever une case",
   'waiver.title.file': "L'agent vous demande de lever un écart",

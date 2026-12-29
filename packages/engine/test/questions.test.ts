@@ -4,6 +4,7 @@ import {
   ask,
   doingOf,
   gateOf,
+  identityOf,
   isToWrite,
   note,
   noteStrays,
@@ -75,6 +76,42 @@ describe('what the person answers', () => {
     expect(await text(project, 'rulings.jsonl')).toBe('');
     await rule(project, [yes]);
     await expect(rule(project, [yes])).rejects.toMatchObject({ code: 'changed' });
+  });
+
+  it.each<[string, string, unknown]>([
+    ['conversation', 'Français', 'fr'],
+    ['conversation', ' francais ', 'fr'],
+    ['conversation', 'pt-BR', 'pt-BR'],
+    ['documentsLanguage', 'anglais', 'en'],
+    ['codeLanguage', 'Deutsch', 'de'],
+    ['interfaceLanguages', 'français et anglais', ['fr', 'en']],
+    ['interfaceLanguages', 'French, English and Dutch', ['fr', 'en', 'nl']],
+    ['interfaceLanguages', 'fr/en', ['fr', 'en']],
+    ['interfaceLanguages', 'en, fr', ['en', 'fr']],
+  ])('takes a language as the person writes it: %s, %s', async (field, answer, value) => {
+    const project = await start();
+    const [id = ''] = await ask(project, [
+      { ...question('Which language?'), options: ['en', 'fr'], recommended: 'en', field } as Question,
+    ]);
+    expect(await rule(project, [{ id, answer }])).toMatchObject([{ answer }]);
+    expect((await identityOf(project)).values).toMatchObject({ [field]: value });
+  });
+
+  it('says which answer it cannot take, and records none of them', async () => {
+    const project = await start();
+    const [one = '', two = ''] = await ask(project, [
+      question('Without an account?'),
+      {
+        ...question('Which languages?'),
+        ...{ options: ['en', 'fr'], recommended: 'en', field: 'interfaceLanguages' },
+      } as Question,
+    ]);
+    const answers = [
+      { id: one, answer: 'Yes' },
+      { id: two, answer: 'all of them' },
+    ];
+    await expect(rule(project, answers)).rejects.toMatchObject({ code: 'damaged', question: two });
+    expect(await text(project, 'rulings.jsonl')).toBe('');
   });
 
   it('gives something to go on with to an agent that was stuck', async () => {
