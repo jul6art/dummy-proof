@@ -199,6 +199,16 @@ export async function readAsIs(
   }
 }
 
+/** The bytes of a file, whatever it holds. Nothing comes back when it is not there. */
+export async function readBytes(root: string, path: string, most: number): Promise<Buffer | undefined> {
+  try {
+    return await withFile(root, path, { flags: constants.O_RDONLY, most }, (file) => file.readFile());
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
 /**
  * What a file of the engine says, or nothing when it is not there. One that is not even YAML, like after a merge, is
  * damaged as any other: its name tells the person which.

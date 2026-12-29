@@ -85,12 +85,24 @@ export {
   identityOf,
   type Sheet,
 } from './identity.ts';
+export { imageTypeOf } from './images.ts';
 export { type Count, countTests } from './junit.ts';
 export { repositoryOf } from './kickoff.ts';
 export { type Kit, type KitFile, kitOf, proposeKit, templateOf } from './kit.ts';
 export { type Measured, measuredIn } from './lcov.ts';
 export { type License, licenses } from './licenses.ts';
 export { type Log, logsOf, logText, noteBeside, noteStep, noteWords } from './logs.ts';
+export {
+  countChanged,
+  type FileChanged,
+  type FileSeen,
+  type FilesSeen,
+  fileSeen,
+  filesOf,
+  imageSeen,
+  type Since,
+  whereIs,
+} from './look.ts';
 export { isLookDue, lookUp } from './look-up.ts';
 export {
   commandOf as lookupCommand,

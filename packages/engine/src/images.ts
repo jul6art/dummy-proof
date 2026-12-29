@@ -11,6 +11,23 @@ export function sizeOf(image: Buffer): { width: number; height: number } | undef
   return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
 }
 
+/** What each kind begins with, two letters by byte. */
+const starts: [type: string, sign: RegExp][] = [
+  ['image/png', /^89504e470d0a1a0a/],
+  ['image/jpeg', /^ffd8ff/],
+  ['image/gif', /^47494638(37|39)61/],
+  ['image/webp', /^52494646.{8}57454250/],
+  ['image/avif', /^.{8}66747970617669(66|73)/],
+  ['image/bmp', /^424d.{8}00000000/],
+  ['image/x-icon', /^00000100..00/],
+];
+
+/** What an image is by its first bytes, whatever its name says. */
+export function imageTypeOf(image: Buffer): string | undefined {
+  const start = image.toString('hex', 0, 16);
+  return starts.find(([, sign]) => sign.test(start))?.[0];
+}
+
 /** An image that a text shows: what it says of it, and its path from the root when it is in the project. */
 export interface Linked {
   link: string;

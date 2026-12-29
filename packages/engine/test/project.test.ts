@@ -8,9 +8,11 @@ import {
   advance,
   createProject,
   type Documents,
+  fileSeen,
   filesToSign,
   finishBatch,
   gateOf,
+  imageSeen,
   leftBy,
   openProject,
   outputOf,
@@ -26,6 +28,7 @@ import {
   requestWaiver,
   startBatch,
   toSign,
+  whereIs,
 } from '@dummy-proof/engine';
 import * as person from '@dummy-proof/engine/person';
 import {
@@ -197,6 +200,9 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       removeJoined: () => removeJoined(project, stage, out, 'a.png'),
       waiveStray: () => waiveStray(project, out, 'because'),
       readImage: () => readImage(project, `${out}/a.png`),
+      fileSeen: () => fileSeen(project, out),
+      imageSeen: () => imageSeen(project, out, 'now'),
+      whereIs: () => whereIs(project, out),
       leftBy: () => leftBy(project, out),
       addWorkaround: () =>
         addWorkaround(project, { what: 'a', files: [out], why: 'b', remove: 'c', check: 'd' }),
@@ -236,10 +242,12 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'closeDefect',
       'correctionOf',
       'correctionReady',
+      'countChanged',
       'defectOf',
       'defectTexts',
       'dropAnswers',
       'failedIn',
+      'filesOf',
       'forgetSaid',
       'keepAnswers',
       'keepWords',
@@ -512,6 +520,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'madeOf',
       'makeDelivery',
       'secretIn',
+      // It is given bytes, and no path.
+      'imageTypeOf',
       // What the app keeps in its own data: see costs.test.ts and gauges.test.ts.
       'costsAt',
       'costsFile',
