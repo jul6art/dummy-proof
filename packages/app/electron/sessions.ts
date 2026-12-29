@@ -90,6 +90,11 @@ function marksPastes(printed: string, before: boolean): boolean {
   }, before);
 }
 
+/** Longer than a shell takes to start an agent, on a computer that has a lot to do. */
+const arrival = 5_000;
+/** Between two terminals that are closed: longer than the system takes to end the first one. */
+const apart = 50;
+
 const pause = (time: number) => new Promise((later) => setTimeout(later, time));
 
 interface Session {
@@ -100,6 +105,12 @@ interface Session {
   terminal?: IPty;
   /** The agent asked for its pastes to be marked: it is reading a message. */
   marked: boolean;
+  /** It has asked for that once: it has come to its terminal. */
+  isThere?: true;
+  /** When it was started. */
+  since: number;
+  /** Its terminal was closed, and the agent has not left yet. */
+  isClosed?: true;
   /** The end of what it printed last, where a sequence can be cut in two. */
   end: string;
   /** What it printed, for another window. In memory, and nowhere else. */
@@ -146,6 +157,8 @@ export class Sessions {
   private readonly say: (event: SessionEvent) => void;
   private readonly sessions = new Map<string, Session>();
   private leaving = false;
+  /** The last terminal that was closed, on Windows, and the time after it. */
+  private closed: Promise<unknown> = Promise.resolve();
 
   constructor(files: Files, say: (event: SessionEvent) => void) {
     this.files = files;
@@ -189,7 +202,7 @@ export class Sessions {
     const { terminal } = session;
     const size = { columns: terminal.cols, rows: terminal.rows };
     session.isReplaced = true;
-    terminal.kill();
+    await this.close(session);
     await this.left(session, grace);
     if (session.terminal) stopNow(terminal);
     await this.left(session, grace);
@@ -204,6 +217,25 @@ export class Sessions {
       // It could not start, or the app is leaving: the person sees that there is none.
       if (!this.sessions.get(path)?.terminal) this.say({ path, ended: true });
     }
+  }
+
+  /**
+   * Closes the terminal of an agent, which tells it to leave. On Windows, a shell starts it, and who comes to a terminal that
+   * is closed is told of nothing, and stays for ever: the one that is on its way is waited for. And the library of the
+   * terminals falls there, with the whole app, when two of them end at the same instant, or when one is closed twice.
+   */
+  private async close(session: Session): Promise<void> {
+    const isComing = () =>
+      session.terminal && !session.isThere && performance.now() - session.since < arrival;
+    if (process.platform === 'win32') {
+      while (isComing()) await pause(20);
+      const before = this.closed;
+      this.closed = before.then(() => pause(apart));
+      await before;
+    }
+    if (session.isClosed) return;
+    session.isClosed = true;
+    session.terminal?.kill();
   }
 
   private async left(session: Session, grace: number): Promise<void> {
@@ -228,6 +260,7 @@ export class Sessions {
       ...(current ? { current } : {}),
       adapter: agent.adapter,
       marked: false,
+      since: performance.now(),
       end: '',
       // The person goes on in the same terminal.
       printed: resumed ? before.printed : '',
@@ -264,6 +297,7 @@ export class Sessions {
       if (!data) return;
       const printed = session.end + data;
       session.marked = marksPastes(printed, session.marked);
+      if (session.marked) session.isThere = true;
       session.end = printed.slice(-32);
       session.printed = endOf(session.printed + data);
       this.say({ path, data });
@@ -320,6 +354,7 @@ export class Sessions {
 
   resize(path: string, { columns, rows }: Size): void {
     const session = this.running(path);
+    if (session.isClosed) return;
     try {
       session.terminal.resize(columns, rows);
     } catch {
@@ -332,8 +367,7 @@ export class Sessions {
   /** Ends every agent. The ones that do not leave when their terminal closes are stopped. */
   async end(grace = 2_000): Promise<void> {
     this.leaving = true;
-    const running = [...this.sessions.values()].flatMap(({ terminal }) => terminal ?? []);
-    for (const terminal of running) terminal.kill();
+    await Promise.all([...this.sessions.values()].map((session) => this.close(session)));
     const limit = performance.now() + grace;
     while (this.open.length > 0 && performance.now() < limit) await pause(20);
     for (const { terminal } of this.sessions.values()) if (terminal) stopNow(terminal);

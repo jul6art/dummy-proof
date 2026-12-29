@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -268,6 +268,37 @@ describe('the sessions', () => {
     await vi.waitFor(() => expect(alive()).toEqual([true, false]), { timeout: 1_800 });
     await ending;
     await vi.waitFor(() => expect(alive()).toEqual([false, false]), { timeout: stopped });
+  });
+
+  // An agent of npm is started by a shell there, and who comes to a terminal that is closed is told of nothing.
+  it.runIf(process.platform === 'win32')('tell to leave the agent that is still on its way', async () => {
+    const [path = '', bin = ''] = folders;
+    const slow = `const { writeFileSync } = require('node:fs');
+      writeFileSync(${JSON.stringify(join(bin, 'pid'))}, String(process.pid));
+      process.on('SIGHUP', () => {
+        writeFileSync(${JSON.stringify(join(bin, 'told'))}, '');
+        process.exit();
+      });
+      process.stdin.resume();
+      setTimeout(() => process.stdout.write('\\x1b[?2004h'), 500);`;
+    writeFileSync(join(bin, 'agent.cjs'), slow);
+    writeFileSync(join(bin, 'claude.cmd'), `@"${process.execPath}" "%~dp0agent.cjs"\r\n`);
+    sessions.start(path, 'open', size, { ...agent, file: join(bin, 'claude.cmd') });
+    await sessions.end();
+    await vi.waitFor(() => expect(readdirSync(bin)).toContain('told'), { timeout: 4_000 });
+    const pid = Number(readFileSync(join(bin, 'pid'), 'utf8'));
+    await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: stopped });
+  });
+
+  // On Windows, the library that holds a terminal falls with the whole app when it is told a second time to close it.
+  it('are closed once, whoever asks for it again', async () => {
+    const [path = ''] = folders;
+    sessions.start(path, 'open', size, agent);
+    await until('ready');
+    const asked = [sessions.end(), sessions.end()];
+    sessions.resize(path, { columns: 90, rows: 20 });
+    await Promise.all(asked);
+    await vi.waitFor(() => expect(sessions.open).toEqual([]), { timeout: stopped });
   });
 
   it('stop the turn of the agent, not the agent', async () => {
