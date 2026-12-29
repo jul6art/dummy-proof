@@ -149,12 +149,15 @@ export class SessionPanel {
         else (this.bar() ?? this.first()?.nativeElement)?.focus();
       };
       session.search = () => this.search();
-      session.conversation.keys = this.agent().messages;
       session.follow = (address) => this.follow.emit(address);
       // What was searched in another project says nothing here.
       this.searching.set(false);
       this.result.set(undefined);
       untracked(() => session.show(frame).then(() => session.focus()));
+    });
+    effect(() => {
+      // Apart from the effect above: the project is read again and again, and the person can be writing elsewhere.
+      this.session().conversation.keys = this.agent().messages;
     });
     effect(() => this.words()?.nativeElement.focus());
     effect(() => {

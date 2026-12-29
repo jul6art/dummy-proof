@@ -97,6 +97,17 @@ describe('the panel of a session', () => {
     }
   });
 
+  it('leaves the keyboard where it is when something of the project changes', async () => {
+    const { session, stable } = await panel('running');
+    expect(session.focus).toHaveBeenCalledOnce();
+    await TestBed.inject(Workbench).refresh();
+    await stable();
+    await TestBed.inject(Workbench).refresh();
+    await stable();
+    expect(session.conversation.keys).toMatchObject({ previous: expect.anything() });
+    expect(session.focus).toHaveBeenCalledOnce();
+  });
+
   it('names the agent of the project that is not there, and says where to find it', async () => {
     const said = async (agent?: 'codex') => {
       const { page, stable } = await panel('missing', agent);
