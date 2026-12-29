@@ -164,7 +164,7 @@ describe('the sessions', () => {
   const until = (text: string, path = folders[0]) =>
     vi.waitFor(() => expect(said(path)).toContain(text), { timeout: 4_000 * patience });
   /** The app stops at once an agent that does not leave. Windows does it by itself, after five seconds. */
-  const stopped = 4_000 * patience;
+  const stopped = process.platform === 'win32' ? 16_000 : 1_000;
   const ends = (path = folders[0]) =>
     events.filter((event) => event.path === path && 'ended' in event).length;
 

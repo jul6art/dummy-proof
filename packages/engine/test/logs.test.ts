@@ -147,6 +147,9 @@ it('keeps the last words of this session only', async () => {
   for (const id of ['a-1', 'a-2']) await noteWords(project, id, 'words');
   const folder = join(project.root, '.dummy-proof/proofs/raw/agents');
   expect((await readdir(folder)).toSorted()).toEqual(['a-1.txt', 'a-2.txt']);
+  // Windows is a little late when it dates a file: this one is of the session all the same.
+  const late = new Date(Date.now() - 600);
+  await utimes(join(folder, 'a-2.txt'), late, late);
   await utimes(join(folder, 'a-1.txt'), new Date(0), new Date(0));
   await noteWords(project, 'a-3', 'words');
   expect((await readdir(folder)).toSorted()).toEqual(['a-2.txt', 'a-3.txt']);

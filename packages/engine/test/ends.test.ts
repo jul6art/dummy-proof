@@ -22,6 +22,7 @@ it.each([
   ['a text', '# é\n\nA text\n', '# é\r\n\r\nA text\r\n', false],
   // Git writes the same end everywhere. Alone, another one can be in a value, where a program reads it.
   ['one line of it', 'a\nb\n', 'a\r\nb\n', true],
+  ['all of its lines but the first one', '\na\n', '\na\r\n', true],
   // Another system than Windows would look for a program that has the end of the line in its name.
   ['a script', '#!/bin/sh\nls\n', '#!/bin/sh\r\nls\r\n', process.platform !== 'win32'],
   ['a word of it', 'one\n', 'two\r\n', true],

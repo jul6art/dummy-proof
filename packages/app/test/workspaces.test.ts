@@ -423,9 +423,9 @@ it('says that a project has changed, whoever changed it, and not when it is only
   await proveBrief();
   const took = performance.now() - start;
   await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(root), soon);
-  // Several files for one box, and a few words for them. A slow computer writes them further apart.
+  // Six files for one box, and a few words for them. A slow computer writes them further apart.
   await new Promise((done) => setTimeout(done, 300));
-  expect(changed.mock.calls.length).toBeLessThanOrEqual(Math.max(3, took / 150));
+  expect(changed.mock.calls.length).toBeLessThanOrEqual(Math.min(5, Math.max(3, took / 150)));
 });
 
 it('knows which parts of the plugin have answered since it started the agent', async () => {
