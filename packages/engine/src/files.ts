@@ -15,7 +15,7 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { parse } from 'yaml';
 import { asBefore, plain } from './ends.ts';
@@ -28,7 +28,11 @@ const longest = 1024 * 1024;
 export const longestLines: number = 64 * longest;
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
-const isHeld = (error: unknown): boolean => ['EPERM', 'EACCES', 'EBUSY'].includes(codeOf(error) ?? '');
+/** EBADF: it was removed between the instant when it was opened and the one when it was asked where it is. */
+const isHeld = (error: unknown): boolean =>
+  ['EPERM', 'EACCES', 'EBUSY', 'EBADF'].includes(codeOf(error) ?? '');
+/** Where Windows puts a file that is removed while somebody looks at it: its name leads there until they are done. */
+const removed = /\\\$Extend\\\$Deleted\\/i;
 
 /**
  * Looks at a file, or removes it. Windows says that it is not allowed for the instant when another program puts one in its
@@ -114,7 +118,8 @@ export async function follow(path: string, near: string[]): Promise<string | und
   // The part that exists can have links in it. The rest cannot.
   for (let [known, left] = [asked, 5]; left > 0; ) {
     try {
-      return join(await realpath(known), asked.slice(known.length));
+      const real = await whenFree(() => realpath(known));
+      if (!removed.test(real)) return join(real, asked.slice(known.length));
     } catch (error) {
       // Under a file, there is nothing either. The two others are for what has no real name, and for links that turn round.
       if (!['ENOENT', 'ENOTDIR', 'EINVAL', 'ELOOP'].includes(String(codeOf(error)))) throw error;
@@ -123,8 +128,10 @@ export async function follow(path: string, near: string[]): Promise<string | und
     // Writing to what a link leads to would create it, wherever it is.
     if (found?.isSymbolicLink()) return undefined;
     // Otherwise it was created since, by another program: it is looked at again.
-    if (found) left--;
-    else known = dirname(known);
+    if (found) {
+      left--;
+      await pause(2);
+    } else known = dirname(known);
   }
   return undefined;
 }
@@ -371,9 +378,16 @@ async function drop(lock: string): Promise<void> {
   }
 }
 
+/**
+ * Where a lock is. Its folder says it: the lock itself comes and goes all the time, and nobody can say where it leads. By a
+ * link of this name, nothing would be written: it is made new, or not at all.
+ */
+const lockIn = async (root: string, path: string): Promise<string> =>
+  join(await inside(root, dirname(path)), basename(path));
+
 /** Whether a program at work holds this lock. */
 export async function isLocked(root: string, path: string): Promise<boolean> {
-  const found = await heldBy(await inside(root, path));
+  const found = await heldBy(await lockIn(root, path));
   return found !== undefined && !isLeft(found);
 }
 
@@ -533,7 +547,7 @@ export async function alone<T>(
   change: () => Promise<T>,
   { path = ofProject, wait = patience }: { path?: string; wait?: number } = {},
 ): Promise<T> {
-  const lock = await inside(root, path);
+  const lock = await lockIn(root, path);
   const token = `${process.pid} ${randomUUID()}`;
   const start = performance.now();
   const gone = (error: unknown) => {

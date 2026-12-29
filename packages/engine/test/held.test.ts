@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createProject, gateOf, type Project, prove, readState } from '@dummy-proof/engine';
 import { acceptRecords } from '@dummy-proof/engine/person';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { change, developed, marks, read, write } from './helpers/developed.ts';
 
 const stage = { stage: 0 } as const;
@@ -109,6 +109,33 @@ function keep({ root }: Project, name: string, times: number): () => number {
   return () => refused;
 }
 
+/** What Windows says of where a file is, while another program removes it. */
+const removing: [string, () => string][] = [
+  ['refuses it', () => fails('EPERM')],
+  ['has nothing open any more', () => fails('EBADF')],
+  ['says where the removed ones go', () => 'C:\\$Extend\\$Deleted\\0012000000025F1A5D7A3C22'],
+];
+function fails(code: string): never {
+  throw Object.assign(new Error(`${code}: realpath`), { code });
+}
+
+/** Has this said of the files of this name, as many times as asked. */
+function move({ root }: Project, name: string, times: number, says: () => string): void {
+  let said = 0;
+  const { realpath: find } = fs;
+  const spy = vi
+    .spyOn(fs, 'realpath')
+    .mockImplementation((async (path: string, ...rest: never[]) =>
+      path.startsWith(root) && basename(path) === name && said++ < times
+        ? says()
+        : find(path, ...rest)) as typeof find);
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    spy.mockRestore();
+    syncBuiltinESMExports();
+  });
+}
+
 const locksOf = async ({ root }: Project) =>
   (await readdir(join(root, '.dummy-proof'))).filter((name) => name.startsWith('lock'));
 
@@ -152,6 +179,22 @@ it('keeps the lock that it has when another program looks at it', async () => {
   // Taken for the one of another program, it would be waited for until it is old.
   expect(performance.now() - began).toBeLessThan(5_000);
   expect(await locksOf(project)).toEqual([]);
+});
+
+describe.each(removing)('a file that another program puts in its place, when Windows %s', (_, says) => {
+  it('is read', async () => {
+    const project = await start();
+    on('win32');
+    move(project, 'state.json', 2, says);
+    expect(await readState(project)).toMatchObject({ stage: 0 });
+  });
+
+  it('is the lock, that is not looked for', async () => {
+    const project = await start();
+    on('win32');
+    move(project, 'lock', 1_000, says);
+    expect(await prove(project, stage, 'brief')).toMatchObject({ passed: true });
+  });
 });
 
 it('undoes nothing when what it keeps for that is looked at once all is written', async () => {
