@@ -472,6 +472,35 @@ test('what the person types reaches the agent, and what it prints is shown, acce
   await quit(app);
 });
 
+test('the right side of a table is under its top, whatever font has its lines', async () => {
+  const { app, window } = await open(['clinic']);
+  const width = 60;
+  const bar = '─'.repeat(width);
+  // The marks that agents write too are of the same font as the lines, and in both weights.
+  const rows = [
+    `┌${bar}┬${bar}┐`,
+    `│${'What is there'.padEnd(width)}│${'✔ → ● ├ ┤'.padEnd(width)}│`,
+    `│\u001b[1m${'✔ → ● ├ ┤'.padEnd(width)}\u001b[22m│${bar}│`,
+    `└${bar}┴${bar}┘`,
+  ];
+  await window.setViewportSize({ width: 1900, height: 900 });
+  await say(window, rows.join('\r\n'));
+  await expect(screen(window)).toContainText('┘');
+  const ends = await screen(window).evaluate((all) => {
+    const right = (row: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      return range.getBoundingClientRect().right;
+    };
+    return [...all.children].filter((row) => /[┐│┘]\s*$/.test(row.textContent ?? '')).map(right);
+  });
+  expect(ends).toHaveLength(rows.length);
+  // On a hundred and twenty columns, less than what an eye can see.
+  expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(1);
+  await photograph(window, 'table.png');
+  await quit(app);
+});
+
 test('a text of several lines sent by the interface is one message', async () => {
   const { app, window, paths } = await open(['clinic']);
   await window.evaluate((path) => {

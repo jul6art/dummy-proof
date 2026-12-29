@@ -112,7 +112,8 @@ export class SessionTerminal {
     this.host.className = 'terminal-host';
     this.terminal = new Terminal({
       theme: palette(),
-      fontFamily: '"JetBrains Mono", monospace',
+      // The others are there for the signs that ours lacks, at its width: see fonts.css.
+      fontFamily: '"JetBrains Mono", "Signs Menlo", "Signs Cascadia", "Signs Consolas", monospace',
       fontSize: 13,
       lineHeight: airy,
       scrollback: 10_000,
