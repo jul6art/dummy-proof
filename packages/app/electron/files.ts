@@ -11,17 +11,17 @@ export function readJson(file: string): unknown {
 
 /**
  * Puts a file in place of another one. Windows refuses it for as long as another program reads the first one, like the
- * agent, its plugin or an antivirus: that is an instant.
+ * agent, its plugin or an antivirus: that is an instant, or more on a computer that has a lot to do.
  */
 export function replace(draft: string, file: string): void {
-  for (let left = 40; ; left--) {
+  for (const start = performance.now(); ; ) {
     try {
       renameSync(draft, file);
       return;
     } catch (error) {
       const { code } = Object(error) as { code?: string };
       const isHeld = process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '');
-      if (!isHeld || left === 0) throw error;
+      if (!isHeld || performance.now() - start > 3_000) throw error;
     }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
   }
