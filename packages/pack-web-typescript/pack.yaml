@@ -1,6 +1,6 @@
 format: 1
 name: web-typescript
-version: 0.1.0
+version: 0.1.1
 languages: [en, fr]
 description:
   en: For the web in TypeScript, with Node, Vitest and Biome. No library for the pages.
