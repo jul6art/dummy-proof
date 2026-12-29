@@ -1,9 +1,8 @@
-import { rm } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { fileOf, format } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, write } from './files.ts';
+import { alone, read, remove, write } from './files.ts';
 import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import type { Project } from './project.ts';
@@ -145,8 +144,7 @@ export async function setBreakdown(project: Project, value: unknown): Promise<st
       const plan = { batch: id, adr: record, needs, foundation: isFoundation, tests };
       await write(root, fileOf({ batch: id }), stringify(plan, format));
     }
-    for (const { id } of state.batches)
-      if (!ids.includes(id)) await rm(await inside(root, fileOf({ batch: id })), { force: true });
+    for (const { id } of state.batches) if (!ids.includes(id)) await remove(root, fileOf({ batch: id }));
     const { batch: _, blocked: __, ...rest } = state;
     await writeState(root, { ...rest, batches: ids.map((id) => ({ id, status: 'todo' })) });
     await log(project, 'planned', { batches: ids });

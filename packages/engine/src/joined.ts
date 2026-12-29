@@ -1,9 +1,8 @@
 // The images that the person joins to a box they sign: what they saw once the project is online.
 import { createHash } from 'node:crypto';
-import { rm } from 'node:fs/promises';
 import type { Place } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, writeImage } from './files.ts';
+import { alone, remove, writeImage } from './files.ts';
 import { boxAtWork, log } from './gate.ts';
 import { identityOf, isLocalHost } from './identity.ts';
 import { sizeOf } from './images.ts';
@@ -85,7 +84,7 @@ export async function removeJoined(project: Project, place: Place, box: string, 
     const folder = await folderOf(project, place, box);
     if (!(await filesAt(project.root, [folder])).includes(path))
       throw new EngineError('unknown', `Nothing of the box ${box} is there`);
-    await rm(await inside(project.root, path));
+    await remove(project.root, path);
     await log(project, 'unjoined', { place, box });
   });
 }

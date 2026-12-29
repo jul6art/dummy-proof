@@ -421,7 +421,7 @@ async function whyNoRoom(root: string, report: string): Promise<Evidence | undef
   // Behind a link, another file would be removed: one of the person, that git ignores.
   if (await isByLink(root, report)) return { reason: 'report-is-link', files: [report] };
   try {
-    await rm(resolve(root, report), { force: true });
+    await whenFree(() => rm(resolve(root, report), { force: true }));
   } catch {
     return { reason: 'unreadable-report', files: [report] };
   }

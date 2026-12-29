@@ -1,11 +1,13 @@
-// On Windows, a file is refused for the instant when another program puts one in its place.
+// On Windows, a file is refused for the instant when another program puts one in its place, or looks at it by itself.
 import sync from 'node:fs';
-import fs, { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import fs, { mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createProject, gateOf, type Project, prove, readState } from '@dummy-proof/engine';
+import { acceptRecords } from '@dummy-proof/engine/person';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { change, developed, marks, read, write } from './helpers/developed.ts';
 
 const stage = { stage: 0 } as const;
 
@@ -85,4 +87,84 @@ it.runIf(process.platform === 'win32')('takes no box back for that', async () =>
   expect(await prove(project, stage, 'brief')).toMatchObject({ passed: true });
   refuse(project, 1);
   expect((await gateOf(project, stage)).boxes[0]).toMatchObject({ id: 'brief', status: 'ticked' });
+});
+
+/** Refuses to remove the files of this name, as many times as asked, as an antivirus that reads each one. Counts the refusals. */
+function keep({ root }: Project, name: string, times: number): () => number {
+  let refused = 0;
+  const { rm: remove } = fs;
+  const spy = vi.spyOn(fs, 'rm').mockImplementation(async (path, ...rest) => {
+    const file = String(path);
+    if (file.startsWith(root) && basename(file) === name && refused < times) {
+      refused++;
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${file}'`), { code: 'EBUSY' });
+    }
+    return remove(path, ...rest);
+  });
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    spy.mockRestore();
+    syncBuiltinESMExports();
+  });
+  return () => refused;
+}
+
+const locksOf = async ({ root }: Project) =>
+  (await readdir(join(root, '.dummy-proof'))).filter((name) => name.startsWith('lock'));
+
+it('makes a change whose lock is looked at when it is over, and leaves no lock', async () => {
+  const project = await start();
+  on('win32');
+  const refused = keep(project, 'lock', 2);
+  expect(await prove(project, stage, 'brief')).toMatchObject({ passed: true });
+  expect(refused()).toBe(2);
+  expect(await locksOf(project)).toEqual([]);
+});
+
+it('does not say that a change failed because its lock stays', async () => {
+  const project = await start();
+  on('win32');
+  keep(project, 'lock', 1_000);
+  expect(await prove(project, stage, 'brief')).toMatchObject({ passed: true });
+  // Nobody holds it any more: the next change takes it once it is old.
+  expect(await locksOf(project)).toEqual(['lock']);
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
+  const before = new Date(Date.now() - 11_000);
+  await utimes(join(project.root, '.dummy-proof/lock'), before, before);
+  await prove(project, stage, 'brief');
+  expect(await locksOf(project)).toEqual([]);
+});
+
+it('says it on another system, where it is for good', async () => {
+  const project = await start();
+  on('linux');
+  keep(project, 'lock', 1);
+  await expect(prove(project, stage, 'brief')).rejects.toMatchObject({ code: 'EBUSY' });
+});
+
+it('keeps the lock that it has when another program looks at it', async () => {
+  const project = await start();
+  on('win32');
+  refuse(project, 1);
+  const began = performance.now();
+  expect(await prove(project, stage, 'brief')).toMatchObject({ passed: true });
+  // Taken for the one of another program, it would be waited for until it is old.
+  expect(performance.now() - began).toBeLessThan(5_000);
+  expect(await locksOf(project)).toEqual([]);
+});
+
+it('undoes nothing when what it keeps for that is looked at once all is written', async () => {
+  const project = await developed();
+  await write(
+    project,
+    change,
+    `# The time zones\n\n- **Status**: Proposed\n- **Supersedes**: ADR-0002\n- **Reopens**: \`slots\`\n- **Adds**: none\n- **Drops**: none\n- **Specs**: none\n\n## Decision\n\nIt has them.\n`,
+  );
+  const given = await marks(project, change);
+  on('win32');
+  const refused = keep(project, 'undo.tmp', 2);
+  await acceptRecords(project, given);
+  expect(refused()).toBe(2);
+  expect(await read(project, change)).toContain('Accepted');
 });

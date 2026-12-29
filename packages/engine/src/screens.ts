@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
-import { rm } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
 import { format, readChecklist } from './checklist.ts';
 import { pointsOf } from './corrections.ts';
 import { demoOf, stepsTo } from './demo.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, readYaml, write } from './files.ts';
+import { alone, inside, readYaml, remove, write } from './files.ts';
 import { printOfCode } from './findings.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
@@ -212,7 +211,7 @@ export const writeScreens = (
 /** Removes the images that these screens have no more. */
 export async function keepOnly(root: string, batch: string, paths: string[]): Promise<void> {
   for (const path of await filesAt(root, [shotsFolder(batch)]))
-    if (path.endsWith('.png') && !paths.includes(path)) await rm(await inside(root, path), { force: true });
+    if (path.endsWith('.png') && !paths.includes(path)) await remove(root, path);
 }
 
 /** The batch at work: only it has screens to say. */

@@ -1,10 +1,10 @@
-import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises';
+import { lstat, mkdir, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { keepAdoption } from './adoption.ts';
 import { type BoxTemplate, instantiate, writeChecklist } from './checklist.ts';
 import { EngineError } from './errors.ts';
-import { alone, append, inside, read, whole, write } from './files.ts';
+import { alone, append, inside, read, remove, whole, write } from './files.ts';
 import { git } from './git.ts';
 import { forgetHead } from './signed.ts';
 import { findState, writeState } from './state.ts';
@@ -78,7 +78,7 @@ async function checkRoom(root: string): Promise<void> {
 export async function keepDocuments({ root }: Project, kept: Documents): Promise<void> {
   const isHidden = (await read(root, hidden.path)) === hidden.text;
   if (kept === 'repository') {
-    if (isHidden) await rm(await inside(root, hidden.path));
+    if (isHidden) await remove(root, hidden.path);
   } else {
     const ours = documents.map((name) => `docs/${name}`);
     if (await git(root, 'ls-files', '-z', '--', '.dummy-proof', ...ours)) {

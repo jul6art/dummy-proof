@@ -1,7 +1,7 @@
 import { access, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { type Place, placeName, readChecklist } from './checklist.ts';
-import { alone, appendText, endOf, inside, read, readLines, write } from './files.ts';
+import { alone, appendText, endOf, inside, read, readLines, whenFree, write } from './files.ts';
 import { type BoxSeen, lastRunOf, proofIn } from './gate.ts';
 import type { Project } from './project.ts';
 import { runningOf } from './running.ts';
@@ -139,7 +139,7 @@ export async function noteWords(
   const folder = await inside(root, dirname(wordsOf(id)));
   for (const name of await readdir(folder)) {
     const file = join(folder, name);
-    if ((await stat(file)).mtimeMs < start) await rm(file, { force: true });
+    if ((await stat(file)).mtimeMs < start) await whenFree(() => rm(file, { force: true }));
   }
   return whole !== undefined;
 }

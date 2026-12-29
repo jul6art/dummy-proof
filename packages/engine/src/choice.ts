@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { EngineError } from './errors.ts';
 import { type Context, evidenceOf } from './evidence.ts';
 import type { Expected } from './expected.ts';
-import { alone, inside, read, whenFree, write, writeImage } from './files.ts';
+import { alone, inside, read, remove, whenFree, write, writeImage } from './files.ts';
 import { log } from './gate.ts';
 import {
   brandFolder,
@@ -144,7 +144,7 @@ async function writeBrand(project: Project, files: Map<string, string | Uint8Arr
     delete left[path];
     const file = await inside(root, path);
     if ((await digestOf(file).catch(() => undefined)) !== mark) continue;
-    await rm(file);
+    await whenFree(() => rm(file));
     gone.push(path);
   }
   await write(root, made, `${JSON.stringify({ ...left, ...written }, null, 2)}\n`);
@@ -197,7 +197,7 @@ export async function keepImages(project: Project, draw: (page: Page) => Promise
     for (const [path, image] of drawn) await writeImage(root, path, image);
     const wanted = new Set(images.map(({ path }) => path));
     for (const path of await filesAt(root, [keptFolder]))
-      if (path.endsWith('.png') && !wanted.has(path)) await rm(await inside(root, path), { force: true });
+      if (path.endsWith('.png') && !wanted.has(path)) await remove(root, path);
     if (brand.size > 0) await writeBrand(project, brand);
     await log(project, 'drew', { images: drawn.length });
   });

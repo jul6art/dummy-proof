@@ -30,7 +30,10 @@ export const longestLines: number = 64 * longest;
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 const isHeld = (error: unknown): boolean => ['EPERM', 'EACCES', 'EBUSY'].includes(codeOf(error) ?? '');
 
-/** Looks at a file. For the instant when another program puts one in its place, Windows says that it is not allowed. */
+/**
+ * Looks at a file, or removes it. Windows says that it is not allowed for the instant when another program puts one in its
+ * place, or reads it by itself: an antivirus, a backup.
+ */
 export async function whenFree<T>(look: () => Promise<T>): Promise<T> {
   for (let left = process.platform === 'win32' ? 10 : 0; ; left--) {
     try {
@@ -243,6 +246,12 @@ export async function write(root: string, path: string, text: string, most: numb
   await put(root, path, now);
 }
 
+/** Removes a file of the project, or a folder with all that it has. Where there is nothing, there is nothing to do. */
+export async function remove(root: string, path: string): Promise<void> {
+  const real = await inside(root, path);
+  await whenFree(() => rm(real, { recursive: true, force: true }));
+}
+
 /** Writes an image, the same way. */
 export async function writeImage(root: string, path: string, image: Uint8Array): Promise<void> {
   const before = await readFile(await inside(root, path)).catch(() => undefined);
@@ -259,7 +268,7 @@ async function put(root: string, path: string, content: string | Uint8Array): Pr
     await stillAlone();
     await replace(draft, file);
   } catch (error) {
-    await rm(draft, { force: true });
+    await whenFree(() => rm(draft, { force: true }));
     throw error;
   }
 }
@@ -313,9 +322,8 @@ async function take(lock: string, token: string): Promise<boolean> {
     // Stopped for a while before it wrote its name, it may have lost the lock.
     return (await heldBy(lock))?.token === token;
   } catch (error) {
-    // Windows says EPERM while the last one is being removed.
-    if (codeOf(error) === 'EEXIST' || (process.platform === 'win32' && codeOf(error) === 'EPERM'))
-      return false;
+    // Windows refuses it while the last one is being removed, or is looked at.
+    if (codeOf(error) === 'EEXIST' || (process.platform === 'win32' && isHeld(error))) return false;
     throw error;
   }
 }
@@ -335,8 +343,11 @@ interface Held {
 
 async function heldBy(lock: string): Promise<Held | undefined> {
   try {
-    const found: Stats = await stat(lock);
-    return { token: await readFile(lock, 'utf8'), since: found.mtimeMs };
+    // Refused for an instant, it is not gone: who has it would wait for itself.
+    return await whenFree(async () => {
+      const found: Stats = await stat(lock);
+      return { token: await readFile(lock, 'utf8'), since: found.mtimeMs };
+    });
   } catch {
     return undefined;
   }
@@ -346,6 +357,18 @@ async function heldBy(lock: string): Promise<Held | undefined> {
 function isLeft({ token, since }: Held): boolean {
   const pid = Number.parseInt(token, 10);
   return Date.now() - since > (pid > 0 ? abandoned : nameless) || (pid > 0 && !isRunning(pid));
+}
+
+/**
+ * Removes a lock. What was done under it is done, whoever looks at it: on Windows, one that stays is taken by the next
+ * change once it is old.
+ */
+async function drop(lock: string): Promise<void> {
+  try {
+    await whenFree(() => rm(lock, { force: true }));
+  } catch (error) {
+    if (process.platform !== 'win32' || !isHeld(error)) throw error;
+  }
 }
 
 /** Whether a program at work holds this lock. */
@@ -363,14 +386,14 @@ async function release(lock: string): Promise<void> {
   if (!(await take(breaking, `${process.pid} ${randomUUID()}`))) {
     // Killed there too: it happens to the programs that are killed often.
     const other = await heldBy(breaking);
-    if (other && isLeft(other)) await rm(breaking, { force: true });
+    if (other && isLeft(other)) await drop(breaking);
     return;
   }
   try {
     const now = await heldBy(lock);
-    if (now?.token === found.token && now.since === found.since) await rm(lock, { force: true });
+    if (now?.token === found.token && now.since === found.since) await drop(lock);
   } finally {
-    await rm(breaking, { force: true });
+    await drop(breaking);
   }
 }
 
@@ -445,8 +468,8 @@ async function undo(root: string): Promise<void> {
   for (const [path, was] of Object.entries(before)) {
     const file = await inside(root, path);
     try {
-      if (!was) await rm(file, { force: true });
-      else if ('size' in was) await truncate(file, was.size);
+      if (!was) await whenFree(() => rm(file, { force: true }));
+      else if ('size' in was) await whenFree(() => truncate(file, was.size));
       else {
         await writeFile(`${kept}.tmp`, was.held, 'base64');
         await replace(`${kept}.tmp`, file);
@@ -456,7 +479,7 @@ async function undo(root: string): Promise<void> {
       throw new EngineError('damaged', `A change was cut short, and ${path} cannot be put back: ${why}`);
     }
   }
-  await rm(kept, { force: true });
+  await whenFree(() => rm(kept, { force: true }));
 }
 
 /**
@@ -472,7 +495,8 @@ export async function wholly<T>(root: string, change: () => Promise<T>): Promise
   try {
     const done = await change();
     await stillAlone();
-    await rm(await inside(root, unfinished), { force: true });
+    const kept = await inside(root, unfinished);
+    await whenFree(() => rm(kept, { force: true }));
     delete mine.before;
     for (const act of after) await act();
     return done;
@@ -536,6 +560,6 @@ export async function alone<T>(
   } finally {
     clearInterval(beating);
     hasChanged(root);
-    if ((await heldBy(lock))?.token === token) await rm(lock, { force: true });
+    if ((await heldBy(lock))?.token === token) await drop(lock);
   }
 }

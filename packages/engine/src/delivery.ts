@@ -1,6 +1,6 @@
 // The delivery record: what a project shows at its end. It puts together what is there, and nobody writes a word for it.
 
-import { readFile, rm } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { type Adoption, adoptionOf, untouchedSince } from './adoption.ts';
@@ -12,7 +12,7 @@ import { languageNamed } from './conversation.ts';
 import { pageOf } from './delivery-page.ts';
 import { digestOfContent, plain } from './ends.ts';
 import { EngineError } from './errors.ts';
-import { alone, inside, read, readYaml, whenFree, write, writeImage } from './files.ts';
+import { alone, inside, read, readYaml, remove, whenFree, write, writeImage } from './files.ts';
 import { findingsOf } from './findings.ts';
 import { type BoxSeen, gateOf, log } from './gate.ts';
 import { git } from './git.ts';
@@ -506,7 +506,7 @@ export async function makeDelivery(
   const files: Record<string, string> = { [deliveryFiles.page]: digestOfContent(page) };
   await alone(root, async () => {
     // All of it is of the engine. Without its last file, it is not whole.
-    await rm(await inside(root, deliveryFolder), { recursive: true, force: true });
+    await remove(root, deliveryFolder);
     for (const { from, to } of picturesOf(delivery)) {
       const image = await whenFree(async () => readFile(await inside(root, from)));
       await writeImage(root, `${deliveryFolder}/${to}`, image);
