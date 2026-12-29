@@ -4507,6 +4507,8 @@ for (const [theme, language] of [
 
     const again = await launchCodex({ theme, language });
     const other = await again.firstWindow();
+    // On a small screen, the window is small too, and an agent that draws all over it leaves out what does not fit.
+    await other.setViewportSize({ width: 1440, height: 900 });
     await project(other, 'Clinic').click();
     await expect(screen(other)).toContainText('begins with "Read the file ');
     await expect(other.locator('.session-hooks')).toHaveCount(0);
