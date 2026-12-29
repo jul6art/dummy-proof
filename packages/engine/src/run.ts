@@ -27,8 +27,8 @@ const mostUnkept = 1024 * 1024;
 const running = new Set<ChildProcess>();
 process.on('exit', () => running.forEach(stop));
 
-/** Stops a program and the ones it started. */
-function stop(child: ChildProcess): void {
+/** Stops a program and the ones it started. Elsewhere than on Windows, it was started `detached`: at the head of a group. */
+export function stop(child: ChildProcess): void {
   if (!child.pid) return;
   if (process.platform === 'win32') {
     execFile(ofWindows('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], () => {});

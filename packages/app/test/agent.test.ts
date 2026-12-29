@@ -1,9 +1,20 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeCode, codex } from '../electron/adapters.ts';
 import { describeAgent, findAgent, loginEnvironment, versionOf } from '../electron/agent.ts';
+
+/** Whether the program that wrote its number there still runs. */
+function isAlive(file: string): boolean {
+  try {
+    return process.kill(Number(readFileSync(file, 'utf8')), 0);
+  } catch (error) {
+    // Nothing was written: nobody can say.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    return false;
+  }
+}
 
 let folder: string;
 beforeEach(() => {
@@ -59,9 +70,13 @@ describe.runIf(process.platform === 'win32')('asking the agent on Windows', () =
     expect(await versionOf(installed('one', 'echo 1.2.3 (Claude Code)\r\nexit /b 1'), {})).toBeUndefined();
     expect(await versionOf(installed('two', 'echo 9.9.9 is available'), {})).toBeUndefined();
     const start = Date.now();
-    const endless = `"${process.execPath}" -e "setInterval(() => {}, 1000)"`;
-    expect(await versionOf(installed('three', endless), {}, 500)).toBeUndefined();
-    expect(Date.now() - start).toBeLessThan(5_000);
+    const pid = join(folder, 'pid.txt');
+    const says = `require('fs').writeFileSync(process.argv[1], String(process.pid))`;
+    const endless = `"${process.execPath}" -e "${says}; setInterval(() => {}, 1000)" "${pid}"`;
+    expect(await versionOf(installed('three', endless), {}, 1_500)).toBeUndefined();
+    expect(Date.now() - start).toBeLessThan(6_000);
+    // What it had started is gone too.
+    await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 5_000 });
     expect(await versionOf(join(folder, 'gone.cmd'), {})).toBeUndefined();
   });
 });
@@ -79,6 +94,11 @@ describe.skipIf(process.platform === 'win32')('asking the agent and the shell', 
     expect(await versionOf(script('one', 'echo "1.2.3 (Claude Code)"; exit 1'), {})).toBeUndefined();
     expect(await versionOf(script('two', 'echo "9.9.9 is available"'), {})).toBeUndefined();
     expect(await versionOf(script('three', 'exec /bin/sleep 20'), {}, 200)).toBeUndefined();
+    // What it had started is gone too.
+    const pid = join(folder, 'pid.txt');
+    const slow = `/bin/sleep 20 & echo $! > "${pid}"; wait`;
+    expect(await versionOf(script('four', slow), {}, 500)).toBeUndefined();
+    await vi.waitFor(() => expect(isAlive(pid)).toBe(false), { timeout: 2_000 });
     expect(await versionOf(join(folder, 'gone'), {})).toBeUndefined();
   });
 

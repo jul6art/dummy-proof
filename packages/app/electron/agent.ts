@@ -1,41 +1,50 @@
-import { type SpawnOptions, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { around, startOf } from '@dummy-proof/engine';
+import { around, startOf, stop } from '@dummy-proof/engine';
 import { type Adapter, claudeCode } from './adapters.ts';
 import type { Found } from './api.ts';
 
 const longest = 1024 * 1024;
 
-/** Runs a program with no input. Nothing comes back when it fails, says too much or takes too long. */
+/**
+ * Runs a program with no input. Nothing comes back when it fails, says too much or takes too long: it is stopped then, with
+ * what it started.
+ */
 function outputOf(
   program: string,
   words: string[],
-  options: SpawnOptions & { env: NodeJS.ProcessEnv },
+  { env, timeout }: { env: NodeJS.ProcessEnv; timeout: number },
 ): Promise<string | undefined> {
   return new Promise((done) => {
     try {
-      const start = startOf([program, ...words], options);
+      const start = startOf([program, ...words], { env });
       if (!start) return done(undefined);
       const { file, args, ...how } = start;
       const child = spawn(file, args, {
-        ...options,
         ...how,
+        env,
         stdio: ['ignore', 'pipe', 'ignore'],
-        killSignal: 'SIGKILL',
+        // At the head of a group. An interactive shell would take over the terminal the app was started from, otherwise.
+        detached: process.platform !== 'win32',
         windowsHide: true,
       });
+      const late = setTimeout(() => stop(child), timeout);
       let printed = '';
       const finish = (code: number | null) => {
+        clearTimeout(late);
         child.stdout?.destroy();
         done(code === 0 ? printed : undefined);
       };
       child.stdout?.setEncoding('utf8').on('data', (text: string) => {
         printed += text;
-        if (printed.length > longest) child.kill('SIGKILL');
+        if (printed.length > longest) stop(child);
       });
-      child.on('error', () => done(undefined));
+      child.on('error', () => {
+        clearTimeout(late);
+        done(undefined);
+      });
       child.on('close', finish);
       // A program it leaves behind keeps the output open, sometimes for ever. What the first one wrote is
       // already there: one more turn of the event loop reads it.
@@ -65,8 +74,7 @@ export async function loginEnvironment(
   timeout = 5_000,
 ): Promise<NodeJS.ProcessEnv> {
   if (platform === 'win32' || !env.SHELL) return env;
-  // Detached: an interactive shell would take over the terminal the app was started from.
-  const printed = await outputOf(env.SHELL, ['-ilc', question], { env, timeout, detached: true });
+  const printed = await outputOf(env.SHELL, ['-ilc', question], { env, timeout });
   const entries = printed?.split('\0').slice(1, -1) ?? [];
   if (entries.length === 0) return env;
   return Object.fromEntries(

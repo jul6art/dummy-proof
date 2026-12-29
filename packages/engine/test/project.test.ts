@@ -356,6 +356,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'returnTo',
       'returnsOf',
       'runBatches',
+      'stop',
       'stopAfter',
       // They take no name but the one of a finding, and the paths that a finding quotes: see review.test.ts.
       'askAboutFindings',

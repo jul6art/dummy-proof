@@ -194,6 +194,7 @@ export {
   writableNow,
 } from './rules.ts';
 export { isToWrite, type Ruling, rulingsOf } from './rulings.ts';
+export { stop } from './run.ts';
 export { runningOf } from './running.ts';
 export {
   type Device,
