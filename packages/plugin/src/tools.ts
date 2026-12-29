@@ -127,6 +127,12 @@ async function failedHere(project: Project): Promise<{ theAppCouldNot?: object[]
   return failed.length > 0 ? { theAppCouldNot: failed } : {};
 }
 
+/** A batch that is all proven, and that is still there: the person asks why, and there is nothing to press. */
+const closesByItself =
+  'All is proven. Once you have ended your turn, the app runs the proofs once more, which takes as long as the tests, then closes ' +
+  'this batch by itself. Nobody closes it by hand, and no button does it: ask nothing of the person. Work that you do meanwhile ' +
+  'only puts it off.';
+
 async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const { stage, status, batch, batches, blocked } = await readState(project);
   const place = placeAtWork({ schema: 1, stage, status, batches });
@@ -141,6 +147,7 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
     pace: { waitsForThePerson: !isAlone, how: howIt(isAlone) },
     gate: {
       open,
+      ...(open && 'batch' in place ? { closing: closesByItself } : {}),
       // They changed, and the stage does not allow it.
       strays,
       ...(moved ? { notDoneFromTheApp: movedElsewhere } : {}),

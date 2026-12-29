@@ -281,6 +281,8 @@ export interface Asked {
   isToStart?: boolean;
   /** A command to agree to before it runs: the session has it beside the agent. */
   isToAgree?: boolean;
+  /** All of the batch at work is proven, and the app closes it by itself. `later`: once the agent has ended its turn. */
+  closing?: { batch: string; when: 'now' | 'later' };
   /** A small batch that the agent proposes: they read it on one page, and it starts. */
   toStart?: { id: string; title: string };
   /** Nothing is at work: they can say what they want changed. */

@@ -349,6 +349,15 @@ import { afterOf, Workbench } from './workbench';
             @if (!isWhere()) {
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSmall)="isSmall.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openStages)="active.set('stages')" (openRule)="isRemembering.set(true)" (openAgreement)="showAgreement()" />
             }
+            @if (requests.asked().closing; as closing) {
+              <dp-card class="notice">
+                <span class="banner-text">
+                  <strong role="status">
+                    {{ (closing.when === 'now' ? 'ask.closing' : 'ask.closing.later') | t: { name: drawn(closing.batch) } }}
+                  </strong>
+                </span>
+              </dp-card>
+            }
             @if (requests.asked().isLate) {
               <dp-card class="banner">
                 <span class="banner-text">

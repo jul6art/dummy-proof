@@ -577,6 +577,12 @@ export const en = {
   'strangers.leave': 'It was not me: leave it out',
   'strangers.failed': 'Your answer could not be kept. Try again.',
   'gate.read': 'The app runs the proofs once more by itself, before anything is signed.',
+  'gate.read.batch':
+    'The app runs the proofs once more by itself, then closes this batch. You have nothing to do.',
+  'ask.closing':
+    'The batch “{name}” is proven, and closes by itself: the app runs its proofs once more. You have nothing to do.',
+  'ask.closing.later':
+    'The batch “{name}” is proven, and closes by itself once your agent has ended its turn. You have nothing to do.',
   'gate.read.later':
     'The app will run the proofs once more by itself, as soon as the agent has ended its turn. Then you sign.',
   'gate.moved': 'Something in the state was not done from this app: see “This was not done from here”.',

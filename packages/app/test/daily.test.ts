@@ -198,9 +198,13 @@ it(
       git('add', '-A');
       git('commit', '-qm', `fix: ${id}`);
       expect(await prove(project, { batch: id }, 'commit')).toMatchObject({ passed: true });
+      // All is proven, and the agent still speaks: they are told that it closes by itself, and when.
+      useKeys(keys);
+      expect((await workspaces.asked(root)).closing).toEqual({ batch: small.title, when: 'later' });
     });
     await vi.waitFor(async () => expect((await readState(project)).batches[0]?.status).toBe('done'), soon);
     const asked = await workspaces.asked(root);
+    expect(asked.closing).toBeUndefined();
     expect(asked.canWant).toBe(true);
     const [done] = await workspaces.smallBatches(root);
     expect(done).toMatchObject({
@@ -226,6 +230,39 @@ it(
     expect(await workspaces.sign(root, ready?.print ?? '')).toBe('signed');
     expect((await readState(project)).stage).toBe(5);
     expect(await workspaces.prepareDelivery(root)).toBe('changed');
+  },
+  long,
+);
+
+it(
+  'says that a batch closes by itself while the app runs its proofs once more',
+  async () => {
+    const project = await entered();
+    const running = join(work, 'runs-slow');
+    put(
+      'run-tests.mjs',
+      `${runner}if (existsSync(${JSON.stringify(running)})) await new Promise((done) => setTimeout(done, 1500));\n`,
+    );
+    await turn(project, () => proposeSmall(project, small));
+    await workspaces.acceptSmall(root, (await workspaces.small(root))?.print ?? '');
+    const id = (await readState(project)).batch ?? '';
+    await turn(project, async () => {
+      put(`tests/acceptance/${id}/sorts.js`, 'by-date');
+      await prove(project, { batch: id }, 'acceptance-red');
+      put('src/list.js', 'by-date\n');
+      for (const box of ['acceptance-tests', 'full-suite', 'secrets'])
+        await prove(project, { batch: id }, box);
+      git('add', '-A');
+      git('commit', '-qm', `fix: ${id}`);
+      await prove(project, { batch: id }, 'commit');
+      writeFileSync(running, '');
+    });
+    await vi.waitFor(
+      async () => expect((await workspaces.asked(root)).closing).toEqual({ batch: small.title, when: 'now' }),
+      soon,
+    );
+    await vi.waitFor(async () => expect((await workspaces.asked(root)).closing).toBeUndefined(), soon);
+    expect((await readState(project)).batches[0]?.status).toBe('done');
   },
   long,
 );

@@ -1155,6 +1155,12 @@ button.project {
   padding: 12px;
 }
 
+/* What goes on without them: it waits for nothing. */
+.card.notice {
+  flex: none;
+  padding: 12px;
+}
+
 .card.banner[hidden] {
   display: none;
 }

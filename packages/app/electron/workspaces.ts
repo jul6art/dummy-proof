@@ -1182,11 +1182,24 @@ export class Workspaces {
     const isLate = [...(this.late.get(path)?.values() ?? [])].some(({ act }) => act !== 'alone');
     const { report, correction } = (await this.defect(path)) ?? {};
     const defect = correction ? 'correction' : report ? 'report' : undefined;
+    const closing = await this.closing(path, project);
     return {
       ...asked,
       ...(isLate ? { isLate } : {}),
       ...(defect ? { defect } : {}),
+      ...(closing ? { closing } : {}),
     };
+  }
+
+  /** The proofs of a batch are run once more before it is closed, for as long as its tests: they have nothing to do. */
+  private async closing(path: string, project: Project): Promise<Asked['closing']> {
+    const place = placeAtWork(await readState(project));
+    if (!('batch' in place) || !isSigning()) return undefined;
+    const { open, small } = await inSharedReading(project.root, () => gateOf(project, place));
+    if (!open) return undefined;
+    // One that asks for nothing more closes at the end of the turn too.
+    const isAtWork = this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading';
+    return { batch: small?.title ?? place.batch, when: isAtWork ? 'later' : 'now' };
   }
 
   /** Whether the person is away, and the ways that the packs of the project bring to tell them. */

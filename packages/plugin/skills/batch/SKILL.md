@@ -90,8 +90,12 @@ command that puts files back takes the state of the project and what the person 
    brings, and has its name as the project writes it.
 2. When `push` is `each-batch`, push it. When it is `on-request`, push nothing before the person asks for it. When it is `never`,
    nothing leaves this computer. The same goes for `tag`.
-3. Prove `commit`, tell the person in two sentences what they can do now that they could not do before, and end your turn. The
-   app starts the next batch, or waits for the person.
+3. Prove `commit`, tell the person in two sentences what they can do now that they could not do before, and end your turn. Add
+   that they have nothing to do for this batch to end: the app runs the proofs once more, which takes as long as its tests, and
+   closes it by itself. Then it starts the next one, or waits for the person.
+
+Nobody closes a batch by hand, and no button does it: never ask the person to. When they ask why it is still open, `closing` in
+`state` says it. Answer in a sentence, and end your turn: the app does not close a batch while you are at work.
 
 ## Once every batch is done
 

@@ -1702,6 +1702,24 @@ it('has a skill for a batch, that commits once, when every other box is full, an
   expect(working[2]).toMatch(/^refused: .*never pushed/);
 });
 
+it('says that a batch whose boxes are full closes by itself, and has nobody close it', async () => {
+  const project = await start(box('brief'));
+  await goTo(project, 4);
+  await planBatches(project, [{ id: 'base', adr: 'docs/adr/0001-base.md', tests: ['It opens'] }]);
+  await startBatch(project, 'base', [box('usage')]);
+  await write(project, 'docs/usage.md');
+  const [before, , , after] = await play(project.root, [
+    { call: 'state' },
+    { event: 'UserPromptSubmit' },
+    { call: 'prove', input: { box: 'usage' } },
+    { call: 'state' },
+  ]);
+  expect(read(before).value.gate).not.toHaveProperty('closing');
+  expect(read(after).value.gate).toMatchObject({ open: true, closing: expect.stringContaining('by itself') });
+  for (const name of ['batch', 'small'])
+    expect(await readFile(join(pluginFolder, `skills/${name}/SKILL.md`), 'utf8')).toContain('by itself');
+});
+
 it('has a skill for one change asked for in a sentence, that proposes it and writes no code before a yes', async () => {
   const text = await readFile(join(pluginFolder, 'skills/small/SKILL.md'), 'utf8');
   expect(parse(text.split('---\n')[1] ?? '')).toMatchObject({ name: 'small' });

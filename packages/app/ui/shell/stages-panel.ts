@@ -164,7 +164,7 @@ const isOfRecord = (expects: Expected): boolean =>
                 <p>{{ 'gate.alone' | t }}</p>
               }
               @if (gate.beingRead; as when) {
-                <p role="status">{{ (when === 'now' ? 'gate.read' : 'gate.read.later') | t }}</p>
+                <p role="status">{{ (gate.batch ? 'gate.read.batch' : when === 'now' ? 'gate.read' : 'gate.read.later') | t }}</p>
               }
               @if (gate.moved) {
                 <p>{{ 'gate.moved' | t }}</p>

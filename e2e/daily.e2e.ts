@@ -168,7 +168,12 @@ for (const [theme, language] of [
     await photograph(window, `small-${theme}.png`);
     await page.getByRole('button', { name: said('Accept and start', 'Accepter et démarrer') }).press('Enter');
 
+    // It is made, and the app closes it: they are told so where they look, and have nothing to do.
+    const closing = window.getByText(said('closes by itself', 'se clôt tout seul')).first();
+    await expect(closing).toBeVisible(soon);
+    await photograph(window, `closing-${theme}.png`);
     await expect.poll(async () => (await now()).batches, soon).toEqual([{ id, status: 'done' }]);
+    await expect(closing).toBeHidden(soon);
     expect(git('log', '--format=%s').trim().split('\n')).toEqual([`fix: ${id}`, 'Sell']);
 
     // The next one is one sentence away. They want it otherwise, then not at all.

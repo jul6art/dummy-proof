@@ -586,6 +586,12 @@ export const fr: Catalogue = {
   'strangers.leave': "Ce n'était pas moi : à laisser de côté",
   'strangers.failed': "Votre réponse n'a pas pu être gardée. Réessayez.",
   'gate.read': "L'application relance elle-même les preuves, avant toute signature.",
+  'gate.read.batch':
+    "L'application relance elle-même les preuves, puis clôt ce lot. Vous n'avez rien à faire.",
+  'ask.closing':
+    "Le lot « {name} » est prouvé et se clôt tout seul : l'application rejoue ses preuves. Vous n'avez rien à faire.",
+  'ask.closing.later':
+    "Le lot « {name} » est prouvé et se clôt tout seul dès que votre agent aura fini son tour. Vous n'avez rien à faire.",
   'gate.read.later':
     "L'application relancera elle-même les preuves dès que l'agent aura fini son tour. Ensuite, vous signez.",
   'gate.moved':
