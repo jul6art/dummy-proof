@@ -69,6 +69,17 @@ export const en = {
   'quick.missed': 'Nothing was sent: the agent was not reading a message.',
   'session.leave': 'F6 leaves the terminal',
   'session.keys': 'Terminal of the agent. F6 leaves it, Shift+F6 goes back to the tabs.',
+  'session.message.previous': 'Previous message',
+  'session.message.previous.does':
+    'Goes up to the message that you sent before, in the conversation of {name}.',
+  'session.message.next': 'Next message',
+  'session.message.next.does': 'Goes down to the message that you sent after this one.',
+  'session.message.back': 'Escape goes back to what you were writing',
+  'session.message.last': 'You are after your last message: go to a previous one first.',
+  'session.message.classic': 'In the Modern display only: it is in the settings, for the next session.',
+  'session.message.never': 'Not available with {name}.',
+  'session.message.missed':
+    '{name} did not open its conversation: {keys} opens it. Nothing was written for you.',
   'session.search': 'Search',
   'session.search.field': 'Search in the session',
   'session.search.own': 'Opens the search of {name}: {keys}',

@@ -1019,6 +1019,73 @@ test('an agent that draws all over the terminal has our colours, its own search,
   await quit(app);
 });
 
+const steps = {
+  en: ['Previous message', 'Next message', 'Escape goes back to what you were writing'],
+  fr: ['Message précédent', 'Message suivant', 'Échap pour revenir à ce que vous écriviez'],
+} as const;
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`a press goes from a message of the person to the one before, and leaves their draft: ${theme}, ${language}`, async () => {
+    const { app, window } = await open(['clinic'], { settings: { theme, language } });
+    const [before, after, back] = steps[language];
+    const [previous, next] = [before, after].map((name) => window.getByRole('button', { name })) as [
+      Locator,
+      Locator,
+    ];
+    // Line after line, the agent has no key for it.
+    await expect(previous).toHaveAttribute('aria-disabled', 'true');
+    await tell(window, 'draw');
+    await expect(previous).not.toHaveAttribute('aria-disabled');
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await window.keyboard.type('a draft');
+    await expect(screen(window)).toContainText('> a draft');
+
+    const room = () => window.locator('.session-screen').evaluate((one) => one.clientHeight);
+    const all = await room();
+    await previous.click();
+    await expect(screen(window)).toContainText('Showing the transcript');
+    await expect(window.getByText(back)).toBeVisible();
+    // What the bar says then takes nothing from the terminal.
+    expect(await room()).toBe(all);
+    await previous.click();
+    await expect(screen(window)).toContainText('> now with the free hours');
+    await photograph(window, `session-messages-${theme}.png`);
+    // By the keys too, from the terminal: it has the focus after a press.
+    await expect(keys(window)).toBeFocused();
+    await window.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Shift+ArrowUp');
+    await expect(screen(window)).toContainText('> book a table for two');
+    await next.click();
+    await expect(screen(window)).toContainText('> now with the free hours');
+
+    // Every way out that the agent knows. The next press opens it again, and nothing of it is in the draft.
+    for (const way of ['Escape', 'q', 'Control+c', 'Control+o']) {
+      await window.keyboard.press(way);
+      await expect(screen(window)).not.toContainText('Showing the transcript');
+      await expect(screen(window)).toContainText('> a draft');
+      await expect(next).toHaveAttribute('aria-disabled', 'true');
+      await previous.click();
+      await expect(screen(window)).toContainText('● answered at length');
+      expect(await screen(window).textContent()).not.toContain('{');
+    }
+    await window.keyboard.press('Escape');
+    await expect(screen(window)).toContainText(/> a draft\s/);
+    // In the smallest window, with why it cannot.
+    const [width = 0, height = 0] = await app.evaluate(({ BrowserWindow }) => {
+      const [one] = BrowserWindow.getAllWindows();
+      one?.setSize(...(one.getMinimumSize() as [number, number]));
+      return one?.getContentSize() ?? [];
+    });
+    await window.setViewportSize({ width, height });
+    await next.hover();
+    await expect(window.locator('#step-next')).toBeInViewport({ ratio: 1 });
+    await photograph(window, `session-messages-small-${theme}.png`);
+    await quit(app);
+  });
+}
+
 test('the person has the agent draw line after line, from the next time that it starts', async () => {
   const { app, window } = await open(['clinic'], { settings: { theme: 'light', language: 'en' } });
   await window.getByRole('button', { name: 'Settings', exact: true }).click();

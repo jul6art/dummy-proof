@@ -17,6 +17,7 @@ import { Icon } from '../kit/icon';
 import { agentNames } from '../text/agents';
 import { T, Translator } from '../text/translator';
 import { MessageCards } from './message-cards';
+import { MessageSteps } from './message-steps';
 import { BRIDGE } from './preferences';
 import { QuickBar } from './quick-bar';
 import type { Step } from './session-terminal';
@@ -26,7 +27,7 @@ import { Workbench } from './workbench';
 /** The real agent, in its terminal, for the project on screen. */
 @Component({
   selector: 'dp-session-panel',
-  imports: [Button, Icon, MessageCards, QuickBar, T],
+  imports: [Button, Icon, MessageCards, MessageSteps, QuickBar, T],
   host: { class: 'session' },
   template: `
     <dp-message-cards [path]="path()" (reply)="write.emit($event)" />
@@ -45,7 +46,10 @@ import { Workbench } from './workbench';
     <div class="session-foot">
       @switch (session().state()) {
         @case ('running') {
-          <span class="session-hint">{{ 'session.leave' | t }}</span>
+          <span class="session-hint">
+            {{ (session().conversation.isOpen() ? 'session.message.back' : 'session.leave') | t }}
+          </span>
+          <dp-message-steps [session]="session()" [agent]="agent()" />
         }
         @case ('ended') {
           <span role="status">{{ 'session.ended' | t }}</span>
@@ -119,8 +123,8 @@ export class SessionPanel {
   );
   /** The one that works on this project. */
   protected readonly agent = computed(() => {
-    const { name, install, search } = agentNames[this.project()?.agent ?? 'claude-code'];
-    return { agent: name, name, install, search };
+    const { name, install, search, messages } = agentNames[this.project()?.agent ?? 'claude-code'];
+    return { agent: name, name, install, search, ...(messages ? { messages } : {}) };
   });
   protected readonly session = computed(() => this.terminals.of(this.path()));
   protected readonly isStarting = signal(false);
@@ -145,6 +149,7 @@ export class SessionPanel {
         else (this.bar() ?? this.first()?.nativeElement)?.focus();
       };
       session.search = () => this.search();
+      session.conversation.keys = this.agent().messages;
       session.follow = (address) => this.follow.emit(address);
       // What was searched in another project says nothing here.
       this.searching.set(false);

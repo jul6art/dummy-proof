@@ -1114,12 +1114,37 @@ button.project {
 }
 
 .session-hint {
+  /* What it says changes: on two lines rather than one more row, that would take it from the terminal. */
+  flex: 1 1 120px;
   color: var(--text-faint);
   font-size: 13px;
 }
 
 .session-search {
   margin-inline-start: auto;
+}
+
+.message-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.message-steps + .session-search {
+  margin-inline-start: 0;
+}
+
+/* They are at the end of the window. */
+.message-steps .quick-why {
+  right: 0;
+  left: auto;
+}
+
+.message-steps kbd {
+  display: block;
+  color: var(--text-quiet);
 }
 
 .card.banner {

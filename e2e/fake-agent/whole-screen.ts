@@ -21,6 +21,9 @@ function painted(colour: string | undefined, text: string, isBehind = false): st
   return `\x1b[${at + (bright ? 90 : 30) + (isBehind ? 10 : 0)}m${text}\x1b[${isBehind ? 49 : 39}m`;
 }
 
+/** What the person sent before, the last one at the end. */
+const sent = ['book a table for two', 'now with the free hours', 'add the booking page'];
+
 const long = Array.from({ length: 5 }, (_, i) => `    ✓ books the slot ${i + 1}`);
 
 /** Draws until it is told to leave, and gives back what takes the keys. It says nothing of its own of a key it does not know. */
@@ -31,7 +34,10 @@ export function drawWhole(
   leave: () => void,
 ): { takes(keys: string): void; draw(): void } {
   let isOpen = false;
+  /** The whole conversation is open, at one of the messages of the person: from the last one, up. */
   let transcript = false;
+  let at = 0;
+  let field = '';
   let searched: string | undefined;
   let pressed: string | undefined;
   let isCopied = false;
@@ -59,16 +65,18 @@ export function drawWhole(
     const edge = (left: string, right: string) =>
       painted(colours.promptBorder, `${left}${'─'.repeat(columns - 2)}${right}`);
     const side = painted(colours.promptBorder, '│');
-    const said = searched === undefined ? 'type a message' : `search: ${searched}`;
+    const said = searched === undefined ? field || 'type a message' : `search: ${searched}`;
     const input = `${side} > ${said}`;
     write('\x1b[?2026h\x1b[2J');
-    for (const [i, line] of lines.slice(0, rows - 4).entries()) write(`\x1b[${i + 1};1H${line}`);
+    const shown = transcript && at > 0 ? [` > ${sent.at(-at)}`, '', '● answered at length', ''] : [];
+    for (const [i, line] of [...shown, ...lines].slice(0, rows - 4).entries())
+      write(`\x1b[${i + 1};1H${line}`);
     write(
       `\x1b[${rows - 3};1H${edge('╭', '╮')}\x1b[${rows - 2};1H${input}\x1b[${rows - 2};${columns}H${side}`,
     );
     write(`\x1b[${rows - 1};1H${edge('╰', '╯')}`);
     write(
-      `\x1b[${rows};1H${painted(colours.inactive, transcript ? '  the whole conversation' : isCopied ? '  copied' : '  ready')}`,
+      `\x1b[${rows};1H${painted(colours.inactive, transcript ? '  Showing the transcript · ctrl+o to go back' : isCopied ? '  copied' : '  ready')}`,
     );
     write('\x1b[?2026l');
   };
@@ -91,15 +99,23 @@ export function drawWhole(
           }
         }
       } else if (keys === search.opens) {
-        transcript = !transcript;
+        [transcript, at, searched] = [!transcript, 0, undefined];
+      } else if (transcript && searched !== undefined && (keys === '\r' || keys === '\x1b')) {
+        searched = undefined;
+      } else if (transcript && searched === undefined && ['q', '\x1b', '\x03'].includes(keys)) {
+        [transcript, at] = [false, 0];
+      } else if (transcript && searched === undefined && (keys === '{' || keys === '}')) {
+        at = Math.min(sent.length, Math.max(0, at + (keys === '{' ? 1 : -1)));
       } else if (keys === search.key && (transcript || !search.opens)) {
         searched = '';
-      } else if (keys === 'q' && searched === undefined) {
+      } else if (keys === 'q' && searched === undefined && !field) {
         write('\x1b[?1000;1002;1006l\x1b[?25h\x1b[?1049l');
         leave();
         return;
       } else if (searched !== undefined && !keys.startsWith('\x1b')) {
         searched += keys;
+      } else if (!transcript && keys >= ' ') {
+        field += keys;
       }
       draw();
     },

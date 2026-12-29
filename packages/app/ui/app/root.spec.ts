@@ -22,6 +22,7 @@ const session = {
   name: () => {},
   fit: () => {},
   isWhole: signal(false),
+  conversation: { isOpen: signal(false), keys: undefined, go: async () => true },
 };
 
 async function open(

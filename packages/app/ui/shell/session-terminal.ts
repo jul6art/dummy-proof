@@ -2,11 +2,12 @@ import { signal } from '@angular/core';
 import { type ITheme, Terminal } from '@xterm/xterm';
 import type { Bridge, SessionEvent, Size, Start } from '../../electron/api';
 import { addressesOn } from './addresses';
+import { Conversation } from './conversation';
 import { copy, textToCopy } from './copied';
 import { find, type Place } from './find';
 import { withItsStyles } from './inline-styles';
 import { numbered } from './numbered';
-import { rankOf } from './quick-keys';
+import { rankOf, stepOf } from './quick-keys';
 import { widths } from './widths';
 
 /** Which of the places found to show: the last one while the person types, then from there. */
@@ -73,6 +74,11 @@ export class SessionTerminal {
   readonly state = signal<SessionState>('starting');
   /** The agent draws all over the terminal, and keeps the conversation itself: only what is on screen is here. */
   readonly isWhole = signal(false);
+  /** What the agent keeps of it then, with the messages of the person. */
+  readonly conversation = new Conversation(
+    () => this.rows(),
+    (key) => this.type(key),
+  );
   /** Called when the person asks to leave the terminal, where Tab belongs to the agent: for what is after, or before. */
   leave = (_back: boolean) => {};
   /** Called with the address of a link that the person clicked. */
@@ -141,6 +147,7 @@ export class SessionTerminal {
     this.terminal.unicode.register(widths);
     this.terminal.unicode.activeVersion = widths.version;
     this.terminal.onData((keys) => this.type(keys));
+    this.terminal.onWriteParsed(() => this.conversation.printed());
     this.terminal.onResize(({ cols, rows }) => {
       if (this.state() === 'running')
         this.bridge.resizeSession(path, { columns: cols, rows }).catch(console.error);
@@ -148,6 +155,7 @@ export class SessionTerminal {
     this.terminal.attachCustomKeyEventHandler((event) => this.takes(event));
     this.terminal.buffer.onBufferChange(({ type }) => {
       this.isWhole.set(type === 'alternate');
+      this.conversation.forget();
       this.terminal.options.lineHeight = type === 'alternate' ? 1 : airy;
       this.fit();
     });
@@ -239,6 +247,7 @@ export class SessionTerminal {
   private end(): void {
     this.terminal.write(this.terminal.buffer.active.type === 'alternate' ? secondScreen + rest : rest);
     this.terminal.options.disableStdin = true;
+    this.conversation.forget();
     this.state.set('ended');
   }
 
@@ -306,8 +315,19 @@ export class SessionTerminal {
     return { columns: this.terminal.cols, rows: this.terminal.rows };
   }
 
+  /** What is on screen now. */
+  private rows(): string[] {
+    const { active } = this.terminal.buffer;
+    return Array.from(
+      { length: this.terminal.rows },
+      (_, i) => active.getLine(active.baseY + i)?.translateToString(true) ?? '',
+    );
+  }
+
   private type(keys: string): void {
-    if (this.state() === 'running') this.bridge.typeInSession(this.path, keys).catch(console.error);
+    if (this.state() !== 'running') return;
+    this.conversation.typed(keys);
+    this.bridge.typeInSession(this.path, keys).catch(console.error);
   }
 
   /** Whether the terminal takes a key. The few it leaves have a meaning for the person first. */
@@ -318,7 +338,7 @@ export class SessionTerminal {
       return false;
     }
     // The bar under it takes these: on some systems, one of them is a character to type.
-    if (rankOf(event)) return false;
+    if (rankOf(event) || stepOf(event)) return false;
     // Ctrl and F alone is a key of the agent.
     if (event.code === 'KeyF' && (event.metaKey || (event.ctrlKey && event.shiftKey))) {
       event.preventDefault();

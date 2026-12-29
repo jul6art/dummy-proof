@@ -28,6 +28,11 @@ async function panel(state: SessionState, agent?: 'codex', isToApprove?: true) {
     search: () => {},
     isWhole: signal(false),
     press: vi.fn(async (_keys: readonly string[]) => {}),
+    conversation: {
+      isOpen: signal(false),
+      keys: undefined as unknown,
+      go: vi.fn(async (_step: string) => true),
+    },
   };
   const approveHooks = vi.fn(async (_path: string) => {});
   TestBed.configureTestingModule({
@@ -78,7 +83,7 @@ describe('the panel of a session', () => {
     const { session, page, buttons, stable } = await panel('starting');
     const offers: Record<SessionState, [string, string[]]> = {
       starting: ['Starting the agent…', []],
-      running: ['F6 leaves the terminal', ['Search']],
+      running: ['F6 leaves the terminal', ['Previous message', 'Next message', 'Search']],
       ended: ['The agent has left.', ['Resume', 'New session', 'Search']],
       missing: ['Not found on this computer', ['Try again']],
       failed: ['The agent could not be started.', ['Try again']],
@@ -201,4 +206,91 @@ describe('the panel of a session', () => {
       expect(page.querySelector('input')).not.toBeNull();
     },
   );
+
+  const why = (page: HTMLElement, step: string) =>
+    page.querySelector(`#step-${step}`)?.firstChild?.textContent?.trim();
+  const isOff = (page: HTMLElement, step: string) =>
+    page.querySelector(`[aria-describedby="step-${step}"]`)?.getAttribute('aria-disabled') === 'true';
+  const arrow = (target: EventTarget, code: string) => {
+    const event = new KeyboardEvent('keydown', {
+      code,
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('goes from a message of the person to another, by its buttons and by their keys', async () => {
+    const { session, page, press, stable } = await panel('running');
+    session.isWhole.set(true);
+    await stable();
+    expect(session.conversation.keys).toMatchObject({ previous: '{', next: '}' });
+    expect(isOff(page, 'previous')).toBe(false);
+    // Nothing comes after the last one.
+    expect(isOff(page, 'next')).toBe(true);
+    expect(why(page, 'next')).toContain('go to a previous one first');
+    await press('Next message');
+    expect(session.conversation.go).not.toHaveBeenCalled();
+    session.focus.mockClear();
+    await press('Previous message');
+    expect(session.focus).toHaveBeenCalled();
+    expect(page.textContent).toContain('F6 leaves the terminal');
+    session.conversation.isOpen.set(true);
+    await stable();
+    expect(page.textContent).toContain('Escape goes back to what you were writing');
+    await press('Next message');
+    expect(arrow(window, 'ArrowUp')).toBe(true);
+    expect(arrow(window, 'ArrowDown')).toBe(true);
+    expect(session.conversation.go.mock.calls).toEqual([['previous'], ['next'], ['previous'], ['next']]);
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('leaves these keys to a field of the page, and not to the one of the terminal', async () => {
+    const { session, page, press, stable } = await panel('running');
+    await press('Search');
+    session.isWhole.set(true);
+    await stable();
+    expect(arrow(page.querySelector('input') as HTMLElement, 'ArrowUp')).toBe(false);
+    expect(session.conversation.go).not.toHaveBeenCalled();
+    const host = page.querySelector('.session-screen')?.appendChild(document.createElement('div'));
+    host?.classList.add('terminal-host');
+    const field = host?.appendChild(document.createElement('textarea')) as HTMLElement;
+    expect(arrow(field, 'ArrowUp')).toBe(true);
+    expect(session.conversation.go).toHaveBeenCalledOnce();
+  });
+
+  it('says when the agent did not open its conversation', async () => {
+    const { session, page, press, stable } = await panel('running');
+    session.isWhole.set(true);
+    session.conversation.go.mockResolvedValueOnce(false);
+    await stable();
+    await press('Previous message');
+    await stable();
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+      'Claude Code did not open its conversation: Ctrl+O opens it. Nothing was written for you.',
+    );
+    await press('Previous message');
+    await stable();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    [undefined, 'In the Modern display only: it is in the settings, for the next session.'],
+    ['codex', 'Not available with Codex.'],
+  ] as const)('says why it cannot, line after line or with another agent: %s', async (agent, words) => {
+    const { session, page, press, stable } = await panel('running', agent);
+    await TestBed.inject(Workbench).refresh();
+    session.isWhole.set(agent === 'codex');
+    await stable();
+    for (const step of ['previous', 'next']) {
+      expect(isOff(page, step)).toBe(true);
+      expect(why(page, step)).toBe(words);
+    }
+    await press('Previous message');
+    arrow(window, 'ArrowUp');
+    expect(session.conversation.go).not.toHaveBeenCalled();
+  });
 });

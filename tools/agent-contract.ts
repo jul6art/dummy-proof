@@ -640,11 +640,32 @@ async function draw(): Promise<Trial> {
     (await sent()) === before[1] && !/unknown/i.test(plain(before[0]));
   terminal.write('q');
   await wait(1_000);
+  // Longer than its screen: the message before it is not there any more.
+  terminal.write(asPaste('Write the numbers from 1 to 90, one on each line, and use no tool.'));
+  terminal.write('\r');
+  await until(async () => (await sent()) === 2);
+  await backToField(terminal, root);
+  await wait(2_000);
+  const pressed = async (key: string) => {
+    const from = printed.length;
+    terminal.write(key);
+    await wait(1_500);
+    return plain(from);
+  };
+  await pressed('\x0f');
+  const steps = [await pressed('{'), await pressed('{'), await pressed('}')];
+  checks['{ goes to the message that the person sent before, and } comes back'] =
+    /one on each line/.test(steps[0] ?? '') &&
+    /Write it once/.test(steps[1] ?? '') &&
+    /one on each line/.test(steps[2] ?? '');
+  const left = await pressed('\x1b');
+  checks['Escape leaves it, and none of its keys is in the message'] = !/[{}]/.test(left);
   terminal.write(asPaste('/exit'));
   terminal.write('\r');
   await Promise.race([ended, wait(10_000)]);
   checks['it gives the terminal back as it was'] = /\?[\d;]*1049[\d;]*l/.test(printed);
-  const trace = JSON.stringify({ journal: await journalOf(root), screen: plain().slice(-4_000) }, null, 2);
+  const seen = { journal: await journalOf(root), steps, left, screen: plain().slice(-4_000) };
+  const trace = JSON.stringify(seen, null, 2);
   terminal.kill();
   return { name: 'all over the terminal, with our theme', checks, trace };
 }

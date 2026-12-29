@@ -71,6 +71,18 @@ export const fr: Catalogue = {
   'quick.missed': "Rien n'a été envoyé : l'agent n'était pas en train de lire un message.",
   'session.leave': 'F6 pour sortir du terminal',
   'session.keys': "Terminal de l'agent. F6 pour en sortir, Maj+F6 pour revenir aux onglets.",
+  'session.message.previous': 'Message précédent',
+  'session.message.previous.does':
+    'Remonte au message que vous avez envoyé avant, dans la conversation de {name}.',
+  'session.message.next': 'Message suivant',
+  'session.message.next.does': 'Descend au message que vous avez envoyé après celui-ci.',
+  'session.message.back': 'Échap pour revenir à ce que vous écriviez',
+  'session.message.last': "Vous êtes après votre dernier message : allez d'abord à un précédent.",
+  'session.message.classic':
+    'Seulement en affichage Moderne : il est dans les réglages, pour la prochaine session.',
+  'session.message.never': 'Pas disponible avec {name}.',
+  'session.message.missed':
+    "{name} n'a pas ouvert sa conversation : {keys} l'ouvre. Rien n'a été écrit à votre place.",
   'session.search': 'Rechercher',
   'session.search.field': 'Rechercher dans la session',
   'session.search.own': 'Ouvre la recherche de {name} : {keys}',

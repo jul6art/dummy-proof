@@ -3,8 +3,16 @@ export const isMac: boolean = /mac/i.test(navigator.platform);
 
 /** The rank of the button that these keys press, from 1 to 5. By the place of the key: a digit can need Shift. */
 export function rankOf(event: KeyboardEvent, onMac: boolean = isMac): number | undefined {
-  const { metaKey, ctrlKey, shiftKey, altKey } = event;
-  const holds = onMac ? metaKey && !ctrlKey && !shiftKey : ctrlKey && shiftKey && !metaKey;
   const [, digit] = /^Digit([1-5])$/.exec(event.code) ?? [];
-  return holds && !altKey && digit ? Number(digit) : undefined;
+  return holds(event, onMac) && digit ? Number(digit) : undefined;
+}
+
+/** Where these keys go among the messages of the person: up, or down. */
+export function stepOf(event: KeyboardEvent, onMac: boolean = isMac): 'previous' | 'next' | undefined {
+  if (!holds(event, onMac)) return undefined;
+  return event.code === 'ArrowUp' ? 'previous' : event.code === 'ArrowDown' ? 'next' : undefined;
+}
+
+function holds({ metaKey, ctrlKey, shiftKey, altKey }: KeyboardEvent, onMac: boolean): boolean {
+  return !altKey && (onMac ? metaKey && !ctrlKey && !shiftKey : ctrlKey && shiftKey && !metaKey);
 }
