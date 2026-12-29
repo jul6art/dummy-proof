@@ -303,6 +303,12 @@ async function open(names: string[], options: Pick<Options, 'settings' | 'agent'
   return { app, window, paths, refused };
 }
 
+/** The agent is there. What it is told as it starts can be long, and its first word be out of sight already. */
+const isBegun = (window: Page) =>
+  expect
+    .poll(async () => (await screen(window).textContent())?.replace(/\s+/g, ''))
+    .toMatch(/ready|Wheretheprojectis/);
+
 async function tell(window: Page, message: string): Promise<void> {
   await expect(keys(window)).toBeFocused();
   await window.keyboard.type(message);
@@ -3115,7 +3121,7 @@ for (const [theme, language] of [
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
-    await expect(screen(window)).toContainText('ready');
+    await isBegun(window);
     const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
     const picture = (name: string) => photograph(window, `course-${name}-${theme}.png`);
 
@@ -3280,7 +3286,7 @@ for (const [theme, language] of [
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
-    await expect(screen(window)).toContainText('ready');
+    await isBegun(window);
     const picture = (name: string) => photograph(window, `away-${name}-${theme}.png`);
     const page = window.locator('dp-away-page');
     const banner = window.locator('.banner');
@@ -3429,7 +3435,7 @@ for (const [theme, language] of [
     const window = await app.firstWindow();
     await window.setViewportSize({ width: 1440, height: 900 });
     await project(window, 'clinic').click();
-    await expect(screen(window)).toContainText('ready');
+    await isBegun(window);
     const picture = (name: string) => photograph(window, `change-${name}-${theme}.png`);
     const statuses = async () => (await readState(made)).batches.map(({ status }) => status).join(' ');
 
