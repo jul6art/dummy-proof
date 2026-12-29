@@ -383,6 +383,7 @@ describe('the projects', () => {
       openProject: async (path) => ({ ...clinic, path }),
       asked: async () => ({ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 }),
       demo: async () => seen,
+      checklist: async () => undefined,
       openPreview,
     });
     const link = () => page.querySelector<HTMLElement>(`.project-line button[title="${address}"]`);
