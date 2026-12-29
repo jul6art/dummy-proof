@@ -105,6 +105,7 @@ export async function marked(root: string): Promise<{ batch: string; commit: str
   ]);
   const order = new Map(commits?.split('\n').map((commit, i) => [commit, i]));
   return (refs?.split('\n') ?? [])
+    .filter(Boolean)
     .map((line) => line.split(' '))
     .flatMap(([ref = '', commit = '']) =>
       order.has(commit) ? [{ batch: ref.slice(tags.length), commit }] : [],
