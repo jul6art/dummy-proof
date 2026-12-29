@@ -246,11 +246,15 @@ describe('the sessions', () => {
     sessions.type(path, 'say "\\u001b[?25h\\u001b[?1000;2004lquestion"\r');
     await until('question\r');
     expect(sessions.send(path, 'yes\nno')).toBe(false);
-    // It can come in two pieces.
-    sessions.type(path, 'slowly ["\\u001b[?20","04h","back"]\r');
-    // Not what was typed, which has the same word and comes back first.
-    await vi.waitFor(() => expect(said()).toMatch(/back$/), { timeout: 5_000 * patience });
-    expect(events.filter((event) => 'data' in event && event.data.endsWith('\x1b[?20'))).toHaveLength(1);
+    // It can come in two pieces. A machine that has a lot to do gives them as one: it is said again until it is cut.
+    const isCut = () => events.some((event) => 'data' in event && event.data.endsWith('\x1b[?20'));
+    for (let left = 5; !isCut() && left > 0; left--) {
+      const before = said().length;
+      sessions.type(path, 'slowly ["\\u001b[?2004l","\\u001b[?20","04h","back"]\r');
+      // Not what was typed, which has the same word and comes back first.
+      await vi.waitFor(() => expect(said().slice(before)).toMatch(/back$/), { timeout: 5_000 * patience });
+    }
+    expect(isCut()).toBe(true);
     expect(sessions.send(path, 'hello')).toBe(true);
     await until('received ["hello"]');
     expect(said()).not.toMatch(/soon|yes/);

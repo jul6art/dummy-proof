@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -55,9 +54,9 @@ import {
   takeScreens,
   waive,
 } from '@dummy-proof/engine/person';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installation } from './helpers/keys.ts';
-import { box, folder as emptyFolder, put, text } from './helpers/project.ts';
+import { box, folder as emptyFolder, forAll, put, text } from './helpers/project.ts';
 import { agreeTo, git, node, repository, tests } from './helpers/repository.ts';
 
 const folder = '.dummy-proof/delivery';
@@ -211,21 +210,12 @@ async function madeAt(more: object = {}, documents: Project['documents'] = 'repo
 }
 
 /** The same one for each test, and a copy of it is theirs. */
-let first: Promise<Project> | undefined;
-let model = '';
-beforeAll(async () => {
-  model = await realpath(await mkdtemp(join(tmpdir(), 'engine-')));
-});
-afterAll(() => rm(model, { recursive: true, force: true, maxRetries: 10 }));
+const first = forAll(madeAt);
 async function delivered(): Promise<Project> {
-  first ??= madeAt().then(async ({ root, documents }) => {
-    await cp(root, model, { recursive: true });
-    return { root: model, documents };
-  });
-  const project = await first;
+  const { root: model, documents } = first();
   const root = await emptyFolder();
-  await cp(project.root, root, { recursive: true });
-  return { ...project, root };
+  await cp(model, root, { recursive: true });
+  return { root, documents };
 }
 
 /** A review that found something, that was corrected. */

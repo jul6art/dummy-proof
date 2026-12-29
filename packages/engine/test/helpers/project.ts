@@ -8,7 +8,7 @@ import {
   type Expected,
   type Project,
 } from '@dummy-proof/engine';
-import { onTestFinished } from 'vitest';
+import { afterAll, beforeAll, onTestFinished } from 'vitest';
 
 /** A box that asks for a file every project of the tests has. */
 export const box = (id: string, expects: Expected = { type: 'file', path: 'ready.md' }): BoxTemplate => ({
@@ -20,10 +20,30 @@ export const box = (id: string, expects: Expected = { type: 'file', path: 'ready
 /** How a program that is killed ends, with its code and its signal: Windows has none. */
 export const killed: unknown[] = process.platform === 'win32' ? [1, null] : [null, 'SIGKILL'];
 
+const remove = (path: string): Promise<void> => rm(path, { recursive: true, force: true, maxRetries: 10 });
+/** The folders that stay until the last test of their file. */
+let ofAll: string[] | undefined;
 export async function folder(): Promise<string> {
   const path = await realpath(await mkdtemp(join(tmpdir(), 'engine-')));
-  onTestFinished(() => rm(path, { recursive: true, force: true, maxRetries: 10 }));
+  if (ofAll) ofAll.push(path);
+  else onTestFinished(() => remove(path));
   return path;
+}
+
+/** What all the tests of a file start from. It is made before them, in a time of its own: none of them pays for it. */
+export function forAll<T>(make: () => Promise<T>): () => T {
+  const folders: string[] = [];
+  let made: T;
+  beforeAll(async () => {
+    ofAll = folders;
+    try {
+      made = await make();
+    } finally {
+      ofAll = undefined;
+    }
+  }, 240_000);
+  afterAll(() => Promise.all(folders.map(remove)));
+  return () => made;
 }
 
 /** A project at the kickoff, whose gate has two boxes unless it is told otherwise. */
