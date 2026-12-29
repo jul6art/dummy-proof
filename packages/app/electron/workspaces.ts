@@ -652,8 +652,7 @@ export class Workspaces {
     this.wake(path).catch(console.error);
     this.callAway(path).catch(console.error);
     this.deliver(path).catch(console.error);
-    // Taken now: another change seen before this one is answered would have the agent led once more, at the end of its turn.
-    if (this.toLead.delete(path)) this.lead(path).catch(console.error);
+    if (this.toLead.has(path)) this.leadIfDue(path).catch(console.error);
     else if (this.toSwitch.has(path)) this.switch(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
@@ -1689,17 +1688,32 @@ export class Workspaces {
    * starts again with it first.
    */
   private lead(path: string): Promise<void> {
+    this.toLead.add(path);
+    return this.leadIfDue(path);
+  }
+
+  /**
+   * It stays due until it is told: a change that is seen while the state is read asks for it again, and would find nothing
+   * otherwise. Once it was told, what was asked meanwhile has nothing left to do.
+   */
+  private leadIfDue(path: string): Promise<void> {
     return this.inOrder(path, async () => {
-      this.toLead.delete(path);
+      if (!this.toLead.has(path)) return;
       this.toSwitch.delete(path);
       const project = await this.open(path);
-      if (!project) return;
-      const state = await readState(project);
+      const state = project && (await readState(project));
+      if (!project || !state) {
+        this.toLead.delete(path);
+        return;
+      }
       const skill = leadOf(state);
       // It starts, or ends the turn of what was before: it is led once it reads a message.
       const isReading = !this.isHeldBack(path) && this.doing(path, await turnOf(project)) === 'reading';
-      const isToWait = this.hasAgent(path) && !isReading;
-      if (isToWait || (await this.isStartedAgain(path, project, state.stage))) this.toLead.add(path);
+      if (this.hasAgent(path) && !isReading) return;
+      const isLater = await this.isStartedAgain(path, project, state.stage);
+      this.toLead.delete(path);
+      // The one that starts again forgets what was due to the one before.
+      if (isLater) this.toLead.add(path);
       else if (skill) await this.typeAlone(path, project, { skill }, () => this.toLead.add(path));
     });
   }
