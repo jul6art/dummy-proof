@@ -125,6 +125,12 @@ async function end(one: ChildProcess | undefined): Promise<void> {
   clearTimeout(late);
 }
 
+/** A window, as the app says it to who drives it. */
+interface Seen {
+  type: string;
+  url: string;
+}
+
 /** Starts it on its own data, with the fake agent, and gives its page. */
 async function start(data: string, more: string[] = [], env: object = {}): Promise<Page> {
   const port = join(data, 'DevToolsActivePort');
@@ -135,11 +141,13 @@ async function start(data: string, more: string[] = [], env: object = {}): Promi
     .toMatch(/^\d+\n/);
   const [number] = (await readFile(port, 'utf8')).split('\n');
   const at = `http://127.0.0.1:${number}`;
-  // Who drives it is told of no window that opens after they have come.
-  const opened = async () => (await fetch(`${at}/json/list`).then((all) => all.json())) as { type: string }[];
+  // Who drives it is told of no window that opens after they have come, nor of one that has no address yet.
+  const opened = async () => (await fetch(`${at}/json/list`).then((all) => all.json())) as Seen[];
   await expect
-    .poll(async () => (await opened()).map(({ type }) => type), { timeout: 30_000 * patience })
-    .toContain('page');
+    .poll(async () => (await opened()).some(({ type, url }) => type === 'page' && url !== ''), {
+      timeout: 30_000 * patience,
+    })
+    .toBe(true);
   browser = await chromium.connectOverCDP(at);
   return browser.contexts()[0]?.pages()[0] as Page;
 }
