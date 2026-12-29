@@ -204,6 +204,16 @@ describe('what the agent writes', () => {
     }
   });
 
+  it('is not a file that only looks like the one that is written now', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await goTo(project, 1);
+    expect(await refusalToWrite(project, 'docs/specs.md')).toBeUndefined();
+    expect(await refusalToWrite(project, 'docs/spe\u200ccs.md')).toContain('is not written now');
+    const isAlike = process.platform === 'darwin' || process.platform === 'win32';
+    const inCapitals = await refusalToWrite(project, 'docs/SPECS.md');
+    expect(inCapitals).toEqual(isAlike ? undefined : expect.stringContaining('is not written now'));
+  });
+
   it('is nowhere that a link hides: what is not there yet can be anywhere', async () => {
     const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
     await goTo(project, 4);

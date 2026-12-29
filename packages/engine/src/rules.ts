@@ -16,7 +16,7 @@ import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
 import { market, specs } from './sections.ts';
 import { placeAtWork, readState, stages } from './state.ts';
-import { alike, folded, isOne, nameOf } from './tree.ts';
+import { alike, folded, inSmall, isOne, nameOf } from './tree.ts';
 import { isSettled } from './words.ts';
 import { register } from './workarounds.ts';
 
@@ -104,7 +104,8 @@ export function isAllowed(name: string, allowed: Allowed): boolean {
   if (isSettings(name) || isFrozen(name, allowed)) return false;
   const { paths, code } = allowed;
   return (
-    paths.some((path) => isOne(name, path)) || (code && !isOne(name, 'docs') && !isOne(name, '.dummy-proof'))
+    paths.some((path) => isOne(name, path, inSmall)) ||
+    (code && !isOne(name, 'docs') && !isOne(name, '.dummy-proof'))
   );
 }
 

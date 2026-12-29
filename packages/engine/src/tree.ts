@@ -131,13 +131,17 @@ export function alike(text: string): string {
   return small.join('').normalize('NFC');
 }
 
+const tellsCapitals = process.platform !== 'win32' && process.platform !== 'darwin';
+
 /** Where a system does not tell capitals apart, neither do the rules. */
-export const folded = (text: string): string =>
-  process.platform === 'win32' || process.platform === 'darwin' ? alike(text) : text;
+export const folded = (text: string): string => (tellsCapitals ? text : alike(text));
+
+/** The same for what is allowed: most disks have another file by a name that only looks like the right one. */
+export const inSmall = (text: string): string => (tellsCapitals ? text : text.normalize('NFC').toLowerCase());
 
 /** Whether a file is one of a pattern, or in a folder. */
-export function isOne(name: string, pattern: string): boolean {
-  const [one, wanted] = [folded(name), folded(pattern)];
+export function isOne(name: string, pattern: string, of: (text: string) => string = folded): boolean {
+  const [one, wanted] = [of(name), of(pattern)];
   // A pattern leaves out the names that start with a dot. A folder does not.
   return isUnder(one, wanted.replace(/\/(\*\*)?$/, '')) || matchesGlob(one, wanted);
 }
