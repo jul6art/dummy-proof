@@ -12,7 +12,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-in%20development-FFC400" alt="Status: in development">
+  <img src="https://img.shields.io/badge/status-beta-FFC400" alt="Status: beta">
+  <a href="https://github.com/jul6art/dummy-proof/releases"><img src="https://img.shields.io/badge/version-0.0.0-FFC400" alt="The version"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%20%2B%20permissions-101418" alt="License: PolyForm Strict 1.0.0 with additional permissions"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-101418" alt="macOS, Windows and Linux">
 </p>
@@ -36,12 +37,23 @@ whoever uses it.
 
 ## Status
 
-**In development — nothing to install yet.** The eight stages, their gates and their proof are written, and
-tested with a fake agent. What comes next is a whole project, led from the first stage to the last with
-the real one; what it teaches is corrected before anything is released.
+**A public beta.** The eight stages, their gates and their proof are there, on macOS, Windows and Linux. Each
+version goes through more than 2,300 tests and 160 journeys in the window of the app, with a stand-in for the
+agent. A shorter run holds the real Claude Code to what the app expects of it.
 
-This README describes what the first release is built to do. There will be a release to download on the
-day it has proved it, not before.
+What it has not done yet is lead a whole project, from the first stage to the last, with the real agent: that is
+what the beta is for. Expect rough edges, keep your work in git, as the app does, and
+[tell what goes wrong](https://github.com/jul6art/dummy-proof/issues): it is still time to change it.
+
+## Install it
+
+1. Have [Claude Code](https://code.claude.com/docs/en/overview) installed and signed in, and git.
+2. Take the file of your system from the [releases](https://github.com/jul6art/dummy-proof/releases): `.dmg` for
+   macOS, with an Apple or an Intel chip; `.exe` for Windows; `.AppImage` or `.deb` for Linux.
+3. The beta is **not signed**, so macOS and Windows warn you the first time. The notes of the release say how to
+   open it, and give the checksum of each file: compare it before.
+
+The app never checks for a new version by itself. The releases page is where to look.
 
 ## The eight stages
 
@@ -118,7 +130,7 @@ Most of what a terminal scrolls past becomes a screen.
   </tr>
 </table>
 
-In the first release:
+In the beta:
 
 - the real agent, in a terminal panel, next to the eight stages and the checklist of the current batch,
   with the proof behind each box. It draws in the colours of the app and folds its long results, or goes
@@ -173,8 +185,8 @@ In the first release:
 
 ## Roadmap
 
-The first release is the smallest product that proves the whole chain on a real project: one agent,
-the eight stages, gates and proof, the delivery record. What follows it is already designed:
+The beta is the smallest product that has the whole chain: one agent, the eight stages, gates and proof, the
+delivery record. What follows is already designed, and what you say of the beta comes first:
 
 - a daily mode: open a project that exists, say what to change, and go through a gate made for a small
   change;
@@ -182,8 +194,7 @@ the eight stages, gates and proof, the delivery record. What follows it is alrea
 - packs for other stacks, and more optional gates;
 - signed updates.
 
-Nothing on this list is in the first release. It is here so that you know what the first release
-leaves out.
+Nothing on this list is in the beta. It is here so that you know what it leaves out.
 
 ## How it works with your agent
 

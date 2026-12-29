@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-No version of Dummy-Proof has been released yet. Once the first release ships, security fixes go to
-the latest release only.
+Dummy-Proof is a beta. Security fixes go to the latest release only.
 
 | Version                   | Supported |
 | ------------------------- | --------- |
