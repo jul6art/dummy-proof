@@ -652,7 +652,8 @@ export class Workspaces {
     this.wake(path).catch(console.error);
     this.callAway(path).catch(console.error);
     this.deliver(path).catch(console.error);
-    if (this.toLead.has(path)) this.lead(path).catch(console.error);
+    // Taken now: another change seen before this one is answered would have the agent led once more, at the end of its turn.
+    if (this.toLead.delete(path)) this.lead(path).catch(console.error);
     else if (this.toSwitch.has(path)) this.switch(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);

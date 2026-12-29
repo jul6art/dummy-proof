@@ -1148,6 +1148,23 @@ it('leads the agent once it has started, when the person was faster than it', as
   expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
 });
 
+it('leads the agent once, when two changes are seen before the first one is answered', async () => {
+  await developing(['base', 'slots']);
+  const say = vi.fn<Say>(() => true);
+  workspaces.say = say;
+  workspaces.hasAgent = () => true;
+  await workspaces.starting(root);
+  expect(await workspaces.runBatches(root, ['base'])).toBe('kept');
+  await note(project, 'SessionStart', { source: 'startup' });
+  const { speak } = workspaces as unknown as { speak(path: string): void };
+  for (let i = 0; i < 2; i++) speak.call(workspaces, root);
+  await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 600));
+  expect(say.mock.calls.map(([, message]) => message)).toEqual([{ skill: 'batch' }]);
+});
+
 it('starts the batch that waited for an answer, when the agent never took that answer', async () => {
   const [id = ''] = await ask(project, [question]);
   await developing(['base']);
