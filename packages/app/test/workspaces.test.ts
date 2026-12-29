@@ -1515,7 +1515,12 @@ it('starts a session again when nothing of it is lost, and never under the agent
 });
 
 it('has the agent start again when the stage asks for something else, and leads it once', async () => {
-  const again = vi.fn(async (_: string, stage: number) => stage === 1);
+  // As the app does it: the session that comes is starting before the answer, and nobody asks for another one meanwhile.
+  const starts = async () => {
+    await workspaces.starting(root);
+    return true;
+  };
+  const again = vi.fn(async (_: string, stage: number) => stage === 1 && starts());
   Object.assign(workspaces, { again, isDue: () => true });
   const say = vi.fn(() => true);
   workspaces.say = say;
@@ -1540,7 +1545,6 @@ it('has the agent start again when the stage asks for something else, and leads 
   await note(project, 'Stop', { running: 0 });
   await vi.waitFor(() => expect(again).toHaveBeenCalledExactlyOnceWith(root, 1, 'resume'), soon);
   // The one that comes is led once it reads a message, and nothing was typed in the one that left.
-  await workspaces.starting(root);
   await new Promise((done) => setTimeout(done, 300));
   expect(led()).toEqual([]);
   again.mockImplementation(async () => false);
@@ -1588,7 +1592,7 @@ it('has the agent start again when the stage asks for something else, and leads 
   // The agent leads nothing there, and it is the person who talks to it.
   await note(project, 'UserPromptSubmit');
   await note(project, 'Stop', { running: 0 });
-  again.mockReset().mockResolvedValue(true);
+  again.mockReset().mockImplementation(starts);
   say.mockClear();
   at(5);
   await lead();
