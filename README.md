@@ -38,9 +38,13 @@ whoever uses it.
 
 ## Status
 
-**A public beta.** The eight stages, their gates and their proof are there, on macOS, Windows and Linux. Each
-version goes through more than 2,300 tests and 160 journeys in the window of the app, with a stand-in for the
-agent. A shorter run holds the real Claude Code to what the app expects of it.
+**A public beta.** The eight stages, their gates and their proof are there, on macOS, Windows and Linux.
+
+A first project was led with the real Claude Code, from its brief to its signed delivery record, in seven batches.
+What stood in its way is corrected in this version.
+
+Each version also goes through more than 2,500 tests and 170 journeys in the window of the app, with a stand-in for
+the agent. A shorter run holds the real Claude Code to what the app expects of it.
 
 Expect rough edges, keep your work in git, as the app does, and
 [tell what goes wrong](https://github.com/jul6art/dummy-proof/issues): it is still time to change it.
