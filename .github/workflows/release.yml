@@ -12,7 +12,8 @@ jobs:
   packages:
     name: Packages (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Windows takes several times as long to start a program, and the tests start thousands of them.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 60 }}
     strategy:
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
@@ -38,7 +39,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes dbus gnome-keyring openbox xvfb
       - if: runner.os == 'Linux'
         run: .github/desktop.sh npm run gate
+      # PowerShell stops in its debugger when a program of the tests leaves its terminal.
       - if: runner.os != 'Linux'
+        shell: bash
         run: npm run gate
       # Without a certificate in the secrets of the repository, the packages are made all the same, not signed.
       - if: runner.os == 'macOS'
@@ -59,6 +62,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: .github/desktop.sh npm run e2e:packaged
       - if: runner.os != 'Linux'
+        shell: bash
         run: npm run e2e:packaged
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
