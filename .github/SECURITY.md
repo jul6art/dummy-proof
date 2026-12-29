@@ -34,8 +34,8 @@ What matters most:
 - **Commands built from project data** — a value read from a file of the project reaching a shell
   without being passed as an argument, or a proof command running outside the project it belongs to.
 - **A name that has Windows sign you in somewhere** — a path to another computer, said by the agent or written in a project,
-  that the app or its plugin looks at before you have said anything. What git does by itself with the settings of a repository
-  that names one, or a link in a folder that you open, is not stopped: Windows follows them for any program.
+  that the app or its plugin looks at before you have said anything. What git does by itself with a repository that names one
+  is not stopped, nor is a link that leads to one, whoever has put it in the project: Windows follows them for any program.
 - **A folder that runs something when it is opened** — a program that a repository or an archive brings, by the settings of its
   git, a hook or a file of the engine, and that the app starts before the person has agreed to a command.
 - **Files written outside the project** — a state file, a screenshot, a report or a delivery record
