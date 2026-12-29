@@ -154,6 +154,10 @@ In the beta:
   next — a question, never a go-ahead;
 - questions as pages of radio buttons, with the recommended option marked, and quick buttons for what
   you would otherwise type all day: OK, Continue, Commit, Push, Stop;
+- a **Stuck?** button: the agent reads what stopped, with its exact reason, puts right what can be, and offers a
+  way around, never around a gate. What you did and the app could not record is kept, and done again as soon as it
+  can. A sentence where a value goes is no error: the agent reads it. When the defect is in Dummy-Proof itself, it
+  writes the report without a word of your project, and you alone send it;
 - mockups and logos side by side, to tick, and the logo that you made with another tool, with its variants;
 - the screenshots of every batch that touches a screen, in desktop and mobile widths, for you to
   approve, with the mockup that you kept beside them;

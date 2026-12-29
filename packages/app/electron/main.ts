@@ -13,6 +13,7 @@ import {
   modelsFile,
   type PackSources,
   placeAtWork,
+  placesFile,
   readProgress,
   readState,
   rememberHeads,
@@ -49,12 +50,24 @@ import {
   lookOf,
   messageOf,
   returnOf,
+  troubleOf,
 } from './answers.ts';
-import type { Agent, AgentName, Begun, Display, Language, Project, Settings } from './api.ts';
+import type {
+  Agent,
+  AgentName,
+  Begun,
+  DefectSeen,
+  DefectSent,
+  Display,
+  Language,
+  Project,
+  Settings,
+} from './api.ts';
 import { checkChannel, Phones } from './away.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
 import { checkCosts, OwnCosts } from './costs.ts';
+import { checkReport, pageOf, systemOf } from './defects.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { actOnDemo, checkDemoAct, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
@@ -70,6 +83,7 @@ import { menuOf } from './menu.ts';
 import { checkModels, isOther, Models } from './models.ts';
 import { OwnRules } from './own-rules.ts';
 import { origin, scheme, serve } from './page.ts';
+import { writePlaces } from './places.ts';
 import { checkPlaces, checkPreviewAct, Previews } from './preview.ts';
 import { Sites } from './preview-rules.ts';
 import { type KnownProject, ProgressReader, ProjectList } from './projects.ts';
@@ -111,6 +125,7 @@ function answer(channel: string, act: (...message: unknown[]) => unknown): void 
 }
 
 function apply({ theme, language }: Settings): void {
+  writePlaces(app.getPath('userData'), language);
   // The style sheets follow this one, through prefers-color-scheme.
   nativeTheme.themeSource = theme;
   const menu = menuOf(language, { platform: process.platform, development: !app.isPackaged });
@@ -312,6 +327,15 @@ function serveProjects(
       signIn: (at) => previews.of(path).signIn(at),
     });
   });
+  answer('project:leave-defect', (path) => workspaces.closeDefect(list.check(path), false));
+  answer('project:correct-defect', async (message) => {
+    const path = list.check(message);
+    const folder = await pick('openDirectory');
+    return folder && workspaces.correct(path, folder);
+  });
+  answer('project:answer-correction', (path, isToOpen) =>
+    workspaces.answerCorrection(list.check(path), isToOpen === true),
+  );
   answer('project:keeping', (path) => workspaces.keeping(list.check(path)));
   answer('project:remember', (path, remark) => workspaces.remember(list.check(path), checkRemark(remark)));
   answer('rules:choose', async () => {
@@ -560,6 +584,8 @@ function serveSessions(
     DUMMY_PROOF_CORE: packSources().core,
     DUMMY_PROOF_PACKS: packSources().packs,
     DUMMY_PROOF_COSTS: costsPath(),
+    // The words of the buttons, for the agent to name the one that is there.
+    DUMMY_PROOF_PLACES: join(app.getPath('userData'), placesFile),
     // With what each role works, read each time one of them starts.
     DUMMY_PROOF_MODELS: modelsPath(),
     // The only status line of the person that this session runs.
@@ -602,6 +628,8 @@ function serveSessions(
   workspaces.others = (path) =>
     sessions.open.filter((one) => one !== path).map((one) => ({ path: one, name: list.nameOf(one) }));
   workspaces.hasAgent = (path) => sessions.open.includes(path);
+  sessions.isToHear = workspaces.isToHear;
+  workspaces.hasTyped = (path, words) => sessions.hasTyped(path, words);
   workspaces.isWriting = (path) => sessions.isWriting(path);
   // In a build that is not installed, a test can have each project wait for the person.
   workspaces.goesAlone = app.isPackaged || process.env.DUMMY_PROOF_PACE !== 'waits';
@@ -615,6 +643,7 @@ function serveSessions(
     if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn, message.isAlone));
     if ('returned' in message) return sessions.send(path, returnOf(speech, message.returned));
     if ('notTaken' in message) return sessions.send(path, failureOf(speech, message.notTaken));
+    if ('trouble' in message) return sessions.send(path, troubleOf(speech, message.trouble));
     if ('toWrite' in message) return sessions.send(path, askOf(speech, message.toWrite));
     if ('letter' in message) return sessions.send(path, letterOf(speech, message.letter));
     if ('workaround' in message) return sessions.send(path, lookOf(speech, message.workaround));
@@ -636,6 +665,29 @@ function serveSessions(
     const id = agents.of(path);
     return (await found.get(id)) ?? (await locate(id));
   };
+  const versionsOf = async (path: string) => {
+    const found = await describeAgent(await agentOf(path).catch(() => undefined));
+    const version = 'version' in found ? found.version : undefined;
+    const system = systemOf(process.platform, process.getSystemVersion());
+    const { name } = adapters[agents.of(path)];
+    return { version: app.getVersion(), system, agent: [name, version].filter(Boolean).join(' ') };
+  };
+  answer('project:defect', async (message): Promise<DefectSeen | undefined> => {
+    const path = list.check(message);
+    const seen = await workspaces.defect(path);
+    return seen && { ...seen, versions: await versionsOf(path) };
+  });
+  // The page is opened in their browser. The app sends nothing: they do, or they close it.
+  answer('project:send-defect', async (message, given): Promise<DefectSent> => {
+    const path = list.check(message);
+    const report = checkReport(given);
+    if (typeof report === 'string') return report;
+    const { url, toPaste } = pageOf(report, await versionsOf(path));
+    if (toPaste) clipboard.writeText(toPaste);
+    await shell.openExternal(url);
+    await workspaces.closeDefect(path, true);
+    return toPaste ? 'copied' : 'opened';
+  });
   answer('agent:detect', async (): Promise<Agent> => {
     const its = async (id: AgentName) => [id, await describeAgent(await locate(id))] as const;
     const others = agentsHere().filter((id) => id !== 'claude-code');

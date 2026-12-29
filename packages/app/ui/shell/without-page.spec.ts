@@ -158,3 +158,13 @@ it('has the project wait for them again', async () => {
   expect(bridge.setPace).toHaveBeenCalledWith('/work/clinic', true);
   expect(page.querySelector<HTMLInputElement>('.toggle input')?.checked).toBe(true);
 });
+
+it('says what the app put right by itself, with what was there before', async () => {
+  const repaired = { repair: 'packs', field: 'packs', before: 'a small site, light' };
+  const one = { id: `repair ${at}`, at, stage: 0, repaired } as WithoutSeen['all'][number];
+  const { page } = await show({ waits: false, all: [one], unsigned: [] });
+  const text = page.querySelector('.without-stage')?.textContent;
+  expect(text).toContain('a small site');
+  // It is done: there is nothing else to choose.
+  expect(page.querySelector('.without-stage .ask input')).toBeNull();
+});

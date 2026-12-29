@@ -26,6 +26,14 @@ export interface Returned {
 
 type Kept = Omit<Remark, 'at'>;
 
+/** What the person does in the app, or the app by itself, when it could not be done. */
+export type Acted = keyof (typeof texts)['en']['acts'];
+export interface NotDone {
+  act: Acted;
+  why: string;
+  message: string;
+}
+
 const texts = {
   en: {
     answers: 'My answers:',
@@ -44,6 +52,30 @@ const texts = {
     kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
     words: (what: string) =>
       `These are my words, and not a value of "${what}", that is still empty: take them into account, and ask me that again with what fits them.`,
+    said: (field: string, words: string) =>
+      `In the identity sheet, for "${field}", I wrote this, that is no value of it: ${words}\nTake it into account, and ask me that again with what fits it if you need a value.`,
+    correctApp: (folder: string) =>
+      `Correct this defect of Dummy-Proof, in a copy of its repository that goes in this folder: ${folder}. Follow the skill "stuck": a test that is red first, the whole gate green, then the tool "correction_ready". Open nothing before I have read it.`,
+    openCorrection: (title: string, branch: string) =>
+      `I have read the correction of Dummy-Proof "${title}". Open its pull request from the branch ${branch}, with my account.`,
+    notDone: (what: string, why: string) => `${what} The reason: ${why}`,
+    isKept:
+      'What I gave is kept, and the app tries again by itself. Look with the tool "trouble", put right with "repair" what can be, then tell me in one sentence where it stands, without technical words.',
+    acts: {
+      answers: 'I answered your questions in the app, and it could not record my answers.',
+      sheet: 'I filled the identity sheet in the app, and it could not write it.',
+      kit: 'I approved the starter kit in the app, and it could not do it.',
+      signature: 'I signed in the app, and it could not take my signature.',
+      mockups: 'I chose the mockups in the app, and it could not record my choice.',
+      records: 'I gave my word on the decision records in the app, and it could not record it.',
+      screens: 'I looked at the screens in the app, and it could not record it.',
+      rule: 'I asked in the app for a rule to be kept, and it could not write it.',
+      instead: 'I changed in the app what was decided without me, and it could not record it.',
+      waiver: 'I gave my word on a waiver in the app, and it could not record it.',
+      batches: 'I started the next batches in the app, or stopped them, and it could not do it.',
+      pace: 'I changed in the app whether the project waits for me, and it could not record it.',
+      alone: 'The app wanted to go on by itself, and could not.',
+    },
     write: (ids: string) => `Write each ruling down where it applies, with its id (${ids}).`,
     chosen: (element: string, kept: string) => `For "${element}", I keep: ${kept}`,
     notChosen: (element: string) => `For "${element}", I keep none.`,
@@ -118,6 +150,32 @@ const texts = {
     kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
     words: (what: string) =>
       `Ce sont mes mots, et pas une valeur de « ${what} », qui reste vide : tiens-en compte, et repose-moi la question avec ce qui leur va.`,
+    said: (field: string, words: string) =>
+      `Dans la fiche d'identité, pour « ${field} », j'ai écrit ceci, qui n'en est pas une valeur : ${words}\nTiens-en compte, et repose-moi la question avec ce qui leur va s'il te faut une valeur.`,
+    correctApp: (folder: string) =>
+      `Corrige ce défaut de Dummy-Proof, dans une copie de son dépôt qui va dans ce dossier : ${folder}. Suis le skill « stuck » : d'abord un essai rouge, puis toute la porte verte, puis l'outil « correction_ready ». N'ouvre rien avant que je l'aie lu.`,
+    openCorrection: (title: string, branch: string) =>
+      `J'ai lu la correction de Dummy-Proof « ${title} ». Ouvre sa pull request depuis la branche ${branch}, avec mon compte.`,
+    notDone: (what: string, why: string) => `${what} Le motif : ${why}`,
+    isKept:
+      "Ce que j'ai donné est gardé, et l'application réessaie seule. Regarde avec l'outil « trouble », répare avec « repair » ce qui peut l'être, puis dis-moi en une phrase où ça en est, sans mots techniques.",
+    acts: {
+      answers:
+        "J'ai répondu à tes questions dans l'application, et elle n'a pas pu enregistrer mes réponses.",
+      sheet: "J'ai rempli la fiche d'identité dans l'application, et elle n'a pas pu l'écrire.",
+      kit: "J'ai approuvé le kit de départ dans l'application, et elle n'a pas pu le faire.",
+      signature: "J'ai signé dans l'application, et elle n'a pas pu prendre ma signature.",
+      mockups: "J'ai choisi les maquettes dans l'application, et elle n'a pas pu enregistrer mon choix.",
+      records: "J'ai donné mon avis sur les ADR dans l'application, et elle n'a pas pu l'enregistrer.",
+      screens: "J'ai regardé les écrans dans l'application, et elle n'a pas pu l'enregistrer.",
+      rule: "J'ai demandé dans l'application de garder une règle, et elle n'a pas pu l'écrire.",
+      instead:
+        "J'ai changé dans l'application ce qui a été décidé sans moi, et elle n'a pas pu l'enregistrer.",
+      waiver: "J'ai donné mon avis sur une levée dans l'application, et elle n'a pas pu l'enregistrer.",
+      batches: "J'ai lancé ou arrêté les lots dans l'application, et elle n'a pas pu le faire.",
+      pace: "J'ai changé dans l'application si le projet m'attend, et elle n'a pas pu l'enregistrer.",
+      alone: "L'application voulait continuer seule, et n'a pas pu.",
+    },
     write: (ids: string) => `Inscris chaque arbitrage là où il s'applique, avec sa référence (${ids}).`,
     chosen: (element: string, kept: string) => `Pour « ${element} », je retiens : ${kept}`,
     notChosen: (element: string) => `Pour « ${element} », je n'en retiens aucune.`,
@@ -200,6 +258,12 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
       if ('instead' in one) {
         const { about, words } = one.instead;
         return [`${text.instead(about)}\n→ ${words}`, text.correct];
+      }
+      if ('said' in one) return [text.said(one.said.field, one.said.words)];
+      if ('correctApp' in one) return [text.correctApp(one.correctApp.folder)];
+      if ('openCorrection' in one) {
+        const { title, branch } = one.openCorrection;
+        return [text.openCorrection(title, branch)];
       }
       if ('mockup' in one) {
         const { element, kept, remark } = one.mockup;
@@ -290,6 +354,12 @@ export const lookOf = ({ language, answer }: Speech, one: Standing): string => {
 export const returnOf = ({ language, answer }: Speech, { batch, undone }: Returned): string => {
   const text = texts[language];
   return [text.returned(batch, undone.join(', ')), text.readAgain, ...(answer ? [answer] : [])].join('\n\n');
+};
+
+/** What could not be done in the app, and why: the agent can put it right, and says it to the person. */
+export const troubleOf = ({ language, answer }: Speech, { act, message }: NotDone): string => {
+  const text = texts[language];
+  return [text.notDone(text.acts[act], message), text.isKept, ...(answer ? [answer] : [])].join('\n\n');
 };
 
 /** What stops the app from taking a screen, for the agent to put right. */

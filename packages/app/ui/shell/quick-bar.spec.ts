@@ -54,7 +54,7 @@ async function show(now: Buttons, language = 'en') {
 }
 
 describe('the quick buttons', () => {
-  it('are five, each with its keys, and type what they say', async () => {
+  it('are six, each with its keys, and type what they say', async () => {
     const { bridge, buttons, page, read, session, why } = await show({ doing: 'reading' });
     const names = buttons.map((one) => one.textContent?.trim().replace(/\s+/g, ' '));
     const keys = isMac ? '⌘' : 'Ctrl+Shift+';
@@ -64,18 +64,19 @@ describe('the quick buttons', () => {
       `Commit ${keys}3`,
       `Push ${keys}4`,
       `Stop ${keys}5`,
+      `Stuck? ${keys}6`,
     ]);
     expect(page.querySelector('h2')?.textContent).toBe('Quick buttons');
-    expect(why()).toEqual(['', '', '', '', expect.stringContaining('there is nothing to stop')]);
+    expect(why()).toEqual(['', '', '', '', expect.stringContaining('there is nothing to stop'), '']);
     for (const one of buttons) {
       one.click();
       await read();
     }
-    const sent = ['ok', 'continue', 'commit', 'push'].map((id) => ['/work/clinic', id]);
+    const sent = ['ok', 'continue', 'commit', 'push', 'stuck'].map((id) => ['/work/clinic', id]);
     expect(bridge.pressInSession.mock.calls).toEqual(sent);
     expect(session.stop).not.toHaveBeenCalled();
     // Back to the terminal, where it is typed.
-    expect(session.focus).toHaveBeenCalledTimes(4);
+    expect(session.focus).toHaveBeenCalledTimes(5);
   });
 
   it('send one message, however fast they are pressed', async () => {
@@ -112,7 +113,7 @@ describe('the quick buttons', () => {
 
   it('are pressed with their keys, once', async () => {
     const { bridge, read, session, type } = await show({ doing: 'reading' });
-    for (const digit of [1, 2, 3, 4, 5]) {
+    for (const digit of [1, 2, 3, 4, 5, 6]) {
       expect(await type(`Digit${digit}`)).toBe(true);
       await read();
     }
@@ -121,18 +122,19 @@ describe('the quick buttons', () => {
       'continue',
       'commit',
       'push',
+      'stuck',
     ]);
     expect(session.stop).not.toHaveBeenCalled();
     expect(await type('Digit1', { repeat: true })).toBe(true);
     for (const [code, more] of [
-      ['Digit6', {}],
+      ['Digit7', {}],
       ['KeyA', {}],
       ['Digit1', { altKey: true }],
       ['Digit1', { metaKey: false, ctrlKey: false }],
     ] as const) {
       expect(await type(code, more)).toBe(false);
     }
-    expect(bridge.pressInSession).toHaveBeenCalledTimes(4);
+    expect(bridge.pressInSession).toHaveBeenCalledTimes(5);
   });
 
   it('have keys of their own on each system', () => {

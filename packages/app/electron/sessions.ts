@@ -4,6 +4,7 @@ import { type IPty, spawn } from 'node-pty';
 import { type Adapter, type Beginning, type Files, isConversation, type Lead } from './adapters.ts';
 import type { Installed } from './agent.ts';
 import type { NamedChoice, Printed, SessionEvent, Size, Start } from './api.ts';
+import { isTypedIn, typedWith } from './typed.ts';
 
 /** What a terminal sends for a paste: the lines of a text are one message, until Enter. */
 export function asPaste(text: string): string {
@@ -118,6 +119,8 @@ interface Session {
   isClosed?: true;
   /** The end of what it printed last, where a sequence can be cut in two. */
   end: string;
+  /** What the person typed since something was asked there. In memory, and nowhere else. */
+  typed?: string;
   /** What it printed, for another window. In memory, and nowhere else. */
   printed: string;
   size: Size;
@@ -340,10 +343,20 @@ export class Sessions {
   type(path: string, keys: string): void {
     const session = this.running(path);
     this.write(session, keys);
+    if (this.isToHear(path)) session.typed = typedWith(session.typed ?? '', keys);
+    else delete session.typed;
     const all = session.isEscaped ? `\\${keys}` : keys;
     session.isEscaped = keys.endsWith('\\');
     if (isLeftOpen(false, all)) session.writing = performance.now();
     else if (!isLeftOpen(true, all)) delete session.writing;
+  }
+
+  /** Whether a sentence of the person in this terminal can be an answer. Nothing of what they type is looked at otherwise. */
+  isToHear: (path: string) => boolean = () => false;
+
+  /** Whether the person typed these words since something was asked there. */
+  hasTyped(path: string, words: string): boolean {
+    return isTypedIn(this.sessions.get(path)?.typed ?? '', words);
   }
 
   /** Whether the person is in the middle of a text: a message typed now would be mixed with it, and send it. */

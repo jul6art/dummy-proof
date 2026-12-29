@@ -26,6 +26,7 @@ const all: { id: Quick | 'stop'; name: PlainKey }[] = [
   { id: 'commit', name: 'quick.commit' },
   { id: 'push', name: 'quick.push' },
   { id: 'stop', name: 'session.stop' },
+  { id: 'stuck', name: 'quick.stuck' },
 ];
 
 const waits: Record<Buttons['doing'], PlainKey | undefined> = {

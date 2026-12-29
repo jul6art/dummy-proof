@@ -8,6 +8,8 @@ import type {
   CodexModel,
   Costs,
   DecisionRecord,
+  Defect,
+  DefectGiven,
   Depth,
   Doing,
   Effort,
@@ -277,6 +279,10 @@ export interface Asked {
   goesAlone?: true;
   /** The questions of the stage at work that went on with what the agent recommends: they can still answer them. */
   taken?: QuestionTaken[];
+  /** Something that they did could not be done yet. It is kept, and tried again by itself. */
+  isLate?: true;
+  /** The agent says that something is wrong in the app itself: its report, or its correction, is there to read. */
+  defect?: 'report' | 'correction';
   /** How many things were decided while they had said nothing. */
   without?: number;
   /** The stages behind that nobody signed. */
@@ -286,7 +292,18 @@ export interface Asked {
 export type QuestionTaken = { id: string; question: Question; taken: string };
 
 /** `changed`: the gate is not the one they read. `no-pack`: the next stage needs a pack that cannot be read. */
-export type Signing = 'signed' | 'changed' | 'no-pack';
+export type Signing = 'signed' | 'changed' | 'no-pack' | 'later';
+
+/** What the agent says of a defect of the app. It goes nowhere before the person sends it. */
+export interface DefectSeen {
+  report?: Defect;
+  /** What it corrected, in the folder that they chose. */
+  correction?: { folder: string; title: string; about: string; proof: string; branch: string };
+  /** What goes with it. */
+  versions: { version: string; system: string; agent: string };
+}
+/** `copied`: the page is open, and what it could not take is in the clipboard. */
+export type DefectSent = 'opened' | 'copied' | 'secret' | 'damaged';
 
 /** What the person wants kept, and where. */
 export interface RemarkGiven {
@@ -497,7 +514,7 @@ export interface RefusedAnswer {
 }
 
 /** The buttons that type a message for the person. */
-export type Quick = 'ok' | 'continue' | 'commit' | 'push';
+export type Quick = 'ok' | 'continue' | 'commit' | 'push' | 'stuck';
 
 /** What the buttons under the terminal can do now. */
 export interface Buttons {
@@ -573,6 +590,10 @@ export type Outcome =
   | 'unopened'
   /** The agent is in the middle of a turn. */
   | 'agent'
+  /** It could not be done for now, and is kept: it is tried again by itself, and the agent knows why. */
+  | 'later'
+  /** It is no value of the field, that stays empty: it is kept as they said it, and the agent reads it. */
+  | 'words'
   /** The folder holds everything the person has. */
   | 'outside';
 
@@ -825,6 +846,15 @@ export interface Bridge {
   demo(path: string): Promise<DemoSeen | undefined>;
   /** On an address by its name, or on an account by its role. Says whether it was done. */
   actOnDemo(path: string, act: DemoAct, name: string): Promise<boolean>;
+  /** What the agent says of a defect of the app, and its correction. */
+  defect(path: string): Promise<DefectSeen | undefined>;
+  /** Opens the page of the repository in their browser, with the report as they have it. They send it there. */
+  sendDefect(path: string, report: DefectGiven): Promise<DefectSent>;
+  leaveDefect(path: string): Promise<Outcome>;
+  /** They choose the folder where the agent corrects a copy of the app. Nothing when they gave it up. */
+  correctDefect(path: string): Promise<Outcome | undefined>;
+  /** The correction is opened in the repository with their account, or left. */
+  answerCorrection(path: string, isToOpen: boolean): Promise<Outcome>;
   /** Where a rule goes, and the one that waits for them. */
   keeping(path: string): Promise<Keeping | undefined>;
   /** They want something kept as a rule: the agent proposes it. */

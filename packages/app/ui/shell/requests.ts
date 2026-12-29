@@ -49,6 +49,8 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
   unopened: 'delivery.sign.first',
   agent: 'refused.agent',
   outside: 'readings.refused.all',
+  later: 'ask.later',
+  words: 'refused.words',
 };
 
 /** What the person reads when nothing was written. */
@@ -58,6 +60,7 @@ const unsigned: Record<Signing, PlainKey | undefined> = {
   signed: undefined,
   changed: 'stage.sign.failed',
   'no-pack': 'stage.sign.broken',
+  later: 'stage.sign.later',
 };
 
 /** Signs a stage as it was shown, and gives why it was not taken. What was signed goes on by itself. */

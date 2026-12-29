@@ -376,6 +376,7 @@ test('opening a project starts the agent in its folder, with three options and n
       DUMMY_PROOF_PACKS: join(data(), 'packs'),
       DUMMY_PROOF_COSTS: join(data(), 'costs.json'),
       DUMMY_PROOF_MODELS: join(data(), 'models.json'),
+      DUMMY_PROOF_PLACES: join(data(), 'places.json'),
       DUMMY_PROOF_LINE: createHash('sha256').update('').digest('hex'),
       DUMMY_PROOF_GAUGES: join(data(), 'gauges'),
     },

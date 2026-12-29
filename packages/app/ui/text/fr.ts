@@ -60,6 +60,7 @@ export const fr: Catalogue = {
   'quick.continue': 'Continuer',
   'quick.commit': 'Commiter',
   'quick.push': 'Pousser',
+  'quick.stuck': 'Ça coince ?',
   'quick.keys': 'Ctrl+Maj+{n}',
   'quick.keys.mac': '⌘{n}',
   'quick.why.idle': "L'agent vous attend : il n'y a rien à arrêter.",
@@ -336,6 +337,7 @@ export const fr: Catalogue = {
   'identity.local.clone': 'un autre ordinateur qui clone le dépôt ne les a pas.',
   'identity.failed': "La fiche d'identité n'a pas pu être lue.",
   'refused.damaged': "Ce champ ne peut pas contenir cela. Rien n'a été enregistré.",
+  'refused.words': "Ce n'est pas une valeur de ce champ, et ce n'est pas perdu : votre agent lit vos mots.",
   'refused.secret':
     "Cela ressemble à une clé ou à un mot de passe, et ce que vous écrivez ici est commité. Rien n'a été enregistré.",
   'refused.exists':
@@ -524,6 +526,9 @@ export const fr: Catalogue = {
   'without.record': 'Décision {number}, acceptée par défaut',
   'without.record.change': "Décision {number}, qui en change une d'avant, acceptée par défaut",
   'without.screens': "Les écrans du lot « {batch} », que l'agent a regardés seul",
+  'without.repair': 'Ce qui arrêtait le projet a été retiré : « {field} »',
+  'without.repair.packs': "Un pack qui n'existe pas a été retiré",
+  'without.repair.before': "Il y avait {before}. Votre agent le redemande si c'est utile.",
   'without.passed': "L'étape est finie, et vous ne l'avez pas signée",
   'without.passed.about':
     "Tout y est prouvé. Votre signature dit que vous l'avez lue : rien n'attend pour ça.",
@@ -561,6 +566,10 @@ export const fr: Catalogue = {
   'ask.refused':
     "Une réponse ne peut pas être prise : elle est signalée sur sa question. Rien n'a été enregistré.",
   'ask.broken': "Votre réponse n'a pas pu être enregistrée.",
+  'ask.later':
+    "Ça n'a pas pu se faire pour l'instant. C'est gardé : l'application réessaie toute seule, et votre agent sait pourquoi.",
+  'ask.late':
+    "Ce que vous avez fait est gardé : l'application réessaie toute seule, et votre agent s'en occupe.",
   'waiver.title.box': "L'agent vous demande de lever une case",
   'waiver.title.file': "L'agent vous demande de lever un écart",
   'waiver.files':
@@ -644,6 +653,8 @@ export const fr: Catalogue = {
     "L'étape suivante ne peut pas s'ouvrir : un paquet du projet est introuvable ou illisible. Rien n'est signé. Les paquets se changent dans la fiche d'identité.",
   'stage.sign.lost':
     "La signature n'a pas pu être écrite, et rien n'est signé. Réessayez ; si cela recommence, quittez l'application et rouvrez-la.",
+  'stage.sign.later':
+    "Votre signature n'a pas encore pu être écrite. Elle est gardée : l'application réessaie toute seule, et votre agent sait pourquoi.",
   'gate.missing.one': 'La porte est fermée : il manque une case.',
   'gate.missing': 'La porte est fermée : il manque {count} cases.',
   'gate.batches.one': "Un lot n'est pas encore fini.",
@@ -1479,4 +1490,40 @@ export const fr: Catalogue = {
   'message.delivered': 'dans son terminal',
   'message.read': 'Lu',
   'message.reply': 'Répondre',
+  'defect.waits':
+    "Votre agent pense que Dummy-Proof lui-même a un défaut. Rien n'est envoyé : lisez ce qu'il en dit.",
+  'defect.waits.correction':
+    "La correction de Dummy-Proof est prouvée. Rien n'est envoyé : lisez-la d'abord.",
+  'defect.open': 'Le lire',
+  'defect.title': 'Quelque chose ne va pas dans Dummy-Proof',
+  'defect.hint':
+    "Votre agent a écrit ceci pour ceux qui font Dummy-Proof. Changez ce que vous voulez : le bouton ouvre la page du projet sur GitHub, déjà remplie, et c'est vous qui l'envoyez. L'application n'envoie rien.",
+  'defect.security':
+    "Ceci pourrait nuire à ceux qui utilisent l'application : la page qui s'ouvre est privée, et le texte est copié pour que vous le colliez.",
+  'defect.what': 'Ce qui ne va pas',
+  'defect.happened': "Ce qui s'est passé",
+  'defect.expected': 'Ce qui était attendu',
+  'defect.steps': 'Comment le revoir',
+  'defect.with': 'Part avec : Dummy-Proof {version}, {system}, {agent}',
+  'defect.hidden':
+    "Retiré de ce que votre agent a écrit, parce que c'est à vous (noms, dossiers, adresses) : {count}.",
+  'defect.clean': "Rien de votre projet n'y est : ni son nom, ni ses fichiers, ni ses adresses.",
+  'defect.leave': 'Ne pas le signaler',
+  'defect.correct': "Faire corriger par l'agent",
+  'defect.correct.hint':
+    "Pour le corriger, vous choisissez un dossier vide : l'agent y travaille dans une copie de Dummy-Proof, jamais dans votre projet. Vous lisez la correction avant que quoi que ce soit parte.",
+  'defect.outside':
+    "Choisissez un dossier qui n'est pas celui de votre projet, ni un dossier qui le contient.",
+  'defect.send': 'Ouvrir la page sur GitHub',
+  'defect.opened': 'La page est ouverte dans votre navigateur. Relisez-la là-bas, et envoyez-la.',
+  'defect.copied':
+    'La page est ouverte dans votre navigateur, et le texte est copié : collez-le là-bas, relisez-le, et envoyez-le.',
+  'defect.empty': 'Chaque partie a besoin de quelques mots.',
+  'defect.none': "Il n'y a plus rien à signaler.",
+  'defect.correction': 'La correction de Dummy-Proof',
+  'defect.correction.hint':
+    "Votre agent a corrigé une copie de Dummy-Proof, dans le dossier que vous avez choisi. Si vous êtes d'accord, il ouvre la demande sur GitHub, avec votre compte.",
+  'defect.proof': 'Comment elle est prouvée',
+  'defect.correction.open': 'La faire envoyer',
+  'defect.correction.leave': "Ne pas l'envoyer",
 };

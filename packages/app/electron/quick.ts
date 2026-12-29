@@ -2,7 +2,7 @@ import type { Language, Quick } from './api.ts';
 import type { Speech } from './speech.ts';
 
 /** Fixed: nothing of a project goes in. One word has no language, and the agent stays in the one of the person. */
-const texts: Record<Language, Record<Quick, string>> = {
+const texts: Record<Language, Record<Exclude<Quick, 'stuck'>, string>> = {
   en: {
     ok: 'OK',
     continue: 'Continue',
@@ -18,12 +18,14 @@ const texts: Record<Language, Record<Quick, string>> = {
 };
 
 export function checkQuick(message: unknown): Quick {
+  // This one has a skill of its own.
+  if (message === 'stuck') return message;
   if (typeof message !== 'string' || !Object.hasOwn(texts.en, message)) throw new Error('Not a button');
   return message as Quick;
 }
 
 /** What a quick button types, as the person would. */
-export function wordsOf({ language, answer }: Speech, button: Quick): string {
+export function wordsOf({ language, answer }: Speech, button: Exclude<Quick, 'stuck'>): string {
   const text = texts[language][button];
   return answer && text.includes(' ') ? `${text} ${answer}` : text;
 }

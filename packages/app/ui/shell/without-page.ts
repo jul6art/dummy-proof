@@ -212,6 +212,18 @@ export class WithoutPage {
         }),
         why: '',
       };
+    if ('repaired' in one) {
+      const { repair, field, before } = one.repaired;
+      return {
+        one,
+        title:
+          repair === 'packs'
+            ? t.text('without.repair.packs')
+            : t.text('without.repair', { field: t.text(`field.${field}` as PlainKey) }),
+        taken: '',
+        why: t.text('without.repair.before', { before: drawn(before) }),
+      };
+    }
     if ('screens' in one)
       return { one, title: t.text('without.screens', { batch: one.screens.batch }), taken: '', why: '' };
     return { one, title: t.text('without.passed'), taken: '', why: t.text('without.passed.about') };

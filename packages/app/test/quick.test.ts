@@ -3,7 +3,7 @@ import type { Quick } from '../electron/api.ts';
 import { checkQuick, wordsOf } from '../electron/quick.ts';
 import { speechOf } from '../electron/speech.ts';
 
-const buttons: Quick[] = ['ok', 'continue', 'commit', 'push'];
+const buttons = ['ok', 'continue', 'commit', 'push'] as const satisfies Quick[];
 const typed = (language: string, name: string, screen: 'en' | 'fr' = 'en') =>
   buttons.map((one) => wordsOf(speechOf({ language, name }, screen), one));
 

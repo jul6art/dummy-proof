@@ -23,6 +23,7 @@ import {
   type BoxTemplate,
   createProject,
   endReview,
+  failedIn,
   gateOf,
   leftForAgent,
   note,
@@ -40,6 +41,7 @@ import {
   readState,
   refusalToStop,
   remarksOf,
+  repairedIn,
   requestWaiver,
   rulingsOf,
   setBreakdown,
@@ -335,12 +337,30 @@ it('has the agent go on once the person agreed to the command it asked for, and 
 it('takes no signature when the next stage cannot be opened', async () => {
   await proveBrief();
   const sheet = join(root, '.dummy-proof/project.yaml');
-  writeFileSync(sheet, 'documents: repository\npacks: [missing]\n');
+  // It is there, and one of its boxes goes before one that is nowhere: nobody can put that right for them.
+  const its = join(work, 'packs/lamp');
+  mkdirSync(join(its, 'gates'), { recursive: true });
+  const about = 'format: 1\nname: lamp\nversion: "1"\nlanguages: [en]\ndescription: { en: Lamps }\n';
+  writeFileSync(join(its, 'pack.yaml'), about);
+  const lost = { id: 'late', label: { en: 'Late' }, expects: { type: 'signature' }, before: 'nowhere' };
+  writeFileSync(join(its, 'gates/late.yaml'), JSON.stringify({ stages: { 6: [lost] } }));
+  writeFileSync(sheet, 'documents: repository\npacks: [lamp]\ngates: [late]\n');
   const print = (await workspaces.checklist(root))?.print ?? '';
   vi.spyOn(console, 'error').mockReturnValue();
   expect(await workspaces.sign(root, print)).toBe('no-pack');
   expect(readFileSync(join(root, '.dummy-proof/person.jsonl'), 'utf8')).toBe('');
   expect(await readState(project)).toMatchObject({ stage: 0, status: 'gate-ready' });
+  // The agent knows why.
+  expect(await failedIn(project)).toMatchObject([{ act: 'signature', why: 'damaged', isKept: false }]);
+});
+
+it('signs all the same when the sheet names a pack that is not there', async () => {
+  await proveBrief();
+  writeFileSync(join(root, '.dummy-proof/project.yaml'), 'documents: repository\npacks: [missing]\n');
+  const print = (await workspaces.checklist(root))?.print ?? '';
+  expect(await workspaces.sign(root, print)).toBe('signed');
+  expect(await readState(project)).toMatchObject({ stage: 1 });
+  expect(await repairedIn(project)).toMatchObject([{ field: 'packs', before: 'missing' }]);
 });
 
 it('goes on from a signature that was given and not followed', async () => {
@@ -588,7 +608,9 @@ it('fills the identity sheet with what the person says, and says why when it doe
   // The agent begins by itself, as long as something is missing and nothing is asked.
   expect(await workspaces.firstLead(root)).toEqual({ skill: 'kickoff' });
   expect(await workspaces.fill(root, 'interfaceLanguages', 'en, fr')).toBe('kept');
-  expect(await workspaces.fill(root, 'visibility', 'for my friends')).toBe('damaged');
+  // A sentence is no value of it: the agent reads it, and the field is still to fill.
+  expect(await workspaces.fill(root, 'visibility', 'for my friends')).toBe('words');
+  expect((await workspaces.identity(root))?.missing).toContain('visibility');
   expect(await workspaces.fill(root, 'constructor', 'x')).toBe('damaged');
   expect(await workspaces.fill(root, 'url', `sk-ant-${'a1B2'.repeat(12)}`)).toBe('secret');
   const address = 'https://example.com/clinic.git';
@@ -633,7 +655,14 @@ it('takes an answer in their own words, and the ones after a sheet that names pa
   const [lost = ''] = await ask(project, [packs]);
   expect(await workspaces.rule(root, [{ id: lost, answer: 'core, gone' }])).toBe('kept');
   expect(await workspaces.identity(root)).toMatchObject({ values: { packs: ['core'] } });
-  expect(await workspaces.fill(root, 'packs', 'core, gone')).toBe('damaged');
+  expect(await workspaces.fill(root, 'packs', 'core, gone')).toBe('words');
+  expect(await untold(project)).toMatchObject([
+    {},
+    {},
+    {},
+    {},
+    { said: { field: 'packs', words: 'core, gone' } },
+  ]);
 });
 
 it('says which packs the project can take, and what the ones that it took say is usual for its stack', async () => {

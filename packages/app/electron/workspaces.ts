@@ -23,15 +23,19 @@ import {
   compose,
   connectionsOf,
   conversationOf,
+  correctionOf,
   createProject,
   type Doing,
   decidedWithout,
+  defectOf,
   doingOf,
+  dropAnswers,
   EngineError,
   type Finding,
   fieldsToAsk,
   filesToSign,
   findingsOf,
+  forgetSaid,
   type Gate,
   gateOf,
   gatesOf,
@@ -46,6 +50,8 @@ import {
   isLookDue,
   isSigning,
   type Kit,
+  keepAnswers,
+  keptAnswers,
   kitOf,
   leftForAgent,
   logsOf,
@@ -55,11 +61,14 @@ import {
   lookupsIn,
   type Meanwhile,
   markWorkaround,
+  mend,
   messageProposed,
   mockupsOf,
   noPushOf,
   note,
+  noteFailed,
   noteTold,
+  noteWorked,
   offeredOf,
   openProject,
   outputOf,
@@ -90,6 +99,7 @@ import {
   type Signal,
   type Standing,
   type State,
+  saidAtTerminal,
   secretPlaces,
   showcaseOf,
   signals,
@@ -101,6 +111,7 @@ import {
   type Turn,
   tellAway,
   thereLeft,
+  toSayIn,
   turnOf,
   unheldSince,
   untold,
@@ -115,6 +126,8 @@ import {
 import {
   acceptRecords,
   agree,
+  agreeToCorrect,
+  agreeToOpen,
   answerRule,
   answerStrangers,
   answerWaiver,
@@ -125,6 +138,7 @@ import {
   type Choice,
   checkRulesFile,
   chooseMockups,
+  closeDefect,
   closeReading,
   comeBack,
   commitKit,
@@ -149,7 +163,9 @@ import {
   keepLicense,
   keepRemark,
   keepUsual,
+  keepWords,
   type Leak,
+  leaveCorrection,
   lookAt,
   madeOf,
   makeDelivery,
@@ -198,7 +214,7 @@ import {
   writeCorrections,
 } from '@dummy-proof/engine/person';
 import type { Lead } from './adapters.ts';
-import type { NotTakenYet, Returned } from './answers.ts';
+import type { Acted, NotDone, NotTakenYet, Returned } from './answers.ts';
 import type {
   Approval,
   Asked,
@@ -209,6 +225,7 @@ import type {
   Checklist,
   Chosen,
   Connections,
+  DefectSeen,
   Delivering,
   DeliverySeen,
   Drawn,
@@ -384,7 +401,8 @@ async function stageToSignIn(project: Project, state: State): Promise<Asked['sta
 }
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
-const passing = /^proofs[\\/]raw[\\/](?!(running|message|away)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
+const passing =
+  /^proofs[\\/]raw[\\/](?!(running|message|away|said|defect|correction)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
 /** Windows says of a folder, and of the one above, that they have changed as soon as a file does in it: that file is said too. */
 const isPassing = (event: string, name: string): boolean =>
   passing.test(name) || (event === 'change' && /^proofs([\\/]raw)?$/.test(name));
@@ -494,20 +512,46 @@ const isRecord = (box: BoxSeen | undefined): boolean =>
   box.expects.of?.length === 1 &&
   box.expects.of.every((one) => one === deliveryFolder);
 
+/** Why the engine did not take what the person gave, when it is for them to do otherwise. Anything else is no fault of theirs. */
+function refusalIn(error: unknown): Outcome | undefined {
+  const { code } = Object(error) as { code?: unknown };
+  // What they had approved is not what is there any more.
+  if (code === 'unsigned' || code === 'too-soon') return 'changed';
+  return refusals.find((one) => one === code);
+}
+
 /** What became of what the person gave, for the interface to say it. */
 async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
   try {
     await act;
     return 'kept';
   } catch (error) {
-    const { code } = error as { code?: unknown };
-    const why = refusals.find((one) => one === code);
+    const why = refusalIn(error);
     if (why) return why;
-    // What they had approved is not what is there any more.
-    if (code === 'unsigned' || code === 'too-soon') return 'changed';
     throw error;
   }
 }
+
+/** The word of the engine for what failed, and its reason, for the agent to read. */
+const reasonOf = (error: unknown): { why: string; message: string } => {
+  const { code, message } = Object(error) as { code?: unknown; message?: unknown };
+  return { why: typeof code === 'string' ? code : 'unknown', message: String(message ?? error) };
+};
+
+/** What could not be done, and is kept: it is done as soon as it can be. */
+interface Late {
+  act: Acted;
+  again: () => Promise<unknown>;
+  why: string;
+  message: string;
+  /** What the project was when it was last tried, and when that was. */
+  print: string;
+  at: number;
+  isTold: boolean;
+}
+
+/** How long after it failed the same thing is tried again, when nothing says that the project has changed. */
+const patience = 10_000;
 
 /**
  * Types a message in the session of a project: answers, the one of a button, or a change in the starter kit. Says whether
@@ -516,7 +560,7 @@ async function outcomeOf(act: Promise<unknown>): Promise<Outcome> {
 export type Say = (path: string, message: Message, conversation?: Conversation) => boolean;
 type Message =
   | Answer[]
-  | Quick
+  | Exclude<Quick, 'stuck'>
   | { kit: string }
   | { skill: string }
   /** `isAlone`: the app went on by itself, and the person has done nothing. */
@@ -526,6 +570,7 @@ type Message =
   | { returned: Returned }
   | { notTaken: NotTakenYet }
   | { toWrite: string }
+  | { trouble: NotDone }
   | { letter: { name: string; text: string } };
 
 const cardFile = 'docs/showcase.md';
@@ -583,6 +628,17 @@ export class Workspaces {
   private readonly live = new Set<string>();
   /** Where the app could go no further by itself, in each project: it is tried again once something has changed. */
   private readonly stuck = new Map<string, string>();
+  /** What the person did, or the app by itself, that could not be done yet: nobody has to do it again. */
+  private readonly late = new Map<string, Map<string, Late>>();
+  /** The projects whose answers of before were looked for: they were kept when the app was closed. */
+  private readonly recalled = new Set<string>();
+  private readonly kept = new Map<string, Given[]>();
+  /** The sheet that was last looked at, in each project, for what it should not hold. */
+  private readonly mended = new Map<string, string>();
+  /** The projects where a sentence in the terminal can be an answer. */
+  private readonly toSay = new Set<string>();
+  /** Whether the person typed these words in the terminal of this project, since something was asked there. */
+  hasTyped: (path: string, words: string) => boolean = () => false;
   private readonly watchers = new Map<string, FSWatcher>();
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
@@ -732,13 +788,18 @@ export class Workspaces {
     else if (this.toSwitch.has(path)) this.switch(path).catch(console.error);
     const batch = this.notTaken.get(path);
     if (batch !== undefined) this.tellOfFailure(path, batch).catch(console.error);
+    this.tellOfTrouble(path).catch(console.error);
     this.tellOfTheirs(path).catch(console.error);
     if (this.toCheck.get(path)?.length) this.askToCheck(path).catch(console.error);
   }
 
   /** What the app does by itself: the images that are missing, and the batches that follow each other. */
   private fetch(path: string): void {
-    this.readAgain(path)
+    this.putRight(path)
+      .catch(console.error)
+      .then(() => this.tryAgain(path))
+      .catch(console.error)
+      .then(() => this.readAgain(path))
       .then(() => this.goOn(path))
       .then(() => this.goAlone(path))
       .catch(console.error);
@@ -746,6 +807,7 @@ export class Workspaces {
     this.takeLeft(path).catch(console.error);
     this.takeTheirs(path).catch(console.error);
     this.lookIfDue(path).catch(console.error);
+    this.hearSaid(path).catch(console.error);
     this.open(path)
       .then((project) => project && forgetLaunch(project))
       .catch(console.error);
@@ -950,8 +1012,29 @@ export class Workspaces {
 
   /** The person signs what they had in front of them, and the project goes on. The last stage ends it. */
   async sign(path: string, print: string): Promise<Signing> {
-    const project = await this.open(path);
-    if (!project) return 'changed';
+    let signing: Signing = 'changed';
+    const outcome = await this.act(
+      path,
+      async (project) => {
+        const { why, error } = await this.signNow(path, project, print);
+        signing = why;
+        if (error) throw error;
+      },
+      { as: 'signature', again: () => this.sign(path, print) },
+    );
+    return outcome === 'later' ? 'later' : signing;
+  }
+
+  /** What became of it, and the reason when nothing was signed: the agent reads it too. */
+  private async signNow(
+    path: string,
+    project: Project,
+    print: string,
+  ): Promise<{ why: Signing; error?: EngineError }> {
+    const changed = (message: string) => ({
+      why: 'changed' as const,
+      error: new EngineError('changed', message),
+    });
     const state = await readState(project);
     const { stage } = state;
     // Read before the signature: a pack that cannot be read would leave the project between two stages.
@@ -960,22 +1043,28 @@ export class Workspaces {
       if (stage < 7) next = (await packsOf(project, this.packs)).stages[stage + 1];
     } catch (error) {
       console.error(error);
-      return 'no-pack';
+      // Its word is one of those that are for the person: they are told that the pack cannot be read.
+      return { why: 'no-pack', error: new EngineError('damaged', reasonOf(error).message) };
     }
     const gate = await gateOf(project, { stage });
-    if (!gate.open || gate.print !== print || leftIn(state) > 0) return 'changed';
+    const { missing, open } = gate;
+    const left = leftIn(state);
+    if (left > 0) return changed(`Batches of the stage ${stage} are not done yet: ${left}`);
+    if (!open) return changed(`The gate of the stage ${stage} is not open: ${missing.join(', ')}`);
+    const isOther = `The gate of the stage ${stage} is not the one that they had in front of them any more`;
+    if (gate.print !== print) return changed(isOther);
     if (isSigning()) {
       // The person can be quicker than the app. And a file that was read an hour ago can say something else now: what is
       // only read is read once more, and what ran for this same code does not run again.
       await this.readAgain(path, { isSure: true });
       const now = await gateOf(project, { stage });
-      if (now.print !== print || this.isToRead(path, now, state)) return 'changed';
+      if (now.print !== print || this.isToRead(path, now, state)) return changed(isOther);
     }
     await sign(project, print);
     if (next) await advance(project, next);
     // An agent that reads a message goes on with the next stage. Another one learns of it when its session starts.
     if (next) await this.lead(path);
-    return 'signed';
+    return { why: 'signed' };
   }
 
   /**
@@ -1033,7 +1122,11 @@ export class Workspaces {
   async asked(path: string): Promise<Asked> {
     const project = await this.open(path);
     if (!project) return { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
-    return inSharedReading(project.root, () => askedIn(project));
+    const asked = await inSharedReading(project.root, () => askedIn(project));
+    const isLate = [...(this.late.get(path)?.values() ?? [])].some(({ act }) => act !== 'alone');
+    const { report, correction } = (await this.defect(path)) ?? {};
+    const defect = correction ? 'correction' : report ? 'report' : undefined;
+    return { ...asked, ...(isLate ? { isLate } : {}), ...(defect ? { defect } : {}) };
   }
 
   /** Whether the person is away, and the ways that the packs of the project bring to tell them. */
@@ -1427,7 +1520,10 @@ export class Workspaces {
   }
 
   async lookAt(path: string, print: string, remarks: { screen: string; text: string }[]): Promise<Outcome> {
-    const outcome = await this.act(path, (project) => lookAt(project, print, remarks));
+    const outcome = await this.act(path, (project) => lookAt(project, print, remarks), {
+      as: 'screens',
+      again: () => this.lookAt(path, print, remarks),
+    });
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
@@ -1530,7 +1626,10 @@ export class Workspaces {
   async remember(path: string, remark: RemarkGiven): Promise<Outcome> {
     // Nobody would know where to write it.
     if (remark.scope === 'all' && !(await this.ownRulesNow())) return 'changed';
-    const outcome = await this.act(path, (project) => keepRemark(project, remark));
+    const outcome = await this.act(path, (project) => keepRemark(project, remark), {
+      as: 'rule',
+      again: () => this.remember(path, remark),
+    });
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
@@ -1739,7 +1838,7 @@ export class Workspaces {
   }
 
   stopAfter(path: string): Promise<Outcome> {
-    return this.act(path, stopAfter);
+    return this.act(path, stopAfter, { as: 'batches', again: () => this.stopAfter(path) });
   }
 
   /** In order with the messages: nothing is typed to the agent while its files go back. */
@@ -1890,8 +1989,9 @@ export class Workspaces {
       try {
         return await this.stepAlone(path, project);
       } catch (error) {
-        // Tried once: what stops it is there to be seen, and nothing is tried again and again.
+        // Tried once: the agent is told what stops it, and nothing is tried again and again.
         console.error(error);
+        await this.keepLate(path, project, 'alone', error);
         this.stuck.set(path, await this.printOf(project));
         return undefined;
       }
@@ -1970,7 +2070,10 @@ export class Workspaces {
 
   /** They want to be waited for, or not: it is for this project alone. */
   async setPace(path: string, waits: boolean): Promise<Outcome> {
-    const outcome = await this.act(path, (project) => setPace(project, waits));
+    const outcome = await this.act(path, (project) => setPace(project, waits), {
+      as: 'pace',
+      again: () => this.setPace(path, waits),
+    });
     this.stuck.delete(path);
     if (outcome === 'kept') this.fetch(path);
     return outcome;
@@ -1984,20 +2087,30 @@ export class Workspaces {
   }
 
   async wantInstead(path: string, wanted: { id: string; about: string; words: string }): Promise<Outcome> {
-    const outcome = await this.act(path, (project) => wantInstead(project, wanted));
+    const outcome = await this.act(path, (project) => wantInstead(project, wanted), {
+      as: 'instead',
+      again: () => this.wantInstead(path, wanted),
+      key: `instead ${wanted.id}`,
+    });
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
 
   /** A change of decision moves the batches: the agent is told, and writes what follows from it. */
   async acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
-    const outcome = await this.act(path, (project) => acceptRecords(project, records));
+    const outcome = await this.act(path, (project) => acceptRecords(project, records), {
+      as: 'records',
+      again: () => this.acceptRecords(path, records),
+    });
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
 
   async refuseChange(path: string, records: Record<string, string>, reason: string): Promise<Outcome> {
-    const outcome = await this.act(path, (project) => refuseChange(project, records, reason));
+    const outcome = await this.act(path, (project) => refuseChange(project, records, reason), {
+      as: 'records',
+      again: () => this.refuseChange(path, records, reason),
+    });
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
@@ -2012,7 +2125,10 @@ export class Workspaces {
   }
 
   async chooseMockups(path: string, choices: Choice[]): Promise<Outcome> {
-    const outcome = await this.act(path, (project) => chooseMockups(project, choices));
+    const outcome = await this.act(path, (project) => chooseMockups(project, choices), {
+      as: 'mockups',
+      again: () => this.chooseMockups(path, choices),
+    });
     if (outcome !== 'kept') return outcome;
     // What they chose is kept. An image that cannot be drawn leaves its box empty, and is said there.
     await this.makeImages(path, true).catch(console.error);
@@ -2050,7 +2166,13 @@ export class Workspaces {
     const { boxes } = await gateOf(project, place);
     // Nobody says that they deliver what they have not opened.
     if (isRecord(boxes.find(({ id }) => id === box)) && this.opened.get(path) !== print) return 'unopened';
-    return this.freeing(path, () => outcomeOf(signBox(project, place, box, print)));
+    return this.freeing(path, () =>
+      this.act(path, (project) => signBox(project, place, box, print), {
+        as: 'signature',
+        again: () => this.signBox(path, place, box, print),
+        key: `signature ${box}`,
+      }),
+    );
   }
 
   /** A box that is not of the agent is about to be full: it goes on with the ones that were behind it. */
@@ -2094,19 +2216,45 @@ export class Workspaces {
   async rule(path: string, answers: Given[]): Promise<Outcome | RefusedAnswer> {
     const project = await this.open(path);
     if (!project) return 'changed';
-    const act = rule(project, answers, (field, value) => checkTaken(project, this.packs, field, value));
-    const outcome = await outcomeOf(act);
+    let question: string | undefined;
+    const outcome = await this.act(
+      path,
+      () =>
+        rule(project, answers, (field, value) => checkTaken(project, this.packs, field, value)).catch(
+          (error: unknown) => {
+            question = (Object(error) as { question?: string }).question;
+            throw error;
+          },
+        ),
+      {
+        as: 'answers',
+        again: () => this.rule(path, answers),
+        key: `answers ${answers.map(({ id }) => id).join(' ')}`,
+      },
+    );
+    await this.keepTheirAnswers(path, project, answers, outcome);
     if (outcome === 'kept') {
       // A pack that they have just taken says what is usual: the agent finds it there when it reads their answer.
       await takeSettings(project, this.packs).catch(console.error);
       await this.tell(path);
     }
-    const question = await act.then(
-      () => undefined,
-      (error) => (Object(error) as { question?: string }).question,
-    );
     // Alone, it is the one.
     return question !== undefined && answers.length > 1 ? { question, why: outcome } : outcome;
+  }
+
+  /** The answers that could not be recorded are not lost when the app is closed. */
+  private async keepTheirAnswers(
+    path: string,
+    project: Project,
+    answers: Given[],
+    outcome: Outcome,
+  ): Promise<void> {
+    const before = this.kept.get(path) ?? [];
+    const others = before.filter(({ id }) => !answers.some((one) => one.id === id));
+    const now = outcome === 'later' ? [...others, ...answers] : others;
+    if (now.length === 0 && before.length === 0 && (await keptAnswers(project)).length === 0) return;
+    this.kept.set(path, now);
+    await (now.length > 0 ? keepAnswers(project, now) : dropAnswers(project)).catch(console.error);
   }
 
   async identity(path: string): Promise<Identity | undefined> {
@@ -2128,16 +2276,35 @@ export class Workspaces {
     return { ...sheet, repository, kit };
   }
 
-  fill(path: string, field: string, words: string): Promise<Outcome> {
-    return this.act(path, async (project) => {
-      const value = valueFrom(field, words);
-      await checkTaken(project, this.packs, field, value);
-      await fillIdentity(project, { [field]: value });
-    });
+  async fill(path: string, field: string, words: string): Promise<Outcome> {
+    let isWords = false;
+    const outcome = await this.act(
+      path,
+      async (project) => {
+        try {
+          const value = valueFrom(field, words);
+          await checkTaken(project, this.packs, field, value);
+          await fillIdentity(project, { [field]: value });
+        } catch (error) {
+          // No value of the field: it is still what they have to say, and the agent understands a sentence.
+          // A gate in option is switched, and nobody types it.
+          if (refusalIn(error) !== 'damaged' || field === 'gates' || !words.trim()) throw error;
+          await keepWords(project, field, words);
+          isWords = true;
+        }
+      },
+      { as: 'sheet', again: () => this.fill(path, field, words), key: `sheet ${field}` },
+    );
+    if (outcome !== 'kept' || !isWords) return outcome;
+    await this.tell(path);
+    return 'words';
   }
 
   usual(path: string): Promise<Outcome> {
-    return this.act(path, (project) => keepUsual(project, this.packs));
+    return this.act(path, (project) => keepUsual(project, this.packs), {
+      as: 'sheet',
+      again: () => this.usual(path),
+    });
   }
 
   repository(path: string, remote?: string): Promise<Outcome> {
@@ -2150,11 +2317,18 @@ export class Workspaces {
   }
 
   approveKit(path: string, approval: Approval): Promise<Outcome> {
-    return this.act(path, (project) => approveKit(project, this.packs, approval));
+    return this.act(path, (project) => approveKit(project, this.packs, approval), {
+      as: 'kit',
+      again: () => this.approveKit(path, approval),
+    });
   }
 
   commitKit(path: string, message: string): Promise<Outcome> {
-    return this.act(path, (project) => commitKit(project, this.packs, message));
+    return this.act(path, (project) => commitKit(project, this.packs, message), {
+      as: 'kit',
+      again: () => this.commitKit(path, message),
+      key: 'kit commit',
+    });
   }
 
   /** The license the person brings: a text, and nothing else. */
@@ -2183,16 +2357,166 @@ export class Workspaces {
     });
   }
 
-  private async act(path: string, act: (project: Project) => Promise<void>): Promise<Outcome> {
+  /**
+   * Does what the person asks. When it fails for something that can be put right without them, it is, and it is done after
+   * all. When it fails for no fault of theirs, it is kept with `again`, and the agent is told. Without it, it is said as it is.
+   */
+  private async act(
+    path: string,
+    act: (project: Project) => Promise<unknown>,
+    { as, again, key = as }: { as?: Acted; again?: () => Promise<unknown>; key?: string } = {},
+  ): Promise<Outcome> {
     const project = await this.open(path);
-    return project ? outcomeOf(act(project)) : 'changed';
+    if (!project) return 'changed';
+    const attempt = () =>
+      act(project).then(
+        () => undefined,
+        (error: unknown) => ({ error }),
+      );
+    const before = await this.printOf(project);
+    let failed = await attempt();
+    if (failed) {
+      const isMended = await mend(project, this.packs).catch(() => false);
+      // The app can have put it right by itself in between.
+      if (isMended || before !== (await this.printOf(project))) failed = await attempt();
+    }
+    if (!as || !key) {
+      if (failed) return outcomeOf(Promise.reject(failed.error));
+      return 'kept';
+    }
+    const late = this.late.get(path);
+    if (!failed) {
+      late?.delete(key);
+      const isLeft = [...(late?.values() ?? [])].some((one) => one.act === as);
+      if (!isLeft) await noteWorked(project, as).catch(console.error);
+      return 'kept';
+    }
+    const why = refusalIn(failed.error);
+    if (why || !again) {
+      late?.delete(key);
+      await noteFailed(project, { act: as, ...reasonOf(failed.error) }).catch(console.error);
+      if (why) return why;
+      throw failed.error;
+    }
+    console.error(failed.error);
+    await this.keepLate(path, project, as, failed.error, again, key);
+    return 'later';
+  }
+
+  /** Keeps what could not be done, for the agent to be told and for it to be tried again. */
+  private async keepLate(
+    path: string,
+    project: Project,
+    act: Acted,
+    error: unknown,
+    again: () => Promise<unknown> = async () => {},
+    key: string = act,
+  ): Promise<void> {
+    const all = this.late.get(path) ?? new Map<string, Late>();
+    this.late.set(path, all);
+    const reason = reasonOf(error);
+    const before = all.get(key);
+    const isSame = before?.message === reason.message && before.why === reason.why;
+    // Written once: each time, the app would look at the project again, and try again.
+    if (!isSame) await noteFailed(project, { act, ...reason, isKept: true }).catch(console.error);
+    const print = await this.printOf(project);
+    all.set(key, { act, again, ...reason, print, at: performance.now(), isTold: isSame && before.isTold });
+    this.speak(path);
+    if (reason.why !== 'busy') return;
+    // Somebody writes there: nothing would say when they are done.
+    setTimeout(() => this.tryAgain(path).catch(console.error), 2 * untilTaken);
+  }
+
+  /** What could not be done is done, now that something has changed. */
+  private tryAgain(path: string): Promise<void> {
+    return this.inOrder(`${path}\0late`, async () => {
+      const project = await this.open(path);
+      if (!project) return;
+      if (!this.recalled.has(path)) {
+        this.recalled.add(path);
+        const answers = await keptAnswers(project);
+        if (answers.length > 0) await this.rule(path, answers);
+      }
+      const late = this.late.get(path);
+      if (!late?.size) return;
+      const print = await this.printOf(project);
+      const due = [...late].filter(
+        ([, one]) => one.print !== print || one.why === 'busy' || performance.now() - one.at > patience,
+      );
+      for (const [key, one] of due) {
+        one.print = print;
+        one.at = performance.now();
+        if (one.act === 'alone') {
+          // What the app does by itself is tried right after. It says so again when it fails again.
+          late.delete(key);
+          this.stuck.delete(path);
+          await noteWorked(project, 'alone').catch(console.error);
+        } else await one.again().catch(console.error);
+      }
+      if (due.length > 0) this.changed(path);
+    });
+  }
+
+  /** The agent is told once of each thing that could not be done, when it reads a message: it can put it right. */
+  private tellOfTrouble(path: string): Promise<void> {
+    return this.inOrder(path, async () => {
+      const one = [...(this.late.get(path)?.values() ?? [])].find(({ isTold }) => !isTold);
+      const project = one && (await this.open(path));
+      if (!project) return;
+      const { act, why, message } = one;
+      one.isTold = await this.typeAlone(path, project, { trouble: { act, why, message } });
+    });
+  }
+
+  /** What the sheet should not hold stops everything after it: it is put right before anybody meets it. */
+  private async putRight(path: string): Promise<void> {
+    const project = await this.open(path);
+    if (!project) return;
+    const print = await stat(join(project.root, '.dummy-proof/project.yaml')).then(
+      ({ mtimeMs, size }) => `${mtimeMs} ${size}`,
+      () => '',
+    );
+    if (this.mended.get(path) === print) return;
+    this.mended.set(path, print);
+    await mend(project, this.packs);
+  }
+
+  /** Whether a sentence that the person types in the terminal can be an answer: only then are their words looked at. */
+  readonly isToHear = (path: string): boolean => this.toSay.has(path);
+
+  /** The answers that the agent says that the person typed. They count when they did. */
+  private hearSaid(path: string): Promise<void> {
+    return this.inOrder(`${path}\0said`, async () => {
+      const project = await this.open(path);
+      if (!project) return;
+      if ((await inSharedReading(project.root, () => toSayIn(project))).length > 0) this.toSay.add(path);
+      else this.toSay.delete(path);
+      const said = await saidAtTerminal(project);
+      if (said.length === 0) return;
+      await forgetSaid(
+        project,
+        said.map(({ question }) => question),
+      );
+      for (const { question, words, option } of said) {
+        if (this.hasTyped(path, words)) {
+          await this.rule(path, [{ id: question, answer: option ?? words }]);
+          continue;
+        }
+        const message = `The app did not see the person type these words in its terminal, for the question ${question}: they answer it in the app`;
+        await noteFailed(project, { act: 'answers', why: 'not-typed', message });
+      }
+    });
   }
 
   async answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<Outcome> {
     const project = await this.open(path);
     if (!project) return 'changed';
     const given = { seen, ...(reason === undefined ? {} : { reason }) };
-    const outcome = await outcomeOf(answerWaiver(project, id, given));
+    const outcome = await this.act(path, (project) => answerWaiver(project, id, given), {
+      as: 'waiver',
+      again: () => this.answerWaiver(path, id, seen, reason),
+      key: `waiver ${id}`,
+    });
     if (outcome === 'kept') await this.tell(path);
     return outcome;
   }
@@ -2387,11 +2711,45 @@ export class Workspaces {
   }
 
   /** Read again before anything is typed: the button on screen can be late. */
+  /** What the agent says of a defect of the app, and the correction that waits for a word of the person. */
+  async defect(path: string): Promise<Omit<DefectSeen, 'versions'> | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const [report, correction] = await Promise.all([defectOf(project), correctionOf(project)]);
+    const { folder, ready, isAgreed } = correction ?? {};
+    return {
+      ...(report ? { report } : {}),
+      ...(folder && ready && !isAgreed ? { correction: { folder, ...ready } } : {}),
+    };
+  }
+
+  /** They have opened its page in their browser, or they leave it. */
+  closeDefect(path: string, isSent: boolean): Promise<Outcome> {
+    return this.act(path, (project) => closeDefect(project, isSent));
+  }
+
+  /** The agent corrects the app in this folder, that the person has just chosen. */
+  async correct(path: string, folder: string): Promise<Outcome> {
+    const outcome = await this.act(path, async (project) => {
+      await agreeToCorrect(project, folder);
+      await closeDefect(project, false);
+    });
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
+  /** They have read the correction: its request can be opened, or it is left. */
+  async answerCorrection(path: string, isToOpen: boolean): Promise<Outcome> {
+    const outcome = await this.act(path, isToOpen ? agreeToOpen : leaveCorrection);
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
   async press(path: string, button: Quick): Promise<boolean> {
     return this.inOrder(path, async () => {
       const project = await this.open(path);
       if (!project || (button === 'push' && (await noPushOf(project)))) return false;
-      return this.type(path, project, button);
+      return this.type(path, project, button === 'stuck' ? { skill: 'stuck' } : button);
     });
   }
 

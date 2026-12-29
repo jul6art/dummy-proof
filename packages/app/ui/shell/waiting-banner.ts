@@ -16,7 +16,7 @@ import { isClosed, Requests } from './requests';
       <span class="banner-mark" aria-hidden="true"></span>
       <strong role="status">{{ text() }}</strong>
     </span>
-    @if (requests.failure(); as failure) {
+    @if (failure(); as failure) {
       <span class="failed" role="alert">{{ failure | t }}</span>
     }
     @if (requests.asked().waiting.length > 0) {
@@ -107,6 +107,11 @@ export class WaitingBanner {
   protected readonly closed = computed(() => {
     const [one, other] = this.requests.asked().waiting;
     return one && !other && 'question' in one && isClosed(one.question) ? one : undefined;
+  });
+  /** What is kept for later has its own banner, that goes away once it is done. */
+  protected readonly failure = computed(() => {
+    const failure = this.requests.failure();
+    return failure === 'ask.later' ? undefined : failure;
   });
   protected readonly text = computed(() => {
     const {

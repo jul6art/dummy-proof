@@ -58,6 +58,7 @@ export const en = {
   'quick.continue': 'Continue',
   'quick.commit': 'Commit',
   'quick.push': 'Push',
+  'quick.stuck': 'Stuck?',
   'quick.keys': 'Ctrl+Shift+{n}',
   'quick.keys.mac': '⌘{n}',
   'quick.why.idle': 'The agent is waiting for you: there is nothing to stop.',
@@ -331,6 +332,7 @@ export const en = {
   'identity.local.clone': 'another computer that clones the repository does not have them.',
   'identity.failed': 'The identity sheet could not be read.',
   'refused.damaged': 'This is not something this field can hold. Nothing was recorded.',
+  'refused.words': 'This is no value of this field, and it is not lost: your agent reads your words.',
   'refused.secret':
     'This looks like a key or a password, and what you write here is committed. Nothing was recorded.',
   'refused.exists':
@@ -515,6 +517,9 @@ export const en = {
   'without.record': 'Decision {number}, accepted by default',
   'without.record.change': 'Decision {number}, that changes one before it, accepted by default',
   'without.screens': 'The screens of the batch “{batch}”, that the agent looked at alone',
+  'without.repair': 'What stopped the project was taken out: “{field}”',
+  'without.repair.packs': 'A pack that is not there was taken out',
+  'without.repair.before': 'It held {before}. Your agent asks for it again if it is needed.',
   'without.passed': 'The stage is over, and you have not signed it',
   'without.passed.about': 'All of it was proven. Your signature says that you read it: nothing waits for it.',
   'without.asked': 'Asked for something else',
@@ -550,6 +555,10 @@ export const en = {
   'ask.changed': 'What was asked has changed since it was shown. Read it again before you answer.',
   'ask.refused': 'One answer cannot be taken: it is marked on its question. Nothing was recorded.',
   'ask.broken': 'Your answer could not be recorded.',
+  'ask.later':
+    'It could not be done for now. It is kept: the app tries again by itself, and your agent knows why.',
+  'ask.late':
+    'Something that you did is kept: the app tries again by itself, and your agent is looking into it.',
   'waiver.title.box': 'The agent asks you to waive a box',
   'waiver.title.file': 'The agent asks you to waive a change',
   'waiver.files': 'Files that changed there: {count}. Your word is for these, as they were when it asked.',
@@ -633,6 +642,8 @@ export const en = {
     'The next stage cannot be opened: a pack of the project is not there, or cannot be read. Nothing is signed. The packs are changed in the identity sheet.',
   'stage.sign.lost':
     'The signature could not be written, and nothing is signed. Try again; if it happens again, quit the app and open it again.',
+  'stage.sign.later':
+    'Your signature could not be written yet. It is kept: the app tries again by itself, and your agent knows why.',
   'gate.missing.one': 'The gate is closed: one box is missing.',
   'gate.missing': 'The gate is closed: {count} boxes are missing.',
   'gate.batches.one': 'One batch is not done yet.',
@@ -1456,6 +1467,40 @@ export const en = {
   'message.delivered': 'in its terminal',
   'message.read': 'Read',
   'message.reply': 'Reply',
+  'defect.waits':
+    'Your agent thinks that Dummy-Proof itself has a defect. Nothing was sent: read what it says.',
+  'defect.waits.correction': 'The correction of Dummy-Proof is proven. Nothing was sent: read it first.',
+  'defect.open': 'Read it',
+  'defect.title': 'Something is wrong in Dummy-Proof',
+  'defect.hint':
+    'Your agent wrote this for the people who make Dummy-Proof. Change what you want: the button opens the page of the project on GitHub, already filled in, and you send it there. The app sends nothing.',
+  'defect.security':
+    'This could harm people who use the app: the page that opens is private, and the text is copied for you to paste.',
+  'defect.what': 'What goes wrong',
+  'defect.happened': 'What happened',
+  'defect.expected': 'What was expected',
+  'defect.steps': 'How to see it again',
+  'defect.with': 'Goes with it: Dummy-Proof {version}, {system}, {agent}',
+  'defect.hidden':
+    'Taken out of what your agent wrote, because it is yours (names, places, addresses): {count}.',
+  'defect.clean': 'Nothing of your project is in it: neither its name, nor its files, nor its addresses.',
+  'defect.leave': 'Do not report it',
+  'defect.correct': 'Have the agent correct it',
+  'defect.correct.hint':
+    'To correct it, you choose an empty folder: the agent works there in a copy of Dummy-Proof, never in your project. You read the correction before anything leaves.',
+  'defect.outside': 'Choose a folder that is not the one of your project, nor one that holds it.',
+  'defect.send': 'Open the page on GitHub',
+  'defect.opened': 'The page is open in your browser. Read it once more there, and send it.',
+  'defect.copied':
+    'The page is open in your browser, and the text is copied: paste it there, read it once more, and send it.',
+  'defect.empty': 'Each part needs a few words.',
+  'defect.none': 'There is nothing to report any more.',
+  'defect.correction': 'The correction of Dummy-Proof',
+  'defect.correction.hint':
+    'Your agent corrected a copy of Dummy-Proof, in the folder that you chose. If you agree, it opens the request on GitHub, with your account.',
+  'defect.proof': 'How it is proven',
+  'defect.correction.open': 'Have it sent',
+  'defect.correction.leave': 'Do not send it',
 } as const;
 
 export type TextKey = keyof typeof en;

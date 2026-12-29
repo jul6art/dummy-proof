@@ -31,6 +31,7 @@ import { agentNames } from '../text/agents';
 import { T, Translator } from '../text/translator';
 import { drawn } from '../text/written';
 import { AwayPage } from './away-page';
+import { DefectPage } from './defect-page';
 import { DeliveryPage } from './delivery-page';
 import { DemoPage } from './demo-page';
 import { GaugesPage } from './gauges-page';
@@ -70,6 +71,7 @@ import { afterOf, Workbench } from './workbench';
     Button,
     Card,
     Chip,
+    DefectPage,
     DeliveryPage,
     DemoPage,
     GaugesPage,
@@ -197,6 +199,13 @@ import { afterOf, Workbench } from './workbench';
             [path]="project().path"
             (back)="leaveWithout()"
           />
+        } @else if (isDefect()) {
+          <dp-defect-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.session' | t"
+            [path]="project().path"
+            (over)="isDefect.set(false)"
+          />
         } @else if (isLeaving() && away(); as seen) {
           <dp-away-page
             role="tabpanel"
@@ -321,6 +330,26 @@ import { afterOf, Workbench } from './workbench';
             @if (!isWhere()) {
               <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openStages)="active.set('stages')" (openRule)="isRemembering.set(true)" (openAgreement)="showAgreement()" />
             }
+            @if (requests.asked().isLate) {
+              <dp-card class="banner">
+                <span class="banner-text">
+                  <span class="banner-mark" aria-hidden="true"></span>
+                  <strong role="status">{{ 'ask.late' | t }}</strong>
+                </span>
+              </dp-card>
+            }
+            @if (requests.asked().defect; as what) {
+              <dp-card class="banner">
+                <span class="banner-text">
+                  <strong role="status">
+                    {{ (what === 'correction' ? 'defect.waits.correction' : 'defect.waits') | t }}
+                  </strong>
+                </span>
+                <span class="banner-acts">
+                  <button dpButton (click)="isDefect.set(true)">{{ 'defect.open' | t }}</button>
+                </span>
+              </dp-card>
+            }
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" (write)="writingTo.set($event)" />
               <aside #side class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
@@ -443,6 +472,8 @@ export class ProjectPage {
   protected readonly isRemembering = signal(false);
   /** They read what was decided without them. */
   protected readonly isWithout = signal(false);
+  /** They read what the agent says of a defect of the app. */
+  protected readonly isDefect = signal(false);
   /** They step away, and say how they are told. */
   protected readonly isLeaving = signal(false);
   /** Whether they are away. */
@@ -465,6 +496,7 @@ export class ProjectPage {
     this.isDelivering,
     this.isRemembering,
     this.isWithout,
+    this.isDefect,
     this.isLeaving,
     this.workbench.isGauges,
   ];
