@@ -17,8 +17,9 @@ export const tests = (counts: number[], more: object = {}): Expected => ({
   ...more,
 });
 
+/** Git, in the folder of a project. Named by `-C`: without one, git refuses, and never works in this repository instead. */
 export const git = (project: Project, ...args: string[]): string =>
-  execFileSync('git', args, { cwd: project.root, encoding: 'utf8' });
+  execFileSync('git', ['-C', project.root, ...args], { encoding: 'utf8' });
 
 /** What reads the commands of an agent. On Windows, the one that comes with git: it is on no path. */
 export const shell: string = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\sh.exe' : '/bin/sh';
