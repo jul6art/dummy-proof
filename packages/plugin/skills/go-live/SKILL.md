@@ -14,7 +14,7 @@ box that does it: a deployment is a proof like any other, and the person agrees 
    for its hosting already.
 
 When the gate has the box `nothing-online`, the person said at the kickoff that the project does not go online: tell them that this
-box waits for their signature, and stop here.
+box is theirs to sign, and stop here.
 
 ## What the project has of its own
 
@@ -43,8 +43,8 @@ its name, and where the person puts it.
 1. `workarounds-looked-up`: the app does it by itself, with programs that the person agrees to. When it says that one failed, tell
    the person why it did: nobody knows then whether that workaround can go. They can have the check run again, in the app.
 2. `workarounds`: name to the person the workarounds that still stand, as `workarounds` gives them, and what each one costs online.
-   They sign.
-3. `server`: write the deployment files, with a comment for what a person has to know. Tell them that they read and sign them.
+   They sign, when the project waits for them.
+3. `server`: write the deployment files, with a comment for what a person has to know. Say in one sentence what they do.
 4. `variables`: prove it. `not-filled` says how many are there: name the ones that are missing, never a value.
 5. `deployment`: the engine refuses it as long as a box before it is empty. While the person has something to sign, end your turn:
    the app tells you when they have. Prove it then: it comes back `not-agreed`, and the app asks the
@@ -55,7 +55,8 @@ its name, and where the person puts it.
 7. `after-deployment`: it is for the person. Tell them what to look at first, and that an image of what they saw goes with the
    box: the app takes it from the site when they ask for it there, or they join their own.
 
-A box that is `not-agreed` waits for the person: they read the command in the app. Do not run it another way.
+A box that is `not-agreed` waits for the person, in every project: what goes online is never done without them. They read the
+command in the app. Do not run it another way.
 
 What does not work online and comes from the code is a change of a batch: say it to the person, and follow the skill `change` when
-they want it. Once every box is full, tell them that the gate waits for their signature.
+they want it. Once every box is full, tell them where the product answers, and end your turn.

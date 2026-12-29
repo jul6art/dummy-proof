@@ -55,7 +55,8 @@ You draw the logos yourself: the app calls no service of images. When the person
 it gives in the app.
 
 Draw the logo first, when there is one: the screens carry it. Do not wait for the choice to go on, the person chooses all of it
-in one go, in the app.
+in one go, in the app. Give `isRecommended` to the one of each element that you would keep, and to no other: the project goes on
+with it when they choose none.
 
 ## A project that had screens
 
@@ -79,5 +80,5 @@ The app makes the images of what they kept, and the set of icons. Do not write t
 
 ## The end
 
-Prove the boxes that are still empty with the tool `prove`. Once each element is chosen, tell the person in one sentence that
-the images wait for their signature in the app. You cannot sign for them.
+Prove the boxes that are still empty with the tool `prove`. Once each element is chosen, say in one sentence what the product looks
+like, and end your turn. When the project waits for the person, say that they sign the images in the app: you cannot do it.

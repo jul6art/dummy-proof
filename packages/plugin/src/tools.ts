@@ -23,6 +23,7 @@ import {
   type Identity,
   identityOf,
   imagesSeen,
+  isFree,
   isLeft,
   kitOf,
   type Lookups,
@@ -50,6 +51,7 @@ import {
   prove,
   type Question,
   readingsOf,
+  readScreens,
   readState,
   recordsOf,
   remarksOf,
@@ -75,6 +77,7 @@ import {
   whereOf,
   writableNow,
 } from '@dummy-proof/engine';
+import { howIt } from './pace.ts';
 import { costsNow, modelsNow, packSources, workHere } from './project.ts';
 import { wayOf } from './reviewing.ts';
 
@@ -96,23 +99,29 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
   const place = placeAtWork({ schema: 1, stage, status, batches });
   const { open, strays, boxes, moved } = await gateOf(project, place);
   const [work, costs, models] = await Promise.all([workHere(project), costsNow(), modelsNow(project)]);
+  const isAlone = await isFree(project.root);
   return {
     stage,
     status,
     ...(blocked ? { blocked } : {}),
     atWork: place,
+    pace: { waitsForThePerson: !isAlone, how: howIt(isAlone) },
     gate: {
       open,
       // They changed, and the stage does not allow it.
       strays,
       ...(moved ? { notDoneFromTheApp: movedElsewhere } : {}),
-      boxes: boxes.map(({ id, label, expects, status, last, stale }) => ({
+      boxes: boxes.map(({ id, label, expects, status, last, stale, unsigned, goesOn }) => ({
         id,
         label,
         expects,
         status,
         ...(status === 'empty' && last?.reason ? { reason: last.reason } : {}),
         ...(stale ? { reason: 'out-of-date' } : {}),
+        // The person can sign it when they want: the gate opens without it.
+        ...(unsigned ? { isNotWaitedFor: true } : {}),
+        // The app takes it with what the agent recommends, once the agent has ended its turn.
+        ...(goesOn ? { theAppGoesOnWithIt: true } : {}),
       })),
     },
     waitingForThePerson: await pendingOf(project),
@@ -222,6 +231,17 @@ async function screensIn(project: Project, batch: string): Promise<Record<string
     localAddress,
     ...('screens' in look ? { all: look.screens } : {}),
     ...('failed' in look && look.failed ? { failed: look.failed } : {}),
+    // Nobody else looks at them: read each one, then say what you see with "screens_read".
+    ...(look.state === 'to-see' && (await isFree(project.root))
+      ? {
+          toReadYourself: look.taken.images.map(({ screen, device, theme, path }) => ({
+            screen,
+            device,
+            theme,
+            path,
+          })),
+        }
+      : {}),
     ...('remarks' in look ? { remarks: look.remarks } : {}),
     // The person was shown these ones, and they are not in the list any more: that waits for them too.
     ...('dropped' in look && look.dropped.length > 0 ? { dropped: look.dropped } : {}),
@@ -546,7 +566,9 @@ export const tools: Record<string, Tool> = {
     title: 'Ask the person',
     description:
       'Puts questions in front of the person, who answers when they can. It returns at once: go on with what does not ' +
-      'depend on the answer, or stop. The answers come as a message. Each one is a ruling, with an id like R-12: write ' +
+      'depend on the answer, or stop. The answers come as a message. When "pace" says that the project does not wait for ' +
+      'them, end your turn: what you recommend is taken when they say nothing. ' +
+      'Each one is a ruling, with an id like R-12: write ' +
       'it down where it applies, in the specs or in a decision record that is still proposed, with its id.',
     takes: {
       questions: {
@@ -695,6 +717,13 @@ export const tools: Record<string, Tool> = {
         description: 'One for each theme of the product',
       },
     },
+    mayTake: {
+      isRecommended: {
+        type: 'boolean',
+        description:
+          'For the one of an element that you would keep yourself: the project goes on with it when the person chooses none',
+      },
+    },
     isReadOnly: false,
     run: async (project, given) => ({ proposed: await proposeMockup(project, given) }),
   },
@@ -806,6 +835,33 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { screens }) => ({ screens: await setScreens(project, screens) }),
+  },
+  screens_read: {
+    title: 'Say what you see on the screens',
+    description:
+      'Only when "pace" says that the project does not wait for the person: nobody else looks at these images then. Open each ' +
+      'one that "screens.toReadYourself" names in "state" with the tool "Read", as somebody who has never seen the product. ' +
+      'What is cut, on top of something else, empty, unreadable or not what was asked is corrected first, and reviewed again. ' +
+      'Then say what you see, once for each screen, on all its images. The person reads it beside them.',
+    takes: {
+      seen: {
+        type: 'array',
+        maxItems: 40,
+        items: {
+          type: 'object',
+          properties: {
+            screen: text('The id of the screen', 100),
+            text: text('What is on it, in a line, in the language the person writes in', 1_000),
+          },
+          required: ['screen', 'text'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { seen }) => ({
+      read: await readScreens(project, seen as { screen: string; text: string }[]),
+    }),
   },
   demo_set: {
     title: 'Say where the product answers, and who goes in it',

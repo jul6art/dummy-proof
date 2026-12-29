@@ -61,8 +61,9 @@ Read again: an answer can open another question. Go on until there is none.
 ## The end
 
 1. Prove `batches`, `records`, `acceptance-tests`, `no-open-question` and `rulings` with the tool `prove`, and repair what it says.
-2. Tell the person in two sentences how many batches there are and what the first ones bring, and that the decision records wait
-   for them in the app: they read each one, and accept it. You cannot accept one, nor ask them to hurry.
+2. Tell the person in two sentences how many steps there are and what they can do after the first ones, then end your turn. When
+   the project waits for them, say that they read each decision record in the app, and accept it. You cannot accept one, nor ask
+   them to hurry.
 
 Once a record is accepted, it does not change any more. What has to change is a new record, that names the one it
 replaces: the skill `change` leads it.

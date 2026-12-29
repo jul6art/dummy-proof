@@ -4,8 +4,8 @@ name: planning
 description: Leads the planning of a project, the stage 1. Talks with the person about what they want, writes docs/specs.md, and has them decide the stack. Use it when the kickoff is over and the specs are not signed.
 ---
 
-The project is at its planning. At the end of it, the specs say what the product does, the person has decided what it is made
-with, and they have signed both. No code is written, no batch is planned, and no picture is drawn: these are the next stages.
+The project is at its planning. At the end of it, the specs say what the product does and what it is made with, and the person
+can read both. No code is written, no batch is planned, and no picture is drawn: these are the next stages.
 
 ## First
 
@@ -34,7 +34,8 @@ before its first batch. That is what it is for.
    has its line in a list, with its address and the day you read it: `- What it says, https://the-address, 2026-12-27`. Leave
    "What was decided" empty: the person has not answered yet.
 5. Prove `market` and `market-sources`. Then ask with the tool `ask` and `about` set to `market` what comes of it: go on, take the
-   other angle that you name, or stop here. Recommend what you wrote in your advice, even when it is to stop.
+   other angle that you name, or stop here. Recommend what you wrote in your advice, even when it is to stop. When the project does
+   not wait for the person, nobody stops it but them: recommend the best way to go on, and begin the why with your real advice.
 6. Write the answer under its title, with its ruling, and prove `market-ruling`. With another angle, change what it changes in
    the document. When they stop here, say in one sentence that nothing is lost, and stop: you propose nothing more.
 
@@ -63,8 +64,9 @@ first. Write each choice in the section of the stack, with its reason and its ru
 
 When `identitySheet.packs` names one that is for this stack, and the project does not have it, ask that first, alone, with `field`
 set to `packs`, and `core, <name>` and `core` as options. It adds its boxes to the gates of what comes, and says what is usual for its
-stack. What it says is in `identitySheet.offered`: do not ask these fields. Tell the person that the app shows them beside the
-session, and that one button takes them all, or that they change one by a click. Go on once `state` has them in `values`. The
+stack. What it says is in `identitySheet.offered`: do not ask these fields, and do not have the person fill them. End your turn:
+the app takes them. Only when the project waits for the person, tell them that the app shows them beside the session, and that one
+button takes them all. Go on once `state` has them in `values`. The
 settings of its tools come with the starter kit. When they are not in the project, since it took the pack after the kickoff or had
 code before, write in the section of the stack that the first batch that can puts them in place, from the forms of the tool
 `template`: asked for a file that has none, it says which ones have one.
@@ -107,8 +109,9 @@ When `state` says `adopted`, the specs say what is there, then what is wanted, a
 
 1. Read the specs again as somebody who was not there. Remove what praises, what repeats, and each comment of the form.
 2. Prove the boxes `specs-written`, `stack`, `stack-fields` and `no-open-question` with the tool `prove`, and repair what it says.
-3. Tell the person in two sentences that the specs wait for them in the app: they read them beside their brief, and sign. You
-   cannot sign, nor ask them to hurry.
+3. Say in two or three sentences what the product will do, and end your turn. The project goes on by itself, and the person can
+   read the specs in the app when they want. When it waits for them, say that they read them there beside their brief, and sign.
+   You cannot sign, nor ask them to hurry.
 
-Once they have signed, the file does not change any more by itself. When something in it has to, ask it with the tool `ask`, and
-write their ruling: they sign again.
+After that, the file does not change any more by itself. When something in it has to, ask it with the tool `ask`, and write what
+is decided. When the person gives another answer later, correct the specs, and all that was made from the first one.

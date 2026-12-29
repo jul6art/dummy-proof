@@ -33,8 +33,8 @@ When you are not sure of what the person wants, ask with the tool `ask`, with wh
    - `Specs`: the titles of the sections to write again.
 4. Call `state` again. In `changes`, `problems` says what stops it, and `unnamed` the batches that are built on what changes and
    that it does not name. For each of these, open it again, or say in the record why it holds.
-5. Tell the person in two sentences what changes and what it costs, and that the record waits for them in the app. Then go on
-   with what does not depend on it, or stop. Asked for something else, write the record again. Given up, delete its file.
+5. Tell the person in two sentences what changes and what it costs. When the project waits for them, say that they accept it in the
+   app. Then go on with what does not depend on it, or stop. Asked for something else, write the record again. Given up, delete its file.
 
 ## When it is refused
 
@@ -50,4 +50,5 @@ A message says so, with the batches and the sections. When a batch is at work, d
 2. Write the acceptance tests of the batches that are opened again or added, from the record. They can change until they are seen
    red: at least one must be, for what is new. Take out the ones of a batch that is dropped, and its code when the record says so.
 3. When no batch is at work, commit this alone: the records, the specs and the tests, with a message that says what was decided.
-4. The person starts the batches again in the app. Tell them which ones, in one sentence, and stop.
+4. Say in one sentence which batches are done again, and stop: the app starts them, or the person does when the project waits for
+   them.

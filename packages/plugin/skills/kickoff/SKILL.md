@@ -54,10 +54,10 @@ asks for; where it says nothing, recommend what `identitySheet.usual` says, and 
 In a project that is `adopted`, what is there answers first, and you ask them to confirm it: recommend `adopted.license` when there
 is one, the languages that the code, the comments and the documents are written in, and say where you read it.
 
-Do not ask about the other fields: tell the person that they are in the panel beside the session, with what is usual, and
-that one button takes them all.
+Do not ask about the other fields: the app has what is usual for each. When the project waits for the person, as `pace` says,
+tell them that these are in the panel beside the session, and that one button takes them all.
 
-Then stop. The answers come as a message.
+Then stop. The answers come as a message, or what you recommended when nobody answers.
 
 ## When they have answered
 
@@ -78,9 +78,9 @@ Write them in the language of the documents of the project, from the brief alone
 have, and nothing that praises. Leave the other files as they are, unless the person asks for a change. A file that is there
 already is theirs: propose to change it only for a reason you can say in one sentence.
 
-When nothing is missing, prove the boxes `brief` and `identity-sheet` with the tool `prove`. Say in one or two sentences
-that the starter kit waits for them in the app, beside the session, and that nothing is written before they approve it; then
-stop. When they ask for a change in a file, propose it again.
+When nothing is missing, prove the boxes `brief` and `identity-sheet` with the tool `prove`. Say in one or two sentences what the
+project starts with, then stop. When the project waits for the person, add that these files are to be read in the app, beside the
+session, and that nothing is written before they approve them. When they ask for a change in a file, propose it again.
 
 You write nothing at this stage: not the sheet, which the app fills, not the brief, and not the files of the kit. You do not
-make the repository either, nor a commit: the person does it from the app, with a message of their own.
+make the repository either, nor a commit: the app does it.

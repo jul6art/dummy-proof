@@ -24,7 +24,8 @@ say, except "Waiting on you".
 1. **Status**, in one sentence: working (on what, at which stage), waiting (for what, since when), blocked (by what), or
    finished (what is).
 2. **Waiting on you**: each decision or action that belongs to the person, as a question answered in one word, with the
-   option you recommend. Write "nothing" when there is none. They answer the questions of the tool `ask` on their page:
+   option you recommend. Write "nothing" when there is none. In a project that does not wait for them, what was decided without
+   them is not here: say in one line how many there are, and that the app lists them. They answer the questions of the tool `ask` on their page:
    do not ask them again here.
 3. **In progress**: what runs, and what happens when it ends.
 4. **Done**: what is there to stay (signed, committed, pushed), then what is done and not committed.

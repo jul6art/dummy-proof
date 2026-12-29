@@ -34,7 +34,7 @@ record that you had proposed for it if the person has not accepted it.
    whose code it corrects. The four other lines say `nothing`.
 2. Its acceptance tests are a list with one line for each point, that begins with its id: `P-1`, what is seen, and what will be.
 3. Call `state` again: `problems` in `changes` says what stops the record. Then tell the person in two sentences what the batch
-   corrects, and that its record waits for them in the app.
+   corrects, and, when the project waits for them, that they accept its record in the app.
 
 ## Once it is accepted
 

@@ -7,6 +7,7 @@ import {
   EngineError,
   findingsOf,
   gateOf,
+  isFree,
   isOpened,
   lineOf,
   movedElsewhere,
@@ -35,6 +36,7 @@ import {
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
+import { howIt, plainly } from './pace.ts';
 import { costsNow, findProject, isCodex, modelsNow, skillOf, workHere } from './project.ts';
 import { callFor, isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
@@ -224,15 +226,18 @@ const longestAnswers = 3_000;
 const sayOf = (answers: Answer[]) =>
   JSON.stringify(
     answers.map((one) => {
-      if ('ruling' in one) return one.ruling;
+      // Nobody said it: the project went on with what you recommended.
+      if ('ruling' in one) return one.isTaken ? { nobodyAnswered: one.ruling } : one.ruling;
       if ('waiver' in one) return one.waiver;
       if ('change' in one) return { changeAccepted: one.change };
       if ('refused' in one) return { changeRefused: one.refused };
       if ('corrections' in one) return { correctionsAsked: one.corrections };
       if ('takenOut' in one) return { correctionsTakenOut: one.takenOut };
       if ('remark' in one) return { toKeepAsARule: one.remark };
+      if ('instead' in one) return { wantedInPlaceOfWhatWasDecidedWithoutThem: one.instead };
       if ('rule' in one) return { ruleAnswered: one.rule };
-      return 'mockup' in one ? one.mockup : { screensSeen: one.screens };
+      if ('mockup' in one) return one.isTaken ? { nobodyChose: one.mockup } : one.mockup;
+      return { screensSeen: one.screens };
     }),
   );
 
@@ -312,7 +317,8 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
   ];
   const words =
     'Dummy-Proof leads this project through eight stages, each closed by a gate. A box is ticked by a proof the ' +
-    'engine reads, never by what you say, and only the person signs. ' +
+    'engine reads, never by what you say, and nothing is ever signed but by the person. ' +
+    `${howIt(await isFree(project.root))} ${plainly}` +
     (await languageOf(project)) +
     `How the work goes here. ${wayOf(await workHere(project), (await costsNow()).hasDrafters, (await modelsNow(project)).roles)} ` +
     // At the kickoff there was no session before this one.

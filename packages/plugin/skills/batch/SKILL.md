@@ -69,8 +69,9 @@ Say it before the review, that reads all of it:
 
 1. Have the batch reviewed, the way that `work` says in `state`. Correct each finding, call `finding_resolve`, and have it
    reviewed again, until none is open. Then prove `quality`.
-2. The app takes the screens, and the person looks at them. Prove `screens`: when it says that they are waited for, go on with
-   what does not need them. What they say is wrong is corrected, and reviewed again.
+2. The app takes the screens. Prove `screens`: when it says that they are waited for, go on with what does not need them. The person
+   looks at them, or you do when the project does not wait for them: read each image of `screens.toReadYourself`, correct what is
+   wrong, and say what you see with `screens_read`. What the person says is wrong, even later, is corrected, and reviewed again.
 3. Prove `full-suite`, `workarounds` and `handoff`. The suite is the last one to be proven: any change after it asks for it again. It counts the tests that ran:
    do not skip one to have it green.
 4. When the gate has the box `secrets`, prove it. `found` says where something looks like a key: take it out, and read it from a
@@ -91,5 +92,5 @@ command that puts files back takes the state of the project and what the person 
 
 ## Once every batch is done
 
-Prove the boxes `batches` and `full-suite` of the stage, repair what they say, and tell the person that the development waits for
-their signature. You start no other stage.
+Prove the boxes `batches` and `full-suite` of the stage, repair what they say, and tell the person how to try the product. When the
+project waits for them, say that they sign the development in the app. You start no other stage.

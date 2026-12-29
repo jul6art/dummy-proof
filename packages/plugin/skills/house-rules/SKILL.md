@@ -47,4 +47,4 @@ person against one of the pack, or two of theirs. Ask about these with the tool 
 When the model has another license than the one the person chose, or they have not chosen yet, tell them: they are the one who
 says it.
 
-Then say that the starter kit waits for them in the app, and stop. Nothing is written before they approve it.
+Then stop. When the project waits for the person, say that they read and approve these files in the app, before anything is written.

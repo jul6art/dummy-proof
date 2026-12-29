@@ -26,6 +26,7 @@ import {
   licenses,
   logsOf,
   logText,
+  mockupsOf,
   note,
   pendingOf,
   planBatches,
@@ -52,6 +53,13 @@ import {
   start,
   write,
 } from './session.ts';
+
+/** As the app writes it, when the project does not wait for the person. */
+const goAlone = ({ root }: { root: string }): Promise<void> =>
+  appendFile(
+    join(root, '.dummy-proof/person.jsonl'),
+    `${JSON.stringify({ at: new Date().toISOString(), by: 'the person', act: 'pace', waits: false })}\n`,
+  );
 
 const place = { stage: 0 };
 /** What the app tells the plugin of the packs. */
@@ -720,6 +728,25 @@ describe('the hooks', () => {
     );
   });
 
+  it('tell the agent whether the project waits for the person, and to speak in everyday words', async () => {
+    const project = await start();
+    await ask(project, [question]);
+    const starts = async () =>
+      (
+        await play(project.root, [{ event: 'SessionStart', with: { source: 'startup' } }, { call: 'state' }])
+      ).slice(0, 2);
+    const [waited = '', before] = await starts();
+    expect(waited).toContain('This project waits for the person');
+    expect(waited).toContain('may never have written code');
+    expect(read(before).value.pace).toMatchObject({ waitsForThePerson: true });
+    await goAlone(project);
+    const [free = '', after] = await starts();
+    expect(free).toContain('This project goes on without waiting for the person');
+    expect(free).not.toContain('This project waits for the person');
+    expect(free).toContain('may never have written code');
+    expect(read(after).value.pace).toMatchObject({ waitsForThePerson: false });
+  });
+
   it('stay short enough to be read whole, whatever the project is', async () => {
     const long = 'A long line, that goes on and on. '.repeat(30);
     const project = await start(
@@ -1091,10 +1118,11 @@ describe('the server', () => {
       ['template', ['path']],
       ['kit', []],
       ['kit_propose', ['files']],
-      ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings']],
+      ['mockup_propose', ['element', 'title', 'width', 'height', 'drawings', 'isRecommended']],
       ['mockup_there', ['element', 'title', 'address', 'device']],
       ['breakdown_set', ['batches']],
       ['screens_set', ['screens']],
+      ['screens_read', ['seen']],
       ['demo_set', ['addresses', 'accounts', 'signIn']],
       ['preview_open', ['address']],
       ['workaround_add', ['what', 'files', 'why', 'remove', 'check', 'trace', 'lookup']],
@@ -1257,6 +1285,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'review_end',
     'review_start',
     'rule_propose',
+    'screens_read',
     'screens_set',
     'state',
     'template',
@@ -1494,6 +1523,50 @@ it('has a skill for the mockups, that asks for the list and the themes, and prop
       },
     ],
   });
+});
+
+it('keeps the mockup that the agent recommends, and what it sees of the screens, where nobody is waited for', async () => {
+  const { stages } = await readPack(core);
+  const project = await start(...(stages[2] ?? []));
+  await goTo(project, 2);
+  const at = new Date().toISOString();
+  const line = {
+    id: 'R-1',
+    at,
+    by: 'the person',
+    question: 'q-1',
+    text: 'What?',
+    answer: 'home page',
+    about: 'mockups',
+  };
+  await appendFile(join(project.root, '.dummy-proof/rulings.jsonl'), `${JSON.stringify(line)}\n`);
+  await appendFile(join(project.root, '.dummy-proof/project.yaml'), 'themes: [light]\n');
+  const drawing = (title: string, more: object = {}) => ({
+    call: 'mockup_propose',
+    input: {
+      element: 'home-page',
+      title,
+      width: 390,
+      height: 844,
+      drawings: [{ theme: 'light', text: `<!doctype html><p>${title}</p>` }],
+      ...more,
+    },
+  });
+  const seen = { call: 'screens_read', input: { seen: [{ screen: 'home-page', text: 'A title' }] } };
+  const said = await play(project.root, [
+    drawing('One'),
+    drawing('Two', { isRecommended: true }),
+    drawing('Three', { isRecommended: 'yes' }),
+    seen,
+  ]);
+  expect(read(said[1]).value).toEqual({ proposed: 'home-page/2' });
+  expect(read(said[2])).toMatchObject({ isError: true, value: { refused: 'damaged' } });
+  const [element] = (await mockupsOf(project)).elements;
+  expect(element?.proposals.map(({ isRecommended }) => isRecommended === true)).toEqual([false, true]);
+  // The person looks at them themselves, unless they are not waited for: and then there has to be a batch.
+  expect(read(said[3])).toMatchObject({ isError: true, value: { refused: 'not-at-work' } });
+  await goAlone(project);
+  expect(read((await play(project.root, [seen]))[0])).toMatchObject({ isError: true });
 });
 
 it('has a skill for the breakdown, that plans the batches, and leaves the records for the person to accept', async () => {
