@@ -140,6 +140,10 @@ describe('what the agent writes', () => {
         settings.replace('/s', '/\u017f'),
         settings.replace('s.json', '\u017f.LOCAL.json'),
         hooks.replace('k', '\u212a'),
+        // Written with one sign for two letters, or with one that nobody sees.
+        '.codex/con\ufb01g.toml',
+        settings.replace('u', '\u200cu'),
+        hooks.replace('h', '\ufeffh'),
       ],
       win32: [
         ...['.', '. .', ' ', '::$DATA', ':$DATA'].flatMap((end) => [settings + end, hooks + end]),
@@ -149,7 +153,10 @@ describe('what the agent writes', () => {
     };
     for (const name of others[process.platform as keyof typeof others] ?? [])
       expect(await refusalToWrite(project, name), name).toContain('is for the person to write');
-    const engine = { win32: ['.dummy-proof./state.json', '.dummy-proof::$INDEX_ALLOCATION/new.json'] };
+    const engine = {
+      darwin: ['.dummy-\u200dproof/new.json'],
+      win32: ['.dummy-proof./state.json', '.dummy-proof::$INDEX_ALLOCATION/new.json'],
+    };
     for (const name of engine[process.platform as keyof typeof engine] ?? [])
       expect(await refusalToWrite(project, name), name).toContain('belongs to the engine');
     // A name that only looks like one of them is a file like any other.

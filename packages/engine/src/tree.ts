@@ -116,8 +116,20 @@ export async function nameOf(root: string, path: string): Promise<string> {
 export const isUnder = (path: string, folder: string): boolean =>
   folder === '.' || path === folder || path.startsWith(`${folder}/`);
 
-/** One name for all the ones that a disk takes for the same, when it does not tell capitals apart: "ſ" is an "s" there. */
-export const alike = (text: string): string => text.normalize('NFC').replaceAll('ſ', 's').toLowerCase();
+/** The signs that nobody sees, and that a disk of a Mac can look over in a name. */
+const unseen = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/**
+ * One name for all the ones that a disk takes for the same, when it does not tell capitals apart: "ſ" is an "s" there, and
+ * "ﬁ" is an "f" and an "i". Letter by letter: the last one of a word can have a small form of its own.
+ */
+export function alike(text: string): string {
+  if (/^[ -~]*$/.test(text)) return text.toLowerCase();
+  const letters = [...text.replace(unseen, '').normalize('NFD')];
+  // The capital of "ı" is the one of "i", and no disk takes one for the other.
+  const small = letters.map((one) => (one === 'ı' ? one : one.toLowerCase().toUpperCase().toLowerCase()));
+  return small.join('').normalize('NFC');
+}
 
 /** Where a system does not tell capitals apart, neither do the rules. */
 export const folded = (text: string): string =>
