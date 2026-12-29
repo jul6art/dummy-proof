@@ -83,6 +83,9 @@ time:
 - `localAddress`: when the product has pages, where it answers once it is started, like `http://localhost:3000`, with commas when
   there are several. The app opens nothing else to take the screens of a batch. Do not ask it for a product without pages.
 
+A ruling with `wordsFor` is an answer in their own words: the field that it names, or what is drawn, is still empty. Take what they
+say into account, and ask it once more, with the value that fits their words as the one you recommend.
+
 They run nothing now: the first batch of the development makes them work, and proves it. Choosing a command is agreeing that
 the project runs it: say in the question what it does.
 

@@ -16,6 +16,7 @@ import {
   readPack,
   readState,
   refusalToStop,
+  rulingsOf,
   untold,
 } from '@dummy-proof/engine';
 import {
@@ -141,7 +142,6 @@ describe('what is drawn', () => {
   });
 
   it.each([
-    '',
     ' , ,',
     '…',
     'a, A',
@@ -152,10 +152,11 @@ describe('what is drawn', () => {
       .fill(0)
       .map((_, i) => `p${i}`)
       .join(),
-  ])('is not a list that names no folder: %s', async (words) => {
+  ])('is not a list that names no folder, and is kept for the agent to read: %s', async (words) => {
     const project = await mocked();
-    await expect(list(project, words)).rejects.toMatchObject({ code: 'damaged' });
+    await list(project, words);
     expect((await mockupsOf(project)).elements).toEqual([]);
+    expect(await rulingsOf(project)).toMatchObject([{ answer: words, wordsFor: 'mockups' }]);
   });
 
   it('can be nothing: each box says so, nothing is asked of the person any more, and a list brings it all back', async () => {

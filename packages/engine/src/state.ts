@@ -54,8 +54,11 @@ const name = /^(?!(con|prn|aux|nul|com\d|lpt\d)$)[a-z0-9][a-z0-9-]*$/;
 const longest = 64;
 
 /** A name becomes the name of a file: nothing in it can lead elsewhere. */
+export const isName = (value: unknown, most: number = longest): value is string =>
+  typeof value === 'string' && value.length <= most && name.test(value);
+
 export function checkName(value: unknown, most: number = longest): string {
-  if (typeof value === 'string' && value.length <= most && name.test(value)) return value;
+  if (isName(value, most)) return value;
   const given = value === undefined ? 'there is none' : JSON.stringify(value).slice(0, 80);
   const rule = `small letters, digits and dashes, ${most} at most`;
   throw new EngineError('outside', `Not a name the engine accepts: ${given}. It is made of ${rule}`);

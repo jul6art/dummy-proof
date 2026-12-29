@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  checkTaken,
   commandsOf,
   compose,
   createProject,
@@ -364,12 +365,35 @@ describe('the packs of a project', () => {
       await put(project, 'project.yaml', `documents: repository\n${sheet}\n`);
       await expect(names()).rejects.toMatchObject({ code: 'unknown' });
     }
-    await put(project, 'project.yaml', 'documents: repository\npacks: [../trial]\n');
-    await expect(names()).rejects.toMatchObject({ code: 'outside' });
+    // No name at all: nobody has said which packs, and the project goes on with the neutral one.
+    for (const said of ['[../trial]', '[I want a light site, with my own framework]']) {
+      await put(project, 'project.yaml', `documents: repository\npacks: ${said}\n`);
+      expect(await names()).not.toContain('audit');
+      expect((await identityOf(project)).missing).toContain('packs');
+    }
     // Its messages would name another pack than the one the sheet asks for.
     await pack({}, join(packs, 'copy'));
     await put(project, 'project.yaml', 'documents: repository\npacks: [copy]\n');
     await expect(names()).rejects.toMatchObject({ code: 'damaged' });
+  });
+
+  it('are kept when they are there, and one that is lost holds back no other field', async () => {
+    const project = await start('repository');
+    const sources = { core, packs: await folder() };
+    await pack(
+      { 'gates/strict.yaml': { boxes: [{ ...audit, id: 'strict' }] } },
+      join(sources.packs, 'trial'),
+    );
+    const check = (field: string, value: unknown) => checkTaken(project, sources, field, value);
+    await check('packs', ['core', 'trial']);
+    for (const lost of [['other'], ['core', 'other']])
+      await expect(check('packs', lost)).rejects.toMatchObject({ code: 'damaged' });
+    await expect(check('gates', ['strict'])).rejects.toMatchObject({ code: 'damaged' });
+    await put(project, 'project.yaml', 'documents: repository\npacks: [trial]\n');
+    await check('gates', ['strict']);
+    await put(project, 'project.yaml', 'documents: repository\npacks: [other]\n');
+    await check('push', 'never');
+    await check('packs', ['core', 'trial']);
   });
 
   it('are not the one it carries until the person takes it, as it is', async () => {

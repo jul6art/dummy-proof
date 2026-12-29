@@ -518,11 +518,10 @@ export async function offeredOf(project: Project, sources: PackSources): Promise
 async function takenIn(
   project: Project,
   sources: PackSources,
-  { packs: named }: Record<string, unknown>,
+  sheet: Record<string, unknown>,
 ): Promise<{ packs: Pack[]; waiting?: Pack }> {
-  const names = Array.isArray(named)
-    ? named.map((name) => checkName(name)).filter((name) => name !== 'core')
-    : [];
+  // What is no list of names says nothing: the project goes on with the neutral pack, and the field is asked again.
+  const names = ((fieldIn(sheet, 'packs') ?? []) as string[]).filter((name) => name !== 'core');
   const packs = [await readPack(sources.core)];
   for (const name of new Set(names)) {
     const pack = await readPack(await folderOf(name, sources));
@@ -555,17 +554,30 @@ export async function gatesOf(
 }
 
 /**
- * What says whether a project can take these gates, before they are kept. A gate that no pack has holds nothing: with a slip
- * in its name, the person would believe that it does. And one that has no place there would leave the project without a list.
+ * Refuses the packs and the gates that a project cannot take, before they are kept. A pack that is not there would leave the
+ * project without a list. A gate that no pack has holds nothing: with a slip in its name, the person would believe that it
+ * does. Nothing is read for another field: a pack that is lost holds back no other answer.
  */
-export async function gatesCheck(project: Project, sources: PackSources): Promise<(names: unknown) => void> {
-  const { packs } = await takenIn(project, sources, await readSheet(project.root));
-  return (names) => {
-    const wanted = [names].flat().flatMap((name) => (name === 'none' ? [] : [String(name)]));
-    const lost = wanted.filter((name) => !packs.some(({ gates }) => Object.hasOwn(gates, name)));
-    if (lost.length > 0) throw new EngineError('damaged', `No pack has this gate: ${lost.join(', ')}`);
-    compose(packs, wanted);
-  };
+export async function checkTaken(
+  project: Project,
+  sources: PackSources,
+  field: string,
+  value: unknown,
+): Promise<void> {
+  if (field !== 'packs' && field !== 'gates') return;
+  const sheet = await readSheet(project.root);
+  if (field === 'packs') {
+    await takenIn(project, sources, { packs: value }).catch((error: unknown) => {
+      if (!(error instanceof EngineError)) throw error;
+      throw new EngineError('damaged', `The project cannot take these packs. ${error.message}`);
+    });
+    return;
+  }
+  const { packs } = await takenIn(project, sources, sheet);
+  const wanted = [value].flat().flatMap((name) => (name === 'none' ? [] : [String(name)]));
+  const lost = wanted.filter((name) => !packs.some(({ gates }) => Object.hasOwn(gates, name)));
+  if (lost.length > 0) throw new EngineError('damaged', `No pack has this gate: ${lost.join(', ')}`);
+  compose(packs, wanted);
 }
 
 /** The checklists of a project. */

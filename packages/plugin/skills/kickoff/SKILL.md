@@ -63,6 +63,9 @@ Then stop. The answers come as a message.
 
 Call `state` again. What `waitingForThePerson` holds is asked already: do not ask it twice.
 
+A ruling with `wordsFor` is an answer in their own words: the field that it names is still empty. Take what they say into account,
+and ask that field once more, with the value that fits their words as the one you recommend.
+
 When `readings` names something, follow the skill `house-rules`, and come back here for the end.
 
 Then the files the project starts with. Call the tool `kit`: it gives them as the person would read them, filled with their

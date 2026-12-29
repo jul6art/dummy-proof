@@ -254,7 +254,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'fieldsOfOnline',
       'imagesSeen',
       'imagesShown',
-      'gatesCheck',
+      'checkTaken',
       'signList',
       'signals',
       'signalsIn',

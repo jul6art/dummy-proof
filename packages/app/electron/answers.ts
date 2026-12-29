@@ -24,6 +24,8 @@ const texts = {
     answers: 'My answers:',
     waived: (what: string, reason: string) => `I let "${what}" go: ${reason}`,
     kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
+    words: (what: string) =>
+      `These are my words, and not a value of "${what}", that is still empty: take them into account, and ask me that again with what fits them.`,
     write: (ids: string) => `Write each ruling down where it applies, with its id (${ids}).`,
     chosen: (element: string, kept: string) => `For "${element}", I keep: ${kept}`,
     notChosen: (element: string) => `For "${element}", I keep none.`,
@@ -85,6 +87,8 @@ const texts = {
     answers: 'Mes réponses :',
     waived: (what: string, reason: string) => `Je lève « ${what} » : ${reason}`,
     kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
+    words: (what: string) =>
+      `Ce sont mes mots, et pas une valeur de « ${what} », qui reste vide : tiens-en compte, et repose-moi la question avec ce qui leur va.`,
     write: (ids: string) => `Inscris chaque arbitrage là où il s'applique, avec sa référence (${ids}).`,
     chosen: (element: string, kept: string) => `Pour « ${element} », je retiens : ${kept}`,
     notChosen: (element: string) => `Pour « ${element} », je n'en retiens aucune.`,
@@ -152,7 +156,9 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
   const toWrite = rulings.filter(isToWrite);
   const parts = [
     ...(rulings.length > 0 ? [text.answers] : []),
-    ...rulings.map((one) => `${one.id} · ${one.text}\n→ ${one.answer}`),
+    ...rulings.map(({ id, text: asked, answer, wordsFor }) =>
+      [`${id} · ${asked}\n→ ${answer}`, ...(wordsFor ? [text.words(wordsFor)] : [])].join('\n'),
+    ),
     ...answers.flatMap((one) => {
       if ('mockup' in one) {
         const { element, kept, remark } = one.mockup;

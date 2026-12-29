@@ -5,6 +5,7 @@ import { commandFrom, isCommand, isReport } from './forms.ts';
 import { licenses } from './licenses.ts';
 import { type Project, readSheet } from './project.ts';
 import { looksSecret } from './secrets.ts';
+import { isName } from './state.ts';
 import { isOne } from './tree.ts';
 
 export type IdentityField =
@@ -171,7 +172,8 @@ const fields: Record<IdentityField, Field> = {
   push: { holds: when, usual: 'on-request' },
   tag: { holds: when, usual: 'on-request' },
   brand: { holds: isOfProject, usual: 'assets/brand/' },
-  packs: { holds: listOf(isLine), usual: ['core'] },
+  // A name, and not a sentence: nothing of the project could be read with a pack that nobody can find.
+  packs: { holds: listOf((value) => isName(value)), usual: ['core'] },
   work: { holds: oneOf('sub-agents', 'in-series'), usual: 'sub-agents' },
   // What to take after, as it is asked. The sheet has what the person opened, one by one: see readings.ts.
   reads: { holds: oneOf('none', 'rules', 'model'), optional: true },

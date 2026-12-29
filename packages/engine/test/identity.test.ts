@@ -70,22 +70,18 @@ describe('a question about the sheet', () => {
     expect(await pendingOf(project)).toEqual([]);
   });
 
-  it('writes nothing at all when one answer is not a value, or looks like a key', async () => {
+  it('writes nothing at all when one answer looks like a key', async () => {
     const project = await start();
     const [license = '', visibility = ''] = await ask(project, [
       about('license', ['MIT', 'own']),
       about('visibility', ['private', 'public']),
     ]);
     const sheet = await text(project, 'project.yaml');
-    for (const answers of [
-      [
-        { id: license, answer: 'MIT' },
-        { id: visibility, answer: 'only my friends' },
-      ],
-      [{ id: license, answer: key }],
-    ]) {
-      await expect(rule(project, answers)).rejects.toThrow(EngineError);
-    }
+    const answers = [
+      { id: visibility, answer: 'private' },
+      { id: license, answer: key },
+    ];
+    await expect(rule(project, answers)).rejects.toThrow(EngineError);
     expect(await text(project, 'project.yaml')).toBe(sheet);
     expect(await rulingsOf(project)).toEqual([]);
     expect(await pendingOf(project)).toHaveLength(2);

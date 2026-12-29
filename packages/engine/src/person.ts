@@ -237,12 +237,34 @@ async function unblock(project: Project): Promise<void> {
   if (blocked) await writeState(project.root, state);
 }
 
-/** Says which answer is refused: the person gives several at once. */
-function valueGiven(question: string, field: string, answer: string): unknown {
+/** Whether their words are a list to draw. */
+function isList(words: string): boolean {
   try {
-    return valueFrom(field, answer);
+    return elementsFrom(words).length >= 0;
   } catch (error) {
-    if (error instanceof EngineError) error.question = question;
+    if (error instanceof EngineError) return false;
+    throw error;
+  }
+}
+
+/**
+ * The value that an answer gives to a field, or nothing when their words are no value of it: they are kept as they said them,
+ * for the agent to read. What looks like a key is refused, and which answer it is, since the person gives several at once.
+ */
+async function valueGiven(
+  question: string,
+  field: string,
+  answer: string,
+  check: (field: string, value: unknown) => Promise<void> = async () => {},
+): Promise<{ value: unknown } | undefined> {
+  try {
+    const value = valueFrom(field, answer);
+    await check(field, value);
+    return { value };
+  } catch (error) {
+    if (!(error instanceof EngineError)) throw error;
+    if (error.code !== 'secret') return undefined;
+    error.question = question;
     throw error;
   }
 }
@@ -251,8 +273,8 @@ function valueGiven(question: string, field: string, answer: string): unknown {
 export async function rule(
   project: Project,
   answers: { id: string; answer: string }[],
-  /** The gates in option that its packs have. */
-  checkGates?: (names: unknown) => void,
+  /** Refuses what the project cannot take in a field. */
+  checkField?: (field: string, value: unknown) => Promise<void>,
 ): Promise<Ruling[]> {
   return alone(project.root, async () => {
     const waiting = await pendingOf(project);
@@ -260,22 +282,25 @@ export async function rule(
     const commands: string[][] = [];
     const decisions: [NonNullable<Question['findings']>, string][] = [];
     let isToRead = false;
-    const given = answers.map(({ id, answer }) => {
+    const given: Omit<Ruling, 'id' | 'at' | 'by'>[] = [];
+    for (const { id, answer } of answers) {
       const asked = waiting.find((one) => 'question' in one && one.id === id);
       if (!asked || !('question' in asked)) throw new EngineError('changed', `Nothing is asked under ${id}`);
       if (!isText(answer)) throw new EngineError('damaged', 'An answer has a text');
       const { text, field, about, findings } = asked.question;
       if (findings) decisions.push([findings, answer]);
-      const value = field && valueGiven(id, field, answer);
-      if (field === 'gates') checkGates?.(value);
-      if (field === 'reads') isToRead = value !== 'none';
-      else if (field) fields[field] = value;
-      if (about === 'mockups') elementsFrom(answer);
+      const { value } = (field && (await valueGiven(id, field, answer, checkField))) || {};
+      const isValue = value !== undefined;
+      if (field === 'reads') isToRead = isValue && value !== 'none';
+      else if (field && isValue) fields[field] = value;
       // To say how the project is deployed is not to have it deployed.
       const isKept = field && isCommandField(field) && field !== 'deployCommand';
       if (isKept && Array.isArray(value)) commands.push(value);
-      return { question: id, text, answer, ...(about ? { about } : {}), ...(field ? { field } : {}) };
-    });
+      const its = field ? (isValue ? { field } : { wordsFor: field }) : {};
+      const isAbout = about && (about !== 'mockups' || isList(answer));
+      const topic = isAbout ? { about } : about ? { wordsFor: about } : {};
+      given.push({ question: id, text, answer, ...its, ...topic });
+    }
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
       throw new EngineError('damaged', 'One answer for each question');
     }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   ask,
   doingOf,
+  EngineError,
   gateOf,
   identityOf,
   isToWrite,
@@ -97,6 +98,38 @@ describe('what the person answers', () => {
     expect((await identityOf(project)).values).toMatchObject({ [field]: value });
   });
 
+  it('keeps their words when they are no value of what was asked, and goes on', async () => {
+    const project = await start();
+    const asked = (field: string, options: string[]) =>
+      ({ ...question(field), options, recommended: options[0], field }) as Question;
+    const [packs = '', languages = '', drawn = ''] = await ask(project, [
+      asked('packs', ['core', 'core, web']),
+      asked('interfaceLanguages', ['en', 'fr']),
+      { ...question('What is drawn?'), options: ['Nothing', 'logo'], recommended: 'logo', about: 'mockups' },
+    ]);
+    const words = 'I want a light site, made with my own framework';
+    const none = async (field: string) => {
+      if (field === 'packs') throw new EngineError('damaged', 'No pack here');
+    };
+    await rule(
+      project,
+      [
+        { id: packs, answer: words },
+        { id: languages, answer: 'all of them' },
+        { id: drawn, answer: 'whatever you think that somebody who comes for the first time would need' },
+      ],
+      none,
+    );
+    const { values, missing } = await identityOf(project);
+    expect(values.packs).toBeUndefined();
+    expect(missing).toEqual(expect.arrayContaining(['packs', 'interfaceLanguages']));
+    const said = await rulingsOf(project);
+    expect(said[0]).toMatchObject({ id: 'R-1', answer: words, wordsFor: 'packs' });
+    expect(said.map(({ wordsFor }) => wordsFor)).toEqual(['packs', 'interfaceLanguages', 'mockups']);
+    expect(said.every(({ field, about }) => field === undefined && about === undefined)).toBe(true);
+    expect(await pendingOf(project)).toEqual([]);
+  });
+
   it('says which answer it cannot take, and records none of them', async () => {
     const project = await start();
     const [one = '', two = ''] = await ask(project, [
@@ -108,9 +141,9 @@ describe('what the person answers', () => {
     ]);
     const answers = [
       { id: one, answer: 'Yes' },
-      { id: two, answer: 'all of them' },
+      { id: two, answer: `ghp${'_'}${'a1B2'.repeat(9)}` },
     ];
-    await expect(rule(project, answers)).rejects.toMatchObject({ code: 'damaged', question: two });
+    await expect(rule(project, answers)).rejects.toMatchObject({ code: 'secret', question: two });
     expect(await text(project, 'rulings.jsonl')).toBe('');
   });
 

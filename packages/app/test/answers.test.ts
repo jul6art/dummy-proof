@@ -58,6 +58,16 @@ it('asks the agent to write down only what the app has not written yet', () => {
   expect(messageOf(en, [license])).toBe('My answers:\n\nR-1 · Which license?\n→ MIT');
 });
 
+it('says that a field is still empty when they answered it in their own words', () => {
+  const said = ruling('R-1', 'With the pack for the web?', 'I want a light site');
+  const words = 'ruling' in said ? { ...said, ruling: { ...said.ruling, wordsFor: 'packs' } } : said;
+  expect(messageOf(en, [words])).toMatch(
+    /→ I want a light site\nThese are my words, .*"packs", that is still empty/,
+  );
+  expect(messageOf(en, [words])).toMatch(/with its id \(R-1\)\.$/);
+  expect(messageOf(fr, [words])).toContain('pas une valeur de « packs »');
+});
+
 it('says nothing of rulings when there is none', () => {
   const kept: Answer[] = [{ id: 'q-4', waiver: { box: 'lint' } }];
   expect(messageOf(en, kept)).toBe('I do not let "lint" go. It is still expected.');

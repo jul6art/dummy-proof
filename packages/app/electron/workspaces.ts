@@ -16,6 +16,7 @@ import {
   type Conversation,
   channelsIn,
   checkMessage,
+  checkTaken,
   codeIn,
   compose,
   connectionsOf,
@@ -30,7 +31,6 @@ import {
   findingsOf,
   type Gate,
   gateOf,
-  gatesCheck,
   gatesOf,
   hasChanged,
   hasTalked,
@@ -1888,7 +1888,7 @@ export class Workspaces {
   async rule(path: string, answers: Given[]): Promise<Outcome | RefusedAnswer> {
     const project = await this.open(path);
     if (!project) return 'changed';
-    const act = rule(project, answers, await gatesCheck(project, this.packs));
+    const act = rule(project, answers, (field, value) => checkTaken(project, this.packs, field, value));
     const outcome = await outcomeOf(act);
     if (outcome === 'kept') await this.tell(path);
     const question = await act.then(
@@ -1921,7 +1921,7 @@ export class Workspaces {
   fill(path: string, field: string, words: string): Promise<Outcome> {
     return this.act(path, async (project) => {
       const value = valueFrom(field, words);
-      if (field === 'gates') (await gatesCheck(project, this.packs))(value);
+      await checkTaken(project, this.packs, field, value);
       await fillIdentity(project, { [field]: value });
     });
   }

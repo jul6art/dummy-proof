@@ -129,10 +129,10 @@ export {
 } from './models.ts';
 export {
   type Checklists,
+  checkTaken,
   commandsOf,
   compose,
   fill,
-  gatesCheck,
   gatesOf,
   offeredOf,
   type Pack,

@@ -15,6 +15,8 @@ export interface Ruling {
   about?: Topic;
   /** The field of the identity sheet that it filled. */
   field?: string;
+  /** What was asked, a field or `mockups`, when their words are no value of it: it is still empty, and the agent reads them. */
+  wordsFor?: string;
 }
 
 /** Whether a document has to name it. A field is in the sheet, and the list of what is drawn is read from the ruling itself. */

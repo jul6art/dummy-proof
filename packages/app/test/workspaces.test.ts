@@ -607,6 +607,30 @@ it('fills the identity sheet with what the person says, and says why when it doe
   expect(await workspaces.identity(root)).toMatchObject({ missing: [], values: { license: 'own' } });
 });
 
+it('takes an answer in their own words, and the ones after a sheet that names packs that nobody can find', async () => {
+  const packs = { ...question, options: ['core, web', 'core'], recommended: 'core', field: 'packs' as const };
+  const sheet = join(root, '.dummy-proof/project.yaml');
+  const [first = ''] = await ask(project, [packs]);
+  const words = 'I want a light site, made with my own framework, no?';
+  expect(await workspaces.rule(root, [{ id: first, answer: words }])).toBe('kept');
+  expect(await rulingsOf(project)).toMatchObject([{ answer: words, wordsFor: 'packs' }]);
+  expect(readFileSync(sheet, 'utf8')).not.toContain('light site');
+  // What a version before this one wrote there.
+  appendFileSync(sheet, 'packs:\n  - I want a light site\n  - made with my own framework\n');
+  const [again = '', other = ''] = await ask(project, [packs, question]);
+  const answers = [
+    { id: other, answer: 'Alpha' },
+    { id: again, answer: 'core' },
+  ];
+  expect(await workspaces.rule(root, answers)).toBe('kept');
+  expect(await workspaces.identity(root)).toMatchObject({ values: { packs: ['core'] } });
+  // One that has a name, and that is not on this computer.
+  const [lost = ''] = await ask(project, [packs]);
+  expect(await workspaces.rule(root, [{ id: lost, answer: 'core, gone' }])).toBe('kept');
+  expect(await workspaces.identity(root)).toMatchObject({ values: { packs: ['core'] } });
+  expect(await workspaces.fill(root, 'packs', 'core, gone')).toBe('damaged');
+});
+
 it('says which packs the project can take, and what the ones that it took say is usual for its stack', async () => {
   const its = join(work, 'packs/lamp');
   mkdirSync(its, { recursive: true });
@@ -1718,9 +1742,12 @@ it('has the gates in option of a project, and which ones are on', async () => {
   expect(await workspaces.fill(root, 'gates', 'secret')).toBe('damaged');
   const asked = { ...question, options: ['secret', 'none'], recommended: 'none', field: 'gates' as const };
   const [id = ''] = await ask(project, [asked]);
-  expect(await workspaces.rule(root, [{ id, answer: 'secret' }])).toBe('damaged');
+  // Answered with it, their words are kept for the agent, and no gate is on by them.
+  expect(await workspaces.rule(root, [{ id, answer: 'secret' }])).toBe('kept');
+  expect(await rulingsOf(project)).toMatchObject([{ answer: 'secret', wordsFor: 'gates' }]);
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: true }]);
-  expect(await workspaces.rule(root, [{ id, answer: 'none' }])).toBe('kept');
+  const [again = ''] = await ask(project, [asked]);
+  expect(await workspaces.rule(root, [{ id: again, answer: 'none' }])).toBe('kept');
   expect(await workspaces.gates(root)).toEqual([{ name: 'secrets', isOn: false }]);
 });
 
@@ -1731,7 +1758,8 @@ it('says which of several answers is refused, and keeps none of them', async () 
     { id: one, answer: 'Alpha' },
     { id: two, answer: language },
   ];
-  expect(await workspaces.rule(root, answers('all of them'))).toEqual({ question: two, why: 'damaged' });
+  const key = `ghp${'_'}${'a1B2'.repeat(9)}`;
+  expect(await workspaces.rule(root, answers(key))).toEqual({ question: two, why: 'secret' });
   expect(await rulingsOf(project)).toEqual([]);
   expect(await workspaces.rule(root, answers('French'))).toBe('kept');
   expect(await rulingsOf(project)).toMatchObject([{ answer: 'Alpha' }, { answer: 'French' }]);
@@ -1750,7 +1778,8 @@ it('keeps no gate in option that would leave the project without its lists', asy
   expect(await workspaces.fill(root, 'gates', 'late')).toBe('damaged');
   const asked = { ...question, options: ['late', 'none'], recommended: 'none', field: 'gates' as const };
   const [id = ''] = await ask(project, [asked]);
-  expect(await workspaces.rule(root, [{ id, answer: 'late' }])).toBe('damaged');
+  expect(await workspaces.rule(root, [{ id, answer: 'late' }])).toBe('kept');
+  expect(await rulingsOf(project)).toMatchObject([{ answer: 'late', wordsFor: 'gates' }]);
   const { stages } = await packsOf(project, { core, packs: join(work, 'packs') });
   expect(stages).toHaveLength(8);
 });
