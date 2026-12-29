@@ -633,6 +633,7 @@ export const en = {
   'reason.red-tests': '{text}, {red} failed',
   'reason.not-exercised': 'the tests are green, and run nothing of these files, or only load them: {files}',
   'reason.fewer-tests': '{text}, fewer than {atLeast}',
+  'reason.fewer-tests.ran': '{text}: {ran} ran, fewer than {atLeast}',
   'reason.skipped-tests': '{text}, and skipped tests are refused here',
   'reason.not-printed': 'it did not print what was expected',
   'reason.no-file': '{files} is not there',

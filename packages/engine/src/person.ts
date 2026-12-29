@@ -10,6 +10,7 @@ import { alone, readLines } from './files.ts';
 import { boxAtWork, changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
 import { secretsLeft } from './guard.ts';
 import { type Identity, isCommandField, valueFrom } from './identity.ts';
+import { ranIn } from './junit.ts';
 import { fillIn } from './kickoff.ts';
 import { agreeToLaunch } from './launch.ts';
 import { elementsFrom } from './mockups.ts';
@@ -166,7 +167,7 @@ export async function waive(
       throw new EngineError('changed', `The box ${box} was proven again since it was read`);
     }
     // The number of tests they let go: the next batch has no fewer.
-    const tests = last?.reason === 'fewer-tests' ? last.count?.tests : undefined;
+    const tests = last?.reason === 'fewer-tests' && last.count ? ranIn(last.count) : undefined;
     const about = { place, box, reason, ...(request ? { request } : {}) };
     await write(project, 'waive', { ...about, ...(tests === undefined ? {} : { tests }) });
     return { event: 'waived', status: 'waived' };

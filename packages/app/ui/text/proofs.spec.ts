@@ -60,6 +60,18 @@ describe('the line under a box', () => {
       '12 tests, 10 passed, 2 failed · 4 min ago',
     ],
     [
+      'that the suite has lost some',
+      { last: proof({ reason: 'fewer-tests', atLeast: 13, count: count(12) }) },
+      'failed',
+      '12 tests, 12 passed, fewer than 13 · 4 min ago',
+    ],
+    [
+      'how many ran, when one that was green is skipped',
+      { last: proof({ reason: 'fewer-tests', atLeast: 12, count: count(12, 0, 0, 1) }) },
+      'failed',
+      '12 tests, 11 passed, 1 skipped: 11 ran, fewer than 12 · 4 min ago',
+    ],
+    [
       'that a proof is out of date',
       { stale: true, last: proof({ count: count(12) }) },
       'todo',

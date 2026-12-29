@@ -643,6 +643,7 @@ export const fr: Catalogue = {
   'reason.not-exercised':
     "les tests sont verts, et n'exécutent rien de ces fichiers, ou ne font que les charger : {files}",
   'reason.fewer-tests': '{text}, moins que {atLeast}',
+  'reason.fewer-tests.ran': '{text}, joués : {ran}, moins que {atLeast}',
   'reason.skipped-tests': '{text}, et les tests sautés sont refusés ici',
   'reason.not-printed': "elle n'a pas affiché ce qui était attendu",
   'reason.no-file': "{files} n'est pas là",

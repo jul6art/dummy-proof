@@ -6,6 +6,9 @@ export interface Count {
   skipped: number;
 }
 
+/** How many tests ran: one that is skipped says nothing, and a suite where it was green has lost it. */
+export const ranIn = ({ tests, skipped }: Pick<Count, 'tests' | 'skipped'>): number => tests - skipped;
+
 /** A test as its report names it: its file, its class, the suites it is in. Its own name only when it has nothing else. */
 export interface TestSeen {
   /** The words of the test itself. */

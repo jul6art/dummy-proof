@@ -32,6 +32,8 @@ describe('a proof by tests', () => {
     ['green, and an exit code of 1', tests([12, 0, 0, 0, 1]), 'exit-code'],
     ['one test under the floor', tests([147], { atLeast: 148 }), 'fewer-tests'],
     ['as many as the floor', tests([148], { atLeast: 148 }), undefined],
+    ['as many as the floor, and one of them skipped', tests([148, 0, 0, 1], { atLeast: 148 }), 'fewer-tests'],
+    ['as many as the floor, without the ones skipped', tests([150, 0, 0, 2], { atLeast: 148 }), undefined],
     ['some skipped', tests([12, 0, 0, 2]), undefined],
     [
       'some skipped where the box refuses them',
@@ -192,6 +194,33 @@ describe('a proof by tests', () => {
     await waive(project, { batch: 'd' }, 'suite', 'It fails on this machine only');
     await finishBatch(project);
     expect(await attempt('e', 11)).toEqual(['fewer-tests', 12]);
+  });
+
+  it('counts the ones that ran: a test that is skipped is one that the suite has lost', async () => {
+    const runs = [[10, 0, 0, 2], [10, 0, 0, 3], [9, 0, 0, 1], [8]];
+    const commands = runs.map((run) => [node, 'runner.mjs', 'report.xml', ...run.map(String)]);
+    const project = await agreeTo(await repository({ it: tests([1]) }), ...commands);
+    await put(project, 'state.json', (await text(project, 'state.json')).replace('"stage": 0', '"stage": 4'));
+    const ids = ['a', 'b', 'c', 'd'];
+    await planBatches(
+      project,
+      ids.map((id) => ({ id, adr: `docs/adr/${id}.md`, tests: ['it works'] })),
+    );
+    const attempt = async (id: string, run: number[]) => {
+      await startBatch(project, id, [box('suite', tests(run, { atLeast: 'last-batch' }))]);
+      const { reason, atLeast } = await prove(project, { batch: id }, 'suite');
+      return [reason, atLeast];
+    };
+    expect(await attempt('a', runs[0] ?? [])).toEqual([undefined, undefined]);
+    await finishBatch(project);
+    // As many tests, and one more of them is skipped.
+    expect(await attempt('b', runs[1] ?? [])).toEqual(['fewer-tests', 8]);
+    await waive(project, { batch: 'b' }, 'suite', 'Its service is down, and it is skipped until it is back');
+    await finishBatch(project);
+    // The person let one go: seven ran.
+    expect(await attempt('c', runs[2] ?? [])).toEqual([undefined, 7]);
+    await finishBatch(project);
+    expect(await attempt('d', runs[3] ?? [])).toEqual([undefined, 8]);
   });
 });
 

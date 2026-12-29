@@ -9,6 +9,7 @@ import { type Evidence, evidenceOf, printToSign, type Suites } from './evidence.
 import type { Expected } from './expected.ts';
 import { alone, endOf, inside, read, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, unsigned } from './gate.ts';
+import { ranIn } from './junit.ts';
 import { askedIn, checkOrder, takeLaunch } from './launch.ts';
 import { type Project, readSheet } from './project.ts';
 import { lock, raw, running } from './running.ts';
@@ -21,7 +22,7 @@ import { wordsOf } from './words.ts';
 const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
 
 /**
- * How many tests the last finished batch had, for the same box: a suite that lost some is not green. Where the person
+ * How many tests ran in the last finished batch, for the same box: a suite that lost some is not green. Where the person
  * let fewer of them go, the floor goes down to that number, and no lower. Where nothing was counted, the batch before
  * still speaks.
  */
@@ -34,12 +35,14 @@ async function floorOf(project: Project, place: Place, id: string): Promise<numb
     const { boxes, since, document } = checklist;
     const box = boxes.find((one) => one.id === id);
     if (!box) continue;
+    const count =
+      box.status === 'waived' ? undefined : (await proofOf(project.root, { batch }, box, since))?.count;
     const tests =
       box.status === 'waived'
         ? (await wordsOf(project.root, { batch }, checklist)).findLast(
             ({ act, box }) => act === 'waive' && box === id,
           )?.tests
-        : (await proofOf(project.root, { batch }, box, since))?.count?.tests;
+        : count && ranIn(count);
     if (typeof tests === 'number')
       counts.push({ finished: String(document.get('finished') ?? since), tests });
   }

@@ -12,7 +12,7 @@ export type Floor = number | 'last-batch';
 
 /** What can prove a box. Nothing here means "the agent says so". */
 export type Expected =
-  /** A report of tests: at least one, all green, and not fewer than the floor. */
+  /** A report of tests: at least one, all green, and not fewer that ran than the floor. */
   | {
       type: 'tests';
       /** A program and its arguments. Without them, the ones of the identity sheet. */

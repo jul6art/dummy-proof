@@ -365,7 +365,9 @@ function refusedText(proof: Proof, t: Translator): string {
     case 'red-tests':
       return t.text('reason.red-tests', { text, red: (count?.failures ?? 0) + (count?.errors ?? 0) });
     case 'fewer-tests':
-      return t.text('reason.fewer-tests', { text, atLeast });
+      return count?.skipped
+        ? t.text('reason.fewer-tests.ran', { text, atLeast, ran: count.tests - count.skipped })
+        : t.text('reason.fewer-tests', { text, atLeast });
     case 'skipped-tests':
       return t.text('reason.skipped-tests', { text });
     case 'not-approved':

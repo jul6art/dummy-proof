@@ -27,7 +27,7 @@ import { git } from './git.ts';
 import { type Found, secretsLeft, secretsOfCommits } from './guard.ts';
 import { acceptancePlace, type IdentityField, identityOf, isOfProduct } from './identity.ts';
 import { linkedImages, sizeOf } from './images.ts';
-import { type Count, countTests, type TestSeen } from './junit.ts';
+import { type Count, countTests, ranIn, type TestSeen } from './junit.ts';
 import { isExercised, type Measured, measuredIn } from './lcov.ts';
 import { licenseIn } from './licenses.ts';
 import { type Standing, standingOf } from './lookups.ts';
@@ -537,7 +537,7 @@ async function suite(root: string, expected: Suite, context: Context): Promise<E
   const batchOf = await toComeIn(root, context.batch);
   const toCome = countOf(seen.filter((test) => batchOf(test)));
   // The ones of a batch that is opened again were in the last count.
-  const again = seen.filter((test) => batchOf(test)?.status === 'reopened').length;
+  const again = ranIn(countOf(seen.filter((test) => batchOf(test)?.status === 'reopened')));
   // What a suite says of itself, and that none of its tests says, stays in the count.
   const red = all.failures + all.errors - toCome.failures;
   const errors = Math.min(all.errors, red);
@@ -556,10 +556,10 @@ async function suite(root: string, expected: Suite, context: Context): Promise<E
     report: digestOfContent(written),
   };
   if (count.failures + count.errors > 0) return { ...read, reason: 'red-tests' };
-  if (count.tests === 0 || count.tests === count.skipped) return { ...read, reason: 'no-test' };
+  if (ranIn(count) === 0) return { ...read, reason: 'no-test' };
   // A runner says no for one test that is red, whichever it is.
   if (exitCode !== 0 && !isOfRedTests(exitCode, toCome.failures)) return { ...read, reason: 'exit-code' };
-  if (count.tests + again < atLeast) return { ...read, reason: 'fewer-tests' };
+  if (ranIn(count) + again < atLeast) return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
 }
