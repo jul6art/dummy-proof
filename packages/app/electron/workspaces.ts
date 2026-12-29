@@ -346,9 +346,9 @@ const leftIn = ({ stage, batches }: State): number =>
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
 const passing = /^proofs[\\/]raw[\\/](?!(running|message|away)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
-/** Windows says of a folder that it has changed as soon as a file does in it: that file is said too. */
+/** Windows says of a folder, and of the one above, that they have changed as soon as a file does in it: that file is said too. */
 const isPassing = (event: string, name: string): boolean =>
-  passing.test(name) || (event === 'change' && /^proofs[\\/]raw$/.test(name));
+  passing.test(name) || (event === 'change' && /^proofs([\\/]raw)?$/.test(name));
 
 /** What the agent asked, and that waits for the person, each waiver with what failed. */
 async function askedIn(project: Project): Promise<Asked> {
