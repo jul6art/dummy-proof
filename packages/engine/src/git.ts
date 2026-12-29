@@ -4,7 +4,7 @@ import { devNull } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { EngineError } from './errors.ts';
 import { once } from './shared.ts';
-import { startOf } from './start.ts';
+import { around, startOf } from './start.ts';
 
 /**
  * What the settings of a repository can have git run, and what it runs without them. A folder can come with its settings,
@@ -54,7 +54,14 @@ function run(
     const child = execFile(
       file,
       given,
-      { ...how, cwd: root, env: { ...env, ...own, ...alone }, maxBuffer: most, windowsHide: true, encoding },
+      {
+        ...how,
+        cwd: root,
+        env: { ...env, ...own, ...alone, ...around },
+        maxBuffer: most,
+        windowsHide: true,
+        encoding,
+      },
       (error, printed) => done(error ? undefined : printed),
     );
     // It can end before it has read all of it.
