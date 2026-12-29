@@ -13,7 +13,7 @@ jobs:
     name: Packages (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # Windows takes several times as long to start a program, and the tests start thousands of them.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 180 || 60 }}
     strategy:
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]

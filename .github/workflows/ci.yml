@@ -18,7 +18,7 @@ jobs:
     name: Gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # Windows takes several times as long to start a program, and the tests start thousands of them.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 90 || 40 }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 180 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,9 +39,18 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --yes dbus gnome-keyring openbox xvfb
+      # The two halves of the gate. The second one runs whatever the first one says: one run tells all that there is to mend.
       - if: runner.os == 'Linux'
-        run: .github/desktop.sh npm run gate
+        run: .github/desktop.sh npm run check
       # PowerShell stops in its debugger when a program of the tests leaves its terminal.
       - if: runner.os != 'Linux'
         shell: bash
-        run: npm run gate
+        run: npm run check
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: .github/desktop.sh npm run e2e
+      - if: ${{ !cancelled() && runner.os != 'Linux' }}
+        shell: bash
+        run: npm run e2e
+      - if: failure()
+        shell: bash
+        run: "[ ! -d test-results ] || find test-results -name error-context.md -exec tail -n +1 {} + | head -c 400000"
