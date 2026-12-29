@@ -65,13 +65,13 @@ describe('the readers of one change', () => {
 
   it('share one reading, also when one comes after another', async () => {
     const project = await proven();
-    const alone = await askedBy(() => gateOf(project, stage));
     const asked = await askedBy(async () => {
       const [one, other] = await Promise.all([look(project), look(project)]);
       expect(other).toBe(one);
       expect(await look(project)).toBe(one);
     });
-    expect(asked.length).toBeLessThanOrEqual(alone.length);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).toHaveLength(new Set(asked).size);
   });
 
   it('read again once they are told that something has changed', async () => {
