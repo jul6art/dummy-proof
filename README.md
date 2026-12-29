@@ -48,10 +48,15 @@ what the beta is for. Expect rough edges, keep your work in git, as the app does
 ## Install it
 
 1. Have [Claude Code](https://code.claude.com/docs/en/overview) installed and signed in, and git.
-2. Take the file of your system from the [releases](https://github.com/jul6art/dummy-proof/releases): `.dmg` for
-   macOS, with an Apple or an Intel chip; `.exe` for Windows; `.AppImage` or `.deb` for Linux.
-3. The beta is **not signed**, so macOS and Windows warn you the first time. The notes of the release say how to
-   open it, and give the checksum of each file: compare it before.
+2. Take the file of your system, in its last version:
+   - macOS, with an [Apple chip](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-mac-arm64.dmg)
+     or an [Intel one](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-mac-x64.dmg);
+   - [Windows](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-win-x64.exe);
+   - Linux, as an [AppImage](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-linux-x86_64.AppImage)
+     or a [Debian package](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-linux-amd64.deb).
+3. The beta is **not signed**, so macOS and Windows warn you the first time. The
+   [notes of the release](https://github.com/jul6art/dummy-proof/releases/latest) say how to open it, and give the
+   checksum of each file: compare it before.
 
 The app never checks for a new version by itself. The releases page is where to look.
 

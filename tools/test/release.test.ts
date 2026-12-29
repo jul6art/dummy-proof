@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { filesOf, getReady, notesOf } from '../release.ts';
+import { files, getReady, notesOf } from '../release.ts';
 
 let folder: string;
 beforeEach(async () => {
@@ -50,7 +50,6 @@ describe('the packages', () => {
 
 describe('a release', () => {
   it('has its seven files, each with its checksum', async () => {
-    const files = filesOf('1.2.3');
     expect(files).toHaveLength(7);
     for (const file of files.slice(1)) await writeFile(join(folder, file), file);
     const nobody = { mac: false, windows: false };
@@ -62,6 +61,19 @@ describe('a release', () => {
     // The one of "abc", in the examples of the standard.
     expect(sums[0]).toBe(`ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  ${files[0]}`);
     expect(sums.map((line) => line.slice(66))).toEqual(files);
+  });
+
+  it('gives its files names that never change: a page can lead to the last ones', async () => {
+    for (const file of files) expect(file).not.toMatch(/\d+\.\d+/);
+    expect(await readFile(join(root, 'tools/dist.ts'), 'utf8')).toMatch(
+      /artifactName: '\$\{productName\}-\$\{os\}-\$\{arch\}\.\$\{ext\}'/,
+    );
+    const page = await readFile(join(root, 'README.md'), 'utf8');
+    const last = 'https://github.com/jul6art/dummy-proof/releases/latest/download/';
+    const led = page.split('](').filter((one) => one.startsWith(last));
+    const names = led.map((one) => one.slice(last.length, one.indexOf(')')));
+    // The archives of macOS hold the same app as its disks.
+    expect(names.sort()).toEqual(files.filter((file) => !file.endsWith('.zip')).sort());
   });
 
   it('says how to open what is not signed, and only that', () => {
@@ -80,7 +92,7 @@ describe('a release', () => {
   });
 
   it('is made ready by its command', async () => {
-    for (const file of filesOf('1.2.3')) await writeFile(join(folder, file), file);
+    for (const file of files) await writeFile(join(folder, file), file);
     const tool = fileURLToPath(new URL('../release.ts', import.meta.url));
     const { status } = spawnSync(process.execPath, [tool, folder, '1.2.3', '--windows-signed']);
     expect(status).toBe(0);

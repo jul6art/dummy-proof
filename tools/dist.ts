@@ -108,8 +108,9 @@ async function configuration(): Promise<Configuration> {
       '!**/*.pdb',
     ],
     extraResources: [{ from: resources, to: '.' }],
+    // No version in it: a page leads to the last one by a name that never changes. See tools/release.ts.
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the same.
-    artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+    artifactName: '${productName}-${os}-${arch}.${ext}',
     // Its module is made for every version of Node and of Electron.
     npmRebuild: false,
     // Nothing is sent by this program, and the app looks for no update.

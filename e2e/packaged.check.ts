@@ -30,7 +30,7 @@ interface Installed {
 async function packed(): Promise<string> {
   const ends = { darwin: `-mac-${process.arch}.dmg`, win32: '-win-x64.exe', linux: '-linux-amd64.deb' };
   const end = ends[process.platform as keyof typeof ends];
-  const file = (await readdir(release)).find((name) => name.endsWith(end));
+  const file = (await readdir(release)).find((name) => name === `Dummy-Proof${end}`);
   if (!file) throw new Error(`No package that ends with ${end}: npm run dist makes it`);
   return join(release, file);
 }

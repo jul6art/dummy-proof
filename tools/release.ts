@@ -5,13 +5,13 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const filesOf = (version: string): string[] =>
-  [
-    ...['arm64', 'x64'].flatMap((arch) => ['dmg', 'zip'].map((type) => `mac-${arch}.${type}`)),
-    'win-x64.exe',
-    'linux-x86_64.AppImage',
-    'linux-amd64.deb',
-  ].map((end) => `Dummy-Proof-${version}-${end}`);
+/** Without the version: `releases/latest/download/<file>` always leads to the last one, from any page. */
+export const files: string[] = [
+  ...['arm64', 'x64'].flatMap((arch) => ['dmg', 'zip'].map((type) => `mac-${arch}.${type}`)),
+  'win-x64.exe',
+  'linux-x86_64.AppImage',
+  'linux-amd64.deb',
+].map((end) => `Dummy-Proof-${end}`);
 
 export const checksums = 'SHA256SUMS.txt';
 
@@ -55,11 +55,11 @@ export function notesOf(version: string, signed: Signed): string {
 }
 
 export async function getReady(folder: string, version: string, signed: Signed): Promise<void> {
-  const [asked, there] = [filesOf(version), new Set(await readdir(folder))];
-  const missing = asked.filter((file) => !there.has(file));
+  const there = new Set(await readdir(folder));
+  const missing = files.filter((file) => !there.has(file));
   if (missing.length > 0) throw new Error(`Missing: ${missing.join(', ')}`);
   const sums = await Promise.all(
-    asked.map(async (file) => {
+    files.map(async (file) => {
       const sum = createHash('sha256').update(await readFile(join(folder, file)));
       return `${sum.digest('hex')}  ${file}\n`;
     }),
