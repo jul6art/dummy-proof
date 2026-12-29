@@ -1342,6 +1342,7 @@ export const en = {
   'remember.changed':
     'Nothing was written: the file or the rule has changed since you read it. Here is what it is now.',
   'tabs.demo': 'Addresses',
+  'local.see': 'View locally',
   'local.title': 'URLs and demo accounts',
   'local.addresses': 'Project addresses',
   'local.accounts': 'Demo accounts',

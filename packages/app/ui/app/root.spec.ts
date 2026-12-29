@@ -366,6 +366,50 @@ describe('the projects', () => {
     }
   });
 
+  it('has a way to the page of the product from each tab, as long as there is one', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const address = 'http://dummy.localhost/';
+    const up: DemoSeen = {
+      isUp: true,
+      addresses: [{ name: 'dummy', address }],
+      accounts: [],
+      canSignIn: false,
+    };
+    let seen: DemoSeen | undefined = up;
+    const openPreview = vi.fn(async () => true);
+    const { page, press } = await open({ ...settings, language: 'fr' }, undefined, {
+      listProjects,
+      openProject: async (path) => ({ ...clinic, path }),
+      asked: async () => ({ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 }),
+      demo: async () => seen,
+      openPreview,
+    });
+    const link = () => page.querySelector<HTMLElement>(`.project-line button[title="${address}"]`);
+    const later = async () => {
+      vi.advanceTimersByTime(5_000);
+      await new Promise((done) => setTimeout(done));
+      await TestBed.inject(ApplicationRef).whenStable();
+    };
+    try {
+      await press('Clinic');
+      await later();
+      // Something listens there, and has no page yet.
+      expect(link()).toBeNull();
+      seen = { ...up, page: address };
+      await later();
+      expect(link()?.textContent?.trim()).toBe('Voir en local');
+      await press('Étapes');
+      await press('Voir en local');
+      expect(openPreview).toHaveBeenCalledExactlyOnceWith(clinic.path, address);
+      expect(page.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain('Aperçu');
+      seen = up;
+      await later();
+      expect(link()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('say when one cannot be forgotten or opened, on the page the person is on', async () => {
     const refuse = async () => {
       throw new Error('disk full');

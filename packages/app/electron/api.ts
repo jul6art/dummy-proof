@@ -689,6 +689,8 @@ export interface PreviewSeen {
 export interface DemoSeen {
   /** One of the addresses answers. */
   isUp: boolean;
+  /** The first one that has a page to show. A port that is open does not say it. */
+  page?: string;
   addresses: { name: string; address: string }[];
   accounts: { role: string; login: string }[];
   canSignIn: boolean;

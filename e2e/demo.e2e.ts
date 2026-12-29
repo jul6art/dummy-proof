@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { createProject } from '@dummy-proof/engine';
+import { createProject, openProject } from '@dummy-proof/engine';
+import { fillIdentity } from '@dummy-proof/engine/person';
 import { type ElectronApplication, expect, type Page, test } from '@playwright/test';
 import type { Settings } from '../packages/app/electron/api.ts';
 import { launch, photograph, quit } from './app.ts';
@@ -225,3 +226,29 @@ test('a password goes in no page of another machine, even one that the product l
   expect(entered).toEqual([]);
   await quit(app);
 });
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`the product is one press away while it is made, as soon as it has a page: ${theme}`, async () => {
+    const said = (english: string, french: string) => (language === 'fr' ? french : english);
+    const { port, stop } = await product(false);
+    const { app, window, path } = await open({ theme, language });
+    const link = window.getByRole('button', { name: said('View locally', 'Voir en local'), exact: true });
+    await expect(link).toHaveCount(0);
+    // As the planning wrote it. The agent has said nothing.
+    await fillIdentity(await openProject(path), { localAddress: [`http://clinic.localhost:${port}`] });
+    await expect(link).toBeVisible({ timeout: 20_000 * patience });
+    await expect(link).toHaveAttribute('title', `http://clinic.localhost:${port}/`);
+    await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
+    await photograph(window, `local-${theme}.png`);
+    await link.focus();
+    await window.keyboard.press('Enter');
+    await expect(window.locator('dp-preview-page')).toBeVisible();
+    await expect.poll(() => shown(app)).toEqual(['Clinic', 'Clinic']);
+    stop();
+    await expect(link).toHaveCount(0, { timeout: 20_000 * patience });
+    await quit(app);
+  });
+}

@@ -1363,6 +1363,7 @@ export const fr: Catalogue = {
   'remember.changed':
     'Rien n’a été écrit : le fichier ou la règle a changé depuis votre lecture. Voici où ils en sont.',
   'tabs.demo': 'Adresses',
+  'local.see': 'Voir en local',
   'local.title': 'URL et comptes de démo',
   'local.addresses': 'Adresses du projet',
   'local.accounts': 'Comptes de démonstration',

@@ -6,7 +6,6 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   choiceAt,
   costsFile,
-  demoOf,
   type Keys,
   keepAgreements,
   markOfLine,
@@ -69,7 +68,7 @@ import { take } from './camera.ts';
 import { checkCosts, OwnCosts } from './costs.ts';
 import { checkReport, pageOf, systemOf } from './defects.ts';
 import { closeRecord, printRecord, showRecord } from './delivery.ts';
-import { actOnDemo, checkDemoAct, demoSeen } from './demo.ts';
+import { actOnDemo, checkDemoAct, demoHere, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
 import { readJson, writeJson } from './files.ts';
 import { Gauges } from './gauges.ts';
@@ -321,7 +320,7 @@ function serveProjects(
   answer('project:demo', (path) => demoSeen({ root: list.check(path) }));
   answer('project:act-on-demo', async (message, act, name) => {
     const path = list.check(message);
-    return actOnDemo(await demoOf({ root: path }), checkDemoAct(act), checkWords(name), {
+    return actOnDemo(await demoHere({ root: path }), checkDemoAct(act), checkWords(name), {
       copy: (text) => clipboard.writeText(text),
       open: (address) => void shell.openExternal(address).catch(console.error),
       signIn: (at) => previews.of(path).signIn(at),

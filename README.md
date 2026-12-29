@@ -169,6 +169,8 @@ In the beta:
   is taken out of the report in one click, until it is corrected;
 - a **Remember this** button: what you say once becomes a written rule, in the project or in the document of
   your own rules, once you have read it where it goes. With a box of the checklist, when a program can prove it;
+- a **View locally** button, as soon as your product shows a page on this computer, with containers or without:
+  you follow the work on its pages, as wide as a computer and as a phone, while the agent goes on;
 - the addresses of your product on this computer and its demo accounts, while it answers: open one, copy one, or
   sign in with one click. Only addresses of this computer and accounts of nobody are taken;
 - the register of workarounds, that says which ones are ready to remove, and the delivery record;

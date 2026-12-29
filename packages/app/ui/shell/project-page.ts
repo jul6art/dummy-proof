@@ -115,6 +115,9 @@ import { afterOf, Workbench } from './workbench';
           @if (progress.batch; as batch) {
             <dp-chip>{{ 'project.batch' | t: { position: batch.position, count: batch.count } }}</dp-chip>
           }
+          @if (demo()?.page; as page) {
+            <button dpButton icon="screen" [title]="drawn(page)" (click)="show(page)">{{ 'local.see' | t }}</button>
+          }
           <button
             dpButton
             class="where-button"
@@ -556,8 +559,8 @@ export class ProjectPage {
   ]);
   /** Something has run in this project. */
   private readonly hasLogs = signal(false);
-  /** Where the product answers, and who goes in it, once the agent has said it. */
-  private readonly demo = signal<DemoSeen | undefined>(undefined);
+  /** Where the product answers, and who goes in it, once the agent or the identity sheet has said it. */
+  protected readonly demo = signal<DemoSeen | undefined>(undefined);
   protected readonly demoNow = computed(() => (this.active() === 'demo' ? this.demo() : undefined));
   private readonly previews = inject(Previews);
   private readonly preview = computed(() => this.previews.of(this.project().path));
