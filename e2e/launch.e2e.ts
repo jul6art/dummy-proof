@@ -389,7 +389,10 @@ test('nothing is read outside the data of the app before a folder is chosen', as
   await idea(window).press('Enter');
   await expect(window.getByRole('heading', { name: 'New thing' })).toBeVisible();
   const after = await seen();
-  const read = after.outside.slice(before.outside.length);
+  // Its agent starts as it opens. On Windows, the terminal of that one is a pipe, that is there by now or not.
+  const read = after.outside
+    .slice(before.outside.length)
+    .filter((path) => !/^\\\\\.\\pipe\\conpty-[\d.]+-(in|out)$/.test(path));
   expect(read).toContain(join(folder, '.dummy-proof', 'state.json'));
   expect(read.filter((path) => path !== folder && !path.startsWith(folder + sep))).toEqual([]);
   expect(after.started).toEqual(before.started);
