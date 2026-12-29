@@ -2033,11 +2033,12 @@ it('knows a folder that has code, takes it on when the person says so, and shows
     { text: 'What is drawn?', options: ['cart', 'none'], recommended: 'cart', why: 'It is there', about },
   ]);
   await rule(theirs, [{ id, answer: 'cart' }]);
+  await note(theirs, 'SessionStart');
+  await noteTold(theirs, await untold(theirs));
+  // Not before: the app sees the session start, and tells it what it does not know yet.
   const say = vi.fn<Say>(() => true);
   workspaces.say = say;
   workspaces.hasAgent = () => true;
-  await note(theirs, 'SessionStart');
-  await noteTold(theirs, await untold(theirs));
   await note(theirs, 'Stop');
   const take = vi.fn(async (_: Take): Promise<Took> => {
     throw new NotTaken('no-answer', 'http://localhost:3000');
