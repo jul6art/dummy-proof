@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-/** A program takes much longer to start on Windows, and most of these tests start many. */
-const patience = process.platform === 'win32' ? 4 : 1;
+/** A program takes much longer to start on Windows, and most of these tests start many. A runner has two processors. */
+const patience = process.platform === 'win32' ? 4 : process.env.CI ? 3 : 1;
 const project = (name: string, root: string, testTimeout = 5_000) => ({
   test: {
     ...{ name, root, include: ['test/**/*.test.ts'] },

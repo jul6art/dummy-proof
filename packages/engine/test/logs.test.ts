@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import {
   type Log,
   logsOf,
@@ -346,7 +346,8 @@ describe('what an agent of the agent does', () => {
       outside,
       elsewhere,
       ofAnother,
-      relative(process.cwd(), file),
+      // From a disk to another, there is no such name.
+      ...[relative(process.cwd(), file)].filter((one) => !isAbsolute(one)),
       `${dirname(file)}/../subagents/agent-a-1.jsonl`,
       join(file, 'x.jsonl'),
       3,

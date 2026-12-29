@@ -957,13 +957,13 @@ test('an agent that draws all over the terminal has our colours, its own search,
   // Its frames are drawn from one row to the next, without a gap, and more rows fit.
   await expect.poll(heights).toBeLessThan(before);
   const dark = await token(window, 'terminal-added');
-  expect(await behind(window, '12 + const slots')).toBe(dark);
+  await expect.poll(() => behind(window, '12 + const slots')).toBe(dark);
   await photograph(window, 'session-whole-dark.png');
 
   // The theme of the window changes what is there already: the agent has nothing to do for it.
   await window.getByRole('button', { name: 'Change the theme' }).click();
   await expect.poll(() => behind(window, '12 + const slots')).not.toBe(dark);
-  expect(await behind(window, '12 + const slots')).toBe(await token(window, 'terminal-added'));
+  await expect.poll(() => behind(window, '12 + const slots')).toBe(await token(window, 'terminal-added'));
   await photograph(window, 'session-whole-light.png');
 
   // The mouse is for the agent: it opens what is folded.
@@ -4507,7 +4507,7 @@ for (const [theme, language] of [
     // It draws all over the terminal too, by its own settings, and has its own key to search.
     await tell(other, 'draw');
     await expect(screen(other)).toContainText('The booking page is ready');
-    expect(await behind(other, '12 + const slots')).toBe(await token(other, 'terminal-added'));
+    await expect.poll(() => behind(other, '12 + const slots')).toBe(await token(other, 'terminal-added'));
     await other.getByRole('button', { name: said('Search', 'Rechercher'), exact: true }).click();
     await expect(screen(other)).toContainText('search:');
     await photograph(other, `codex-whole-${theme}.png`);

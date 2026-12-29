@@ -92,7 +92,8 @@ export async function play(
     cwd: where,
     encoding: 'utf8',
     env: { ...own, ...env, DUMMY_PROOF_FAKE_AGENT_SCENARIO: scenario },
-    timeout: 30_000,
+    // Each hook starts a program: minutes, on a small computer that does something else.
+    timeout: 120_000,
   });
   if (result.status !== 0) throw new Error(`The agent failed: ${result.stderr}`);
   return result.stdout

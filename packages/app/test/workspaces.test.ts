@@ -974,6 +974,8 @@ it('has the agent begin by itself only for what it has to ask, or to write', asy
 it('says that a proof has started, to a panel that is open', async () => {
   await workspaces.checklist(root);
   const pause = () => new Promise((done) => setTimeout(done, 300));
+  // Past the look that the app takes by itself, a second after it began to follow the project.
+  await new Promise((done) => setTimeout(done, 1_200));
   // The system tells what was written before in its own time.
   do {
     changed.mockClear();

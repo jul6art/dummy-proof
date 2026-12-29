@@ -119,7 +119,8 @@ describe('the catalogue', () => {
     const components = sources.flatMap(({ text }) => text.match(/^@Component\(/gm) ?? []);
     expect(read).toBe(components.length);
     expect(read).toBeGreaterThan(0);
-  });
+    // It reads every template there is: seconds, on a small computer.
+  }, 60_000);
 
   it('would see a text left in a template, wherever it hides', () => {
     expect(hardcoded('<p>Hello</p>')).toEqual(['Hello']);

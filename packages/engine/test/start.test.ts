@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join, relative } from 'node:path';
+import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { startOf } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 
@@ -29,8 +29,9 @@ describe('on Windows', () => {
     const [project, first, second] = await Promise.all([folder(), folder(), folder()]);
     await programs(project, 'git.exe', 'node.cmd');
     await programs(second, 'git.exe');
-    // A folder of the path that is said from where the app is leads to the project as well.
-    const env = { Path: ['.', '', relative(process.cwd(), project), first, second].join(delimiter) };
+    // A folder of the path that is said from where the app is leads to the project as well. No name goes from a disk to another.
+    const near = [relative(process.cwd(), project)].filter((one) => !isAbsolute(one));
+    const env = { Path: ['.', '', ...near, first, second].join(delimiter) };
     expect(startOf(['git', 'status'], on(env, project))).toEqual({
       file: join(second, 'git.exe'),
       args: ['status'],
