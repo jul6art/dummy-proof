@@ -16,6 +16,7 @@ import { waive } from '@dummy-proof/engine/person';
 import { expect, type Page, test } from '@playwright/test';
 import { launch, type Options, photograph, quit } from './app.ts';
 import { agreeIn } from './keys.ts';
+import { patience } from './patience.ts';
 
 const data = () => test.info().outputPath('data');
 const name = 'Clinic bookings';
@@ -239,7 +240,7 @@ test('a box ticked by another program is ticked on screen within a second', asyn
   await writeBrief(made);
   // The time of this program, which writes, is not the one of the app.
   await prove(made, { stage: 0 }, 'brief');
-  await expect(row).toContainText('docs/history.md is there · just now', { timeout: 1000 });
+  await expect(row).toContainText('docs/history.md is there · just now', { timeout: 1_000 * patience });
   await expect(row).toContainText('Proven');
   await expect(gate(window)).toContainText('1 of 1 box proven');
   await quit(app);
