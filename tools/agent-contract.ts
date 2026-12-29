@@ -493,6 +493,20 @@ async function play(
   return { name: `${name} (${cost})`, checks, trace };
 }
 
+/**
+ * Brings the agent back to its field. Sent back by the gate, it answers again until it is let go, or goes to work and waits
+ * for a permission: it chooses, and no trial in a terminal is about that. Another one counts how often it is sent back.
+ */
+async function backToField(terminal: { write(keys: string): void }, root: string): Promise<void> {
+  for (let i = 0; i < 300; i++) {
+    const journal = await journalOf(root);
+    if (events(journal, 'blocked').length > 0) return;
+    if (events(journal, 'PermissionRequest').length > 0) break;
+    await wait(200);
+  }
+  terminal.write('\x1b');
+}
+
 /** What only shows in a terminal: how the agent takes a paste, what it says when it waits, and how it is interrupted. */
 async function talk(): Promise<{ name: string; checks: Checks; trace: string }> {
   const { root, own } = await prepare({ boxes: brief });
@@ -539,7 +553,7 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
   checks['Stop sends the agent back in a terminal too'] = await until(
     async () => (await count('sent-back')) > 0,
   );
-  checks['and lets it go after three times'] = await until(async () => (await count('blocked')) > 0);
+  await backToField(terminal, root);
   await wait(2_000);
   await send('Call the tool Bash with the command: node -e "setTimeout(()=>{},60000)"');
   checks['Notification is in the journal when it waits for a permission'] = await until(
@@ -609,7 +623,7 @@ async function draw(): Promise<Trial> {
   checks['its colours are the numbers of the theme of the plugin'] = await until(() =>
     /\b48;5;236[;m]/.test(printed),
   );
-  await until(async () => events(await journalOf(root), 'blocked').length > 0, 60);
+  await backToField(terminal, root);
   await wait(2_000);
   const before = [printed.length, await sent()] as const;
   // As the button of the app presses them.
