@@ -256,6 +256,7 @@ export const fr: Catalogue = {
   'effort.ultra': 'ultra',
   'settings.project': 'Projet',
   'settings.about': 'À propos',
+  'settings.about.beta': 'bêta : dites-nous ce qui ne va pas, il est encore temps de le changer',
   'settings.about.versions': "L'application ne cherche pas de nouvelle version d'elle-même.",
   'settings.about.see': 'Voir les versions',
   'settings.about.agent':

@@ -128,7 +128,12 @@ import { Workbench } from './workbench';
           }
           @case ('about') {
             <dp-card class="settings-card">
-              <p><strong>Dummy-Proof {{ version() }}</strong></p>
+              <p>
+                <strong>Dummy-Proof {{ version() }}</strong>
+                @if (version().startsWith('0.')) {
+                  <span> · {{ 'settings.about.beta' | t }}</span>
+                }
+              </p>
               <p>
                 {{ 'settings.about.versions' | t }}
                 <a [href]="versions" target="_blank" rel="noopener">{{ 'settings.about.see' | t }}</a>

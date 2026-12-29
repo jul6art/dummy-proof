@@ -254,6 +254,7 @@ export const en = {
   'effort.ultra': 'ultra',
   'settings.project': 'Project',
   'settings.about': 'About',
+  'settings.about.beta': 'beta: tell us what goes wrong, it is still time to change it',
   'settings.about.versions': 'The app does not look for a new version by itself.',
   'settings.about.see': 'See the versions',
   'settings.about.agent':

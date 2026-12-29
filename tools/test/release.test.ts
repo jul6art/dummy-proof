@@ -72,6 +72,13 @@ describe('a release', () => {
     expect(notesOf('1.2.3', { mac: true, windows: true })).not.toContain('not signed');
   });
 
+  it('says that it is a beta, until the first whole version', () => {
+    const signed = { mac: true, windows: true };
+    expect(notesOf('0.1.0', signed)).toContain('This is a beta');
+    expect(notesOf('0.12.3', signed)).toContain('https://github.com/jul6art/dummy-proof/issues');
+    for (const version of ['1.0.0', '10.0.0']) expect(notesOf(version, signed)).not.toContain('beta');
+  });
+
   it('is made ready by its command', async () => {
     for (const file of filesOf('1.2.3')) await writeFile(join(folder, file), file);
     const tool = fileURLToPath(new URL('../release.ts', import.meta.url));

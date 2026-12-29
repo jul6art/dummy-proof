@@ -303,6 +303,7 @@ describe('the settings on screen', () => {
     const versions = [...page.querySelectorAll('a')].find((one) => one.textContent === 'See the versions');
     expect(versions?.getAttribute('href')).toMatch(/^https:\/\/github\.com\/.+\/releases$/);
     expect(versions?.target).toBe('_blank');
+    expect(page.textContent).not.toContain('beta');
     // Without a project behind, there is nothing of a project.
     workbench.leave();
     await settle();
@@ -312,5 +313,11 @@ describe('the settings on screen', () => {
       'Costs',
       'About',
     ]);
+  });
+
+  it('says that the app is a beta, until its first whole version', async () => {
+    const { page, press } = await open(usual, { version: async () => '0.1.0' });
+    await press(page, 'About');
+    expect(page.textContent).toContain('Dummy-Proof 0.1.0 · beta');
   });
 });

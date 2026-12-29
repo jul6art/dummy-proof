@@ -20,11 +20,16 @@ export interface Signed {
   windows: boolean;
 }
 
+const beta =
+  '**This is a beta.** Keep your projects in git, as the app does. What goes wrong is worth an issue: ' +
+  'https://github.com/jul6art/dummy-proof/issues';
+
 /** What to do with an app that the system does not know: the person decides, and checks the file first. */
 export function notesOf(version: string, signed: Signed): string {
   const lines = [
     `# Dummy-Proof ${version}`,
     '',
+    ...(version.startsWith('0.') ? [beta, ''] : []),
     'The app never checks for a new version: come back to this page to see if there is one.',
     '',
     `Each file has its checksum in \`${checksums}\`.`,
