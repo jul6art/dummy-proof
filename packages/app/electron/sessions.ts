@@ -95,6 +95,11 @@ const arrival = 5_000;
 /** Between two terminals that are closed: longer than the system takes to end the first one. */
 const apart = 50;
 
+/** Interrupts a turn, and begins every sequence: the agent, or its terminal, reads it with what comes right after. */
+const interrupt = '\x1b';
+/** How long nothing follows it: nobody sees that, and a slow computer has read it. */
+const alone = 100;
+
 const pause = (time: number) => new Promise((later) => setTimeout(later, time));
 
 interface Session {
@@ -122,6 +127,8 @@ interface Session {
   isEscaped?: boolean;
   /** When it was last interrupted. */
   stopped: number;
+  /** What waits for the key that arrives alone, in its order. */
+  held?: string[];
   /** The conversation that it was started to go on with, by its name. */
   current?: string;
   /** What it was started with, of what the person chose. */
@@ -292,7 +299,7 @@ export class Sessions {
       const data = isAsked ? all.replace(question, '') : all;
       if (data !== all) {
         isAsked = false;
-        terminal.write(answer);
+        this.write(session, answer);
       }
       if (!data) return;
       const printed = session.end + data;
@@ -308,10 +315,31 @@ export class Sessions {
     });
   }
 
+  /**
+   * All that is typed goes by here. An Escape arrives alone: with the focus that comes back to the terminal right behind it,
+   * Windows drops it, and the agent goes on.
+   */
+  private write(session: Session, keys: string): void {
+    if (session.held) {
+      session.held.push(keys);
+      return;
+    }
+    if (session.isClosed) return;
+    session.terminal?.write(keys);
+    if (keys !== interrupt) return;
+    session.held = [];
+    setTimeout(() => {
+      const held = session.held ?? [];
+      delete session.held;
+      // Another one among these holds the rest in its turn.
+      for (const one of held) this.write(session, one);
+    }, alone);
+  }
+
   /** The keys of the person, as they press them. */
   type(path: string, keys: string): void {
     const session = this.running(path);
-    session.terminal.write(keys);
+    this.write(session, keys);
     const all = session.isEscaped ? `\\${keys}` : keys;
     session.isEscaped = keys.endsWith('\\');
     if (isLeftOpen(false, all)) session.writing = performance.now();
@@ -331,8 +359,8 @@ export class Sessions {
   send(path: string, text: string): boolean {
     const session = this.running(path);
     if (!session.marked) return false;
-    session.terminal.write(asPaste(text));
-    session.terminal.write('\r');
+    this.write(session, asPaste(text));
+    this.write(session, '\r');
     // What the person had begun went with it.
     delete session.writing;
     return true;
@@ -349,7 +377,7 @@ export class Sessions {
     // Pressed twice in a row, this key means something else to it: go back in time, or erase a draft.
     if (performance.now() - session.stopped < 1_000) return;
     session.stopped = performance.now();
-    session.terminal.write('\x1b');
+    this.write(session, interrupt);
   }
 
   resize(path: string, { columns, rows }: Size): void {

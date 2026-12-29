@@ -9,6 +9,24 @@ import type { SessionEvent } from '../electron/api.ts';
 import { asPaste, checkKeys, checkSize, checkText, endOf, Sessions } from '../electron/sessions.ts';
 import { patience } from './patience.ts';
 
+/** What is written in the terminals, and when. */
+const writes = vi.hoisted((): { keys: string; at: number }[] => []);
+vi.mock('node-pty', async (original) => {
+  const real = await original<typeof import('node-pty')>();
+  return {
+    ...real,
+    spawn: (...how: Parameters<typeof real.spawn>) => {
+      const terminal = real.spawn(...how);
+      const write = terminal.write.bind(terminal);
+      terminal.write = (keys: string) => {
+        writes.push({ keys, at: performance.now() });
+        write(keys);
+      };
+      return terminal;
+    },
+  };
+});
+
 const { argumentsOf } = claudeCode;
 
 describe('the command of a session', () => {
@@ -315,6 +333,33 @@ describe('the sessions', () => {
     sessions.type(path, 'again\r');
     await until('received ["again"]');
     expect(said()).not.toContain('rewound');
+  });
+
+  it('press the key that stops it alone, and what comes right after in its order', async () => {
+    const [path = ''] = folders;
+    sessions.start(path, 'open', size, agent);
+    await until('ready');
+    for (const act of [() => sessions.stop(path), () => sessions.type(path, '\x1b')]) {
+      sessions.type(path, 'work\r');
+      await until('working');
+      writes.length = 0;
+      act();
+      // The focus comes back to the terminal, that says it at once: read with it, the key would be lost.
+      for (const keys of ['\x1b[I', 'a', 'b\r']) sessions.type(path, keys);
+      expect(sessions.send(path, 'then this')).toBe(true);
+      await until('received ["then this"]');
+      expect(said()).toMatch(/interrupted[\s\S]*received \["ab"\][\s\S]*received \["then this"\]/);
+      expect(writes.map(({ keys }) => keys)).toEqual([
+        '\x1b',
+        '\x1b[I',
+        'a',
+        'b\r',
+        asPaste('then this'),
+        '\r',
+      ]);
+      expect((writes[1]?.at ?? 0) - (writes[0]?.at ?? 0)).toBeGreaterThan(90);
+      events = [];
+    }
   });
 
   it('are the same when a project is opened again, at its new size', async () => {

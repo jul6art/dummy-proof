@@ -5,6 +5,8 @@ import { drawWhole, type Look } from './whole-screen.ts';
 // What a terminal puts around a paste once it is asked to.
 const pasteStart = '\x1b[200~';
 const pasteEnd = '\x1b[201~';
+// biome-ignore lint/suspicious/noControlCharactersInRegex: this is how a terminal says it.
+const focus = /\x1b+\[[IO]/g;
 
 /** What is of one agent: what it does of a step, and what its command line has it begin with. */
 interface Talker {
@@ -175,7 +177,9 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
       whole.takes(typed);
       return;
     }
-    keys += typed;
+    // What a terminal says of its focus is no key. An Escape that is read with it is lost in it, as in the agents, that take
+    // both for one sequence, and in the terminal of Windows.
+    keys += typed.replace(focus, '');
     while (keys) {
       const end = keys.startsWith(pasteStart) ? keys.indexOf(pasteEnd) : 0;
       // The rest of a paste is still on its way.
