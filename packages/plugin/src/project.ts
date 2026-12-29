@@ -11,7 +11,9 @@ import {
   note,
   openProject,
   type PackSources,
+  type Places,
   type Project,
+  placesAt,
   useKeys,
   type Work,
   workOf,
@@ -41,6 +43,9 @@ const { DUMMY_PROOF_CORE: core, DUMMY_PROOF_PACKS: packs } = process.env;
 export const packSources: PackSources | undefined = core && packs ? { core, packs } : undefined;
 
 const { DUMMY_PROOF_COSTS: costs, DUMMY_PROOF_MODELS: models } = process.env;
+const { DUMMY_PROOF_PLACES: places } = process.env;
+/** The words of the buttons that the person has in front of them. Read each time: they can change the language of the app. */
+export const placesNow = (): Promise<Places | undefined> => placesAt(places);
 /** What the person lets the agent use. Read each time: they can change it during the session. */
 export const costsNow = (): Promise<Costs> => costsAt(costs);
 /** The models that they chose for this project. */

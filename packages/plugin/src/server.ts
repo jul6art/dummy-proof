@@ -11,6 +11,7 @@ delete process.env.DUMMY_PROOF_AGREEMENTS;
 delete process.env.DUMMY_PROOF_CORE;
 delete process.env.DUMMY_PROOF_PACKS;
 delete process.env.DUMMY_PROOF_COSTS;
+delete process.env.DUMMY_PROOF_PLACES;
 delete process.env.DUMMY_PROOF_GAUGES;
 
 const folder = process.env.CLAUDE_PROJECT_DIR || process.cwd();

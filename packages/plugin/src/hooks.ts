@@ -3,8 +3,10 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import {
   type Answer,
   type BoxSeen,
+  buttonOfStage,
   conversationOf,
   EngineError,
+  failedIn,
   findingsOf,
   gateOf,
   isFree,
@@ -29,15 +31,18 @@ import {
   refusalToStop,
   refusalToTouch,
   refusalToWrite,
+  stageToSign,
   strayed,
+  toSayIn,
   turnOf,
   untold,
+  waitingOf,
   workaroundsOf,
   writableNow,
 } from '@dummy-proof/engine';
 import { isWhere, isWhereSkill, refusalWhileAnswering } from './answering.ts';
-import { howIt, plainly } from './pace.ts';
-import { costsNow, findProject, isCodex, modelsNow, skillOf, workHere } from './project.ts';
+import { howIt, plainly, whereIs } from './pace.ts';
+import { costsNow, findProject, isCodex, modelsNow, placesNow, skillOf, workHere } from './project.ts';
 import { callFor, isByRole, type Roles, refusalByRole, wayOf } from './reviewing.ts';
 
 /** How the agent names the tools of this plugin. They speak of the state, and do not write in it. */
@@ -210,7 +215,7 @@ async function refusalOf(project: Project, event: HookInput): Promise<string | u
     case 'Bash':
     case 'PowerShell':
     case 'Monitor':
-      return typeof input.command === 'string' ? refusalToRun(project, input.command) : undefined;
+      return typeof input.command === 'string' ? refusalToRun(project, input.command, cwd) : undefined;
     case 'AskUserQuestion':
       return 'The person answers on one page, when they can: ask this with the tool "ask" of the plugin dummy-proof.';
     default:
@@ -298,7 +303,18 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
   const lead = leads[state.stage] && skillOf(leads[state.stage] ?? '');
   const about = { ...place, stage: state.stage, status: state.status };
   const empty = boxes.filter(({ id }) => missing.includes(id)).map((one) => short(lineOf(one)));
-  const waiting = (await pendingOf(project)).map((one) => `- ${short(waitsFor(one))}`);
+  const [places, ready, failed] = await Promise.all([
+    placesNow(),
+    stageToSign(project).catch(() => undefined),
+    failedIn(project).catch(() => []),
+  ]);
+  const waiting = (await pendingOf(project)).map(
+    (one) => `- ${short(waitsFor(one))}${whereIs(places, ({ buttons }) => buttons[waitingOf(one)])}`,
+  );
+  if (ready)
+    waiting.unshift(
+      `- their signature of the stage ${ready.stage}, that is ready${whereIs(places, (all) => buttonOfStage(all, ready.stage))}`,
+    );
   const now = (await writableNow(project)).join(', ') || 'nothing by you';
   const answers = await untold(project);
   const read = fitting(answers);
@@ -311,6 +327,11 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     ...(moved ? [movedElsewhere] : []),
     ...(strays.length > 0 ? [`${strayed} ${short(JSON.stringify(strays))}`] : []),
     ...(waiting.length > 0 ? ['What waits for the person:', ...some(waiting, 10)] : []),
+    ...(failed.length > 0
+      ? [
+          `What the app could not do: ${failed.map(({ act, why }) => `${act} (${why})`).join(', ')}. Look with the tool "trouble".`,
+        ]
+      : []),
     `What is written now: ${now.length > 600 ? `${now.slice(0, 600)}…` : now}.`,
     ...(read.length > 0 ? [`They answered since: ${sayOf(read)}`] : []),
     ...(left > 0 ? [`Answers that come in their next message: ${left}.`] : []),
@@ -336,6 +357,25 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
     (lead ? `${lead.charAt(0).toUpperCase()}${lead.slice(1)} leads this stage. ` : '') +
     `Where the project is: ${[JSON.stringify(about), ...news].join('\n')}`;
   return { words, read };
+}
+
+/** The questions that the message of the person may answer, for the answer to count without another gesture of theirs. */
+async function sayable(project: Project, event: string, prompt: string): Promise<object | undefined> {
+  // The app says the question again when it types an answer that it has recorded.
+  const asked = (await toSayIn(project).catch(() => [])).filter(
+    ({ question }) => !prompt.includes(question.text),
+  );
+  if (asked.length === 0) return undefined;
+  const lines = asked.map(({ id, question, taken }) => {
+    const now = taken === undefined ? 'no answer yet' : `the project goes on with "${taken}"`;
+    return `- ${id}: ${short(question.text)} (${question.options.join(' · ')}; ${now})`;
+  });
+  const additionalContext = [
+    'Questions of yours that this message of the person may answer. An answer that they type here counts once the tool "repair" ' +
+      'is given "answer <id>", their exact words, and the option that these words mean when there is one:',
+    ...some(lines, 10),
+  ].join('\n');
+  return { hookSpecificOutput: { hookEventName: event, additionalContext } };
 }
 
 /** What the agent reads of a file of the engine that is damaged: its name, and who repairs it. */
@@ -427,7 +467,7 @@ export async function answer(input: HookInput, folder: string): Promise<object |
     // Where the agent is in its turn: the app types nothing in the middle of one. Not a word of what is said.
     case 'UserPromptSubmit':
       await note(project, event, isWhere(input.prompt) ? { asks: true } : {});
-      return undefined;
+      return isWhere(input.prompt) ? undefined : await sayable(project, event, String(input.prompt));
     case 'PermissionRequest':
     case 'StopFailure':
     case 'Interrupt':

@@ -3,6 +3,7 @@ import {
   addWorkaround,
   adoptionOf,
   amendmentsOf,
+  areas,
   ask,
   askAboutFindings,
   askAboutPoints,
@@ -10,11 +11,14 @@ import {
   askPreview,
   awaySince,
   breakdownOf,
+  buttonOfStage,
   confirmFinding,
+  correctionReady,
   demoOf,
   EngineError,
   type Evidence,
   endReview,
+  failedIn,
   fieldsOfOnline,
   fieldsOfStack,
   filesOpened,
@@ -38,12 +42,14 @@ import {
   offeredOf,
   openFinding,
   type PackSources,
+  type Places,
   type Project,
   packsOf,
   packsToTake,
   pendingOf,
   placeAtWork,
   printedFor,
+  proposeDefect,
   proposeKit,
   proposeMessage,
   proposeMockup,
@@ -56,6 +62,7 @@ import {
   recordsOf,
   remarksOf,
   removeWorkaround,
+  repair,
   reportsOf,
   requestWaiver,
   resolveFinding,
@@ -68,17 +75,20 @@ import {
   setScreens,
   setWorkarounds,
   specsOpen,
+  stageToSign,
   standingOf,
   startReview,
   templateOf,
   thereLeft,
+  troubleIn,
   versionOf,
+  waitingOf,
   wantScreens,
   whereOf,
   writableNow,
 } from '@dummy-proof/engine';
 import { howIt } from './pace.ts';
-import { costsNow, modelsNow, packSources, workHere } from './project.ts';
+import { costsNow, modelsNow, packSources, placesNow, workHere } from './project.ts';
 import { wayOf } from './reviewing.ts';
 
 interface Tool {
@@ -92,6 +102,24 @@ interface Tool {
   /** Used at each turn: the agent has it from the start. It looks for the others when it needs them. */
   isUpfront?: true;
   run(project: Project, given: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
+}
+
+/** What waits for the person, and the button where they settle it, in the words of their screen. */
+async function waitingIn(project: Project): Promise<object[]> {
+  const [places, ready, pending] = await Promise.all([placesNow(), stageToSign(project), pendingOf(project)]);
+  const at = (button: (all: Places) => string) =>
+    places ? { onTheirScreen: { tab: places.tab, button: button(places) } } : {};
+  return [
+    ...(ready
+      ? [{ stageToSign: ready.stage, isReady: true, ...at((all) => buttonOfStage(all, ready.stage)) }]
+      : []),
+    ...pending.map((one) => ({ ...one, ...at(({ buttons }) => buttons[waitingOf(one)]) })),
+  ];
+}
+
+async function failedHere(project: Project): Promise<{ theAppCouldNot?: object[] }> {
+  const failed = await failedIn(project);
+  return failed.length > 0 ? { theAppCouldNot: failed } : {};
 }
 
 async function stateOf(project: Project): Promise<Record<string, unknown>> {
@@ -124,7 +152,9 @@ async function stateOf(project: Project): Promise<Record<string, unknown>> {
         ...(goesOn ? { theAppGoesOnWithIt: true } : {}),
       })),
     },
-    waitingForThePerson: await pendingOf(project),
+    waitingForThePerson: await waitingIn(project),
+    // What the app could not do for them, with its reason. The tool "trouble" says what can put it right.
+    ...(await failedHere(project)),
     ...(await awayIn(project)),
     ...(await adoptedIn(project, stage)),
     work: { way: work, how: wayOf(work, costs.hasDrafters, models.roles) },
@@ -1175,6 +1205,101 @@ export const tools: Record<string, Tool> = {
     takes: {},
     isReadOnly: false,
     run: async (project) => setAside(project, async () => (await packsOf(project, packsHere())).batch),
+  },
+  trouble: {
+    title: 'What stops the project',
+    description:
+      'Says what the app could not do and why, what is wrong in the files of the project, the proof that runs, and the repairs ' +
+      'that the engine allows for it. Use it when something does not go as it should, when the person says that they are stuck, ' +
+      'and when a message says that the app could not do something. It changes nothing.',
+    takes: {},
+    isReadOnly: true,
+    run: async (project) => {
+      const { failed, problems, running } = await troubleIn(project, packSources);
+      const { status, stage, blocked } = await readState(project);
+      const { open, missing } = await gateOf(project, placeAtWork(await readState(project)));
+      return {
+        theAppCouldNot: failed,
+        problems,
+        ...(running ? { proofThatRuns: running } : {}),
+        project: { stage, status, ...(blocked ? { blocked } : {}), gate: { open, missing } },
+        waitingForThePerson: await waitingIn(project),
+      };
+    },
+  },
+  repair: {
+    title: 'Put right what stops the project',
+    description:
+      'Applies one of the repairs that "trouble" names, by its id, and nothing else. None ticks a box, lets a gate go or signs. ' +
+      'What the app could not do is tried again right after, and the person reads what was put right in the app.',
+    takes: { repair: text('The id of the repair, as "trouble" gives it', 120) },
+    mayTake: {
+      words: text(
+        'For an answer that the person gave in the terminal: the words that they typed, exactly as they typed them',
+        2_000,
+      ),
+      option: text('For the same: the option of the question that these words mean, when there is one', 500),
+    },
+    isReadOnly: false,
+    run: async (project, { repair: id, words, option }) => ({
+      done: await repair(project, packSources, String(id), {
+        ...(typeof words === 'string' ? { words } : {}),
+        ...(typeof option === 'string' ? { option } : {}),
+      }),
+    }),
+  },
+  defect_report: {
+    title: 'Write a report about Dummy-Proof itself',
+    description:
+      'When what stops the person is a defect of Dummy-Proof, and not of their project: writes the report that they can send ' +
+      'to its repository. Nothing is sent: they read it in the app, correct it, and send it themselves or not. Its form is ' +
+      'public and in English. Say nothing of their project in it: neither its name, nor what it does, nor its files.',
+    takes: {
+      title: text('What goes wrong, in one sentence', 120),
+      area: { type: 'string', enum: [...areas], description: 'Where it goes wrong' },
+      happened: text('What happened, with the exact error when there is one', 3_000),
+      expected: text('What was expected', 3_000),
+      steps: text('The shortest list of steps that shows it again, from a new project', 3_000),
+    },
+    mayTake: {
+      stage: text('The stage, the gate or the box that it is tied to', 160),
+      isSecurity: {
+        type: 'boolean',
+        description:
+          'Whether somebody could use it to harm the ones who have the app: it is then told in private',
+      },
+    },
+    isReadOnly: false,
+    run: async (project, given) => {
+      const { hidden, ...report } = await proposeDefect(project, given);
+      const places = await placesNow();
+      return {
+        report,
+        takenOut: hidden,
+        sent: false,
+        ...(places ? { onTheirScreen: { tab: places.tab, button: places.buttons.defect } } : {}),
+      };
+    },
+  },
+  correction_ready: {
+    title: 'Say that a correction of Dummy-Proof is proven',
+    description:
+      'After the person had you correct Dummy-Proof in a folder that they chose: says what you corrected there, and how it is ' +
+      'proven. They read it in the app, and nothing leaves this computer before they agree to it.',
+    takes: {
+      title: text('What the correction does, in one sentence, in English', 120),
+      about: text('What was wrong, what changed and in which files of Dummy-Proof, in English', 3_000),
+      proof: text(
+        'The test that was red, then the count of the whole gate once it was green, as they were printed',
+        3_000,
+      ),
+      branch: text('The branch of the copy that holds the correction', 100),
+    },
+    isReadOnly: false,
+    run: async (project, given) => {
+      await correctionReady(project, given);
+      return { waiting: true, sent: false };
+    },
   },
   message_propose: {
     title: 'Propose a message for another project',
