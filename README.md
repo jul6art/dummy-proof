@@ -176,6 +176,8 @@ In the first release:
 The first release is the smallest product that proves the whole chain on a real project: one agent,
 the eight stages, gates and proof, the delivery record. What follows it is already designed:
 
+- a daily mode: open a project that exists, say what to change, and go through a gate made for a small
+  change;
 - Codex, then other agents, checked one by one;
 - packs for other stacks, and more optional gates;
 - signed updates.
