@@ -256,6 +256,13 @@ test('the person signs an open gate, and the project goes to its next stage', as
   await writeBrief(made);
   await prove(made, { stage: 0 }, 'brief');
   await expect(sign).toBeEnabled();
+  // They are at the session most of the time: it says it too, and leads there.
+  await tab(window, 'Session').click();
+  await expect(window.locator('.banner')).toContainText(
+    'Waiting for you: the stage 0, that is ready, to sign',
+  );
+  await window.getByRole('button', { name: 'Read and sign the stage' }).click();
+  await expect(sign).toBeEnabled();
   await sign.click();
   await expect(gate(window)).toContainText('Stage 1 · Planning');
   await expect(window.locator('.header')).toContainText('Stage 1 · Planning');

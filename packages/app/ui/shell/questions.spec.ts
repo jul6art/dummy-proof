@@ -40,7 +40,7 @@ const waiver = {
 @Component({
   imports: [QuestionsPage, WaitingBanner],
   template: `
-    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" (openDelivery)="delivering = delivering + 1" (openRule)="keeping = keeping + 1" />
+    <dp-waiting-banner path="/work/clinic" (open)="opened = opened + 1" (openSigning)="signing = signing + 1" (openChoice)="choosing = choosing + 1" (openRecords)="reading = reading + 1" (openScreens)="looking = looking + 1" (openDelivery)="delivering = delivering + 1" (openRule)="keeping = keeping + 1" (openStages)="staging = staging + 1" />
     @if (requests.asked().waiting.length > 0) {
       <dp-questions-page path="/work/clinic" />
     }
@@ -54,6 +54,7 @@ class Host {
   looking = 0;
   delivering = 0;
   keeping = 0;
+  staging = 0;
   readonly requests = inject(Requests);
 }
 
@@ -544,6 +545,15 @@ describe('the line of what waits', () => {
       await press('Open the delivery record', banner);
     }
     expect(fixture.componentInstance.delivering).toBe(2);
+    // Nothing else says it on this tab: the stage is ready, and stays there as long as nobody signs it.
+    bridge.asked.mockImplementation(async () => ({
+      ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 },
+      stageToSign: 0,
+    }));
+    await set([]);
+    expect(banner?.textContent).toContain('Waiting for you: the stage 0, that is ready, to sign');
+    await press('Read and sign the stage', banner);
+    expect(fixture.componentInstance.staging).toBe(1);
     for (const [toKeep, text] of [
       [1, 'a rule to read'],
       [2, '2 rules to read'],

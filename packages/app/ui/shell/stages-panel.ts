@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { Checklist, Expected, Place } from '../../electron/api';
+import type { Checklist, Expected, Place, Signing } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
@@ -22,6 +22,13 @@ import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
 import { ShowcaseCard } from './showcase-card';
 import { Workbench } from './workbench';
+
+/** Why a signature was not taken. What was signed goes on by itself. */
+const refusals: Record<Signing, PlainKey | undefined> = {
+  signed: undefined,
+  changed: 'stage.sign.failed',
+  'no-pack': 'stage.sign.broken',
+};
 
 /** The boxes of the delivery record have a page of their own: what they are about is not read as a list of files. */
 const isOfRecord = (expects: Expected): boolean =>
@@ -196,7 +203,7 @@ export class StagesPanel {
   protected readonly picked = signal<number | undefined>(undefined);
   protected readonly open = signal<string | undefined>(undefined);
   protected readonly signing = signal(false);
-  /** Why their signature was not taken: the gate had changed, or the next stage cannot be opened. */
+  /** Why their signature was not taken. */
   protected readonly refused = signal<PlainKey | undefined>(undefined);
   private readonly now = signal(Date.now());
   private reads = 0;
@@ -273,8 +280,8 @@ export class StagesPanel {
     this.refused.set(undefined);
     // It goes on by itself: what is written is told to the interface.
     const why = await this.bridge.signStage(path, print).then(
-      (isSigned): PlainKey | undefined => (isSigned ? undefined : 'stage.sign.failed'),
-      (): PlainKey => 'stage.sign.broken',
+      (signing) => refusals[signing],
+      (): PlainKey => 'stage.sign.lost',
     );
     this.signing.set(false);
     this.refused.set(why);

@@ -110,7 +110,7 @@ it('runs the proofs of an open gate by itself, once, before the person signs it'
   const shown = await workspaces.checklist(root);
   expect(shown).toMatchObject({ open: true, beingRead: 'now' });
   // Quicker than the app, they are not on the proof that they are asked to sign.
-  expect(await workspaces.sign(root, shown?.print ?? '')).toBe(false);
+  expect(await workspaces.sign(root, shown?.print ?? '')).toBe('changed');
   await vi.waitFor(async () => {
     const now = await workspaces.checklist(root);
     expect(now?.open).toBe(true);
@@ -121,7 +121,7 @@ it('runs the proofs of an open gate by itself, once, before the person signs it'
   const now = await workspaces.checklist(root);
   expect(now?.boxes[0]?.last?.signature).toBeTruthy();
   // The person signs the one that the app read, and nothing runs once more.
-  expect(await workspaces.sign(root, now?.print ?? '')).toBe(true);
+  expect(await workspaces.sign(root, now?.print ?? '')).toBe('signed');
   expect((await readState(project)).stage).toBe(1);
   expect(runs()).toBe(2);
 });
@@ -158,7 +158,7 @@ it('reads a document once more when the person signs, and runs nothing again', a
   // It was good when the app read it. Nothing on the way says that it is another one.
   writeFileSync(join(root, 'docs/history.md'), 'Nothing of what is asked');
   expect(await workspaces.checklist(root)).toMatchObject({ open: true, print });
-  expect(await workspaces.sign(root, print)).toBe(false);
+  expect(await workspaces.sign(root, print)).toBe('changed');
   expect(await workspaces.checklist(root)).toMatchObject({ open: false, missing: ['brief'] });
   expect((await readState(project)).stage).toBe(0);
   expect(runs()).toBe(2);
@@ -172,7 +172,7 @@ it('reads a document once more also when they sign while the rest runs', async (
   // The brief was read before the check, that still runs.
   const { print } = await gateOf(project, stage);
   writeFileSync(join(root, 'docs/history.md'), 'Nothing of what is asked');
-  expect(await workspaces.sign(root, print)).toBe(false);
+  expect(await workspaces.sign(root, print)).toBe('changed');
   expect(await workspaces.checklist(root)).toMatchObject({ open: false, missing: ['brief'] });
   expect(runs()).toBe(2);
 });
@@ -199,7 +199,7 @@ it('reads a proof that another program wrote while it was running the others', a
   await atRead.get(root)?.done;
   const now = await workspaces.checklist(root);
   expect(now).toMatchObject({ open: false, missing: expect.arrayContaining(['brief']) });
-  expect(await workspaces.sign(root, now?.print ?? '')).toBe(false);
+  expect(await workspaces.sign(root, now?.print ?? '')).toBe('changed');
 });
 
 it('has the agent go on with a box that does not hold, and waits for the end of its turn to look', async () => {
@@ -225,7 +225,7 @@ it('has a signature wait for the gate to be read, and take it when nothing had t
   await waive(project, stage, 'check', 'It is a sample');
   await byAgent(() => prove(project, stage, 'brief'));
   const { print } = await gateOf(project, stage);
-  expect(await workspaces.sign(root, print)).toBe(true);
+  expect(await workspaces.sign(root, print)).toBe('signed');
   expect((await readState(project)).stage).toBe(1);
 });
 

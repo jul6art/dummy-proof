@@ -85,10 +85,20 @@ export class Requests {
   readonly asked = signal<Asked>(none);
   /** Whether something waits for them, that they can do now. */
   readonly isWaiting = computed(() => {
-    const { waiting, toSign, toChoose, toAccept, toChange, toSee, toDeliver, isToStart, toKeep } =
-      this.asked();
+    const {
+      waiting,
+      toSign,
+      toChoose,
+      toAccept,
+      toChange,
+      toSee,
+      toDeliver,
+      isToStart,
+      stageToSign,
+      toKeep,
+    } = this.asked();
     const count = waiting.length + toSign.length + toChoose + toAccept + toChange + (toKeep ?? 0);
-    return count > 0 || !!toSee || !!toDeliver || !!isToStart;
+    return count > 0 || !!toSee || !!toDeliver || !!isToStart || stageToSign !== undefined;
   });
   readonly failure = signal<PlainKey | undefined>(undefined);
   /** The one of their answers that had none of them recorded, until they change it. */

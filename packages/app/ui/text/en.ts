@@ -583,7 +583,10 @@ export const en = {
   'stage.sign': 'Sign and move to stage {n}',
   'stage.sign.last': 'Sign and end the project',
   'stage.sign.failed': 'The gate has changed since it was shown. Read it again before you sign.',
-  'stage.sign.broken': 'The next stage cannot be opened: something it needs cannot be read.',
+  'stage.sign.broken':
+    'The next stage cannot be opened: a pack of the project is not there, or cannot be read. Nothing is signed. The packs are changed in the identity sheet.',
+  'stage.sign.lost':
+    'The signature could not be written, and nothing is signed. Try again; if it happens again, quit the app and open it again.',
   'gate.missing.one': 'The gate is closed: one box is missing.',
   'gate.missing': 'The gate is closed: {count} boxes are missing.',
   'gate.batches.one': 'One batch is not done yet.',
@@ -890,6 +893,8 @@ export const en = {
   'where.yours.records': '{count} decision records wait for you to accept them.',
   'where.yours.batch': 'The next batch waits for you to start it.',
   'ask.batch': 'the next batch to start',
+  'ask.stage': 'the stage {n}, that is ready, to sign',
+  'ask.stage.open': 'Read and sign the stage',
   'records.choose': 'Choose the batches',
   'records.open': 'See the decision records',
   'records.page': 'Decision records',

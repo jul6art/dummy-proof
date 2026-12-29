@@ -55,6 +55,10 @@ import { isClosed, Requests } from './requests';
       <span class="banner-acts">
         <button dpButton="primary" (click)="openSigning.emit()">{{ 'sign.open' | t }}</button>
       </span>
+    } @else if (requests.asked().stageToSign !== undefined) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openStages.emit()">{{ 'ask.stage.open' | t }}</button>
+      </span>
     } @else if (requests.asked().isToStart) {
       <span class="banner-acts">
         <button dpButton="primary" (click)="openRecords.emit()">{{ 'records.choose' | t }}</button>
@@ -80,6 +84,8 @@ export class WaitingBanner {
   readonly openDelivery = output<void>();
   /** They want to read the rule that the agent made of what they said. */
   readonly openRule = output<void>();
+  /** They want the gate of the stage, that they sign there. */
+  readonly openStages = output<void>();
   /** They want the page of what they sign. */
   readonly openSigning = output<void>();
   protected readonly requests = inject(Requests);
@@ -101,6 +107,7 @@ export class WaitingBanner {
       toSee,
       toDeliver,
       isToStart,
+      stageToSign,
       toKeep = 0,
     } = this.requests.asked();
     if (!this.requests.isWaiting()) return isHeld ? this.translator.text('ask.held') : '';
@@ -126,6 +133,7 @@ export class WaitingBanner {
           ...(toDeliver
             ? [this.translator.text(toDeliver === 'sign' ? 'ask.delivery.sign' : 'ask.delivery.make')]
             : []),
+          ...(stageToSign === undefined ? [] : [this.translator.text('ask.stage', { n: stageToSign })]),
           ...(isToStart ? [this.translator.text('ask.batch')] : []),
           ...(toKeep === 1 ? [this.translator.text('ask.rules.one')] : []),
           ...(toKeep > 1 ? [this.translator.text('ask.rules', { count: toKeep })] : []),

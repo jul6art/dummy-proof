@@ -594,7 +594,9 @@ export const fr: Catalogue = {
   'stage.sign.last': 'Signer et terminer le projet',
   'stage.sign.failed': 'La porte a changé depuis son affichage. Relisez-la avant de signer.',
   'stage.sign.broken':
-    "L'étape suivante ne peut pas s'ouvrir : quelque chose dont elle a besoin est illisible.",
+    "L'étape suivante ne peut pas s'ouvrir : un paquet du projet est introuvable ou illisible. Rien n'est signé. Les paquets se changent dans la fiche d'identité.",
+  'stage.sign.lost':
+    "La signature n'a pas pu être écrite, et rien n'est signé. Réessayez ; si cela recommence, quittez l'application et rouvrez-la.",
   'gate.missing.one': 'La porte est fermée : il manque une case.',
   'gate.missing': 'La porte est fermée : il manque {count} cases.',
   'gate.batches.one': "Un lot n'est pas encore fini.",
@@ -907,6 +909,8 @@ export const fr: Catalogue = {
   'where.yours.records': '{count} ADR attendent votre accord.',
   'where.yours.batch': 'Le lot suivant attend que vous le lanciez.',
   'ask.batch': 'le lot suivant à lancer',
+  'ask.stage': "l'étape {n}, qui est prête, à signer",
+  'ask.stage.open': "Relire et signer l'étape",
   'records.choose': 'Choisir les lots',
   'records.open': 'Voir les ADR',
   'records.page': 'ADR',

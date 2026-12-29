@@ -142,5 +142,5 @@ it('signs by a reading of its own, whatever has just read the project', async ()
   expect(await workspaces.checklist(root)).toMatchObject({ open: false, strays: ['early.js'] });
   rmSync(stray);
   rmSync(brief);
-  expect(await workspaces.sign(root, shown?.print ?? '')).toBe(false);
+  expect(await workspaces.sign(root, shown?.print ?? '')).toBe('changed');
 });

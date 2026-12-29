@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Checklist, GaugesSeen } from '../../electron/api';
+import type { Checklist, GaugesSeen, Signing } from '../../electron/api';
 import { BRIDGE } from './preferences';
 import { StagesPanel } from './stages-panel';
 
@@ -51,7 +51,7 @@ async function panel(first: Checklist | undefined, more: object = {}) {
   const bridge = {
     checklist: vi.fn(async (_path: string, _stage?: number) => first),
     output: vi.fn(async (): Promise<string | undefined> => 'green'),
-    signStage: vi.fn(async () => true),
+    signStage: vi.fn(async (): Promise<Signing> => 'signed'),
     listProjects: async () => [],
     onProject: (listener: (path: string) => void) => {
       change = listener;
@@ -149,7 +149,7 @@ describe('the gate of a stage', () => {
   });
 
   it('is signed as it was shown, and says so when it has changed since', async () => {
-    const signStage = vi.fn(async () => false);
+    const signStage = vi.fn(async () => 'changed' as const);
     const { page, press } = await panel(gate({ open: true, missing: [] }), { signStage });
     await press('Sign and move to stage 4');
     expect(signStage).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
@@ -157,8 +157,10 @@ describe('the gate of a stage', () => {
   });
 
   it('is signed once for a button pressed twice, and says nothing of the second time', async () => {
-    const signStage = vi.fn(async () => true);
-    signStage.mockImplementationOnce(async () => true).mockRejectedValue(new Error('Not the one at work'));
+    const signStage = vi.fn(async () => 'signed' as const);
+    signStage
+      .mockImplementationOnce(async () => 'signed')
+      .mockRejectedValue(new Error('Not the one at work'));
     const { button, page } = await panel(gate({ open: true, missing: [] }), { signStage });
     const sign = button('Sign and move to stage 4');
     sign.click();
@@ -169,12 +171,21 @@ describe('the gate of a stage', () => {
   });
 
   it('says when the next stage cannot be opened, which reading the gate again would not change', async () => {
-    const signStage = vi.fn(async () => Promise.reject(new Error('No pack here')));
+    const signStage = vi.fn(async () => 'no-pack' as const);
     const { page, press } = await panel(gate({ open: true, missing: [] }), { signStage });
     await press('Sign and move to stage 4');
     const said = page.querySelector('[role=alert]')?.textContent;
     expect(said).toContain('The next stage cannot be opened');
     expect(said).not.toContain('has changed');
+  });
+
+  it('says that nothing is signed when the signature could not be written', async () => {
+    const signStage = vi.fn(async () => Promise.reject(new Error('Held by another program')));
+    const { page, press } = await panel(gate({ open: true, missing: [] }), { signStage });
+    await press('Sign and move to stage 4');
+    const said = page.querySelector('[role=alert]')?.textContent;
+    expect(said).toContain('could not be written');
+    expect(said).not.toContain('next stage');
   });
 
   it('is not signed while there are batches to do, and says how many', async () => {

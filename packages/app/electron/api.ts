@@ -261,6 +261,8 @@ export interface Asked {
   toDeliver?: 'make' | 'sign';
   /** The images of the screens of a batch that wait for their eyes. */
   toSee?: { batch: string; images: number };
+  /** The stage whose gate is open: they sign it, and the project goes on. */
+  stageToSign?: number;
   /** No batch is at work, and some are left: they start the next ones. */
   isToStart?: boolean;
   /** A command to agree to before it runs: the session has it beside the agent. */
@@ -268,6 +270,9 @@ export interface Asked {
   /** How many rules the agent made of what they said, for them to keep or to leave. */
   toKeep?: number;
 }
+
+/** `changed`: the gate is not the one they read. `no-pack`: the next stage needs a pack that cannot be read. */
+export type Signing = 'signed' | 'changed' | 'no-pack';
 
 /** What the person wants kept, and where. */
 export interface RemarkGiven {
@@ -750,7 +755,7 @@ export interface Bridge {
    * Signs the gate of the stage that was shown, and goes to the next one. Says no when it has changed since, and fails
    * without a signature when the next stage cannot be opened.
    */
-  signStage(path: string, print: string): Promise<boolean>;
+  signStage(path: string, print: string): Promise<Signing>;
   asked(path: string): Promise<Asked>;
   /** Where the project is, read again at this instant. Nothing is written, and the agent is not asked. */
   where(path: string): Promise<Where | undefined>;

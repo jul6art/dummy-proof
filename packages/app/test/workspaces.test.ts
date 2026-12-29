@@ -161,14 +161,14 @@ it('reads the logs of the list, and no other file by its name', async () => {
 
 it('signs what the person was shown, and opens the next stage with its own checklist', async () => {
   const closed = await workspaces.checklist(root);
-  expect(await workspaces.sign(root, closed?.print ?? '')).toBe(false);
+  expect(await workspaces.sign(root, closed?.print ?? '')).toBe('changed');
   expect((await readState(project)).stage).toBe(0);
   await proveBrief();
   // What was on screen before the proof is not what they would sign.
-  expect(await workspaces.sign(root, closed?.print ?? '')).toBe(false);
+  expect(await workspaces.sign(root, closed?.print ?? '')).toBe('changed');
   const shown = await workspaces.checklist(root);
   expect(shown?.open).toBe(true);
-  expect(await workspaces.sign(root, shown?.print ?? '')).toBe(true);
+  expect(await workspaces.sign(root, shown?.print ?? '')).toBe('signed');
   expect(await readState(project)).toMatchObject({ stage: 1, status: 'open' });
   const next = await workspaces.checklist(root);
   expect(next).toMatchObject({ stage: 1, isAtWork: true });
@@ -224,7 +224,7 @@ it('sends the agent on once the person signed a stage, when it reads a message',
   await note(project, 'SessionStart', { source: 'startup' });
   await note(project, 'UserPromptSubmit');
   await note(project, 'Stop');
-  expect(await signIt()).toBe(true);
+  expect(await signIt()).toBe('signed');
   expect(say).toHaveBeenCalledOnce();
   expect(say.mock.calls[0]?.[1]).toEqual({ skill: 'planning' });
 });
@@ -237,7 +237,7 @@ it('leads the agent to the next stage at the end of its turn, when the person si
   await note(project, 'SessionStart', { source: 'startup' });
   await note(project, 'UserPromptSubmit');
   await proveBrief();
-  expect(await workspaces.sign(root, (await workspaces.checklist(root))?.print ?? '')).toBe(true);
+  expect(await workspaces.sign(root, (await workspaces.checklist(root))?.print ?? '')).toBe('signed');
   // It ends the turn of the stage before, and is not sent back to boxes that it was told nothing of.
   expect(await refusalToStop(project)).toBeUndefined();
   expect(say).not.toHaveBeenCalled();
@@ -337,7 +337,8 @@ it('takes no signature when the next stage cannot be opened', async () => {
   const sheet = join(root, '.dummy-proof/project.yaml');
   writeFileSync(sheet, 'documents: repository\npacks: [missing]\n');
   const print = (await workspaces.checklist(root))?.print ?? '';
-  await expect(workspaces.sign(root, print)).rejects.toMatchObject({ code: 'unknown' });
+  vi.spyOn(console, 'error').mockReturnValue();
+  expect(await workspaces.sign(root, print)).toBe('no-pack');
   expect(readFileSync(join(root, '.dummy-proof/person.jsonl'), 'utf8')).toBe('');
   expect(await readState(project)).toMatchObject({ stage: 0, status: 'gate-ready' });
 });
@@ -345,12 +346,15 @@ it('takes no signature when the next stage cannot be opened', async () => {
 it('goes on from a signature that was given and not followed', async () => {
   await proveBrief();
   const print = (await workspaces.checklist(root))?.print ?? '';
+  // Said wherever they are: nothing else waits, and nobody would tell them.
+  expect(await workspaces.asked(root)).toMatchObject({ waiting: [], toSign: [], stageToSign: 0 });
   // The app was closed just after.
   await sign(project, print);
   const shown = await workspaces.checklist(root);
   expect(shown).toMatchObject({ stage: 0, status: 'signed', open: true });
-  expect(await workspaces.sign(root, shown?.print ?? '')).toBe(true);
+  expect(await workspaces.sign(root, shown?.print ?? '')).toBe('signed');
   expect((await readState(project)).stage).toBe(1);
+  expect((await workspaces.asked(root)).stageToSign).toBeUndefined();
 });
 
 it('works in series with an agent that plays each role itself, whatever the sheet says', async () => {
@@ -375,7 +379,7 @@ it('shows the batch at work in its stage, and where it is among the others', asy
   await waive(project, { stage: 4 }, 'batches', 'Seen');
   const early = await workspaces.checklist(root);
   expect(early).toMatchObject({ place: { stage: 4 }, open: true, batchesLeft: 2 });
-  expect(await workspaces.sign(root, early?.print ?? '')).toBe(false);
+  expect(await workspaces.sign(root, early?.print ?? '')).toBe('changed');
   expect((await readState(project)).stage).toBe(4);
   writeFileSync(file('project.yaml'), `${readFileSync(file('project.yaml'), 'utf8')}work: in-series\n`);
   await startBatch(project, '0001-dates', [

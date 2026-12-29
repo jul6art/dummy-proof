@@ -219,6 +219,7 @@ import type {
   RuleAnswered,
   Sent,
   ShowcaseSeen,
+  Signing,
   SiteTaken,
   StrangersSeen,
   ToChoose,
@@ -345,6 +346,14 @@ export function checkStage(message: unknown): number {
 const leftIn = ({ stage, batches }: State): number =>
   stage === 4 ? batches.filter(({ status }) => isLeft(status)).length : 0;
 
+/** The stage whose gate is open, and that waits for the signature of the person: nothing else does, and nobody would tell them. */
+async function stageToSignIn(project: Project, state: State): Promise<number | undefined> {
+  const place = placeAtWork(state);
+  const isOver = state.stage === 7 && state.status === 'signed';
+  if (!('stage' in place) || isOver || leftIn(state) > 0) return undefined;
+  return (await gateOf(project, place)).open ? place.stage : undefined;
+}
+
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
 const passing = /^proofs[\\/]raw[\\/](?!(running|message|away)\.json$)|\.tmp$|(^|[\\/])lock(\.break)?$/;
 /** Windows says of a folder, and of the one above, that they have changed as soon as a file does in it: that file is said too. */
@@ -392,6 +401,7 @@ async function askedIn(project: Project): Promise<Asked> {
   const isHeld = (await untold(project)).length > 0;
   const state = await readState(project);
   const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
+  const stageToSign = await stageToSignIn(project, state);
   return {
     waiting,
     isHeld,
@@ -401,6 +411,7 @@ async function askedIn(project: Project): Promise<Asked> {
     toChange,
     ...(toDeliver ? { toDeliver } : {}),
     ...(toSee ? { toSee } : {}),
+    ...(stageToSign === undefined ? {} : { stageToSign }),
     ...(isToStart ? { isToStart } : {}),
     ...(isToAgree ? { isToAgree } : {}),
     ...(toKeep > 0 ? { toKeep } : {}),
@@ -866,27 +877,33 @@ export class Workspaces {
   }
 
   /** The person signs what they had in front of them, and the project goes on. The last stage ends it. */
-  async sign(path: string, print: string): Promise<boolean> {
+  async sign(path: string, print: string): Promise<Signing> {
     const project = await this.open(path);
-    if (!project) return false;
+    if (!project) return 'changed';
     const state = await readState(project);
     const { stage } = state;
     // Read before the signature: a pack that cannot be read would leave the project between two stages.
-    const next = stage < 7 ? (await packsOf(project, this.packs)).stages[stage + 1] : undefined;
+    let next: Awaited<ReturnType<typeof packsOf>>['stages'][number] | undefined;
+    try {
+      if (stage < 7) next = (await packsOf(project, this.packs)).stages[stage + 1];
+    } catch (error) {
+      console.error(error);
+      return 'no-pack';
+    }
     const gate = await gateOf(project, { stage });
-    if (!gate.open || gate.print !== print || leftIn(state) > 0) return false;
+    if (!gate.open || gate.print !== print || leftIn(state) > 0) return 'changed';
     if (isSigning()) {
       // The person can be quicker than the app. And a file that was read an hour ago can say something else now: what is
       // only read is read once more, and what ran for this same code does not run again.
       await this.readAgain(path, { isSure: true });
       const now = await gateOf(project, { stage });
-      if (now.print !== print || this.isToRead(path, now, state)) return false;
+      if (now.print !== print || this.isToRead(path, now, state)) return 'changed';
     }
     await sign(project, print);
     if (next) await advance(project, next);
     // An agent that reads a message goes on with the next stage. Another one learns of it when its session starts.
     if (next) await this.lead(path);
-    return true;
+    return 'signed';
   }
 
   /**
