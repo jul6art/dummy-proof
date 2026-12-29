@@ -261,8 +261,8 @@ export interface Asked {
   toDeliver?: 'make' | 'sign';
   /** The images of the screens of a batch that wait for their eyes. */
   toSee?: { batch: string; images: number };
-  /** The stage whose gate is open: they sign it, and the project goes on. */
-  stageToSign?: number;
+  /** The stage whose gate is open, as it is now: they sign it, and the project goes on. */
+  stageToSign?: { stage: number; print: string };
   /** No batch is at work, and some are left: they start the next ones. */
   isToStart?: boolean;
   /** A command to agree to before it runs: the session has it beside the agent. */

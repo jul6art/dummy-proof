@@ -347,7 +347,10 @@ it('goes on from a signature that was given and not followed', async () => {
   await proveBrief();
   const print = (await workspaces.checklist(root))?.print ?? '';
   // Said wherever they are: nothing else waits, and nobody would tell them.
-  expect(await workspaces.asked(root)).toMatchObject({ waiting: [], toSign: [], stageToSign: 0 });
+  expect(await workspaces.asked(root)).toMatchObject({
+    ...{ waiting: [], toSign: [] },
+    stageToSign: { stage: 0, print },
+  });
   // The app was closed just after.
   await sign(project, print);
   const shown = await workspaces.checklist(root);

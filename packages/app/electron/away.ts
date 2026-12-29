@@ -59,5 +59,5 @@ export const isTheirs = ({ toChoose, toAccept, toChange, ...asked }: Asked): boo
   !!asked.toSee ||
   !!asked.toDeliver ||
   !!asked.isToStart ||
-  asked.stageToSign !== undefined ||
+  !!asked.stageToSign ||
   !!asked.isToAgree;

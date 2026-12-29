@@ -347,11 +347,12 @@ const leftIn = ({ stage, batches }: State): number =>
   stage === 4 ? batches.filter(({ status }) => isLeft(status)).length : 0;
 
 /** The stage whose gate is open, and that waits for the signature of the person: nothing else does, and nobody would tell them. */
-async function stageToSignIn(project: Project, state: State): Promise<number | undefined> {
+async function stageToSignIn(project: Project, state: State): Promise<Asked['stageToSign']> {
   const place = placeAtWork(state);
   const isOver = state.stage === 7 && state.status === 'signed';
   if (!('stage' in place) || isOver || leftIn(state) > 0) return undefined;
-  return (await gateOf(project, place)).open ? place.stage : undefined;
+  const { open, print } = await gateOf(project, place);
+  return open ? { stage: place.stage, print } : undefined;
 }
 
 /** What the engine writes while a program runs, and nobody reads on screen: only that one runs. */
@@ -411,7 +412,7 @@ async function askedIn(project: Project): Promise<Asked> {
     toChange,
     ...(toDeliver ? { toDeliver } : {}),
     ...(toSee ? { toSee } : {}),
-    ...(stageToSign === undefined ? {} : { stageToSign }),
+    ...(stageToSign ? { stageToSign } : {}),
     ...(isToStart ? { isToStart } : {}),
     ...(isToAgree ? { isToAgree } : {}),
     ...(toKeep > 0 ? { toKeep } : {}),

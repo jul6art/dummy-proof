@@ -1,6 +1,7 @@
 import { computed, Injectable, inject, signal } from '@angular/core';
 import type {
   Asked,
+  Bridge,
   Device,
   Given,
   Look,
@@ -8,6 +9,7 @@ import type {
   Question,
   RefusedAnswer,
   Request,
+  Signing,
 } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { optionsFor } from '../text/identity';
@@ -51,6 +53,19 @@ const refusals: Record<Outcome, PlainKey | undefined> = {
 
 /** What the person reads when nothing was written. */
 export const refusalOf = (outcome: Outcome): PlainKey | undefined => refusals[outcome];
+
+const unsigned: Record<Signing, PlainKey | undefined> = {
+  signed: undefined,
+  changed: 'stage.sign.failed',
+  'no-pack': 'stage.sign.broken',
+};
+
+/** Signs a stage as it was shown, and gives why it was not taken. What was signed goes on by itself. */
+export const signStage = (bridge: Bridge, path: string, print: string): Promise<PlainKey | undefined> =>
+  bridge.signStage(path, print).then(
+    (signing) => unsigned[signing],
+    (): PlainKey => 'stage.sign.lost',
+  );
 
 const none: Asked = { waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
 
@@ -98,9 +113,11 @@ export class Requests {
       toKeep,
     } = this.asked();
     const count = waiting.length + toSign.length + toChoose + toAccept + toChange + (toKeep ?? 0);
-    return count > 0 || !!toSee || !!toDeliver || !!isToStart || stageToSign !== undefined;
+    return count > 0 || !!toSee || !!toDeliver || !!isToStart || !!stageToSign;
   });
   readonly failure = signal<PlainKey | undefined>(undefined);
+  /** Their signature is on its way: the app reads the proofs once more before it writes it. */
+  readonly isSigning = signal(false);
   /** The one of their answers that had none of them recorded, until they change it. */
   readonly refused = signal<RefusedAnswer | undefined>(undefined);
 
@@ -174,6 +191,18 @@ export class Requests {
 
   answerWaiver(path: string, id: string, seen: string, reason?: string): Promise<void> {
     return this.act(path, () => this.bridge.answerWaiver(path, id, seen, reason));
+  }
+
+  async sign(path: string): Promise<void> {
+    const { stageToSign } = this.asked();
+    // Pressed twice at once, it is not drawn yet as a button that waits.
+    if (!stageToSign || this.isSigning()) return;
+    this.isSigning.set(true);
+    this.failure.set(undefined);
+    const why = await signStage(this.bridge, path, stageToSign.print);
+    await this.settle(path);
+    this.isSigning.set(false);
+    this.failure.set(why);
   }
 
   /** Reads again, until nothing newer is on its way. */

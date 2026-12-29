@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { Asked } from '../../electron/api';
+import type { Asked, Signing } from '../../electron/api';
 import { BRIDGE } from './preferences';
 import { QuestionsPage } from './questions-page';
 import { Requests } from './requests';
@@ -70,6 +70,7 @@ async function show(waiting: object[], isHeld = false, more: object = {}) {
   const bridge = {
     findings: vi.fn(async () => ['F-1', 'F-2', 'F-3'].map((id) => ({ ...proven, id }))),
     asked: vi.fn(async () => now),
+    signStage: vi.fn(async (): Promise<Signing> => 'signed'),
     rule: vi.fn(async () => {
       now = { waiting: [], isHeld: true, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 };
       return 'kept';
@@ -548,12 +549,20 @@ describe('the line of what waits', () => {
     // Nothing else says it on this tab: the stage is ready, and stays there as long as nobody signs it.
     bridge.asked.mockImplementation(async () => ({
       ...{ waiting: [], isHeld: false, toSign: [], toChoose: 0, toAccept: 0, toChange: 0 },
-      stageToSign: 0,
+      stageToSign: { stage: 0, print: 'p1' },
     }));
     await set([]);
-    expect(banner?.textContent).toContain('Waiting for you: the stage 0, that is ready, to sign');
-    await press('Read and sign the stage', banner);
+    expect(banner?.textContent).toContain('Waiting for you: stage 0 is ready, sign it to go on');
+    await press('See its proofs', banner);
     expect(fixture.componentInstance.staging).toBe(1);
+    // Signed from there, as it was shown. What was not taken says why, and can be pressed again.
+    bridge.signStage.mockResolvedValueOnce('changed');
+    await press('Sign and move to stage 1', banner);
+    expect(bridge.signStage).toHaveBeenCalledExactlyOnceWith('/work/clinic', 'p1');
+    expect(banner?.querySelector('[role=alert]')?.textContent).toContain('has changed since it was shown');
+    await press('Sign and move to stage 1', banner);
+    expect(bridge.signStage).toHaveBeenCalledTimes(2);
+    expect(banner?.querySelector('[role=alert]')).toBeNull();
     for (const [toKeep, text] of [
       [1, 'a rule to read'],
       [2, '2 rules to read'],

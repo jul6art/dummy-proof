@@ -131,6 +131,13 @@ const headings: ['running' | 'done' | 'next' | 'open', PlainKey][] = [
             }
             @if (theirs.isToSign) {
               <p>{{ 'where.yours.sign' | t }}</p>
+              @if (requests.asked().stageToSign; as ready) {
+                <div class="ask-acts">
+                  <button dpButton="primary" [disabled]="requests.isSigning()" (click)="requests.sign(path())">
+                    {{ ready.stage < 7 ? ('stage.sign' | t: { n: ready.stage + 1 }) : ('stage.sign.last' | t) }}
+                  </button>
+                </div>
+              }
             }
             @if (theirs.boxes > 0 || theirs.isToSign) {
               <div class="ask-acts">

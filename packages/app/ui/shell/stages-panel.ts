@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { Checklist, Expected, Place, Signing } from '../../electron/api';
+import type { Checklist, Expected, Place } from '../../electron/api';
 import { Box } from '../kit/box';
 import { Button } from '../kit/button';
 import { railOf, StageRail, stages } from '../kit/stage-rail';
@@ -20,15 +20,9 @@ import { T, Translator } from '../text/translator';
 import { Gauges } from './gauges';
 import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
+import { signStage } from './requests';
 import { ShowcaseCard } from './showcase-card';
 import { Workbench } from './workbench';
-
-/** Why a signature was not taken. What was signed goes on by itself. */
-const refusals: Record<Signing, PlainKey | undefined> = {
-  signed: undefined,
-  changed: 'stage.sign.failed',
-  'no-pack': 'stage.sign.broken',
-};
 
 /** The boxes of the delivery record have a page of their own: what they are about is not read as a list of files. */
 const isOfRecord = (expects: Expected): boolean =>
@@ -279,10 +273,7 @@ export class StagesPanel {
     this.signing.set(true);
     this.refused.set(undefined);
     // It goes on by itself: what is written is told to the interface.
-    const why = await this.bridge.signStage(path, print).then(
-      (signing) => refusals[signing],
-      (): PlainKey => 'stage.sign.lost',
-    );
+    const why = await signStage(this.bridge, path, print);
     this.signing.set(false);
     this.refused.set(why);
     await this.load(path, this.picked());
