@@ -85,6 +85,7 @@ import {
   checkApproval,
   checkAs,
   checkChoices,
+  checkLate,
   checkMarks,
   checkPart,
   checkPaths,
@@ -94,6 +95,7 @@ import {
   checkRemarks,
   checkRuleAnswer,
   checkStage,
+  checkWanted,
   checkWords,
   Workspaces,
 } from './workspaces.ts';
@@ -498,6 +500,12 @@ function serveProjects(
   answer('project:send-message', (path, to, text) =>
     workspaces.sendMessage(list.check(path), list.check(to), checkWords(text)),
   );
+  answer('project:without', (path) => workspaces.without(list.check(path)));
+  answer('project:set-pace', (path, waits) => workspaces.setPace(list.check(path), waits === true));
+  answer('project:sign-late', (path, stages) => workspaces.signLate(list.check(path), checkLate(stages)));
+  answer('project:want-instead', (path, wanted) =>
+    workspaces.wantInstead(list.check(path), checkWanted(wanted)),
+  );
   answer('project:away', (path) => workspaces.away(list.check(path)));
   answer('project:step-away', (path, channel) =>
     workspaces.stepAway(list.check(path), channel === undefined ? undefined : checkChannel(channel)),
@@ -595,6 +603,8 @@ function serveSessions(
     sessions.open.filter((one) => one !== path).map((one) => ({ path: one, name: list.nameOf(one) }));
   workspaces.hasAgent = (path) => sessions.open.includes(path);
   workspaces.isWriting = (path) => sessions.isWriting(path);
+  // In a build that is not installed, a test can have each project wait for the person.
+  workspaces.goesAlone = app.isPackaged || process.env.DUMMY_PROOF_PACE !== 'waits';
   workspaces.isAlone = (path) => adapters[agents.of(path)].isAlone;
   const speak: typeof workspaces.say = (path, message, conversation) => {
     if (!sessions.open.includes(path) || agents.waiting.has(path)) return false;
@@ -602,7 +612,7 @@ function serveSessions(
     if (typeof message === 'string') return sessions.send(path, wordsOf(speech, message));
     if ('skill' in message) return sessions.lead(path, message);
     if ('away' in message) return sessions.send(path, awayOf(speech));
-    if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn));
+    if ('goOn' in message) return sessions.send(path, goOnOf(speech, message.goOn, message.isAlone));
     if ('returned' in message) return sessions.send(path, returnOf(speech, message.returned));
     if ('notTaken' in message) return sessions.send(path, failureOf(speech, message.notTaken));
     if ('toWrite' in message) return sessions.send(path, askOf(speech, message.toWrite));

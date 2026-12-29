@@ -53,8 +53,14 @@ export function awayText(language: Language, questions: number): string {
   return questions === 1 ? one : many(questions);
 }
 
-/** Whether something waits for the person, that they can do now. */
-export const isTheirs = ({ toChoose, toAccept, toChange, ...asked }: Asked): boolean =>
+/** Whether something waits for the person, that they can do now. Where nobody is waited for, only what stops is. */
+export const isTheirs = ({ toChoose, toAccept, toChange, ...asked }: Asked): boolean => {
+  if (asked.goesAlone)
+    return !!asked.isToAgree || !!asked.isToStart || asked.waiting.some((one) => 'waiver' in one);
+  return hasSomething({ toChoose, toAccept, toChange, ...asked });
+};
+
+const hasSomething = ({ toChoose, toAccept, toChange, ...asked }: Asked): boolean =>
   asked.waiting.length + asked.toSign.length + toChoose + toAccept + toChange + (asked.toKeep ?? 0) > 0 ||
   !!asked.toSee ||
   !!asked.toDeliver ||

@@ -301,3 +301,36 @@ it('has the agent go on while the person is away', () => {
   );
   expect(awayOf(fr)).toMatch(/^Je m'absente un moment : relis l'état/);
 });
+
+it('says that nobody has answered, and never that the person did', () => {
+  const [one, other] = [
+    ruling('R-1', 'Without an account?', 'Yes'),
+    ruling('R-2', 'How long before?', '24 hours'),
+  ];
+  const said = messageOf(en, [{ ...one, isTaken: true } as Answer, other]);
+  expect(said).toMatch(/^Nobody has answered these questions\./);
+  expect(said.indexOf('R-1')).toBeLessThan(said.indexOf('My answers:'));
+  expect(said.indexOf('My answers:')).toBeLessThan(said.indexOf('R-2'));
+  expect(messageOf(fr, [{ ...one, isTaken: true } as Answer])).toContain(
+    "Personne n'a répondu à ces questions.",
+  );
+  const mockup = { element: 'home-page', kept: ['home-page/2'] };
+  expect(messageOf(en, [{ id: 'm', isTaken: true, mockup }])).toBe(
+    'Nobody has chosen for "home-page": the project goes on with home-page/2.',
+  );
+  expect(goOnOf(en, ['screens'], true)).toBe('The app has done what you had stopped for. Go on: screens.');
+});
+
+it('has the agent correct what came from an answer that has changed', () => {
+  const one = ruling('R-3', 'Without an account?', 'No');
+  const changed = 'ruling' in one ? { ...one, ruling: { ...one.ruling, replaces: 'R-1' } } : one;
+  const said = messageOf(en, [changed]);
+  expect(said).toContain('→ No\nThis takes the place of R-1.');
+  expect(said).toContain('I have changed my mind.');
+  const instead = messageOf(en, [
+    { id: 'i', instead: { about: 'The look of the page', words: 'One column' } },
+  ]);
+  expect(instead).toMatch(
+    /^This was decided without me: The look of the page\. I want this in its place:\n→ One column/,
+  );
+});

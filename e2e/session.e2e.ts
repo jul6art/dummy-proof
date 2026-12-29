@@ -2421,7 +2421,7 @@ for (const [theme, language] of [
     const panel = window.locator('dp-stages-panel');
     await expect(panel).toContainText(said('7 of 7 boxes proven', 'Cases prouvées : 7 sur 7'));
     await expect(
-      panel.getByText(said('nothing to draw, you decided it', "rien à dessiner, vous l'avez décidé")),
+      panel.getByText(said('nothing to draw, it was decided', "rien à dessiner, c'est décidé")),
     ).toHaveCount(5);
     await photograph(window, `nothing-drawn-${theme}.png`);
     await quit(app);
@@ -3845,7 +3845,7 @@ for (const [theme, language] of [
     await right.click();
     await window.getByRole('tab', { name: said('Stages', 'Étapes') }).click();
     const line = window.locator('.gate-boxes > li').nth(1);
-    await expect(line).toContainText(said('2 screens, right for you', '2 écrans, bons pour vous'));
+    await expect(line).toContainText(said('2 screens, looked at and right', '2 écrans, regardés et bons'));
     await expect(audited).toContainText(
       said('no serious fault on the 2 screens', 'aucune faute grave sur les 2 écrans'),
     );
@@ -3933,12 +3933,12 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('radio', { name: 'To sell it' }).check();
     await page.getByRole('radio', { name: 'All rights reserved' }).check();
     await page.getByRole('radio', { name: 'Out of the repository, on this computer' }).check();
-    // In their own words: one that says no language is shown on its question, and the others wait with it.
+    // In their own words: what looks like a key is shown on its question, and the others wait with it.
     await page.getByRole('radio', { name: 'Another answer' }).check();
-    await page.getByRole('textbox', { name: 'Your answer' }).fill('all of them');
+    await page.getByRole('textbox', { name: 'Your answer' }).fill(`sk-proj-${'aB3dE5fG7hJ9'.repeat(4)}`);
     await page.getByRole('button', { name: 'Record the rulings' }).click();
     await expect(page.getByRole('alert')).toContainText('One answer cannot be taken');
-    await expect(page.locator('.ask .failed')).toHaveText(/not something this field can hold/);
+    await expect(page.locator('.ask .failed')).toHaveText(/looks like a key or a password/);
     await expect(page.locator('.ask .failed')).toBeInViewport({ ratio: 1 });
     expect(await readFile(join(root, '.dummy-proof/rulings.jsonl'), 'utf8')).toBe('');
     await photograph(window, `kickoff-refused-${theme}.png`);
@@ -4437,7 +4437,7 @@ for (const [theme, language] of [
       '1 image',
     ]);
     await expect(line(said('Its images', 'Ses images'))).toContainText(
-      said('are the ones you saw', 'sont celles que vous avez vues'),
+      said('are the ones that were looked at', 'sont celles qui ont été regardées'),
     );
     await picture('card');
     await card

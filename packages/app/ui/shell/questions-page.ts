@@ -34,7 +34,7 @@ import { WaiverCard } from './waiver-card';
   template: `
     <h2 class="unseen" tabindex="-1" #heading>{{ 'ask.page' | t }}</h2>
     <div class="asks-list">
-      @for (one of requests.asked().waiting; track one.id) {
+      @for (one of all(); track one.id) {
         @if ('question' in one) {
           <dp-card class="ask">
             <dp-choices
@@ -54,6 +54,9 @@ import { WaiverCard } from './waiver-card';
                   <p class="hint">{{ hint | t }}</p>
                 }
               }
+            }
+            @if (takenFor(one.id); as answer) {
+              <p class="hint">{{ 'ask.taken.now' | t: { answer: shown(one, answer) } }}</p>
             }
             @if (refusedFor(one); as why) {
               <p class="failed">{{ why | t }}</p>
@@ -115,9 +118,12 @@ export class QuestionsPage {
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
-  protected readonly questions = computed(() =>
-    this.requests.asked().waiting.filter((one) => 'question' in one),
-  );
+  /** What waits for them, and what went on without them at this stage: they can answer it all the same. */
+  protected readonly all = computed((): Request[] => {
+    const { waiting, taken = [] } = this.requests.asked();
+    return [...waiting, ...taken.map(({ id, question }) => ({ id, question }))];
+  });
+  protected readonly questions = computed(() => this.all().filter((one) => 'question' in one));
   protected readonly given = computed(() =>
     this.questions().flatMap((one) => {
       const answer = this.requests.answerTo(one);
@@ -157,6 +163,14 @@ export class QuestionsPage {
     ];
   }
 
+  protected takenFor(id: string): string | undefined {
+    return this.requests.asked().taken?.find((one) => one.id === id)?.taken;
+  }
+
+  protected shown({ question }: Extract<Request, { question: unknown }>, answer: string): string {
+    return optionText(question, answer, this.translator);
+  }
+
   /** Why their answer to this one is refused, next to what they wrote. */
   protected refusedFor({ id }: Request): PlainKey | undefined {
     const refused = this.requests.refused();
@@ -167,6 +181,8 @@ export class QuestionsPage {
     await this.requests.rule(this.path(), this.given());
     // It can be far above on the page.
     if (this.requests.refused()) afterNextRender(() => this.showRefused(), { injector: this.injector });
+    // The others go on without them: nothing keeps them here.
+    else if (this.requests.asked().goesAlone && !this.requests.failure()) this.back.emit();
   }
 
   private showRefused(): void {

@@ -46,6 +46,7 @@ import type {
   Strangers,
   ToRead,
   Where,
+  Without,
   Work,
 } from '@dummy-proof/engine';
 import type {
@@ -101,6 +102,7 @@ export type {
   Standing,
   Stranger,
   Where,
+  Without,
   Work,
 };
 /** What the app tells the person when they look elsewhere. */
@@ -226,6 +228,8 @@ export interface Checklist extends Gate {
   beingRead?: 'now' | 'later';
   /** What is behind is shown as it was. */
   isAtWork: boolean;
+  /** It closes by itself once all is proven. */
+  goesAlone?: true;
   status: State['status'];
   /** The batches that are not done, when their stage is the one to sign. */
   batchesLeft: number;
@@ -269,7 +273,17 @@ export interface Asked {
   isToAgree?: boolean;
   /** How many rules the agent made of what they said, for them to keep or to leave. */
   toKeep?: number;
+  /** The project does not wait for them: what is above is what they can do, and nothing stops for it. */
+  goesAlone?: true;
+  /** The questions of the stage at work that went on with what the agent recommends: they can still answer them. */
+  taken?: QuestionTaken[];
+  /** How many things were decided while they had said nothing. */
+  without?: number;
+  /** The stages behind that nobody signed. */
+  unsigned?: number[];
 }
+/** `taken`: the answer that the project goes on with. */
+export type QuestionTaken = { id: string; question: Question; taken: string };
 
 /** `changed`: the gate is not the one they read. `no-pack`: the next stage needs a pack that cannot be read. */
 export type Signing = 'signed' | 'changed' | 'no-pack';
@@ -670,6 +684,15 @@ export interface ChannelSeen {
   command: string[];
 }
 
+/** What went on without the person in a project, for them to read, to change, and to sign. */
+export interface WithoutSeen {
+  /** They want to be waited for: nothing goes on without them any more. */
+  waits: boolean;
+  all: Without[];
+  /** The stages behind that nobody signed. */
+  unsigned: number[];
+}
+
 /** The one that they chose, as they read it. */
 export type ChannelChosen = Pick<ChannelSeen, 'id' | 'command'>;
 
@@ -899,6 +922,14 @@ export interface Bridge {
   sendMessage(path: string, to: string, text: string): Promise<Sent>;
   /** What went and what came, until the person closes it. */
   messages(path: string): Promise<Mail[]>;
+  /** What was decided while the person had said nothing. */
+  without(path: string): Promise<WithoutSeen | undefined>;
+  /** Whether the project waits for them at each step. */
+  setPace(path: string, waits: boolean): Promise<Outcome>;
+  /** Signs stages that went on without them: `print` is the mark of each gate as they read it. */
+  signLate(path: string, stages: { stage: number; print: string }[]): Promise<Outcome>;
+  /** They want something else than what was decided: `about` is what they read, and `words` what they say. */
+  wantInstead(path: string, wanted: { id: string; about: string; words: string }): Promise<Outcome>;
   /** Whether the person is away, and how they are told. */
   away(path: string): Promise<AwaySeen>;
   /** They step away: the agent goes on with what does not need them. `channel`: how they are told, or nothing. */

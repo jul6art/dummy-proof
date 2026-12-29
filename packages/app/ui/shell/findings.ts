@@ -39,7 +39,7 @@ const who = {
             }
             <p>{{ drawn(one.expected) }}</p>
             @for (turn of one.turns; track $index) {
-              <p class="hint">{{ who[turn.by] | t: { said: drawn(turn.said) } }}</p>
+              <p class="hint">{{ (turn.isTaken ? 'finding.by.nobody' : who[turn.by]) | t: { said: drawn(turn.said) } }}</p>
             }
           </li>
         }

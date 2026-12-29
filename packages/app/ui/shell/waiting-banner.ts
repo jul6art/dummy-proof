@@ -70,6 +70,14 @@ import { isClosed, Requests } from './requests';
       <span class="banner-acts">
         <button dpButton="primary" (click)="openRule.emit()">{{ 'remember.open' | t }}</button>
       </span>
+    } @else if (requests.asked().isToAgree) {
+      <span class="banner-acts">
+        <button dpButton="primary" (click)="openAgreement.emit()">{{ 'ask.agree.open' | t }}</button>
+      </span>
+    } @else if (requests.asked().taken?.length) {
+      <span class="banner-acts">
+        <button dpButton (click)="open.emit()">{{ 'ask.taken.open' | t }}</button>
+      </span>
     }
   `,
 })
@@ -87,6 +95,7 @@ export class WaitingBanner {
   readonly openDelivery = output<void>();
   /** They want to read the rule that the agent made of what they said. */
   readonly openRule = output<void>();
+  readonly openAgreement = output<void>();
   /** They want the proofs of the stage before they sign it. */
   readonly openStages = output<void>();
   /** They want the page of what they sign. */
@@ -112,8 +121,15 @@ export class WaitingBanner {
       isToStart,
       stageToSign,
       toKeep = 0,
+      goesAlone,
+      isToAgree,
+      taken = [],
     } = this.requests.asked();
-    if (!this.requests.isWaiting()) return isHeld ? this.translator.text('ask.held') : '';
+    if (!this.requests.isWaiting() && !isToAgree) {
+      if (isHeld && !goesAlone) return this.translator.text('ask.held');
+      if (taken.length === 1) return this.translator.text('ask.taken.one');
+      return taken.length > 1 ? this.translator.text('ask.taken', { count: taken.length }) : '';
+    }
     const alone = this.closed();
     const questions = waiting.filter((one) => 'question' in one).length;
     const waivers = waiting.length - questions;
@@ -140,8 +156,10 @@ export class WaitingBanner {
           ...(isToStart ? [this.translator.text('ask.batch')] : []),
           ...(toKeep === 1 ? [this.translator.text('ask.rules.one')] : []),
           ...(toKeep > 1 ? [this.translator.text('ask.rules', { count: toKeep })] : []),
+          ...(isToAgree ? [this.translator.text('ask.agree')] : []),
         ];
-    return this.translator.text('ask.waiting', { what: what.join(', ') });
+    const key = this.requests.isStopped() ? 'ask.waiting' : 'ask.can';
+    return this.translator.text(key, { what: what.join(', ') });
   });
 
   private eyesOn({ batch, images }: NonNullable<Asked['toSee']>): string {

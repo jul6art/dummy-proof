@@ -1961,6 +1961,33 @@ button.project {
   padding: 14px;
 }
 
+.without-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.without-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.without-what {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.without-what p {
+  margin: 0;
+}
+
 .ask .choices legend {
   color: var(--text);
   font-size: 14px;

@@ -20,7 +20,7 @@ import { T, Translator } from '../text/translator';
 import { Gauges } from './gauges';
 import { BRIDGE } from './preferences';
 import { ProofSheet } from './proof-sheet';
-import { signStage } from './requests';
+import { refusalOf, signStage } from './requests';
 import { ShowcaseCard } from './showcase-card';
 import { Workbench } from './workbench';
 
@@ -37,7 +37,7 @@ const isOfRecord = (expects: Expected): boolean =>
   template: `
     <dp-card class="eight gates-stages">
       <h2 class="overline">{{ 'project.stages' | t }}</h2>
-      <dp-stage-rail class="rail-down" [current]="rail()" [shown]="picked() ?? stage()" (pick)="choose($event)" />
+      <dp-stage-rail class="rail-down" [current]="rail()" [shown]="picked() ?? stage()" [unsigned]="unsigned()" (pick)="choose($event)" />
       <p class="stage-cost" [title]="'gauges.cost.about' | t">{{ cost(picked() ?? stage()) }}</p>
     </dp-card>
     <dp-card class="gate">
@@ -108,10 +108,18 @@ const isOfRecord = (expects: Expected): boolean =>
         @if (!gate.isAtWork) {
           <div class="gate-foot">
             <button dpButton (click)="choose(stage())">{{ 'checklist.back' | t }}</button>
+            @if (unsigned().includes(gate.stage)) {
+              <button dpButton="primary" [disabled]="signing()" (click)="signLate(gate)">
+                {{ 'without.sign' | t }}
+              </button>
+            }
+            @if (refused(); as why) {
+              <p class="failed" role="alert">{{ why | t }}</p>
+            }
           </div>
         } @else {
           <div class="gate-foot">
-            @if (!gate.batch && !isOver()) {
+            @if (!gate.batch && !isOver() && !gate.goesAlone) {
               <button
                 dpButton="primary"
                 aria-describedby="gate-why"
@@ -131,6 +139,8 @@ const isOfRecord = (expects: Expected): boolean =>
               }
               @if (isOver()) {
                 <p>{{ 'stage.over' | t }}</p>
+              } @else if (gate.goesAlone && !gate.batch) {
+                <p>{{ 'gate.alone' | t }}</p>
               }
               @if (gate.beingRead; as when) {
                 <p role="status">{{ (when === 'now' ? 'gate.read' : 'gate.read.later') | t }}</p>
@@ -148,7 +158,7 @@ const isOfRecord = (expects: Expected): boolean =>
               } @else if (gate.batchesLeft > 1) {
                 <p>{{ 'gate.batches' | t: { count: gate.batchesLeft } }}</p>
               }
-              @if (gate.batchesLeft > 0) {
+              @if (gate.batchesLeft > 0 && !gate.goesAlone) {
                 <div class="ask-acts">
                   <button dpButton="primary" (click)="records.emit()">{{ 'records.choose' | t }}</button>
                 </div>
@@ -178,6 +188,8 @@ export class StagesPanel {
   /** Where the project is. */
   readonly stage = input.required<number>();
   readonly isDelivered = input(false);
+  /** The stages behind that nobody signed. */
+  readonly unsigned = input<readonly number[]>([]);
   protected readonly rail = computed(() => railOf({ stage: this.stage(), isDelivered: this.isDelivered() }));
   /** The person wants to read what a box asks them to sign. */
   readonly read = output<{ place: Place; box: string }>();
@@ -274,6 +286,19 @@ export class StagesPanel {
     this.refused.set(undefined);
     // It goes on by itself: what is written is told to the interface.
     const why = await signStage(this.bridge, path, print);
+    this.signing.set(false);
+    this.refused.set(why);
+    await this.load(path, this.picked());
+  }
+
+  /** A stage that went on without them, as they have it in front of them. */
+  protected async signLate({ stage, print }: Checklist): Promise<void> {
+    if (this.signing()) return;
+    const path = this.path();
+    this.signing.set(true);
+    const why = await this.bridge
+      .signLate(path, [{ stage, print }])
+      .then(refusalOf, (): PlainKey => 'stage.sign.lost');
     this.signing.set(false);
     this.refused.set(why);
     await this.load(path, this.picked());

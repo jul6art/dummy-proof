@@ -34,7 +34,7 @@ async function product(): Promise<string> {
 }
 
 /** All that the agent does by itself, by what it is told. */
-async function lines(root: string, address: string, server: string): Promise<object> {
+async function lines(root: string, address: string, server: string): Promise<Record<string, object[]>> {
   const form = async (name: string) =>
     readFile(join(appFolder, `../pack-core/documents/${name}.en.md`), 'utf8');
   const write = (path: string, content: string) => ({
@@ -269,13 +269,46 @@ export interface Work {
   join?: () => Promise<void>;
 }
 
+/**
+ * The same project when nobody answers: the app goes on with what the agent recommends, and tells it so in other words. The
+ * agent reads the screens by itself, and what a command needs is still for the person.
+ */
+function unanswered(all: Record<string, object[]>): Record<string, object[]> {
+  const {
+    'My answers:': answered = [],
+    'For "': chosen = [],
+    'I looked at the screens': seen = [],
+    ...others
+  } = all;
+  const read = { call: 'screens_read', input: { seen: [{ screen: 'home-page', text: 'A title' }] } };
+  return {
+    ...others,
+    'Nobody has answered these questions': answered,
+    'Nobody has chosen for "': chosen,
+    // The person agrees to the command of the tests, once.
+    'I have done what waited for me in the app. You can go on: acceptance-tests': [
+      begins,
+      prove('acceptance-tests'),
+      ends,
+    ],
+    'The app has done what you had stopped for. Go on: screens': [begins, state, read, ends],
+    'The app has done what you had stopped for. Go on: commit': seen.filter(
+      (step) => !('input' in step && Object(step.input).box === 'screens'),
+    ),
+  };
+}
+
 /** The folder of the project, its product that runs, and the file of what the agent does by itself. */
-export async function clinic(work: string): Promise<{ root: string; server: string; own: string }> {
+export async function clinic(
+  work: string,
+  { isAnswered = true } = {},
+): Promise<{ root: string; server: string; own: string }> {
   const [root, server, own] = ['clinic-bookings', 'server.log', 'own.json'].map((name) =>
     join(work, name),
   ) as [string, string, string];
   await mkdir(root);
-  await writeFile(own, JSON.stringify(await lines(root, await product(), server)));
+  const all = await lines(root, await product(), server);
+  await writeFile(own, JSON.stringify(isAnswered ? all : unanswered(all)));
   return { root, server, own };
 }
 

@@ -138,6 +138,8 @@ export async function launch(userData: string, options: Options = {}): Promise<E
     ],
     env: {
       ...environment(process.env, options.agent),
+      // A test says when a project goes on by itself: each step is there to be looked at otherwise.
+      DUMMY_PROOF_PACE: 'waits',
       ...options.env,
       ...(options.screen ? { DUMMY_PROOF_SCREEN: options.screen } : {}),
     },

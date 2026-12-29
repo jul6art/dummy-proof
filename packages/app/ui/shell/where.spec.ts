@@ -67,7 +67,7 @@ describe('where we are', () => {
       [{ for: 'agent' }, 'Waiting', /^Waiting for an agent/],
       [{ for: 'batch' }, 'Waiting', /^Waiting for you to start a batch/],
       [{ status: 'blocked', since: ago(61) }, 'Blocked', /^Blocked: the agent stopped.*\(1 h ago\)$/],
-      [{ status: 'done', stage: 7 }, 'Finished', 'Finished: the eight stages are signed.'],
+      [{ status: 'done', stage: 7 }, 'Finished', 'Finished: the eight stages are over.'],
     ] as const) {
       const seen = await show(where);
       expect(seen.badge).toBe(badge);
@@ -111,7 +111,7 @@ describe('where we are', () => {
         'The proof of “The screens” (2 min ago). Its box is ticked when it ends, or says why it is not.',
       ],
       Done: [
-        '4 stages signed.',
+        '4 stages over.',
         'Batches done: 1 of 6, the last one 0001-base.',
         'Boxes proven at this gate: 1 of 6.',
         expect.stringMatching(/^Last commit: feat: <b>it<\/b>[^\u202e]+ \(abc1234, 20 min ago\)\.$/),
@@ -277,7 +277,7 @@ describe('where we are', () => {
     expect(sections).toEqual({
       État: ["En attente d'un message de vous : l'agent a fini son tour."],
       "J'attends de vous": ['Rien.'],
-      Fait: ['1 étape signée.'],
+      Fait: ['1 étape finie.'],
       'La suite': ['À prouver : Le plan.', expect.stringMatching(/^Puis l'étape 2, /)],
     });
   });

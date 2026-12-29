@@ -593,3 +593,53 @@ describe('the line of what waits', () => {
     expect(banner?.hidden).toBe(true);
   });
 });
+
+describe('in a project that goes on by itself', () => {
+  const taken = (id: string) => ({ ...question(id), taken: 'No' });
+
+  it('nothing waits for the person, and they can answer all the same', async () => {
+    const { banner, page, set } = await show([question('One'), question('Two')], false, {});
+    expect(banner?.textContent).toContain('Waiting for you: 2 questions');
+    await set([]);
+    expect(banner?.hidden).toBe(true);
+    expect(page.querySelector('dp-questions-page')).toBeNull();
+  });
+
+  it('says what it goes on with', async () => {
+    const now = {
+      waiting: [],
+      isHeld: true,
+      toSign: [],
+      toChoose: 0,
+      toAccept: 0,
+      toChange: 0,
+      goesAlone: true,
+      taken: [taken('One'), taken('Two')],
+    } as unknown as Asked;
+    const rule = vi.fn(async () => 'kept' as const);
+    const { banner, page } = await show([], false, { asked: async () => now, rule });
+    expect(banner?.textContent).toContain('The project goes on with 2 choices of the agent.');
+    expect([...(banner?.querySelectorAll('button') ?? [])].map((one) => one.textContent?.trim())).toEqual([
+      'See and change',
+    ]);
+    expect(page.querySelector('dp-questions-page')).toBeNull();
+
+    const fixture = TestBed.createComponent(QuestionsPage);
+    fixture.componentRef.setInput('path', '/work/clinic');
+    let isLeft = false;
+    fixture.componentInstance.back.subscribe(() => {
+      isLeft = true;
+    });
+    await fixture.whenStable();
+    const asks = fixture.nativeElement as HTMLElement;
+    expect(asks.querySelectorAll('.ask').length).toBe(2);
+    expect(asks.textContent).toContain('The project goes on with this for now: No');
+    // Only what they answer is said to be theirs.
+    asks.querySelector<HTMLInputElement>('input[type=radio]')?.click();
+    await fixture.whenStable();
+    const record = [...asks.querySelectorAll('button')].find((one) => /Record/.test(one.textContent ?? ''));
+    record?.click();
+    await vi.waitFor(() => expect(isLeft).toBe(true));
+    expect(rule).toHaveBeenCalledWith('/work/clinic', [{ id: 'One', answer: 'Yes' }]);
+  });
+});

@@ -456,6 +456,12 @@ input[type="checkbox"] {
   color: var(--on-accent);
 }
 
+/* Over, and nobody signed it: the check is there, and not the seal. */
+.stage-unsigned .stage-dot {
+  background: transparent;
+  color: var(--text);
+}
+
 .stage-current .stage-dot {
   border: 2px solid var(--selected);
 }

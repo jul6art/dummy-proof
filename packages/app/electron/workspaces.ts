@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type FSWatcher, watch } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -17,12 +18,14 @@ import {
   channelsIn,
   checkMessage,
   checkTaken,
+  closedIn,
   codeIn,
   compose,
   connectionsOf,
   conversationOf,
   createProject,
   type Doing,
+  decidedWithout,
   doingOf,
   EngineError,
   type Finding,
@@ -32,6 +35,7 @@ import {
   type Gate,
   gateOf,
   gatesOf,
+  isFree as goesAlone,
   hasChanged,
   hasTalked,
   identityOf,
@@ -101,6 +105,7 @@ import {
   unheldSince,
   untold,
   type Where,
+  type Without,
   type Work,
   waitingIn,
   wantScreens,
@@ -136,6 +141,7 @@ import {
   isProvenHere,
   isToGoOn,
   isTooHeavy,
+  isToPass,
   type Joined,
   joinImages,
   keepBrief,
@@ -155,6 +161,7 @@ import {
   type Piece,
   type Pin,
   pageOf,
+  passStage,
   printOfShots,
   projectRules,
   proveAgain,
@@ -168,17 +175,24 @@ import {
   ruleToRead,
   runBatches,
   screensLeft,
+  setPace,
   sign,
   signBox,
+  signLate,
   siteOf,
+  startPace,
   stepAway,
   stopAfter,
   type Take,
   type Took,
+  takeNext,
   takeOut,
   takeScreens,
+  takeSettings,
   takeThere,
+  toRun,
   valueFrom,
+  wantInstead,
   widths,
   writeBadges,
   writeCorrections,
@@ -226,6 +240,7 @@ import type {
   ToSee,
   ToSign,
   Waiting,
+  WithoutSeen,
 } from './api.ts';
 import { awayText, isTheirs, type Phones } from './away.ts';
 import { rootOf } from './files.ts';
@@ -237,6 +252,19 @@ export function checkPlace(message: unknown): Place {
   const { stage, batch } = Object(message) as Record<string, unknown>;
   if (typeof batch === 'string') return { batch };
   return { stage: checkStage(stage) };
+}
+
+export function checkLate(message: unknown): { stage: number; print: string }[] {
+  if (!Array.isArray(message) || message.length > 8) throw new Error('Not stages');
+  return message.map((one) => {
+    const { stage, print } = Object(one) as Record<string, unknown>;
+    return { stage: checkStage(stage), print: checkText(print) };
+  });
+}
+
+export function checkWanted(message: unknown): { id: string; about: string; words: string } {
+  const { id, about, words } = Object(message) as Record<string, unknown>;
+  return { id: checkText(id), about: checkText(about), words: checkText(words) };
 }
 
 export function checkAnswers(message: unknown): Given[] {
@@ -362,6 +390,14 @@ const isPassing = (event: string, name: string): boolean =>
   passing.test(name) || (event === 'change' && /^proofs([\\/]raw)?$/.test(name));
 
 /** What the agent asked, and that waits for the person, each waiver with what failed. */
+/** The stages that the app closed, and that they have not signed since. */
+async function unsignedIn(project: Project): Promise<number[]> {
+  const closed = await closedIn(project);
+  return closed.flatMap(({ stage, at, isSigned }) => (isSigned || at === undefined ? [] : [stage]));
+}
+
+type AnswerTaken = Extract<Without, { answer: unknown }>['answer'];
+
 async function askedIn(project: Project): Promise<Asked> {
   const waiting: Request[] = [];
   const pending = await pendingOf(project);
@@ -389,7 +425,8 @@ async function askedIn(project: Project): Promise<Asked> {
     'records' in one && !one.records.early ? [one.records.count] : [],
   );
   const toChange = pending.filter((one) => 'change' in one).length;
-  const [toDeliver] = pending.flatMap((one) =>
+  // Made by the app, it is there to be read.
+  const [toDeliver] = ((await goesAlone(project.root)) ? [] : pending).flatMap((one) =>
     'delivery' in one ? [one.delivery.isMade ? ('sign' as const) : ('make' as const)] : [],
   );
   const [toSee] = pending.flatMap((one) =>
@@ -401,8 +438,23 @@ async function askedIn(project: Project): Promise<Asked> {
   const toKeep = pending.filter((one) => 'rule' in one).length;
   const isHeld = (await untold(project)).length > 0;
   const state = await readState(project);
-  const isToStart = leftIn(state) > 0 && 'stage' in placeAtWork(state) && !state.next?.length;
-  const stageToSign = await stageToSignIn(project, state);
+  const isAlone = await goesAlone(project.root);
+  // The app starts them, unless they have stopped them.
+  const isToStart =
+    leftIn(state) > 0 &&
+    'stage' in placeAtWork(state) &&
+    !state.next?.length &&
+    (!isAlone || state.paused === true);
+  // The app closes it by itself.
+  const stageToSign = isAlone ? undefined : await stageToSignIn(project, state);
+  // The page of the list says when it cannot be read: what waits for them is said all the same.
+  const without = await decidedWithout(project).catch(() => []);
+  const taken = without.flatMap(({ stage, answer }: Without & { answer?: AnswerTaken }) =>
+    answer && stage === state.stage
+      ? [{ id: answer.id, question: answer.question, taken: answer.ruling.answer }]
+      : [],
+  );
+  const unsigned = await unsignedIn(project);
   return {
     waiting,
     isHeld,
@@ -416,6 +468,10 @@ async function askedIn(project: Project): Promise<Asked> {
     ...(isToStart ? { isToStart } : {}),
     ...(isToAgree ? { isToAgree } : {}),
     ...(toKeep > 0 ? { toKeep } : {}),
+    ...(isAlone ? { goesAlone: isAlone } : {}),
+    ...(taken.length > 0 ? { taken } : {}),
+    ...(without.length > 0 ? { without: without.length } : {}),
+    ...(unsigned.length > 0 ? { unsigned } : {}),
   };
 }
 
@@ -463,7 +519,8 @@ type Message =
   | Quick
   | { kit: string }
   | { skill: string }
-  | { goOn: string[] }
+  /** `isAlone`: the app went on by itself, and the person has done nothing. */
+  | { goOn: string[]; isAlone?: true }
   | { away: true }
   | { workaround: Standing }
   | { returned: Returned }
@@ -520,6 +577,12 @@ export class Workspaces {
   private readonly agreements: string;
   private readonly packs: PackSources;
   private readonly changed: (path: string) => void;
+  /** Whether a project goes on without the person, as long as they have not said otherwise for it. */
+  goesAlone = false;
+  /** The projects whose agent was heard at work, here or in another terminal: the others are left as they are. */
+  private readonly live = new Set<string>();
+  /** Where the app could go no further by itself, in each project: it is tried again once something has changed. */
+  private readonly stuck = new Map<string, string>();
   private readonly watchers = new Map<string, FSWatcher>();
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
@@ -539,7 +602,7 @@ export class Workspaces {
   /** Tries again what waits for the end of a text of the person. */
   private readonly retries = new Map<string, NodeJS.Timeout>();
   /** What the agent can fill since the person signed or agreed, as long as it was not told. */
-  private readonly freed = new Map<string, string[]>();
+  private readonly freed = new Map<string, { boxes: string[]; isAlone: boolean }>();
   /** What the person said on the launch screen that they would have the agent take after. */
   private readonly after = new Map<string, ReadingFor>();
   /** What was tried last for each project: what cannot be drawn is not tried again and again. */
@@ -677,6 +740,7 @@ export class Workspaces {
   private fetch(path: string): void {
     this.readAgain(path)
       .then(() => this.goOn(path))
+      .then(() => this.goAlone(path))
       .catch(console.error);
     this.makeImages(path).catch(console.error);
     this.takeLeft(path).catch(console.error);
@@ -714,6 +778,8 @@ export class Workspaces {
       if (address !== undefined) this.preview(path, address);
       if (from !== undefined && (await unheldSince(project, from))) this.unheldBy(path);
       if (told.length === 0) return;
+      // What happened before the app was there says nothing of who is at work now.
+      if (from !== undefined) this.live.add(path);
       const waiting = this.toTell.get(path);
       if (waiting) {
         waiting.push(...told);
@@ -731,7 +797,9 @@ export class Workspaces {
 
   /** The end of a turn says that the person can come back, and more when something waits for them: a gate, a signature. */
   private async tellOf(path: string, project: Project, signal: Signal): Promise<void> {
-    const isTheirs = signal === 'turn' && (await pendingOf(project)).some((one) => !isEarly(one));
+    const isAlone = await goesAlone(project.root);
+    const stops = (one: Pending) => (isAlone ? 'agreement' in one || 'waiver' in one : !isEarly(one));
+    const isTheirs = signal === 'turn' && (await pendingOf(project)).some(stops);
     // They may have closed it meanwhile.
     if (this.watchers.has(path)) this.ring(path, isTheirs ? 'waits' : signal);
   }
@@ -746,6 +814,8 @@ export class Workspaces {
     this.atRead.get(path)?.stop.abort();
     this.wasRead.delete(path);
     this.heard.delete(path);
+    this.live.delete(path);
+    this.stuck.delete(path);
     this.freed.delete(path);
     this.toLead.delete(path);
     this.toSwitch.delete(path);
@@ -776,6 +846,7 @@ export class Workspaces {
       stage: 'stage' in place ? place.stage : state.stage,
       isAtWork: place === now,
       ...(isBeingRead ? { beingRead: (await this.isToWait(path, project)) ? 'later' : 'now' } : {}),
+      ...((await goesAlone(project.root)) ? { goesAlone: true } : {}),
       status: state.status,
       batchesLeft: 'stage' in place && place === now ? leftIn(state) : 0,
       ...(batch
@@ -1039,7 +1110,7 @@ export class Workspaces {
       const { channel, channels } = await this.away(path);
       const command = channels.find(({ id }) => id === channel)?.command;
       if (!command) return;
-      const questions = asked.waiting.filter((one) => 'question' in one).length;
+      const questions = asked.goesAlone ? 0 : asked.waiting.filter((one) => 'question' in one).length;
       const said = { project: this.nameOf(path), text: awayText(this.language(), questions) };
       const isSent = await tellAway(command, said, await this.environment()).catch(() => false);
       if (isSent) this.unsent.delete(path);
@@ -1497,9 +1568,22 @@ export class Workspaces {
     if (last?.print === left.print) return last.done;
     const done = takeScreens(project, (one) => this.take(one))
       .then(() => this.tellOfFailure(path, left.batch))
+      .then(() => this.haveRead(path))
       .catch(console.error);
     this.taken.set(path, { print: left.print, done });
     return done;
+  }
+
+  /** Nobody looks at them for the agent, in a project that goes on alone: it had stopped for them, and reads them itself. */
+  private async haveRead(path: string): Promise<void> {
+    const project = await this.open(path);
+    if (!project || !(await goesAlone(project.root))) return;
+    const left = await leftForAgent(project);
+    await this.free(
+      path,
+      left.filter(({ last }) => last?.reason === 'not-seen-yet'),
+      true,
+    );
   }
 
   /** The screens that a project had before it was taken on: the app takes the ones that the agent named. */
@@ -1786,6 +1870,125 @@ export class Workspaces {
     if (isOn) await this.lead(path);
   }
 
+  /**
+   * In a project that does not wait for the person: what the agent asked and nobody answered goes as it recommends, a stage
+   * that is all proven is closed without a signature, and the batches start. Never under an agent at work, nor in a project
+   * where none was heard: opening one changes nothing in it.
+   */
+  private async goAlone(path: string): Promise<void> {
+    const next = await this.inOrder(path, async () => {
+      const project = await this.open(path);
+      if (!project || !isSigning() || !(await goesAlone(project.root))) return undefined;
+      if (this.hasAgent(path) ? this.isHeldBack(path) : !this.live.has(path)) return undefined;
+      const turn = await turnOf(project);
+      if (
+        this.hasAgent(path) ? this.doing(path, turn) !== 'reading' : inTurn.includes(this.doing(path, turn))
+      )
+        return undefined;
+      const print = await this.printOf(project);
+      if (this.stuck.get(path) === print) return undefined;
+      try {
+        return await this.stepAlone(path, project);
+      } catch (error) {
+        // Tried once: what stops it is there to be seen, and nothing is tried again and again.
+        console.error(error);
+        this.stuck.set(path, await this.printOf(project));
+        return undefined;
+      }
+    });
+    if (!next) return;
+    this.changed(path);
+    if (next === 'answers') await this.tell(path);
+    else if (next === 'lead') await this.lead(path);
+    else if (next === 'delivery') await this.deliverAlone(path);
+    else await this.free(path, next.freed, true);
+  }
+
+  /** What the state and the words of the person are now: the same, nothing is different for the app either. */
+  private async printOf({ root }: Project): Promise<string> {
+    const files = ['state.json', 'person.jsonl', 'questions.jsonl', 'project.yaml'];
+    const sizes = files.map((name) =>
+      stat(join(root, '.dummy-proof', name)).then(
+        ({ mtimeMs, size }) => `${mtimeMs} ${size}`,
+        () => '',
+      ),
+    );
+    return (await Promise.all(sizes)).join('\n');
+  }
+
+  /** One step at a time, the first one that there is. The agent hears of it before the next one. */
+  private async stepAlone(
+    path: string,
+    project: Project,
+  ): Promise<'answers' | 'lead' | 'delivery' | { freed: { id: string }[] } | undefined> {
+    let hasTaken = false;
+    // Each one can bring the next. What the agent has to hear of comes first: it may have something to do with it.
+    for (let count = 0; count < 20 && (await untold(project)).length === 0; count++) {
+      const taken = await takeNext(project, this.packs);
+      if (!taken) break;
+      hasTaken = true;
+      if (taken === 'answers') await takeSettings(project, this.packs);
+    }
+    if ((await untold(project)).length > 0) return 'answers';
+    if (hasTaken) {
+      const freed = await leftForAgent(project);
+      if (freed.length > 0) return { freed };
+    }
+    const state = await readState(project);
+    const batches = await toRun(project);
+    if (batches.length > 0) {
+      await runBatches(project, batches, (await packsOf(project, this.packs)).batch);
+      return 'lead';
+    }
+    if (await isToPass(project)) {
+      // Read before: a pack that cannot be read would leave the project between two stages.
+      const next = state.stage < 7 ? (await packsOf(project, this.packs)).stages[state.stage + 1] : [];
+      await passStage(project, next);
+      return state.stage < 7 ? 'lead' : undefined;
+    }
+    if (state.stage === 5 && 'reason' in (await deliveredIn(project))) return 'delivery';
+    return hasTaken ? { freed: [] } : undefined;
+  }
+
+  /** The record is made without the words of the brief: these are for the person to give. */
+  private async deliverAlone(path: string): Promise<void> {
+    const made = await this.makeDelivery(path, false);
+    const project = made === 'kept' ? undefined : await this.open(path);
+    if (project) this.stuck.set(path, await this.printOf(project));
+  }
+
+  /** What was decided without the person, whether the project waits for them, and how each stage behind was closed. */
+  async without(path: string): Promise<WithoutSeen | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    return inSharedReading(project.root, async () => ({
+      waits: !(await goesAlone(project.root)),
+      all: await decidedWithout(project),
+      unsigned: await unsignedIn(project),
+    }));
+  }
+
+  /** They want to be waited for, or not: it is for this project alone. */
+  async setPace(path: string, waits: boolean): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => setPace(project, waits));
+    this.stuck.delete(path);
+    if (outcome === 'kept') this.fetch(path);
+    return outcome;
+  }
+
+  /** Signs stages that went on without them, as they read them. */
+  signLate(path: string, stages: { stage: number; print: string }[]): Promise<Outcome> {
+    return this.act(path, async (project) => {
+      for (const { stage, print } of stages) await signLate(project, stage, print);
+    });
+  }
+
+  async wantInstead(path: string, wanted: { id: string; about: string; words: string }): Promise<Outcome> {
+    const outcome = await this.act(path, (project) => wantInstead(project, wanted));
+    if (outcome === 'kept') await this.tell(path);
+    return outcome;
+  }
+
   /** A change of decision moves the batches: the agent is told, and writes what follows from it. */
   async acceptRecords(path: string, records: Record<string, string>): Promise<Outcome> {
     const outcome = await this.act(path, (project) => acceptRecords(project, records));
@@ -1867,9 +2070,11 @@ export class Workspaces {
   }
 
   /** The agent had stopped for the person: it goes on with these. */
-  private async free(path: string, boxes: { id: string }[]): Promise<void> {
+  private async free(path: string, boxes: { id: string }[], isAlone = false): Promise<void> {
     if (boxes.length === 0) return;
-    this.freed.set(path, [...(this.freed.get(path) ?? []), ...boxes.map(({ id }) => id)]);
+    const before = this.freed.get(path);
+    const all = [...(before?.boxes ?? []), ...boxes.map(({ id }) => id)];
+    this.freed.set(path, { boxes: all, isAlone: isAlone && before?.isAlone !== false });
     await this.wake(path);
   }
 
@@ -1880,8 +2085,9 @@ export class Workspaces {
       const project = freed && (await this.open(path));
       if (!project || this.doing(path, await turnOf(project)) !== 'reading') return;
       const left = (await leftForAgent(project)).map(({ id }) => id);
-      const isLeft = left.some((id) => freed.includes(id));
-      if (!isLeft || (await this.typeAlone(path, project, { goOn: left }))) this.freed.delete(path);
+      const isLeft = left.some((id) => freed.boxes.includes(id));
+      const message = { goOn: left, ...(freed.isAlone ? { isAlone: true as const } : {}) };
+      if (!isLeft || (await this.typeAlone(path, project, message))) this.freed.delete(path);
     });
   }
 
@@ -1890,7 +2096,11 @@ export class Workspaces {
     if (!project) return 'changed';
     const act = rule(project, answers, (field, value) => checkTaken(project, this.packs, field, value));
     const outcome = await outcomeOf(act);
-    if (outcome === 'kept') await this.tell(path);
+    if (outcome === 'kept') {
+      // A pack that they have just taken says what is usual: the agent finds it there when it reads their answer.
+      await takeSettings(project, this.packs).catch(console.error);
+      await this.tell(path);
+    }
     const question = await act.then(
       () => undefined,
       (error) => (Object(error) as { question?: string }).question,
@@ -2087,6 +2297,7 @@ export class Workspaces {
       checklist: stages[0] ?? [],
       adopts,
     });
+    if (this.goesAlone) await startPace(project);
     if (pieces.length > 0) await keepBrief(project, pieces);
     if (after) this.after.set(path, after);
     this.follow(path);
@@ -2187,6 +2398,8 @@ export class Workspaces {
   /** Written before the agent starts: what answers after that is its plugin. */
   async starting(path: string): Promise<void> {
     const project = await this.open(path).catch(() => undefined);
+    // One that was begun before the app could go on by itself goes on too.
+    if (project && this.goesAlone) await startPace(project).catch(console.error);
     if (project) await note(project, 'start');
   }
 

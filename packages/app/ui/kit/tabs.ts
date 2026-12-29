@@ -1,4 +1,4 @@
-import { Component, type ElementRef, input, model, viewChildren } from '@angular/core';
+import { Component, type ElementRef, input, model, output, viewChildren } from '@angular/core';
 import { Icon } from './icon';
 import type { IconName } from './icons';
 
@@ -24,7 +24,7 @@ export interface Tab {
           [class.button-on]="tab.id === active()"
           [attr.aria-selected]="tab.id === active()"
           [tabIndex]="tab.id === active() ? 0 : -1"
-          (click)="active.set(tab.id)"
+          (click)="picked.emit(tab.id); active.set(tab.id)"
           (keydown.arrowright)="move($index + 1)"
           (keydown.arrowleft)="move($index - 1)"
           #button
@@ -45,6 +45,8 @@ export class Tabs {
   readonly label = input.required<string>();
   readonly tabs = input.required<readonly Tab[]>();
   readonly active = model.required<string>();
+  /** Each press, before it opens: the one that is open is told too. */
+  readonly picked = output<string>();
   private readonly buttons = viewChildren<ElementRef<HTMLButtonElement>>('button');
 
   /** Goes to the one that is open. */

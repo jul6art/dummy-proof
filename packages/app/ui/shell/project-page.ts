@@ -1,7 +1,10 @@
 import {
+  afterNextRender,
   Component,
   computed,
+  type ElementRef,
   effect,
+  Injector,
   inject,
   input,
   signal,
@@ -54,6 +57,8 @@ import { Terminals } from './terminals';
 import { WaitingBanner } from './waiting-banner';
 import { WaitingCard } from './waiting-card';
 import { WherePanel } from './where-panel';
+import { WithoutCard } from './without-card';
+import { WithoutPage } from './without-page';
 import { WorkaroundsPage } from './workarounds-page';
 import { afterOf, Workbench } from './workbench';
 
@@ -91,6 +96,8 @@ import { afterOf, Workbench } from './workbench';
     WaitingBanner,
     WaitingCard,
     WherePanel,
+    WithoutCard,
+    WithoutPage,
     WorkaroundsPage,
   ],
   host: { class: 'content' },
@@ -151,7 +158,7 @@ import { afterOf, Workbench } from './workbench';
         }
       </div>
       @if (project().progress) {
-        <dp-tabs [label]="'tabs.label' | t" [tabs]="tabs()" [(active)]="active" #bar />
+        <dp-tabs [label]="'tabs.label' | t" [tabs]="tabs()" [(active)]="active" (picked)="goToTab($event)" #bar />
       }
     </header>
     <main class="main">
@@ -182,6 +189,13 @@ import { afterOf, Workbench } from './workbench';
             role="tabpanel"
             [attr.aria-label]="'tabs.workarounds' | t"
             [path]="project().path"
+          />
+        } @else if (isWithout()) {
+          <dp-without-page
+            role="tabpanel"
+            [attr.aria-label]="'without.title' | t"
+            [path]="project().path"
+            (back)="leaveWithout()"
           />
         } @else if (isLeaving() && away(); as seen) {
           <dp-away-page
@@ -267,6 +281,7 @@ import { afterOf, Workbench } from './workbench';
             [path]="project().path"
             [stage]="progress.stage"
             [isDelivered]="progress.isDelivered === true"
+            [unsigned]="requests.asked().unsigned ?? []"
             (read)="toSign.set($event)"
             (look)="isChoosing.set(true)"
             (records)="isReading.set(true)"
@@ -304,11 +319,11 @@ import { afterOf, Workbench } from './workbench';
             }
             <!-- The panel has the same, and more. -->
             @if (!isWhere()) {
-              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openStages)="active.set('stages')" (openRule)="isRemembering.set(true)" />
+              <dp-waiting-banner [path]="project().path" (open)="isAsking.set(true)" (openChoice)="isChoosing.set(true)" (openRecords)="isReading.set(true)" (openScreens)="isLooking.set(true)" (openDelivery)="isDelivering.set(true)" (openSigning)="toSign.set(requests.asked().toSign[0])" (openStages)="active.set('stages')" (openRule)="isRemembering.set(true)" (openAgreement)="showAgreement()" />
             }
             <div class="work">
               <dp-session-panel [path]="project().path" (back)="bar()?.focus()" (follow)="show($event)" [canRemember]="progress.stage > 0" (remember)="isRemembering.set(true)" (write)="writingTo.set($event)" />
-              <aside class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
+              <aside #side class="work-side" [class.work-long]="isWhere() || progress.stage === 0">
                 @if (meanwhile(); as one) {
                   <dp-card class="meanwhile">
                     <h2 class="overline">{{ 'away.meanwhile' | t }}</h2>
@@ -356,6 +371,9 @@ import { afterOf, Workbench } from './workbench';
                 }
                 <dp-strangers-card [path]="project().path" />
                 <dp-waiting-card [path]="project().path" />
+                @if (!isWhere() && !asksFor()) {
+                  <dp-without-card [path]="project().path" (open)="isWithout.set(true)" />
+                }
                 @if (progress.stage === 0 && !isWhere()) {
                   <dp-identity-panel [path]="project().path" (openKit)="isKit.set(true)" />
                 }
@@ -365,7 +383,7 @@ import { afterOf, Workbench } from './workbench';
                 @if (!isWhere()) {
                   <dp-card class="eight">
                     <h2 class="overline">{{ 'project.stages' | t }}</h2>
-                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" />
+                    <dp-stage-rail class="rail-down" [current]="railOf(progress)" [unsigned]="requests.asked().unsigned ?? []" />
                   </dp-card>
                 }
                 @if (!isWhere() && !asksFor()) {
@@ -423,6 +441,8 @@ export class ProjectPage {
   protected readonly isDelivering = signal(false);
   /** They say what to keep as a rule, or read the one that the agent made of it. */
   protected readonly isRemembering = signal(false);
+  /** They read what was decided without them. */
+  protected readonly isWithout = signal(false);
   /** They step away, and say how they are told. */
   protected readonly isLeaving = signal(false);
   /** Whether they are away. */
@@ -444,6 +464,7 @@ export class ProjectPage {
     this.isLooking,
     this.isDelivering,
     this.isRemembering,
+    this.isWithout,
     this.isLeaving,
     this.workbench.isGauges,
   ];
@@ -456,7 +477,9 @@ export class ProjectPage {
   );
   protected readonly isOpened = signal(false);
   private readonly requests = inject(Requests);
+  private readonly injector = inject(Injector);
   protected readonly bar = viewChild<Tabs>('bar');
+  private readonly side = viewChild<ElementRef<HTMLElement>>('side');
   protected readonly translator = inject(Translator);
   private readonly answered = signal<Connections | undefined>(undefined);
   /** A tab is there once it does something. */
@@ -466,9 +489,7 @@ export class ProjectPage {
       label: this.translator.text('tabs.session'),
       icon: 'terminal',
       // It says what, and has the commands to agree to: from another tab, nobody sees it.
-      ...(this.active() !== 'session' &&
-      !this.isElsewhere() &&
-      (this.requests.isWaiting() || this.requests.asked().isToAgree)
+      ...(this.active() !== 'session' && !this.isElsewhere() && this.requests.isStopped()
         ? { mark: this.translator.text('mark.waits') }
         : {}),
     },
@@ -529,6 +550,18 @@ export class ProjectPage {
   protected openOver(page: WritableSignal<boolean>): void {
     this.active.set('session');
     for (const one of this.pages) one.set(one === page);
+    this.toSign.set(undefined);
+    this.writingTo.set(undefined);
+  }
+
+  /**
+   * A tab leads where it says, whatever page is over it. The questions and the starter kit are of the session: they are there
+   * again when they come back to it, until they press it once more.
+   */
+  protected goToTab(id: string): void {
+    const isSame = id === this.active();
+    for (const page of this.pages)
+      if (isSame || (page !== this.isAsking && page !== this.isKit)) page.set(false);
     this.toSign.set(undefined);
     this.writingTo.set(undefined);
   }
@@ -645,6 +678,28 @@ export class ProjectPage {
     this.terminals.resume(this.project().path);
   }
 
+  /** What a command does is beside the agent: it can be far down, or behind what else is there. */
+  protected showAgreement(): void {
+    this.isWhere.set(false);
+    afterNextRender(
+      () => {
+        const cards = this.side()?.nativeElement.querySelectorAll<HTMLElement>(
+          'dp-strangers-card, dp-waiting-card',
+        );
+        const act = [...(cards ?? [])].map((card) => card.querySelector('button')).find((button) => button);
+        act?.scrollIntoView({ block: 'center' });
+        act?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Back to the agent, that is told what they changed. */
+  protected leaveWithout(): void {
+    this.isWithout.set(false);
+    this.terminals.resume(this.project().path);
+  }
+
   /** Back to the agent, that goes on. */
   protected leaveKit(): void {
     this.isKit.set(false);
@@ -667,6 +722,7 @@ export class ProjectPage {
       this.isLooking.set(false);
       this.isDelivering.set(false);
       this.isRemembering.set(false);
+      this.isWithout.set(false);
       this.isLeaving.set(false);
       this.workbench.isGauges.set(false);
       this.away.set(undefined);
@@ -728,7 +784,8 @@ export class ProjectPage {
     });
     // All is answered: back to the agent, who goes on.
     effect(() => {
-      if (this.requests.asked().waiting.length === 0) this.isAsking.set(false);
+      const { waiting, taken = [] } = this.requests.asked();
+      if (waiting.length + taken.length === 0) this.isAsking.set(false);
     });
     effect(() => {
       const asked = path();

@@ -1,4 +1,11 @@
-import { type Answer, isToWrite, type Remark, type RuleSaid, type Standing } from '@dummy-proof/engine';
+import {
+  type Answer,
+  isToWrite,
+  type Remark,
+  type RuleSaid,
+  type Ruling,
+  type Standing,
+} from '@dummy-proof/engine';
 import type { Failure } from '@dummy-proof/engine/person';
 import type { Speech } from './speech.ts';
 
@@ -22,6 +29,17 @@ type Kept = Omit<Remark, 'at'>;
 const texts = {
   en: {
     answers: 'My answers:',
+    taken:
+      'Nobody has answered these questions. The project goes on with what you recommend, and I can still change my mind:',
+    replaced: (id: string) => `This takes the place of ${id}.`,
+    correct:
+      'I have changed my mind. Correct what was written or made from the answer before: in the document when its stage is not over, with the skill "change" once it is.',
+    instead: (about: string) => `This was decided without me: ${about}. I want this in its place:`,
+    takenMockup: (element: string, kept: string) =>
+      `Nobody has chosen for "${element}": the project goes on with ${kept}.`,
+    takenChange: (record: string) =>
+      `Nobody has refused the change of decision ${record}: the project goes on with it.`,
+    goOnAlone: (boxes: string) => `The app has done what you had stopped for. Go on: ${boxes}.`,
     waived: (what: string, reason: string) => `I let "${what}" go: ${reason}`,
     kept: (what: string) => `I do not let "${what}" go. It is still expected.`,
     words: (what: string) =>
@@ -85,6 +103,17 @@ const texts = {
   },
   fr: {
     answers: 'Mes réponses :',
+    taken:
+      "Personne n'a répondu à ces questions. Le projet continue avec ce que tu recommandes, et je peux encore changer d'avis :",
+    replaced: (id: string) => `Cela remplace ${id}.`,
+    correct:
+      "J'ai changé d'avis. Corrige ce qui a été écrit ou fait à partir de la réponse d'avant : dans le document tant que son étape n'est pas finie, avec le skill « change » ensuite.",
+    instead: (about: string) => `Ceci a été décidé sans moi : ${about}. À la place, je veux :`,
+    takenMockup: (element: string, kept: string) =>
+      `Personne n'a choisi pour « ${element} » : le projet continue avec ${kept}.`,
+    takenChange: (record: string) =>
+      `Personne n'a refusé le changement de décision ${record} : le projet continue avec lui.`,
+    goOnAlone: (boxes: string) => `L'application a fait ce pour quoi tu t'étais arrêté. Continue : ${boxes}.`,
     waived: (what: string, reason: string) => `Je lève « ${what} » : ${reason}`,
     kept: (what: string) => `Je ne lève pas « ${what} ». C'est toujours attendu.`,
     words: (what: string) =>
@@ -154,14 +183,27 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
   const text = texts[language];
   const rulings = answers.flatMap((one) => ('ruling' in one ? [one.ruling] : []));
   const toWrite = rulings.filter(isToWrite);
+  const lineOf = ({ id, text: asked, answer, wordsFor, replaces }: Ruling) =>
+    [
+      `${id} · ${asked}\n→ ${answer}`,
+      ...(wordsFor ? [text.words(wordsFor)] : []),
+      ...(replaces ? [text.replaced(replaces)] : []),
+    ].join('\n');
+  const isTaken = (id: string) =>
+    answers.some((one) => 'ruling' in one && one.isTaken && one.ruling.id === id);
+  const [taken, given] = [rulings.filter(({ id }) => isTaken(id)), rulings.filter(({ id }) => !isTaken(id))];
   const parts = [
-    ...(rulings.length > 0 ? [text.answers] : []),
-    ...rulings.map(({ id, text: asked, answer, wordsFor }) =>
-      [`${id} · ${asked}\n→ ${answer}`, ...(wordsFor ? [text.words(wordsFor)] : [])].join('\n'),
-    ),
+    ...(taken.length > 0 ? [text.taken, ...taken.map(lineOf)] : []),
+    ...(given.length > 0 ? [text.answers, ...given.map(lineOf)] : []),
+    ...(given.some(({ replaces }) => replaces !== undefined) ? [text.correct] : []),
     ...answers.flatMap((one) => {
+      if ('instead' in one) {
+        const { about, words } = one.instead;
+        return [`${text.instead(about)}\n→ ${words}`, text.correct];
+      }
       if ('mockup' in one) {
         const { element, kept, remark } = one.mockup;
+        if (one.isTaken) return [text.takenMockup(element, kept.join(', '))];
         const what = kept.length > 0 ? text.chosen(element, kept.join(', ')) : text.notChosen(element);
         return [remark ? `${what}\n→ ${remark}` : what];
       }
@@ -190,7 +232,8 @@ export function messageOf({ language, answer }: Speech, answers: Answer[]): stri
           ...(dropped.length > 0 ? [text.dropped(dropped.join(', '))] : []),
           ...(specs.length > 0 ? [text.sections(specs.join(', '))] : []),
         ];
-        return [[text.changed(record), ...lines, text.follow].join('\n')];
+        const first = one.isTaken ? text.takenChange(record) : text.changed(record);
+        return [[first, ...lines, text.follow].join('\n')];
       }
       if (!('waiver' in one)) return [];
       const { reason, ...waived } = one.waiver;
@@ -224,8 +267,10 @@ export const changeOf = ({ language, answer }: Speech, words: string): string =>
   [texts[language].kit, words, ...(answer ? [answer] : [])].join('\n\n');
 
 /** The person signed, or agreed: the boxes that the agent can fill now. */
-export const goOnOf = ({ language, answer }: Speech, boxes: string[]): string =>
-  [texts[language].goOn(boxes.join(', ')), ...(answer ? [answer] : [])].join('\n\n');
+export const goOnOf = ({ language, answer }: Speech, boxes: string[], isAlone = false): string => {
+  const { goOn, goOnAlone } = texts[language];
+  return [(isAlone ? goOnAlone : goOn)(boxes.join(', ')), ...(answer ? [answer] : [])].join('\n\n');
+};
 
 /** The person steps away, and the agent had stopped for them. */
 export const awayOf = ({ language, answer }: Speech): string =>

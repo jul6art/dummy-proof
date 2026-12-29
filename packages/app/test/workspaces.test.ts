@@ -477,8 +477,13 @@ it('records the answers of the person, and tells the agent once, when it reads a
     [{ id, ruling: expect.objectContaining({ id: 'R-1', answer: 'Neither, "Gamma"' }) }],
     undefined,
   );
-  // Answered already, nothing is recorded over it.
-  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('changed');
+  // They change their mind: nothing is written over the first one, and the agent is told of the other.
+  expect(await workspaces.rule(root, [{ id, answer: 'Alpha' }])).toBe('kept');
+  expect(await rulingsOf(project)).toMatchObject([{ id: 'R-2', answer: 'Alpha', replaces: 'R-1' }]);
+  const kept = readFileSync(join(root, '.dummy-proof/rulings.jsonl'), 'utf8');
+  expect(kept).toContain('Neither, \\"Gamma\\"');
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2), soon);
+  expect(await workspaces.rule(root, [{ id: 'q-unknown', answer: 'Alpha' }])).toBe('changed');
 });
 
 it('reads a message again when the agent never took the last one', async () => {

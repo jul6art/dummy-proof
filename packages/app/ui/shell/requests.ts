@@ -115,6 +115,12 @@ export class Requests {
     const count = waiting.length + toSign.length + toChoose + toAccept + toChange + (toKeep ?? 0);
     return count > 0 || !!toSee || !!toDeliver || !!isToStart || !!stageToSign;
   });
+  /** Whether something stops until they have done it. Where nobody is waited for, few things do. */
+  readonly isStopped = computed(() => {
+    const { waiting, goesAlone, isToAgree, isToStart } = this.asked();
+    if (isToAgree) return true;
+    return goesAlone ? !!isToStart || waiting.some((one) => 'waiver' in one) : this.isWaiting();
+  });
   readonly failure = signal<PlainKey | undefined>(undefined);
   /** Their signature is on its way: the app reads the proofs once more before it writes it. */
   readonly isSigning = signal(false);

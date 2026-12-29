@@ -466,3 +466,10 @@ describe('a box to sign', () => {
     expect(() => button('Read')).toThrow();
   });
 });
+
+it('closes a stage by itself in a project that goes on alone, and has the ones behind signed later', async () => {
+  const ready = gate({ open: true, missing: [], goesAlone: true });
+  const { page } = await panel(ready);
+  expect([...page.querySelectorAll('.gate-foot button')]).toEqual([]);
+  expect(page.textContent).toContain('This stage closes by itself once all is proven.');
+});

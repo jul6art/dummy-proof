@@ -267,13 +267,52 @@ describe('the projects', () => {
     expect(tabs()[0]).toMatch(/^Session\s+waiting for you$/);
     await press('Session');
     expect(tabs()[0]).toBe('Session');
-    // A command to agree to is beside the agent, and nowhere else.
+    // A command to agree to is beside the agent, and it stops everything: the banner says it, and leads there.
     asked = { ...none, isToAgree: true };
     await press('New project');
     await press('Clinic');
-    expect(page.querySelector<HTMLElement>('dp-waiting-banner')?.hidden).toBe(true);
+    expect(page.querySelector('dp-waiting-banner')?.textContent).toContain('Waiting for you: your agreement');
     await press('Stages');
     expect(tabs()[0]).toMatch(/waiting for you$/);
+    // Where nobody is waited for, a question stops nothing.
+    asked = { ...none, waiting, goesAlone: true };
+    await press('New project');
+    await press('Clinic');
+    expect(page.querySelector('dp-waiting-banner')?.textContent).toContain(
+      'nothing waits for it: Which name?',
+    );
+    await press('Stages');
+    expect(tabs()[0]).toBe('Session');
+  });
+
+  it('leads to the tab that is pressed, whatever page is over it', async () => {
+    const asked = {
+      waiting: [],
+      isHeld: false,
+      toSign: [],
+      toChoose: 0,
+      toAccept: 0,
+      toChange: 0,
+      goesAlone: true,
+    };
+    const { page, press } = await open(settings, undefined, {
+      listProjects,
+      openProject: async () => clinic,
+      asked: async () => asked as Asked,
+      checklist: async () => undefined,
+      without: async () => ({ waits: false, all: [], unsigned: [] }),
+    });
+    const has = (selector: string) => page.querySelector(selector) !== null;
+    await press('Clinic');
+    await press('Change the pace');
+    expect(has('dp-without-page')).toBe(true);
+    await press('Stages');
+    expect([has('dp-without-page'), has('dp-stages-panel')]).toEqual([false, true]);
+    await press('Session');
+    expect(has('dp-without-page')).toBe(false);
+    await press('Change the pace');
+    await press('Session');
+    expect(has('dp-without-page')).toBe(false);
   });
 
   it('has a tab for its addresses once one of them answers, and leaves the person there when it stops', async () => {

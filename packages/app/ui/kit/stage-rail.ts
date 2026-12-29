@@ -40,6 +40,7 @@ export const railOf = ({ stage, isDelivered }: { stage: number; isDelivered?: bo
           <li
             class="stage"
             [class.stage-done]="$index < current()"
+            [class.stage-unsigned]="isUnsigned($index)"
             [class.stage-current]="$index === current()"
             [class.stage-shown]="$index === shown()"
             [attr.aria-current]="$index === current() ? 'step' : null"
@@ -79,10 +80,20 @@ export class StageRail {
   /** The stage whose gate is on screen. With it, the ones that are there can be picked. */
   readonly shown = input<number>();
   readonly pick = output<number>();
+  /** The stages behind that nobody signed. */
+  readonly unsigned = input<readonly number[]>([]);
+  protected readonly isUnsigned = (index: number): boolean =>
+    index < this.current() && this.unsigned().includes(index);
   protected readonly stages = stages;
   /** A template does not know the type of what it is given. */
   protected readonly word = (index: number): PlainKey =>
-    index < this.current() ? 'stage.done' : index === this.current() ? 'stage.current' : 'stage.todo';
+    this.isUnsigned(index)
+      ? 'stage.unsigned'
+      : index < this.current()
+        ? 'stage.done'
+        : index === this.current()
+          ? 'stage.current'
+          : 'stage.todo';
   protected readonly asKey = (stage: PlainKey): PlainKey => stage;
 
   private readonly translator = inject(Translator);

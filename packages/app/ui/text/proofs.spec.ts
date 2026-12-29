@@ -99,13 +99,13 @@ describe('the line under a box', () => {
       'that a file of the starter kit has changed since they approved it',
       { expects: { type: 'kit' }, last: proof({ reason: 'not-approved', files: ['README.md'] }) },
       'current',
-      'changed since you approved it: README.md',
+      'changed since it was approved: README.md',
     ],
     [
       'what they approved',
       { status: 'ticked', last: proof({ expected: { type: 'kit' }, files: ['LICENSE', 'README.md'] }) },
       'ok',
-      'approved by you: LICENSE, README.md · 4 min ago',
+      'approved: LICENSE, README.md · 4 min ago',
     ],
     [
       'that the license waits for the first commit, which is no failure',
@@ -171,13 +171,13 @@ describe('the line under a box', () => {
       'which screens are to be made again, which is no failure',
       { expects: { type: 'screens' }, last: proof({ reason: 'to-redo', screens: ['Agenda'] }) },
       'todo',
-      'to be corrected, as you asked: Agenda',
+      'to be corrected, as asked: Agenda',
     ],
     [
       'the screens that are right for the person',
       { status: 'ticked', last: proof({ expected: { type: 'screens' }, screens: ['Home', 'Agenda'] }) },
       'ok',
-      '2 screens, right for you · 4 min ago',
+      '2 screens, looked at and right · 4 min ago',
     ],
     [
       'where something looks like a key',
@@ -266,6 +266,18 @@ describe('the line under a box', () => {
       '1 question waits for you',
     ],
     [
+      'that the app goes on, where nobody is waited for',
+      { goesOn: true, last: proof({ reason: 'not-answered', questions: 1 }) },
+      'todo',
+      'Nobody is waited for here: the app goes on with what the agent recommends',
+    ],
+    [
+      'that a signature can come later, where nobody is waited for',
+      { unsigned: true, expects: { type: 'signature' } },
+      'todo',
+      'You can read it and sign it when you want. Nothing waits for that.',
+    ],
+    [
       'which elements have too few proposals',
       { last: proof({ reason: 'not-enough', elements: ['logo', 'home page'] }) },
       'failed',
@@ -284,7 +296,7 @@ describe('the line under a box', () => {
         last: proof({ expected: { type: 'mockups', holds: 'choices' }, elements: ['logo', 'home page'] }),
       },
       'ok',
-      'kept by you for: logo, home page · 4 min ago',
+      'kept for: logo, home page · 4 min ago',
     ],
     [
       'how many images were made of it',
@@ -329,7 +341,7 @@ describe('the line under a box', () => {
       'that no logo was asked for',
       { status: 'ticked', last: proof({ expected: { type: 'brand' }, elements: [] }) },
       'ok',
-      'you asked for no logo · 4 min ago',
+      'no logo was asked for · 4 min ago',
     ],
     [
       'that a decision is enough, when no file has to name it',

@@ -505,7 +505,11 @@ export function summaryOf(seen: BoxSeen, now: number, t: Translator): Summary {
   return { state, text: drawn(text) };
 }
 
-function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, t: Translator): Summary {
+function lineOf(
+  { status, expects, last, stale, waiver, unsigned, goesOn }: BoxSeen,
+  now: number,
+  t: Translator,
+): Summary {
   const dated = (text: string, at: string) => t.text('proof.when', { text, when: whenOf(at, now, t) });
   if (status === 'waived' && waiver) {
     // The engine writes no name: the files of a project can be public.
@@ -516,6 +520,8 @@ function lineOf({ status, expects, last, stale, waiver }: BoxSeen, now: number, 
     };
   }
   if (status === 'ticked' && last) return { state: 'ok', text: dated(provenText(last, t), last.at) };
+  if (unsigned) return { state: 'todo', text: t.text('expects.unsigned') };
+  if (goesOn) return { state: 'todo', text: t.text('expects.goes-on') };
   if (stale) return { state: 'todo', text: t.text('proof.stale') };
   const theirs: (Reason | undefined)[] = [
     'not-agreed',
