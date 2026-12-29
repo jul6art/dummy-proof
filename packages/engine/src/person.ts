@@ -29,7 +29,7 @@ import { isUnder, nameOf } from './tree.ts';
 
 export { acceptRecords, refuseChange } from './acceptance.ts';
 export { hasToRun, isProvenHere, proveAgain } from './again.ts';
-export { type Taken, takeNext } from './alone.ts';
+export { type Taken, takeNext, takeSettings } from './alone.ts';
 export { type Pictured, type Pin, takeOut, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { comeBack, stepAway } from './away.ts';
@@ -89,6 +89,7 @@ export type { Device } from './screens.ts';
 export { answerStrangers } from './strangers.ts';
 export { type Brought, type BroughtIn, bringLogos, type NotBrought } from './theirs.ts';
 export { takeThere } from './there.ts';
+export { wantInstead } from './without.ts';
 
 /** No name and no address: the files of a project can be public. */
 async function write({ root }: Project, act: 'sign' | 'waive' | 'refuse', about: object): Promise<void> {
@@ -346,7 +347,7 @@ export async function rule(
     if (Object.keys(fields).length > 0) await fillIn(project, fields);
     // They have just read these commands, and chosen them: they are not asked again before the first run.
     if (commands.length > 0) await agreeTo(project, commands);
-    for (const [findings, answer] of decisions) await decide(project, findings, answer);
+    for (const [findings, answer] of decisions) await decide(project, findings, answer, by === theApp);
     // One that is not theirs, or not from here, has its name too: nothing takes it.
     const all = await readLines(project.root, rulingsFile);
     const last = Math.max(0, ...all.map(({ id }) => Number(/^R-(\d{1,9})$/.exec(String(id))?.[1] ?? 0)));

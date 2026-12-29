@@ -19,7 +19,14 @@ export interface Finding {
   /** The mark of the project when it was found. The same one says that nothing was corrected. */
   tree?: string;
   /** What was done and said since, the last one at the end. */
-  turns: { at: string; by: 'developer' | 'review' | 'person'; said: string; proof?: string }[];
+  /** `isTaken`: the person had not answered, and it is what the agent recommended. */
+  turns: {
+    at: string;
+    by: 'developer' | 'review' | 'person';
+    said: string;
+    proof?: string;
+    isTaken?: boolean;
+  }[];
 }
 
 interface Review {

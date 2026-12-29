@@ -7,6 +7,7 @@ import { approveKit, commitKit } from './approval.ts';
 import { recordsOf } from './breakdown.ts';
 import { chooseMockups } from './choice.ts';
 import { EngineError } from './errors.ts';
+import { findingsOf } from './findings.ts';
 import { git } from './git.ts';
 import { fieldsToAsk, type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { initRepository, keepUsual } from './kickoff.ts';
@@ -41,8 +42,17 @@ function answerTo({ field, options, recommended, findings, points }: Question, h
   return (field && safest[field]) ?? recommended;
 }
 
+/** What a review still finds once it was corrected without a word of the person is theirs to settle: it could last for ever. */
+async function isCorrectedOften(project: Project, { findings: its }: Question): Promise<boolean> {
+  if (!its) return false;
+  const { findings } = await findingsOf(project, its.batch);
+  return findings.some(({ id, turns }) => its.ids.includes(id) && turns.some(({ isTaken }) => isTaken));
+}
+
 async function takeAnswers(project: Project, sources: PackSources): Promise<boolean> {
-  const asked = (await pendingOf(project)).flatMap((one) => ('question' in one ? [one] : []));
+  const asked: { id: string; question: Question }[] = [];
+  for (const one of await pendingOf(project))
+    if ('question' in one && !(await isCorrectedOften(project, one.question))) asked.push(one);
   if (asked.length === 0) return false;
   const hasReadings = (await readingsOf(project)).some(({ state }) => state === 'open');
   const answers = await Promise.all(
@@ -77,6 +87,11 @@ async function takeUsual(project: Project, sources: PackSources): Promise<boolea
   if (left.length === 0) return false;
   await keepUsual(project, sources);
   return true;
+}
+
+/** The usual settings alone, once the person has answered: in a project that does not wait for them. */
+export async function takeSettings(project: Project, sources: PackSources): Promise<boolean> {
+  return (await isFree(project.root)) && takeUsual(project, sources);
 }
 
 /** Git makes no commit for somebody it cannot name. What it is told here is for this project alone. */

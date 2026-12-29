@@ -23,7 +23,7 @@ import { type Standing, standingOf } from './lookups.ts';
 import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
 import { type OtherAgent, otherAgentIn, type Ran, ranIn, type Worker } from './models.ts';
 import type { Project } from './project.ts';
-import { rulingsOf } from './rulings.ts';
+import { isTaken, rulingsOf } from './rulings.ts';
 import { type Device, screensOf } from './screens.ts';
 import { looksSecret } from './secrets.ts';
 import { market, specs } from './sections.ts';
@@ -31,6 +31,7 @@ import { settle } from './settle.ts';
 import { isSignedBy, isWatched, ownKey, personFile, saidIn, say, signedHere } from './signed.ts';
 import { type BatchStatus, readState } from './state.ts';
 import { digestOf, filesAt } from './tree.ts';
+import { decidedWithout, type Without } from './without.ts';
 import type { Work } from './work.ts';
 
 export const deliveryFolder = '.dummy-proof/delivery';
@@ -65,7 +66,12 @@ export interface Delivery extends MadeWith {
   commit?: { id: string; at: string; subject: string };
   specs: { text?: string; signed: { at: string; label: Label }[] };
   /** What the person decided once they had read who does it already. Only for what is made for others. */
-  look?: { at: string; answer: string };
+  look?: { at: string; answer: string; isTaken?: true };
+  /**
+   * What the project went on with while they had said nothing, and what nobody has signed or answered since: `stage` is the
+   * one at work. Absent when there is none.
+   */
+  without?: { at: string; stage: number; what: WithoutKind; name: string; kept: string }[];
   records: {
     number: string;
     title: string;
@@ -95,6 +101,8 @@ export interface Delivery extends MadeWith {
   workarounds: Standing[];
   history?: string;
 }
+
+export type WithoutKind = 'answer' | 'kit' | 'mockup' | 'record' | 'screens' | 'stage';
 
 /** An image of the project, and its name in the folder of the record. */
 export interface Picture {
@@ -126,6 +134,8 @@ export interface DeliveredBatch {
     expected: string;
     corrected?: string;
     decided?: string;
+    /** Nobody answered, and that is what the agent recommended. */
+    isTaken?: true;
   }[];
   screens: (Picture & { name: string; device: Device; theme?: Theme })[];
 }
@@ -184,13 +194,14 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
       ...(suite ? { suite } : {}),
       findings: findings.map(({ rule, proof, expected, turns }) => {
         const corrected = turns.findLast(({ by }) => by === 'developer')?.said;
-        const decided = turns.findLast(({ by }) => by === 'person')?.said;
+        const decided = turns.findLast(({ by }) => by === 'person');
         return {
           rule,
           seen: 'file' in proof ? `${proof.file}:${proof.line}` : proof.command,
           expected,
           ...(corrected ? { corrected } : {}),
-          ...(decided ? { decided } : {}),
+          ...(decided ? { decided: decided.said } : {}),
+          ...(decided?.isTaken ? { isTaken: true as const } : {}),
         };
       }),
       screens: (said?.taken?.images ?? []).map(({ path, screen, device, theme }) => ({
@@ -203,6 +214,18 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
     });
   }
   return all;
+}
+
+type Line = NonNullable<Delivery['without']>[number];
+
+function lineOf(one: Without): Line {
+  const { at, stage } = one;
+  const line = (what: WithoutKind, name = '', kept = ''): Line => ({ at, stage, what, name, kept });
+  if ('answer' in one) return line('answer', one.answer.question.text, one.answer.ruling.answer);
+  if ('kit' in one) return line('kit', '', one.kit.files.join(', '));
+  if ('mockup' in one) return line('mockup', one.mockup.name, one.mockup.kept.join(', '));
+  if ('record' in one) return line('record', `ADR ${one.record.number}`, one.record.title);
+  return 'screens' in one ? line('screens', one.screens.batch) : line('stage');
 }
 
 /** All that the record says. The same project gives the same one. */
@@ -262,6 +285,8 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
   const titleOf = (path: string) => records.find((one) => one.path === path);
   const [text, commit, told] = [await read(root, specs), await commitOf(root), await read(root, history)];
   const look = (await rulingsOf(project)).findLast(({ about }) => about === 'market');
+  // Its own stage is signed with it.
+  const without = (await decidedWithout(project)).filter((one) => one.stage < 5).map(lineOf);
   const all = imagesOf(mockups);
   const isThere = new Set(
     await filesAt(
@@ -275,7 +300,10 @@ export async function deliveryOf(project: Project, made: MadeWith): Promise<Deli
     name: String(values.name ?? root.split(/[\\/]/).at(-1)),
     ...(commit ? { commit } : {}),
     specs: { ...(text === undefined ? {} : { text }), signed },
-    ...(look ? { look: { at: look.at, answer: look.answer } } : {}),
+    ...(look
+      ? { look: { at: look.at, answer: look.answer, ...(isTaken(look) ? { isTaken: true } : {}) } }
+      : {}),
+    ...(without.length > 0 ? { without } : {}),
     records: records.map(({ path, number, title, status, batch, replacedBy = [] }) => {
       const at = acceptedAt.get(path);
       return {
@@ -339,6 +367,7 @@ export function secretIn(delivery: Delivery): Leak | undefined {
     workarounds,
     history: told,
     commit,
+    without = [],
   } = delivery;
   const lines = (part: Part, path: string, text = ''): [Part, string, string][] =>
     text.split('\n').map((line, i) => [part, `${path}:${i + 1}`, line]);
@@ -365,7 +394,7 @@ export function secretIn(delivery: Delivery): Leak | undefined {
       ['batches', id, title] as [Part, string, string],
       ...findings.flatMap((one, i) =>
         Object.values({ ...one, rule: one.rule.words, from: one.rule.from }).map(
-          (text): [Part, string, string] => ['batches', `${id}, ${i + 1}`, text],
+          (text): [Part, string, string] => ['batches', `${id}, ${i + 1}`, String(text)],
         ),
       ),
       ...screens.map(({ name }): [Part, string, string] => ['screens', id, name]),
@@ -381,6 +410,9 @@ export function secretIn(delivery: Delivery): Leak | undefined {
         id,
         typeof text === 'string' ? text : JSON.stringify(text),
       ]),
+    ),
+    ...without.flatMap(({ name, kept }): [Part, string, string][] =>
+      [name, kept].map((text) => ['open', looksSecret(name) ? '' : name, text]),
     ),
     ...lines('brief', history, told),
   ];

@@ -134,7 +134,8 @@ export async function leftForAgent(project: Project): Promise<BoxSeen[]> {
 
 /** The person is away: once for each question, the agent is told what it can go on with. Its answer comes when they are back. */
 async function goOnWithout(project: Project, state: State, pending: Pending[]): Promise<string | undefined> {
-  if ((await untold(project)).length > 0) return undefined;
+  // Nothing waits for them in a project that goes on alone.
+  if ((await isFree(project.root)) || (await untold(project)).length > 0) return undefined;
   const held = await asideOf(project, state);
   if (!held) return undefined;
   const events = (await readLines(project.root, '.dummy-proof/journal.jsonl')).map(({ event }) => event);

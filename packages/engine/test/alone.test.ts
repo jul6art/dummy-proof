@@ -36,6 +36,7 @@ import {
   startPace,
   type Taken,
   takeNext,
+  wantInstead,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { installation } from './helpers/keys.ts';
@@ -223,6 +224,17 @@ describe('a project that nobody waits for', () => {
     expect(await pendingOf(project)).toEqual([]);
   });
 
+  it('says of a box that is for them to answer that the project goes on, and stops nothing for it', async () => {
+    watched();
+    const project = await start('repository', [box('asked', { type: 'questions' }), box('ready')]);
+    await ask(project, [question('Which name?')]);
+    await prove(project, kickoff, 'asked');
+    const seen = async () => (await gateOf(project, kickoff)).boxes.map(({ goesOn }) => goesOn === true);
+    expect(await seen()).toEqual([false, false]);
+    await startPace(project);
+    expect(await seen()).toEqual([true, false]);
+  });
+
   it('waits for what only a person does out of this computer', async () => {
     watched();
     const project = await start('repository', [
@@ -315,6 +327,27 @@ describe('what the person says later', () => {
     await rule(project, [{ id, answer: 'No' }]);
     expect(await takeNext(project, sources)).toBeUndefined();
     expect(await rulingsOf(project)).toMatchObject([{ answer: 'No', by: 'the person' }]);
+  });
+
+  it('can be said in their own words, for the agent to do it again', async () => {
+    const { project, id } = await asked();
+    const [one] = await decidedWithout(project);
+    expect(one).toMatchObject({ id, stage: 0, answer: { ruling: { answer: 'Yes' } } });
+    const about = 'Without an\naccount?';
+    await expect(wantInstead(project, { id, about, words: ' ' })).rejects.toMatchObject({ code: 'damaged' });
+    const key = `sk-${'a'.repeat(30)}`;
+    await expect(wantInstead(project, { id, about, words: key })).rejects.toMatchObject({ code: 'secret' });
+    await expect(wantInstead(project, { id: 'other', about, words: 'No' })).rejects.toMatchObject({
+      code: 'changed',
+    });
+    await wantInstead(project, { id, about, words: 'An address is enough' });
+    const news = await untold(project);
+    expect(news).toMatchObject([
+      { instead: { about: 'Without an account?', words: 'An address is enough' } },
+    ]);
+    await noteTold(project, news);
+    expect(await untold(project)).toEqual([]);
+    expect(await decidedWithout(project)).toMatchObject([{ id, instead: 'An address is enough' }]);
   });
 
   it('signs a stage that went on without them, as they read it', async () => {

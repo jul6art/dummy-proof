@@ -9,10 +9,17 @@ export async function decide(
   project: Project,
   { batch, ids, leave }: NonNullable<Question['findings']>,
   answer: string,
+  /** They had not answered: it went on with what the agent recommends. */
+  isTaken = false,
 ): Promise<void> {
   const all = await findingsOf(project, batch);
   for (const one of all.findings.filter(({ id, status }) => ids.includes(id) && status === 'asked')) {
-    one.turns.push({ at: new Date().toISOString(), by: 'person', said: answer });
+    one.turns.push({
+      at: new Date().toISOString(),
+      by: 'person',
+      said: answer,
+      ...(isTaken ? { isTaken } : {}),
+    });
     one.status = answer === leave ? 'closed' : 'open';
   }
   await keepFindings(project, batch, all);

@@ -613,6 +613,54 @@ describe('the delivery record', () => {
     expect(await page(project)).toContain('The person answered: another &lt;angle&gt; (');
   });
 
+  it('says what went on without the person, and which stages nobody signed', async () => {
+    const project = await delivered();
+    expect(await deliveryOf(project, at0)).not.toHaveProperty('without');
+    const about = {
+      text: 'How long is a <b>slot</b>?',
+      options: ['An hour', 'A day'],
+      recommended: 'An hour',
+      why: 'No',
+    };
+    const add = async (name: string, line: object) =>
+      put(project, name, `${await text(project, name)}${JSON.stringify(line)}\n`);
+    const at = at0.at;
+    const by = 'the app';
+    await add('questions.jsonl', { id: 'q-9', at, stage: 1, question: about });
+    await add('rulings.jsonl', { id: 'R-9', at, by, question: 'q-9', text: 'How long?', answer: 'An hour' });
+    await add('person.jsonl', { at, by, act: 'look', place: { batch: 'base' }, print: 'a' });
+    await add('person.jsonl', { at, by, act: 'accept', records: { [base]: 'a' } });
+    await add('person.jsonl', { at, by, act: 'close', place: { stage: 2 }, gate: 'a' });
+    const { without = [] } = await deliveryOf(project, at0);
+    const kept = (name: string) => without.filter(({ what }) => what === name);
+    expect(kept('answer')).toMatchObject([{ name: 'How long is a <b>slot</b>?', kept: 'An hour' }]);
+    expect(kept('screens')).toMatchObject([{ name: 'base' }]);
+    expect(kept('record')).toMatchObject([{ name: 'ADR 0001', kept: 'The slots & the days' }]);
+    // Its own stage is signed with it.
+    expect(kept('stage').map(({ stage }) => stage)).toEqual([2]);
+    await make(project);
+    const said = await page(project);
+    expect(said).toContain('<h3>Decided without the person</h3>');
+    expect(said).toContain('How long is a &lt;b&gt;slot&lt;/b&gt;?');
+    expect(said).toContain('The stage is over, and nobody signed it');
+    expect(said).toContain(
+      'The screens of the batch 1 · The slots &amp; the days, that the agent looked at alone',
+    );
+
+    await add('rulings.jsonl', {
+      id: 'R-10',
+      at,
+      by,
+      question: 'q-9',
+      text: 'How long?',
+      answer: `sk-proj-${'aB3dE5fG7hJ9'.repeat(4)}`,
+    });
+    expect(secretIn(await deliveryOf(project, at0))).toEqual({
+      part: 'open',
+      about: 'How long is a <b>slot</b>?',
+    });
+  });
+
   it('says whether something looked for keys, and what was let go', async () => {
     const project = await madeAt();
     await make(project);

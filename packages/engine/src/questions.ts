@@ -101,6 +101,8 @@ export type Answer = {
   | { refused: { record: string; reason: string } }
   /** What they want kept as a rule: for the agent to propose it. */
   | { remark: Omit<Remark, 'at'> }
+  /** What they want in place of what was decided without them. */
+  | { instead: { about: string; words: string } }
   /** A rule that they kept, and where, or that they left. */
   | { rule: RuleSaid }
 );
@@ -485,6 +487,14 @@ export async function untold(project: Project): Promise<Answer[]> {
       ];
       const isNone = (await pointsOf(project, batch)).length === 0;
       others.set(name, { id, at: String(at), takenOut: { path, batch, points, isNone } });
+      continue;
+    }
+    if (act === 'instead') {
+      others.set(id, {
+        id,
+        at: String(at),
+        instead: { about: String(line.about), words: String(line.words) },
+      });
       continue;
     }
     if (act === 'remark') {

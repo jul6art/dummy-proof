@@ -45,6 +45,8 @@ export interface BoxSeen extends Box {
   stale?: true;
   /** It waits for the signature of the person, and the project does not: the gate can open without it. */
   unsigned?: true;
+  /** It is for the person to answer, to choose or to accept, and nobody waits for them: the app goes on by itself. */
+  goesOn?: true;
   /** Who let it go, when and why. */
   waiver?: { at: string; by: string; reason: string };
 }
@@ -224,7 +226,27 @@ async function readBox(
     ...(last ? { last } : {}),
     ...(proof ? { stale: true } : {}),
     ...(isUnsigned ? { unsigned: true } : {}),
+    ...(isAlone && !isUnsigned && isTheirs(box.expects, last) ? { goesOn: true } : {}),
   };
+}
+
+const theirs = new Set<Proof['reason']>([
+  'not-answered',
+  'not-chosen',
+  'not-accepted',
+  'not-seen-yet',
+  'no-ruling',
+  'no-delivery',
+  'delivery-changed',
+  'delivery-old',
+]);
+
+/** Whether a box is empty for something that the person says, and that another can say while they are not there. */
+function isTheirs(expects: Expected, last?: Proof): boolean {
+  if (last?.reason) return theirs.has(last.reason);
+  if (expects.type === 'breakdown') return expects.holds === 'accepted';
+  if (expects.type === 'mockups') return expects.holds === 'choices';
+  return ['kit', 'delivery', 'questions'].includes(expects.type);
 }
 
 /** What it takes to read the boxes of a gate. */

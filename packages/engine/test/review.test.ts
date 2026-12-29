@@ -24,7 +24,7 @@ import {
   startReview,
   workOf,
 } from '@dummy-proof/engine';
-import { fillIdentity, rule, waive } from '@dummy-proof/engine/person';
+import { fillIdentity, rule, setPace, takeNext, waive } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { put, text } from './helpers/project.ts';
@@ -351,6 +351,29 @@ describe('the review of a batch', () => {
     expect((await findingsOf(project, 'slots')).findings).toMatchObject([
       { status: 'closed', turns: [{ by: 'person', said: 'Leave it' }] },
     ]);
+  });
+
+  it('is corrected once when nobody answers, and then it is for the person to settle', async () => {
+    const project = await ready();
+    await round(project);
+    await setPace(project, false);
+    const sources = { core: fileURLToPath(new URL('../../pack-core', import.meta.url)), packs: '/nowhere' };
+    const question = {
+      text: 'And now?',
+      options: ['Again', 'Let go'],
+      recommended: 'Let go',
+      why: 'It is late',
+    };
+    await askAboutFindings(project, ['F-1'], question, 'Let go');
+    // What was found is not let go because nobody was there.
+    expect(await takeNext(project, sources)).toBe('answers');
+    expect((await findingsOf(project, 'slots')).findings).toMatchObject([
+      { status: 'open', turns: [{ by: 'person', said: 'Again', isTaken: true }] },
+    ]);
+    const id = await askAboutFindings(project, ['F-1'], question, 'Let go');
+    expect(await takeNext(project, sources)).toBeUndefined();
+    await rule(project, [{ id, answer: 'Let go' }]);
+    expect(await statusOf(project)).toBe('closed');
   });
 
   it('has its box in the gate, however deep it goes', async () => {

@@ -18,6 +18,8 @@ const en = {
   signed: 'Signed by the person',
   'specs.none': 'Nobody signed them.',
   look: 'Before the specs, a look at who does it already. The person answered: {answer}',
+  'look.taken':
+    'Before the specs, a look at who does it already. Nobody answered, and the project went on with: {answer}',
   decisions: 'The decisions',
   record: 'Record',
   status: 'Status',
@@ -64,6 +66,7 @@ const en = {
   seen: 'Seen in',
   corrected: 'Corrected',
   decided: 'Decided by the person',
+  'decided.taken': 'Decided without the person',
   screens: 'The visual check',
   'screens.none': 'No screen was taken.',
   desktop: 'computer',
@@ -86,6 +89,15 @@ const en = {
   'waivers.secret': 'Something in it looks like a key, and is none',
   'guard.off': 'The gate of the secrets was not active: nothing looked for keys in the commits.',
   'guard.on': 'The gate of the secrets was active: each commit of the agent was read before it was made.',
+  without: 'Decided without the person',
+  'without.about':
+    'They had said nothing, and the project went on with what the agent recommended. They could change it at any time. Each box is proven all the same.',
+  'without.kept': 'What was kept',
+  'without.kit': 'The files the project starts with',
+  'without.mockup': 'The look of “{name}”',
+  'without.record': '{name}, accepted by default',
+  'without.screens': 'The screens of the batch {name}, that the agent looked at alone',
+  'without.stage': 'The stage is over, and nobody signed it',
   workarounds: 'Workarounds still in place',
   'workarounds.none': 'No workaround is in place.',
   looked: 'Looked up',
@@ -115,6 +127,8 @@ const fr: Record<Key, string> = {
   signed: 'Signées par la personne',
   'specs.none': 'Personne ne les a signées.',
   look: 'Avant les specs, un regard sur ceux qui le font déjà. La personne a répondu : {answer}',
+  'look.taken':
+    "Avant les specs, un regard sur ceux qui le font déjà. Personne n'a répondu, et le projet a continué avec : {answer}",
   decisions: 'Les décisions',
   record: 'ADR',
   status: 'Statut',
@@ -161,6 +175,7 @@ const fr: Record<Key, string> = {
   seen: 'Vu dans',
   corrected: 'Corrigé',
   decided: 'Décidé par la personne',
+  'decided.taken': 'Décidé sans la personne',
   screens: 'Le contrôle visuel',
   'screens.none': "Aucun écran n'a été pris.",
   desktop: 'ordinateur',
@@ -183,6 +198,15 @@ const fr: Record<Key, string> = {
   'waivers.secret': "Quelque chose y ressemble à une clé, et n'en est pas une",
   'guard.off': "La porte des secrets n'était pas active : rien n'a cherché de clés dans les commits.",
   'guard.on': "La porte des secrets était active : chaque commit de l'agent a été lu avant d'être fait.",
+  without: 'Décidé sans la personne',
+  'without.about':
+    "Elle n'avait rien dit, et le projet a continué avec ce que l'agent recommandait. Elle pouvait le changer à tout moment. Chaque case est prouvée quand même.",
+  'without.kept': 'Ce qui a été retenu',
+  'without.kit': 'Les fichiers de départ du projet',
+  'without.mockup': "L'allure de « {name} »",
+  'without.record': '{name}, acceptée par défaut',
+  'without.screens': "Les écrans du lot {name}, que l'agent a regardés seul",
+  'without.stage': "L'étape est finie, et personne ne l'a signée",
   workarounds: 'Contournements encore en place',
   'workarounds.none': "Aucun contournement n'est en place.",
   looked: 'Vérifié',
@@ -307,8 +331,20 @@ export function pageOf(delivery: Delivery): string {
         ? label
         : (label[delivery.language] ?? label.en ?? Object.values(label)[0] ?? ''),
     );
-  const { before, batches, commit, waivers, workarounds, visuals, records, changes, specs, look, history } =
-    delivery;
+  const {
+    before,
+    batches,
+    commit,
+    waivers,
+    workarounds,
+    visuals,
+    records,
+    changes,
+    specs,
+    look,
+    history,
+    without = [],
+  } = delivery;
   const live = batches.filter(({ status }) => status !== 'dropped');
   const done = batches.filter(({ status }) => status === 'done');
   const last = done.toSorted((a, b) => ((a.finishedAt ?? '') < (b.finishedAt ?? '') ? -1 : 1)).at(-1);
@@ -344,7 +380,9 @@ export function pageOf(delivery: Delivery): string {
         [t('rule'), `${quoted(found.rule.words)} <span class="quiet">(${esc(found.rule.from)})</span>`],
         [t('seen'), `<code>${esc(found.seen)}</code>`],
         ...(found.corrected ? [[t('corrected'), esc(found.corrected)] as [string, string]] : []),
-        ...(found.decided ? [[t('decided'), esc(found.decided)] as [string, string]] : []),
+        ...(found.decided
+          ? [[t(found.isTaken ? 'decided.taken' : 'decided'), esc(found.decided)] as [string, string]]
+          : []),
       ]),
     );
     const isOver = one.status === 'done';
@@ -376,7 +414,9 @@ export function pageOf(delivery: Delivery): string {
   };
 
   const signed = specs.signed.map(({ at, label }) => `<li>${own(label)}${colon} ${minute(at)}</li>`).join('');
-  const decided = look ? `\n<p>${t('look', { answer: look.answer })} (${day(look.at)})</p>` : '';
+  const decided = look
+    ? `\n<p>${t(look.isTaken ? 'look.taken' : 'look', { answer: look.answer })} (${day(look.at)})</p>`
+    : '';
   const byCodex = batches.filter(({ agent }) => agent === 'codex').length;
   const shots = batches.filter(({ screens }) => screens.length > 0);
   const sections: [string, string, string][] = [
@@ -449,6 +489,19 @@ export function pageOf(delivery: Delivery): string {
                 day: day(before.at),
                 commit: before.commit.slice(0, 7),
               })}</p><p>${before.untouched === undefined ? t('before.unknown') : t('before.untouched', { untouched: before.untouched })}</p></div>`,
+            ]
+          : []),
+        ...(without.length > 0
+          ? [
+              `<h3>${t('without')}</h3><p>${t('without.about')}</p>`,
+              table(
+                [t('where'), '', t('without.kept')],
+                without.map(({ stage, what, name, kept }) => [
+                  t('stage', { stage }),
+                  what === 'answer' ? esc(name) : t(`without.${what}`, { name: nameOf(name) }),
+                  esc(kept),
+                ]),
+              ),
             ]
           : []),
         `<h3>${t('waivers')}</h3>`,
