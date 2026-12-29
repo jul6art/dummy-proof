@@ -1,4 +1,4 @@
-import { computed, Injectable, inject, signal } from '@angular/core';
+import { computed, DestroyRef, Injectable, inject, signal } from '@angular/core';
 import type { Agent, AgentName, Chosen, Project, ReadingFor } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
@@ -52,7 +52,9 @@ export class Workbench {
 
   constructor() {
     // The person may come back from a terminal: the projects moved, the agent was installed.
-    addEventListener('focus', () => this.refresh());
+    const back = () => this.refresh();
+    addEventListener('focus', back);
+    inject(DestroyRef).onDestroy(() => removeEventListener('focus', back));
     this.bridge.onProject((path) => {
       this.changes.update((changes) => ({ ...changes, [path]: (changes[path] ?? 0) + 1 }));
       this.bridge.listProjects().then((list) => this.projects.set(list), console.error);
