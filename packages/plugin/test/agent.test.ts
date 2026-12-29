@@ -1650,7 +1650,8 @@ it('has a skill for a batch, that commits once, when every other box is full, an
     { id: 'base', adr: 'docs/adr/0001-base.md', tests: ['It opens'] },
     { id: 'slots', adr: 'docs/adr/0002-slots.md', tests: ['It opens'] },
   ]);
-  const sheet = 'commit: "feat: the batch"\npush: never\ntests: { acceptance: "tests/{batch}/" }\n';
+  const sheet =
+    'commit: "feat: the batch"\npush: never\ntests: { acceptance: "tests/{batch}/" }\nstack: { command: [npm, start] }\n';
   await appendFile(join(root, '.dummy-proof/project.yaml'), sheet);
   const between = await play(root, [
     { event: 'SessionStart', with: { source: 'startup' } },
@@ -1689,6 +1690,8 @@ it('has a skill for a batch, that commits once, when every other box is full, an
   expect(read(working[0]).value.development).toMatchObject({
     batch: { id: 'base', record: 'docs/adr/0001-base.md' },
     acceptance: 'tests/base/',
+    // The person follows the work on the pages of the product: it is started, and left running.
+    localStack: ['npm', 'start'],
     commit: { rule: 'feat: the batch', push: 'never' },
     startNext: [],
     left: ['base', 'slots'],

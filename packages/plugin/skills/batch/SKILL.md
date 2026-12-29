@@ -48,6 +48,9 @@ with `waiver_request`, once, and name each file with what changes in it.
 
 Do what the record says, and nothing beside it. What you see on the way and that is not in the record goes in the handoff.
 
+From the first page that the product has, start it with the command of `localStack`, in the background, and leave it running while
+you work: once its page answers, the app has a link to it, and the person follows the work there. When it stops, start it again.
+
 ## What the batch leaves
 
 Say it before the review, that reads all of it:

@@ -404,6 +404,8 @@ async function madeIn(
     ...(one ? { acceptance: String(values.acceptance ?? '').replaceAll('{batch}', one.id) || null } : {}),
     testCommand: values.testCommand ?? null,
     testReport: values.testReport ?? null,
+    // What starts the product here, for the person to follow the work on its pages.
+    localStack: values.localStack ?? null,
     commit: { rule: values.commit ?? null, push: values.push ?? null, tag: values.tag ?? null },
     startNext: next,
     // They wait for an answer. The one at work is there when what you had changed did not go back by itself: it is in the stash of
