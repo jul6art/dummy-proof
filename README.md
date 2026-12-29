@@ -42,8 +42,7 @@ whoever uses it.
 version goes through more than 2,300 tests and 160 journeys in the window of the app, with a stand-in for the
 agent. A shorter run holds the real Claude Code to what the app expects of it.
 
-What it has not done yet is lead a whole project, from the first stage to the last, with the real agent: that is
-what the beta is for. Expect rough edges, keep your work in git, as the app does, and
+Expect rough edges, keep your work in git, as the app does, and
 [tell what goes wrong](https://github.com/jul6art/dummy-proof/issues): it is still time to change it.
 
 ## Install it
