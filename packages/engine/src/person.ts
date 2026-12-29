@@ -9,7 +9,7 @@ import { EngineError } from './errors.ts';
 import { alone, readLines } from './files.ts';
 import { boxAtWork, changeBox, follow, lastRunOf, log, openGate, type Proof, proofIn } from './gate.ts';
 import { secretsLeft } from './guard.ts';
-import { type Identity, isCommandField, valueFrom } from './identity.ts';
+import { type Identity, isCommandField, isField, valueFrom } from './identity.ts';
 import { ranIn } from './junit.ts';
 import { fillIn } from './kickoff.ts';
 import { agreeToLaunch } from './launch.ts';
@@ -45,6 +45,7 @@ export {
   readImage,
 } from './choice.ts';
 export { goOn, isToGoOn, returnsOf, returnTo, runBatches, stopAfter, toRun, type Went } from './course.ts';
+export { agreeToCorrect, agreeToOpen, closeDefect, leaveCorrection } from './defect.ts';
 export {
   type Delivery,
   deliveredIn,
@@ -271,6 +272,29 @@ async function valueGiven(
     error.question = question;
     throw error;
   }
+}
+
+/**
+ * What the person wrote in a field of the sheet, when it is no value of it: it is not lost. The field stays as it was, and the
+ * agent reads their words. Only what looks like a key is refused.
+ */
+export async function keepWords(project: Project, field: string, given: string): Promise<void> {
+  const words = given.trim();
+  if (!isField(field) || !isText(words))
+    throw new EngineError('damaged', `No words for the field "${field}"`);
+  if (looksSecret(words)) throw new EngineError('secret', 'These words hold what looks like a key');
+  await alone(project.root, async () => {
+    const at = new Date().toISOString();
+    await say(project.root, personFile, {
+      at,
+      by: thePerson,
+      act: 'words',
+      request: `words ${at}`,
+      field,
+      words,
+    });
+    await log(project, 'words', { field });
+  });
 }
 
 /** A question that has its answer already, for the person to give another one. What it had decided of a batch is done. */

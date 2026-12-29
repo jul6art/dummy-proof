@@ -13,6 +13,17 @@ const gitDoes = (what: string) =>
 export const commits: RegExp = gitDoes('commit');
 export const pushes: RegExp = gitDoes('push|send-pack');
 
+/** What opens something on GitHub, or changes it there. */
+export const opensOnGitHub: RegExp =
+  /(?:^|[\s;&|({`"'/])gh(?:\.exe)?\s+(?:(?:pr|issue)\s+(?:create|edit|comment|close|merge|review|reopen)|repo\s+(?:fork|create|sync)|release\s+create|api)\b/i;
+
+/** The folder that a command says that it works in, before anything else. */
+export const placeIn = (command: string): string | undefined => {
+  const [, quoted, single, bare] =
+    /^\s*(?:cd\s+|git\s+-C\s+)(?:"([^"]+)"|'([^']+)'|((?:\\.|[^\s;&|])+))/.exec(command) ?? [];
+  return quoted ?? single ?? bare?.replace(/\\(.)/g, '$1');
+};
+
 /** Each time that a command asks this of git. */
 const asked = (command: string, what: RegExp) => [...command.matchAll(new RegExp(what, 'gi'))];
 

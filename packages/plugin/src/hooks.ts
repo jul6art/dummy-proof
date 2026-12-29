@@ -235,6 +235,9 @@ const sayOf = (answers: Answer[]) =>
       if ('takenOut' in one) return { correctionsTakenOut: one.takenOut };
       if ('remark' in one) return { toKeepAsARule: one.remark };
       if ('instead' in one) return { wantedInPlaceOfWhatWasDecidedWithoutThem: one.instead };
+      if ('said' in one) return { wordsForAFieldThatIsStillEmpty: one.said };
+      if ('correctApp' in one) return { correctDummyProofInThisFolder: one.correctApp.folder };
+      if ('openCorrection' in one) return { openThePullRequestOf: one.openCorrection };
       if ('rule' in one) return { ruleAnswered: one.rule };
       if ('mockup' in one) return one.isTaken ? { nobodyChose: one.mockup } : one.mockup;
       return { screensSeen: one.screens };

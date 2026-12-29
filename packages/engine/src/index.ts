@@ -49,6 +49,17 @@ export {
 } from './costs.ts';
 export { setAside } from './course.ts';
 export {
+  areas,
+  type Correction,
+  correctionOf,
+  correctionReady,
+  type Defect,
+  type DefectGiven,
+  defectOf,
+  defectTexts,
+  proposeDefect,
+} from './defect.ts';
+export {
   type Demo,
   type DemoAccount,
   type DemoAddress,
@@ -145,7 +156,16 @@ export {
   type Waiting,
   waitingIn,
 } from './packs.ts';
-export { type Closed, closedIn } from './pass.ts';
+export { type Closed, closedIn, stageToSign } from './pass.ts';
+export {
+  buttonOfStage,
+  type Places,
+  placesAt,
+  placesFile,
+  type WaitingFor,
+  waitingOf,
+  waitings,
+} from './places.ts';
 export { addressOf, askPreview, previewSince } from './previews.ts';
 export { connectionsOf, isUnheld, type Progress, readProgress, unheldSince } from './progress.ts';
 export { createProject, type Documents, isCopy, openProject, type Project, pathInside } from './project.ts';
@@ -179,6 +199,7 @@ export {
   remarksOf,
   rulesProposed,
 } from './remarks.ts';
+export { type Repaired, repairedIn } from './repairs.ts';
 export {
   askAboutFindings,
   confirmFinding,
@@ -197,7 +218,17 @@ export {
 } from './rules.ts';
 export { isToWrite, type Ruling, rulingsOf } from './rulings.ts';
 export { stop } from './run.ts';
-export { runningOf } from './running.ts';
+export { type Running, runningOf } from './running.ts';
+export {
+  dropAnswers,
+  forgetSaid,
+  keepAnswers,
+  keptAnswers,
+  type Said,
+  saidAtTerminal,
+  type ToSay,
+  toSayIn,
+} from './said.ts';
 export {
   type Device,
   type Fault,
@@ -213,7 +244,7 @@ export {
   wantScreens,
 } from './screens.ts';
 export type { Moved } from './seals.ts';
-export { isNeverThere, type SecretRule, secretsIn } from './secrets.ts';
+export { isNeverThere, looksSecret, type SecretRule, secretsIn } from './secrets.ts';
 export { hasChanged, inSharedReading } from './shared.ts';
 export { imagesShown, type Showcase, type Shown, showcaseOf } from './showcase.ts';
 export { type Signal, signals, signalsIn, signalsSince } from './signals.ts';
@@ -239,6 +270,17 @@ export { type BatchStatus, placeAtWork, readState, type State } from './state.ts
 export { leftForAgent, movedElsewhere, refusalToStop, strayed } from './stop.ts';
 export { type Stranger, type Strangers, strangersOf } from './strangers.ts';
 export { askForThere, type There, thereLeft } from './there.ts';
+export {
+  type Failed,
+  failedIn,
+  mend,
+  noteFailed,
+  noteWorked,
+  type Repair,
+  repair,
+  type Trouble,
+  troubleIn,
+} from './trouble.ts';
 export { besideOf, type Doing, doingOf, hasTalked, type Turn, turnOf } from './turn.ts';
 export { type Repository, type Where, whereOf } from './where.ts';
 export { decidedWithout, type Without } from './without.ts';

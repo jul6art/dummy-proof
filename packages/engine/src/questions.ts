@@ -105,6 +105,12 @@ export type Answer = {
   | { instead: { about: string; words: string } }
   /** A rule that they kept, and where, or that they left. */
   | { rule: RuleSaid }
+  /** What they wrote in a field of the sheet, that is no value of it. */
+  | { said: { field: string; words: string } }
+  /** They have the agent correct Dummy-Proof itself, in a copy of it that goes in this folder. */
+  | { correctApp: { folder: string } }
+  /** They have read this correction, and have its pull request opened. */
+  | { openCorrection: { title: string; branch: string } }
 );
 
 /** Kept in the project, its place is there. In a file of theirs, only that. */
@@ -495,6 +501,19 @@ export async function untold(project: Project): Promise<Answer[]> {
         at: String(at),
         instead: { about: String(line.about), words: String(line.words) },
       });
+      continue;
+    }
+    if (act === 'words') {
+      others.set(id, { id, at: String(at), said: { field: String(line.field), words: String(line.words) } });
+      continue;
+    }
+    if (act === 'correct-app') {
+      others.set('correct-app', { id, at: String(at), correctApp: { folder: String(line.folder) } });
+      continue;
+    }
+    if (act === 'open-correction') {
+      const openCorrection = { title: String(line.title), branch: String(line.branch) };
+      others.set(id, { id, at: String(at), openCorrection });
       continue;
     }
     if (act === 'remark') {

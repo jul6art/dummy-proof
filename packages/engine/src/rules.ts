@@ -4,8 +4,9 @@ import { isOfBefore } from './adoption.ts';
 import { agreementsFile } from './agreements.ts';
 import { specsOpen } from './amendments.ts';
 import { acceptedIn, breakdownOf, numberOf, refusedIn } from './breakdown.ts';
-import { commits, leavesOut, pushes, takesBack, takesMore } from './commands.ts';
+import { commits, leavesOut, opensOnGitHub, placeIn, pushes, takesBack, takesMore } from './commands.ts';
 import { noPushOf } from './commits.ts';
+import { correctionOf } from './defect.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read, under } from './files.ts';
 import { boxOfGate, gateOf, isLacking, lineOf } from './gate.ts';
@@ -361,30 +362,60 @@ async function refusalToCommit(project: Project): Promise<string | undefined> {
   ].join('\n');
 }
 
+const ours = /\bjul6art\/dummy-proof\b/i;
+const notAgreed =
+  'Nothing is opened in the repository of Dummy-Proof before the person has read it. A report: use the tool "defect_report". A ' +
+  'correction: say that it is proven with the tool "correction_ready", then end your turn. They agree to it in the app.';
+
+/**
+ * Whether a command works in the copy of the app that the agent corrects, and why it cannot run there. The gates of the
+ * project say nothing of that copy, and what goes to its repository waits for the word of the person.
+ */
+async function inCopy(
+  project: Project,
+  command: string,
+  cwd: string,
+): Promise<{ isThere: boolean; refused?: string }> {
+  const correction = await correctionOf(project);
+  const at = resolve(cwd, placeIn(command)?.replace(/^~(?=\/)/, homedir()) ?? '.');
+  const isThere = correction !== undefined && isIn(correction.folder, at);
+  // Dummy-Proof is built with itself too: its own project is held like the others.
+  const isItself = ours.test(String(fieldIn(await readSheet(project.root), 'remote') ?? ''));
+  const isFor = isThere || (ours.test(command) && !isItself);
+  const leaves = opensOnGitHub.test(command) || (isThere && pushes.test(command));
+  return { isThere, ...(isFor && leaves && !correction?.isAgreed ? { refused: notAgreed } : {}) };
+}
+
 /**
  * Why the agent cannot run this command, or nothing when it can. It reads the text of the command, so it stops a
- * mistake, not somebody who hides one: the gates do not depend on it.
+ * mistake, not somebody who hides one: the gates do not depend on it. `cwd`: where the agent runs it.
  */
-export async function refusalToRun(project: Project, command: string): Promise<string | undefined> {
+export async function refusalToRun(
+  project: Project,
+  command: string,
+  cwd: string = project.root,
+): Promise<string | undefined> {
   // The marks that hide a name from this reading, and the slashes of Windows, are left out of both.
   const plain = (text: string) => folded(text.replace(/["'\\]/g, ''));
   const said = plain(command);
   // A value between quotes is one word, whatever it holds.
   const words = plain(command.replace(/"[^"]*"|'[^']*'/g, (one) => one.replace(/\s/g, '_')));
   const isAsked = (what: RegExp) => what.test(said) || what.test(words);
-  if (isAsked(commits)) {
+  const copy = await inCopy(project, command, cwd);
+  if (copy.refused) return copy.refused;
+  if (!copy.isThere && isAsked(commits)) {
     const refused = (await lacksLicense(project.root)) ? unlicensed : await refusalToCommit(project);
     if (refused) return refused;
     const found = await refusalOfSecrets(project, takesMore(command) ? 'all' : 'staged');
     if (found) return found;
   }
-  if (isAsked(pushes) && (await noPushOf(project)) === 'never')
+  if (!copy.isThere && isAsked(pushes) && (await noPushOf(project)) === 'never')
     return 'The identity sheet says that this project is never pushed: only the person changes that.';
-  const isTaken = takesBack(command, project.documents === 'local');
+  const isTaken = !copy.isThere && takesBack(command, project.documents === 'local');
   const files = [project.agreements, await agreementsFile(project).catch(() => undefined)];
   const folders = files.flatMap((file) => (file ? [placesIn(folderOf(file))] : []));
   const isTheirs =
-    /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS)/i.test(said) ||
+    /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS|PLACES)/i.test(said) ||
     folders.some((folder) => isKeptIn(folder, placesIn(command)));
   const isNamed = /\.dummy-proof(?![\w-])/i.test(said.replace(leavesOut, ' '));
   if (!isTheirs && !isNamed && !isTaken) return undefined;

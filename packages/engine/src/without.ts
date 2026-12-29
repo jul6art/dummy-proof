@@ -8,6 +8,7 @@ import { mockupsOf } from './mockups.ts';
 import { closedIn } from './pass.ts';
 import type { Project } from './project.ts';
 import type { Question } from './questions.ts';
+import { type Repaired, repairedIn } from './repairs.ts';
 import { askedIn, isTaken, type Ruling, rulingsOf } from './rulings.ts';
 import { looksSecret } from './secrets.ts';
 import { personFile, saidIn, say } from './signed.ts';
@@ -28,6 +29,8 @@ export type Without = {
   | { record: { path: string; number: string; title: string; isChange: boolean } }
   /** What the agent saw on the screens of a batch, that nobody else looked at. */
   | { screens: { batch: string } }
+  /** What stopped the project, and that was put right: what a field of the identity sheet held before. */
+  | { repaired: Pick<Repaired, 'repair' | 'field' | 'before'> }
   /** The stage itself, that nobody signed: `print` is the mark of its gate. */
   | { passed: { print: string } }
 );
@@ -101,6 +104,8 @@ export async function decidedWithout(project: Project): Promise<Without[]> {
         stage,
         passed: { print: (await gateOf(project, { stage })).print },
       });
+  for (const { at, ...repaired } of await repairedIn(project))
+    all.push({ id: `repair ${at}`, at, stage: stageAt(at), repaired });
   const wanted = new Map(
     lines.flatMap(({ act, decision, words }) =>
       act === 'instead' ? [[String(decision), String(words)] as const] : [],

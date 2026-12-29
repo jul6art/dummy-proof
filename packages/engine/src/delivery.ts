@@ -102,7 +102,7 @@ export interface Delivery extends MadeWith {
   history?: string;
 }
 
-export type WithoutKind = 'answer' | 'kit' | 'mockup' | 'record' | 'screens' | 'stage';
+export type WithoutKind = 'answer' | 'kit' | 'mockup' | 'record' | 'repair' | 'screens' | 'stage';
 
 /** An image of the project, and its name in the folder of the record. */
 export interface Picture {
@@ -225,6 +225,7 @@ function lineOf(one: Without): Line {
   if ('kit' in one) return line('kit', '', one.kit.files.join(', '));
   if ('mockup' in one) return line('mockup', one.mockup.name, one.mockup.kept.join(', '));
   if ('record' in one) return line('record', `ADR ${one.record.number}`, one.record.title);
+  if ('repaired' in one) return line('repair', one.repaired.field, one.repaired.before);
   return 'screens' in one ? line('screens', one.screens.batch) : line('stage');
 }
 

@@ -7,7 +7,7 @@ import { type Box, boxOf, format, type Place, readChecklist } from './checklist.
 import { EngineError } from './errors.ts';
 import { type Evidence, evidenceOf, printToSign, type Suites } from './evidence.ts';
 import type { Expected } from './expected.ts';
-import { alone, endOf, inside, read, write } from './files.ts';
+import { alone, endOf, inside, read, remove, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, unsigned } from './gate.ts';
 import { ranIn } from './junit.ts';
 import { askedIn, checkOrder, takeLaunch } from './launch.ts';
@@ -132,11 +132,11 @@ export async function prove(
     await record(project, { place, box: id, expected, at, passed: false, reason, command }, false);
     return true;
   };
-  const work = async (): Promise<Proof> => {
+  const work = async (stopped = signal): Promise<Proof> => {
     const at = new Date().toISOString();
     const evidence: Evidence = await evidenceOf(root, expected, {
       env,
-      ...(signal ? { signal } : {}),
+      ...(stopped ? { signal: stopped } : {}),
       ...(suites ? { suites } : {}),
       output: lastRunOf(place, id).output,
       tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
@@ -176,8 +176,25 @@ export async function prove(
   // One run at a time: two of them would write the same report.
   await mkdir(await inside(root, raw), { recursive: true });
   const run = async () => {
-    await write(root, running, JSON.stringify({ place, box: id, at: new Date().toISOString() }));
-    return work();
+    const mark = JSON.stringify({ place, box: id, at: new Date().toISOString() });
+    await write(root, running, mark);
+    const isIts = () =>
+      read(root, running).then(
+        (now) => now === mark,
+        () => true,
+      );
+    // Another program can stop it: it takes the mark out. See `stopProof`.
+    const stop = new AbortController();
+    const watch = setInterval(() => {
+      isIts().then((is) => is || stop.abort());
+    }, 500);
+    try {
+      return await work(AbortSignal.any([stop.signal, ...(signal ? [signal] : [])]));
+    } finally {
+      clearInterval(watch);
+      // Left there by a program that was killed, it says that the proof never came to its end.
+      if (await isIts()) await remove(root, running).catch(() => {});
+    }
   };
   return alone(root, run, { path: lock, wait: Number.POSITIVE_INFINITY });
 }

@@ -240,7 +240,8 @@ export const isField = (name: string): name is IdentityField => Object.hasOwn(fi
 /** Where a field is in the sheet. */
 export const placeOf = (name: IdentityField): string[] => fields[name].at ?? [name];
 
-const saidIn = (sheet: unknown, name: IdentityField): unknown =>
+/** What is written there, whether the field can hold it or not. */
+export const saidIn = (sheet: unknown, name: IdentityField): unknown =>
   placeOf(name).reduce((found, key) => Object(found)[key], sheet);
 
 /** What the sheet says of a field, or nothing when it has no value, or not one that it can have. */
@@ -248,6 +249,17 @@ export function fieldIn(sheet: Record<string, unknown>, name: IdentityField): un
   const said = saidIn(sheet, name);
   return fields[name].holds(said) ? said : undefined;
 }
+
+/**
+ * The fields that hold something, and no value that they can have. Read, they are empty: nothing else than this shows them.
+ * The sheet has the list of what the person opened, and the field only says what for: that one is never wrong.
+ */
+export const wrongIn = (sheet: Record<string, unknown>): { field: IdentityField; value: unknown }[] =>
+  all.flatMap(([field, { holds }]) => {
+    const value = saidIn(sheet, field);
+    const isFine = value === undefined || value === null || field === 'reads' || holds(value);
+    return isFine ? [] : [{ field, value }];
+  });
 
 /** Whether a field can have this value. */
 export const fieldTakes = (name: IdentityField, value: unknown): boolean => fields[name].holds(value);

@@ -514,6 +514,22 @@ export async function offeredOf(project: Project, sources: PackSources): Promise
   );
 }
 
+/** The packs that the identity sheet names, and whether each one is there. A project whose pack is lost has no list. */
+export async function packsNamed(
+  project: Pick<Project, 'root'>,
+  sources: PackSources,
+): Promise<{ name: string; isThere: boolean }[]> {
+  const names = (fieldIn(await readSheet(project.root), 'packs') ?? []) as string[];
+  return Promise.all(
+    names.map(async (name) => {
+      const pack = await folderOf(name, sources)
+        .then(readPack)
+        .catch(() => undefined);
+      return { name, isThere: name === 'core' || pack?.name === name };
+    }),
+  );
+}
+
 /** The neutral pack, the ones that the identity sheet names, then the one that the project carries. */
 async function takenIn(
   project: Project,

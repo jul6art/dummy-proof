@@ -12,6 +12,19 @@ import { canSign, isWatched, personFile, saidIn, say, sayOfApp } from './signed.
 import { advance, atWork, planOf } from './stages.ts';
 import { readState, type State, writeState } from './state.ts';
 
+/**
+ * The stage whose gate is open in a project that waits for the person: only their signature is left, and no box says it. The
+ * mark is the one that they sign.
+ */
+export async function stageToSign(project: Project): Promise<{ stage: number; print: string } | undefined> {
+  const state = await readState(project);
+  const { stage, status, batches } = state;
+  if ((stage === 7 && status === 'signed') || atWork(state) || (await isFree(project.root))) return undefined;
+  if (stage === 4 && batches.some((one) => isLeft(one.status))) return undefined;
+  const { open, print } = await gateOf(project, { stage });
+  return open ? { stage, print } : undefined;
+}
+
 /** Whether the stage at work has all its proofs, and only misses the word of the person. */
 export async function isToPass(project: Project): Promise<boolean> {
   const state = await readState(project);
