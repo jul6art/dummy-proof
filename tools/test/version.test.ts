@@ -34,7 +34,8 @@ describe('the version', () => {
   it('is changed everywhere at once, the badge of the README too, and nothing else is', async () => {
     const badge = (version: string) => `![v](https://img.shields.io/badge/version-${version}-101418)`;
     const other = '![s](https://img.shields.io/badge/status-in%20design-FFC400)';
-    await writeFile(join(root, 'README.md'), `${badge('0.0.0')}\n${other}\n`);
+    const [{ version: now } = { version: '' }] = await versionsIn(here);
+    await writeFile(join(root, 'README.md'), `${badge(now)}\n${other}\n`);
     const before = await readFile(join(root, 'package-lock.json'), 'utf8');
     await setVersion(root, '1.2.3');
     const said = await versionsIn(root);
@@ -42,7 +43,8 @@ describe('the version', () => {
     expect(await readFile(join(root, 'README.md'), 'utf8')).toBe(`${badge('1.2.3')}\n${other}\n`);
     const lines = (await readFile(join(root, 'package-lock.json'), 'utf8')).split('\n');
     const changed = before.split('\n').filter((line, i) => line !== lines[i]);
-    expect(changed.every((line) => line.includes('"0.0.0"'))).toBe(true);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.filter((line) => !line.includes(`"${now}"`))).toEqual([]);
     await expect(setVersion(root, 'v1.2.3')).rejects.toThrow('Not a version');
   });
 });
