@@ -96,6 +96,7 @@ export async function play(
     timeout: 120_000,
   });
   if (result.status !== 0) throw new Error(`The agent failed: ${result.stderr}`);
+  if (result.stderr) console.error(result.stderr);
   return result.stdout
     .split(`${between}\n`)
     .slice(0, -1)

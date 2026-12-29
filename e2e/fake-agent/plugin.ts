@@ -162,7 +162,9 @@ export class Plugin {
       if (own.permissionDecision === 'allow') return { isAllowed: true };
       if (own.updatedInput) return { input: Object(own.updatedInput) };
       return typeof own.additionalContext === 'string' ? { context: own.additionalContext } : {};
-    } catch {
+    } catch (error) {
+      // Said where nothing is drawn: a test that is red for it would not know why.
+      if (!process.stdout.isTTY) console.error(`The hook of ${event} ended with ${code}: ${error}`);
       // Most failures let the action go on. A hook that is a gate says so.
       if (event !== 'PreToolUse' || hook.onFailure !== 'block') return {};
       return { refused: `failed; blocking because onFailure is "block"\n${errors}` };
