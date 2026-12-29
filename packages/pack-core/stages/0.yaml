@@ -16,6 +16,6 @@ boxes:
     expects: { type: license }
   - id: starter-kit
     label:
-      en: You approved the files of the starter kit
-      fr: Vous avez validé les fichiers du kit de départ
+      en: The files of the starter kit are approved
+      fr: Les fichiers du kit de départ sont validés
     expects: { type: kit }

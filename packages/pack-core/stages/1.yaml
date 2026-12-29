@@ -30,8 +30,8 @@ boxes:
   - id: market-ruling
     when: { purpose: [sell, publish] }
     label:
-      en: You read it, and decided what comes of it
-      fr: Vous l'avez lu, et vous avez tranché la suite
+      en: It was read, and what comes of it is decided
+      fr: Il a été lu, et la suite est tranchée
     expects: { type: rulings, in: [docs/market.md], about: market }
   - id: specs-written
     label:
@@ -54,13 +54,13 @@ boxes:
         - { en: The inventory of the brief, fr: L'inventaire du brief }
   - id: stack
     label:
-      en: You decided the stack, and each of your answers is in the specs
-      fr: Vous avez tranché la stack, et chacune de vos réponses est dans les specs
+      en: The stack is decided, and each answer is in the specs
+      fr: La stack est tranchée, et chaque réponse est dans les specs
     expects: { type: rulings, in: [docs/specs.md], about: stack }
     adopted:
       label:
-        en: You confirmed the stack that is there, and each of your answers is in the specs
-        fr: Vous avez confirmé la stack en place, et chacune de vos réponses est dans les specs
+        en: The stack that is there is confirmed, and each answer is in the specs
+        fr: La stack en place est confirmée, et chaque réponse est dans les specs
       expects: { type: rulings, in: [docs/specs.md], about: stack }
   - id: stack-fields
     label:
@@ -69,8 +69,8 @@ boxes:
     expects: { type: identity, of: [code, testFiles, testCommand, testReport, localStack] }
   - id: no-open-question
     label:
-      en: No question waits for you
-      fr: Aucune question ne vous attend
+      en: No question is left open
+      fr: Aucune question ne reste ouverte
     expects: { type: questions }
   - id: inventory
     label:

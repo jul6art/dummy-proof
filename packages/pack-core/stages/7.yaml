@@ -11,8 +11,8 @@ boxes:
         - { en: What it does, fr: Ce qu'il fait }
   - id: showcase-images
     label:
-      en: Its images are the ones you saw
-      fr: Ses images sont celles que vous avez vues
+      en: Its images are the ones that were looked at
+      fr: Ses images sont celles qui ont été regardées
     expects: { type: file, path: docs/showcase.md, images: seen }
   - id: showcase-read
     label:

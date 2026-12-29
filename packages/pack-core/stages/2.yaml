@@ -1,8 +1,8 @@
 boxes:
   - id: elements
     label:
-      en: You decided what is drawn
-      fr: Vous avez décidé ce qui se dessine
+      en: What is drawn is decided
+      fr: Ce qui se dessine est décidé
     expects: { type: rulings, about: mockups }
   - id: themes
     label:
@@ -21,13 +21,13 @@ boxes:
       expects: { type: mockups, holds: proposals }
   - id: choices
     label:
-      en: You kept at least one proposal for each
-      fr: Vous avez retenu au moins une proposition pour chacun
+      en: At least one proposal is kept for each
+      fr: Au moins une proposition est retenue pour chacun
     expects: { type: mockups, holds: choices }
   - id: images
     label:
-      en: What you kept is there as PNG images, in each theme
-      fr: Ce que vous avez retenu est là en images PNG, dans chaque thème
+      en: What was kept is there as PNG images, in each theme
+      fr: Ce qui a été retenu est là en images PNG, dans chaque thème
     expects: { type: mockups, holds: images }
   - id: brand
     label:
