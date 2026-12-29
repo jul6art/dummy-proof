@@ -70,7 +70,8 @@ export class Conversation {
   /** Says whether it went there. It opens the conversation for the one before: nothing is after the last one. */
   go(step: 'previous' | 'next'): Promise<boolean> {
     const gone = this.last.then(() => this.goNow(step));
-    this.last = gone.catch(() => {});
+    // Two keys that reach it at once are one text for an agent, and none of them.
+    this.last = gone.then(() => pause(between)).catch(() => {});
     return gone;
   }
 

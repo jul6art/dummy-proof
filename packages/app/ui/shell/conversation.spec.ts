@@ -119,6 +119,17 @@ describe('the conversation that the agent keeps', () => {
     expect(real.pressed).toEqual(['\x0f', '{', '{']);
   });
 
+  it('never presses two keys at the same instant: the agent would read one text', async () => {
+    const { real, conversation } = agent();
+    await go(conversation, 'previous');
+    const both = [conversation.go('previous'), conversation.go('previous')];
+    await vi.advanceTimersByTimeAsync(50);
+    expect(real.pressed).toEqual(['\x0f', '{', '{']);
+    await vi.runAllTimersAsync();
+    await Promise.all(both);
+    expect(real.pressed).toEqual(['\x0f', '{', '{', '{']);
+  });
+
   it('does nothing with an agent that has no key for it', async () => {
     const { real, conversation, type } = agent();
     conversation.keys = undefined;
