@@ -82,11 +82,31 @@ export async function under(folder: string, path: string): Promise<string> {
 export const leadsIn = async (folder: string, path: string): Promise<boolean> =>
   isIn(folder, await under(folder, path));
 
+/** The computer that a path asks on Windows, when it is not a disk of this one. */
+function computerOf(path: string): string | undefined {
+  if (process.platform !== 'win32' || !path.startsWith('\\\\')) return undefined;
+  if (/^\\\\[?.]\\([a-z]:|volume\{[\w-]+\})(\\|$)/i.test(path)) return undefined;
+  // The long way to write the same.
+  const named = path.replace(/^\\\\[?.]\\unc\\/i, '\\\\');
+  return named.split('\\', 3)[2]?.toLowerCase();
+}
+
+/**
+ * Whether a path asks a computer that none of these are on. To look at it is to go online, and Windows signs the person in
+ * there: whoever writes such a name in a file, or has the agent say it, would be told who they are.
+ */
+export const asksAnother = (path: string, near: string[]): boolean => {
+  const computer = computerOf(resolve(path));
+  return computer !== undefined && !near.some((one) => computerOf(resolve(one)) === computer);
+};
+
 /**
  * Where a path really leads, its links followed. It may not exist yet. Nothing for a link that leads nowhere, nor for a file
- * that macOS finds by its number: it is there, and nothing says where.
+ * that macOS finds by its number: it is there, and nothing says where. Nor for one on another computer than what is `near`,
+ * that the person chose: nobody looks.
  */
-export async function follow(path: string): Promise<string | undefined> {
+export async function follow(path: string, near: string[]): Promise<string | undefined> {
+  if (asksAnother(path, near)) return undefined;
   const asked = asKept(path);
   // The part that exists can have links in it. The rest cannot.
   for (let [known, left] = [asked, 5]; left > 0; ) {
@@ -112,7 +132,7 @@ export async function inside(root: string, path: string): Promise<string> {
     throw new EngineError('outside', `Not a path: ${JSON.stringify(path)}`);
   }
   const asked = asKept(resolve(root, path));
-  const found = await follow(asked);
+  const found = await follow(asked, [root]);
   const real = found && (await under(root, found));
   // What the engine keeps is never a link: it would write over a file of the person.
   if (!real || !isIn(root, real) || (real !== asked && isIn(join(root, '.dummy-proof'), asked))) {
@@ -124,6 +144,7 @@ export async function inside(root: string, path: string): Promise<string> {
 /** Whether a path of the project goes through a link, wherever it leads. */
 export async function isByLink(root: string, path: string): Promise<boolean> {
   let at = resolve(root, path);
+  if (asksAnother(at, [root])) return true;
   while (at !== root && at !== dirname(at)) {
     if ((await lstat(at).catch(() => undefined))?.isSymbolicLink()) return true;
     at = dirname(at);

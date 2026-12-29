@@ -3,7 +3,7 @@
 // answers have the same form.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { type Gauge, gaugeIn } from '@dummy-proof/engine';
+import { asksAnother, type Gauge, gaugeIn } from '@dummy-proof/engine';
 import type { HookInput } from './hooks.ts';
 
 /** The name of the server "state" in its settings, that the app gives it for a session. */
@@ -95,7 +95,9 @@ async function writesIn(input: HookInput, patch: string, cwd = String(input.cwd)
   return Promise.all(
     changesIn(patch).map(async ({ path, after }) => {
       const file = resolve(cwd, path);
-      const content = after?.(await readFile(file, 'utf8').catch(() => ''));
+      // The one of another computer is not looked at, not even to say what it would hold.
+      const isNear = !asksAnother(file, [String(input.cwd)]);
+      const content = isNear ? after?.(await readFile(file, 'utf8').catch(() => '')) : undefined;
       const written = { file_path: file, ...(content === undefined ? {} : { content }) };
       return { ...input, tool_name: content === undefined ? 'Edit' : 'Write', tool_input: written };
     }),

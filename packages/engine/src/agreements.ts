@@ -65,7 +65,7 @@ function readAll(text: string | undefined): Listed {
  * be some that a repository gives itself: there are none.
  */
 export async function agreementsFile({ root, agreements }: Project): Promise<string | undefined> {
-  const file = agreements && (await follow(resolve(agreements)));
+  const file = agreements && (await follow(resolve(agreements), [agreements]));
   return file && !isIn(root, file) ? file : undefined;
 }
 
@@ -95,7 +95,7 @@ const oneByOne = <T>(file: string, work: () => Promise<T>): Promise<T> =>
  * The plugin reads this file at each call.
  */
 export async function keepAgreements(path: string): Promise<void> {
-  const file = await follow(resolve(path));
+  const file = await follow(resolve(path), [path]);
   if (!file || !canSign()) return;
   const { n } = await agreementsIn(file);
   if (n === 0) return;

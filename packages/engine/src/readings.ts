@@ -100,13 +100,18 @@ export async function filesOpened(
   );
 }
 
-/** Whether the person opened this to the agent, out of the project. */
-export async function isOpened(project: Project, path: string): Promise<boolean> {
-  const real = await follow(resolve(project.root, path));
-  if (!real || (await leadsIn(project.root, real))) return false;
-  for (const open of await openedIn(project)) if (await leadsIn(open, real)) return true;
-  return false;
+/** Where a path leads out of the project, in what the person opened. */
+async function openedAt(project: Project, path: string): Promise<string | undefined> {
+  const opened = await openedIn(project);
+  const real = await follow(resolve(project.root, path), [project.root, ...opened]);
+  if (!real || (await leadsIn(project.root, real))) return undefined;
+  for (const open of opened) if (await leadsIn(open, real)) return real;
+  return undefined;
 }
+
+/** Whether the person opened this to the agent, out of the project. */
+export const isOpened = async (project: Project, path: string): Promise<boolean> =>
+  (await openedAt(project, path)) !== undefined;
 
 /**
  * Why the agent cannot read there, or nothing when it can: in the project, in what the person opened, and in the
@@ -118,14 +123,15 @@ export async function refusalToRead(
   given: string[] = [],
 ): Promise<string | undefined> {
   const { root } = project;
-  const real = await follow(resolve(root, path));
+  const real = await follow(resolve(root, path), [root, ...given]);
   for (const folder of [root, ...given]) {
-    const open = await follow(folder);
+    const open = await follow(folder, [folder]);
     if (real && open && (await leadsIn(open, real))) return undefined;
   }
-  if (await isOpened(project, path)) {
+  const opened = await openedAt(project, path);
+  if (opened !== undefined) {
     // Named there, or by the link that leads to it.
-    if (!isSecretFile(path) && !isSecretFile(real ?? '')) return undefined;
+    if (!isSecretFile(path) && !isSecretFile(opened)) return undefined;
     return `"${path}" is a file that keeps keys, and nobody opened it to you for that. Go on without what it says.`;
   }
   const { stage } = await readState(project);

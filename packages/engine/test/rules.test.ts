@@ -170,12 +170,7 @@ describe('what the agent writes', () => {
     const agreed = project.agreements ?? '';
     await goTo(project, 1);
     const { dev, ino } = await stat(project.root);
-    const others = {
-      darwin: ['/System/Volumes/Data', '/.nofollow'].map((disk) => (path: string) => disk + path),
-      win32: ['localhost', '127.0.0.1'].map(
-        (own) => (path: string) => path.replace(/^(\w):/, (_, disk) => `\\\\${own}\\${disk}$`),
-      ),
-    };
+    const others = ['/System/Volumes/Data', '/.nofollow'].map((disk) => (path: string) => disk + path);
     // These ones are there on a Mac, and nothing says their real name. The second one came with a later system.
     for (const by of process.platform === 'darwin'
       ? [`/.vol/${dev}/${ino}`, `/.resolve/1${project.root}`]
@@ -190,8 +185,7 @@ describe('what the agent writes', () => {
       }
       expect(await refusalToRead(project, dirname(by))).toContain('is out of the project');
     }
-    for (const by of others[process.platform as keyof typeof others] ?? []) {
-      // What is shared on Windows is for who can manage it.
+    for (const by of process.platform === 'darwin' ? others : []) {
       if (!existsSync(by(project.root))) continue;
       const refused = (path: string) => refusalToWrite(project, by(join(project.root, path)));
       for (const name of ['.dummy-proof/state.json', '.dummy-proof/new/one.json']) {
@@ -210,6 +204,31 @@ describe('what the agent writes', () => {
       expect(await refusalToRead(project, by(dirname(project.root)))).toContain('is out of the project');
     }
   });
+
+  // To look at another computer is to sign in there, before the person has said anything. This one is nobody's: to ask it takes
+  // Windows far more than this.
+  it.runIf(process.platform === 'win32')(
+    'is on no other computer, that nobody asks where a path leads',
+    { timeout: 10_000 },
+    async () => {
+      const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+      await goTo(project, 4);
+      const nobody = '192.0.2.1\\share\\';
+      const here = project.root.replace(/^(\w):/, (_, disk) => `localhost\\${disk}$`);
+      const start = ['\\\\', '//', '\\\\?\\UNC\\', '\\\\.\\UNC\\'];
+      for (const path of start.flatMap((one) => [`${one}${nobody}`, `${one}${here}\\`])) {
+        expect(await refusalToWrite(project, `${path}src\\app.ts`), path).toContain(
+          'Nobody can say from here where',
+        );
+        expect(await refusalToTouch(project, `${path}.dummy-proof\\state.json`), path).toContain(
+          'Nobody can say',
+        );
+        expect(await refusalToRead(project, `${path}src\\app.ts`), path).toContain('is out of the project');
+      }
+      // A disk of this one, by the long way to write it.
+      expect(await refusalToWrite(project, `\\\\?\\${join(project.root, 'src/app.ts')}`)).toBeUndefined();
+    },
+  );
 
   it('is not a file that only looks like the one that is written now', async () => {
     const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });

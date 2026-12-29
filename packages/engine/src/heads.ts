@@ -55,7 +55,7 @@ export function together(known: Head[], written: Head[]): Head[] {
 /** The folder of the app can be behind a link of the person. */
 const placeOf = async (file: string): Promise<[string, string]> => {
   const folder = dirname(resolve(file));
-  return [(await follow(folder)) ?? folder, basename(file)];
+  return [(await follow(folder, [folder])) ?? folder, basename(file)];
 };
 
 /** The list as it is written. Nobody has looked yet at who wrote it. */

@@ -116,6 +116,22 @@ describe('a patch', () => {
       );
   });
 
+  // Windows takes some twenty seconds to say that nobody is there, and would sign in to who is.
+  it.runIf(process.platform === 'win32')(
+    'is refused on another computer, that nobody looks at',
+    { timeout: 60_000 },
+    async () => {
+      const project = await start();
+      const line = patch('*** Update File: \\\\192.0.2.1\\share\\a.md', '@@', '-a', '+b');
+      const beside = patch('*** Update File: a.md', '@@', '-a', '+b');
+      const moved = { command: `cd '//192.0.2.2/share' && apply_patch <<'EOF'\n${beside.command}\nEOF` };
+      const from = performance.now();
+      expect(whyOf(use(project, 'apply_patch', line))).toContain('Nobody can say from here where');
+      expect(whyOf(use(project, 'Bash', moved))).toContain('Nobody can say from here where');
+      expect(performance.now() - from).toBeLessThan(15_000);
+    },
+  );
+
   it('is read from the folder that the command goes to before it', async () => {
     const project = await start();
     const { command } = patch('*** Add File: history.md', '+# The idea');

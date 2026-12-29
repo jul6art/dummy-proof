@@ -178,7 +178,7 @@ const lost = (path: string) => `Nobody can say from here where "${path}" leads: 
 async function isAgreements(project: Project, path: unknown): Promise<boolean> {
   const file = await agreementsFile(project).catch(() => undefined);
   if (!file || typeof path !== 'string' || path.includes('\0')) return false;
-  const real = await follow(resolve(project.root, path)).catch(() => undefined);
+  const real = await follow(resolve(project.root, path), [project.root, file]).catch(() => undefined);
   if (real === undefined) return false;
   const own = folderOf(file);
   const [folder, at] = [folded(own), folded(await under(own, real))];
@@ -216,7 +216,7 @@ export async function refusalToWrite(
     if (typeof path !== 'string') return undefined;
     if (await isOpened(project, path))
       return refusal(`"${path}" is open to you to read, and not to change.`, stage, allowed, askFor);
-    if (!(await follow(resolve(root, path)))) return refusal(lost(path), stage, allowed, askFor);
+    if (!(await follow(resolve(root, path), [root]))) return refusal(lost(path), stage, allowed, askFor);
     if (!isIn(root, resolve(root, path))) return undefined;
     return refusal(`"${path}" leads elsewhere by a link: nothing is written there.`, stage, allowed, askFor);
   }
@@ -331,7 +331,7 @@ export async function refusalToTouch(project: Project, path: string): Promise<st
   if (await nameOf(project.root, path).then(isKept, () => false)) return kept;
   if (await isAgreements(project, path)) return theirs;
   // Any text can come here, and not only a path.
-  const isLost = follow(resolve(project.root, path)).then((real) => real === undefined);
+  const isLost = follow(resolve(project.root, path), [project.root]).then((real) => real === undefined);
   return (await isLost.catch(() => false)) ? lost(path) : undefined;
 }
 

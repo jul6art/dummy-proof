@@ -330,6 +330,7 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'startOf',
       'ofWindows',
       'around',
+      'asksAnother',
       // The address of a page, that the app opens as one: see previews.test.ts.
       'addressOf',
       'askPreview',

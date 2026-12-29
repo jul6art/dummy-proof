@@ -60,6 +60,7 @@ export {
 export { EngineError, type Refusal } from './errors.ts';
 export type { Evidence, Reason } from './evidence.ts';
 export type { Expected, ProofType, Topic } from './expected.ts';
+export { asksAnother } from './files.ts';
 export { type Finding, type Findings, findingsOf } from './findings.ts';
 export { type BoxSeen, type Gate, gateOf, lineOf, note, noteStrays, type Proof } from './gate.ts';
 export { type Gauge, gaugeFile, gaugeIn, keepGauge, type Used } from './gauges.ts';
