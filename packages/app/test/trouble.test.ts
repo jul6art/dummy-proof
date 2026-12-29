@@ -151,7 +151,9 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     await vi.waitFor(async () => expect(await rulingsOf(project)).toHaveLength(1), soon);
     expect(await rulingsOf(project)).toMatchObject([{ answer: 'In my own words', by: 'the person' }]);
     await vi.waitFor(async () => expect(await failedIn(project)).toEqual([]), soon);
-    expect(existsSync(join(root, '.dummy-proof/proofs/raw/kept.json'))).toBe(false);
+    // It is forgotten once it is done, and not before.
+    const kept = join(root, '.dummy-proof/proofs/raw/kept.json');
+    await vi.waitFor(() => expect(existsSync(kept)).toBe(false), soon);
     expect((await workspaces.asked(root)).isLate).toBeUndefined();
   },
   60_000 * patience,
