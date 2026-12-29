@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { parseDocument } from 'yaml';
 import { agreementOf, changeAgreement } from './agreements.ts';
 import { EngineError } from './errors.ts';
-import { alone, follow, isIn, read, write } from './files.ts';
+import { alone, follow, isIn, leadsIn, read, under, write } from './files.ts';
 import { log } from './gate.ts';
 import { type Project, readSheet, sheet } from './project.ts';
 import { rulingsOf } from './rulings.ts';
@@ -103,8 +103,9 @@ export async function filesOpened(
 /** Whether the person opened this to the agent, out of the project. */
 export async function isOpened(project: Project, path: string): Promise<boolean> {
   const real = await follow(resolve(project.root, path));
-  if (!real || isIn(project.root, real)) return false;
-  return (await openedIn(project)).some((open) => isIn(open, real));
+  if (!real || (await leadsIn(project.root, real))) return false;
+  for (const open of await openedIn(project)) if (await leadsIn(open, real)) return true;
+  return false;
 }
 
 /**
@@ -120,7 +121,7 @@ export async function refusalToRead(
   const real = await follow(resolve(root, path));
   for (const folder of [root, ...given]) {
     const open = await follow(folder);
-    if (real && open && isIn(open, real)) return undefined;
+    if (real && open && (await leadsIn(open, real))) return undefined;
   }
   if (await isOpened(project, path)) {
     // Named there, or by the link that leads to it.
@@ -173,7 +174,7 @@ const asWritten = ({ path, as }: Pick<Reading, 'path' | 'as'>) => ({ path, as })
  */
 export async function isOfPrograms(path: string, isFolder: boolean): Promise<boolean> {
   const home = await realpath(homedir()).catch(homedir);
-  const name = nameFrom(home, path);
+  const name = nameFrom(home, await under(home, path));
   const isTheirs =
     /^\.(?!\.(\/|$))/.test(name) ||
     /^AppData(\/(?!Local\/Temp\/)|$)/i.test(name) ||
@@ -188,9 +189,11 @@ export async function openReading(project: Project, chosen: string, as: ReadingF
   const found = real ? await stat(real) : undefined;
   if (!real || !(found?.isDirectory() || found?.isFile()))
     throw new EngineError('unknown', `Nothing to read here: ${chosen}`);
-  if (isIn(root, real)) throw new EngineError('exists', 'The agent reads all of the project already');
+  if (await leadsIn(root, real))
+    throw new EngineError('exists', 'The agent reads all of the project already');
   // With all that the person has, there would be their keys, and the sign-in of the agent.
-  if (isIn(real, await realpath(homedir()).catch(homedir)))
+  const home = await realpath(homedir()).catch(homedir);
+  if (isIn(real, home) || isIn(real, `/System/Volumes/Data${home}`) || (await leadsIn(real, home)))
     throw new EngineError('outside', 'This folder holds everything the person has');
   // By the name they chose, or by the place it leads to.
   for (const path of [real, resolve(root, chosen)])

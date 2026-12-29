@@ -7,7 +7,7 @@ import { acceptedIn, breakdownOf, numberOf, refusedIn } from './breakdown.ts';
 import { commits, leavesOut, pushes, takesBack, takesMore } from './commands.ts';
 import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
-import { follow, isIn, read } from './files.ts';
+import { follow, isIn, read, under } from './files.ts';
 import { boxOfGate, gateOf, lineOf } from './gate.ts';
 import { refusalOfSecrets } from './guard.ts';
 import { acceptanceFolder, fieldIn, isOfProduct } from './identity.ts';
@@ -158,13 +158,20 @@ const isKeptIn = (folder: string, text: string): boolean =>
     return rest !== undefined && !/[\w.-]$/.test(before) && isKeptThere(rest);
   });
 
+/** The other names of a disk: the ones of macOS, and the one that Windows gives to what it shares. */
+const otherNames = /\/(system\/volumes\/data|\.nofollow|\.resolve\/\d+)(?=\/)/gi;
+const shared = /(?<![\w:/])\/+(\?\/unc\/)?[\w.-]+\/([a-z])\$(?=\/)/gi;
+
 /** A command, for the places that it names: without its quotes, and with its home and its separators as they are here. */
 function placesIn(command: string): string {
-  const slashed = (text: string) => text.replace(/\\+/g, '/');
+  const slashed = (text: string) => text.replace(/\\+/g, '/').replace(otherNames, '').replace(shared, '$2:');
   const home = slashed(homedir());
   const bare = slashed(command.replace(/["']/g, '').replace(/\\(?=\s)/g, ''));
   return folded(bare.replace(/(?<![\w./~-])~(?=\/)|\$\{?HOME\}?(?=\/)/g, () => home));
 }
+
+/** What it would create can be anywhere, in what is kept too. */
+const lost = (path: string) => `Nobody can say from here where "${path}" leads: nothing is written there.`;
 
 /** Whether a path leads to what the person agreed to. It is out of the project, and the app tells where to its plugin. */
 async function isAgreements(project: Project, path: unknown): Promise<boolean> {
@@ -172,7 +179,8 @@ async function isAgreements(project: Project, path: unknown): Promise<boolean> {
   if (!file || typeof path !== 'string' || path.includes('\0')) return false;
   const real = await follow(resolve(project.root, path)).catch(() => undefined);
   if (real === undefined) return false;
-  const [folder, at] = [folded(folderOf(file)), folded(real)];
+  const own = folderOf(file);
+  const [folder, at] = [folded(own), folded(await under(own, real))];
   return at.startsWith(folder) && isKeptThere(at.slice(folder.length));
 }
 
@@ -207,6 +215,7 @@ export async function refusalToWrite(
     if (typeof path !== 'string') return undefined;
     if (await isOpened(project, path))
       return refusal(`"${path}" is open to you to read, and not to change.`, stage, allowed, askFor);
+    if (!(await follow(resolve(root, path)))) return refusal(lost(path), stage, allowed, askFor);
     if (!isIn(root, resolve(root, path))) return undefined;
     return refusal(`"${path}" leads elsewhere by a link: nothing is written there.`, stage, allowed, askFor);
   }
@@ -319,7 +328,10 @@ async function refusalOfCode(
 /** Why a tool nobody knows cannot be given this path, or nothing when it can. */
 export async function refusalToTouch(project: Project, path: string): Promise<string | undefined> {
   if (await nameOf(project.root, path).then(isKept, () => false)) return kept;
-  return (await isAgreements(project, path)) ? theirs : undefined;
+  if (await isAgreements(project, path)) return theirs;
+  // Any text can come here, and not only a path.
+  const isLost = follow(resolve(project.root, path)).then((real) => real === undefined);
+  return (await isLost.catch(() => false)) ? lost(path) : undefined;
 }
 
 const unlicensed =

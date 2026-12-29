@@ -60,11 +60,34 @@ const asKept = (path: string): string =>
         .join(sep)
     : path;
 
-/** Where a path really leads, its links followed. It may not exist yet. Nothing for a link that leads nowhere. */
+/**
+ * A path by its name under a folder, when it leads there. A disk can have another name: macOS has one for all that is the
+ * person's, and Windows has one for what it shares. A folder is known by what it is, whatever it is called.
+ */
+export async function under(folder: string, path: string): Promise<string> {
+  if (isIn(folder, path)) return path;
+  const own = await stat(folder, { bigint: true }).catch(() => undefined);
+  // Some disks number nothing.
+  if (!own?.ino) return path;
+  for (let at = path; ; at = dirname(at)) {
+    const found = await stat(at, { bigint: true }).catch(() => undefined);
+    if (found?.ino === own.ino && found.dev === own.dev) return join(folder, path.slice(at.length));
+    if (at === dirname(at)) return path;
+  }
+}
+
+/** Whether a path is in a folder, by whatever name. */
+export const leadsIn = async (folder: string, path: string): Promise<boolean> =>
+  isIn(folder, await under(folder, path));
+
+/**
+ * Where a path really leads, its links followed. It may not exist yet. Nothing for a link that leads nowhere, nor for a file
+ * that macOS finds by its number: it is there, and nothing says where.
+ */
 export async function follow(path: string): Promise<string | undefined> {
   const asked = asKept(path);
   // The part that exists can have links in it. The rest cannot.
-  for (let known = asked; ; ) {
+  for (let [known, left] = [asked, 5]; left > 0; ) {
     try {
       return join(await realpath(known), asked.slice(known.length));
     } catch (error) {
@@ -75,8 +98,10 @@ export async function follow(path: string): Promise<string | undefined> {
     // Writing to what a link leads to would create it, wherever it is.
     if (found?.isSymbolicLink()) return undefined;
     // Otherwise it was created since, by another program: it is looked at again.
-    if (!found) known = dirname(known);
+    if (found) left--;
+    else known = dirname(known);
   }
+  return undefined;
 }
 
 /** Where a path of the project really leads, its links followed. It may not exist yet. */
@@ -85,7 +110,8 @@ export async function inside(root: string, path: string): Promise<string> {
     throw new EngineError('outside', `Not a path: ${JSON.stringify(path)}`);
   }
   const asked = asKept(resolve(root, path));
-  const real = await follow(asked);
+  const found = await follow(asked);
+  const real = found && (await under(root, found));
   // What the engine keeps is never a link: it would write over a file of the person.
   if (!real || !isIn(root, real) || (real !== asked && isIn(join(root, '.dummy-proof'), asked))) {
     throw new EngineError('outside', `This path leaves the project: ${path}`);

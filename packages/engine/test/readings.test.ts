@@ -198,6 +198,9 @@ describe('what the agent reads out of the project', () => {
     await expect(refused(homedir())).rejects.toMatchObject({ code: 'outside' });
     await expect(refused(dirname(homedir()))).rejects.toMatchObject({ code: 'outside' });
     await expect(refused(join(project.root, 'docs'))).rejects.toMatchObject({ code: 'exists' });
+    // Their disk has another name on a Mac.
+    for (const all of process.platform === 'darwin' ? ['', dirname(homedir()), homedir()] : [])
+      await expect(refused(`/System/Volumes/Data${all}`), all).rejects.toMatchObject({ code: 'outside' });
     await expect(refused(join(model, 'not-there'))).rejects.toMatchObject({ code: 'unknown' });
     await expect(refused(join(model, '.env'))).rejects.toMatchObject({ code: 'secret' });
     const { agreements: _, ...byHand } = project;
@@ -214,6 +217,11 @@ describe('what the agent reads out of the project', () => {
     onTestFinished(() => {
       vi.unstubAllEnvs();
     });
+    await mkdir(join(home, '.agent'), { recursive: true });
+    if (process.platform === 'darwin')
+      await expect(
+        openReading(project, `/System/Volumes/Data${join(home, '.agent')}`, 'rules'),
+      ).rejects.toMatchObject({ code: 'outside' });
     const files = [
       '.agent/RULES.md',
       '.agent/projects/talk.jsonl',

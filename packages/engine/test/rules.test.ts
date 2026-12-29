@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import {
   chmod,
   copyFile,
@@ -6,6 +7,7 @@ import {
   readFile,
   rename,
   rm,
+  stat,
   symlink,
   utimes,
   writeFile,
@@ -33,7 +35,7 @@ import {
 } from '@dummy-proof/engine';
 import { sign, waiveStray } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
-import { box, file, put, start, text } from './helpers/project.ts';
+import { box, file, folder, put, start, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
 const sheet = `documents: repository
@@ -163,6 +165,53 @@ describe('what the agent writes', () => {
     expect(await refusalToWrite(project, `${settings}.md`)).toBeUndefined();
   });
 
+  it('is judged by what it is, by each name that the system gives to the disk', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    const agreed = project.agreements ?? '';
+    await goTo(project, 1);
+    const { dev, ino } = await stat(project.root);
+    const others = {
+      darwin: ['/System/Volumes/Data', '/.nofollow'].map((disk) => (path: string) => disk + path),
+      win32: ['localhost', '127.0.0.1'].map(
+        (own) => (path: string) => path.replace(/^(\w):/, (_, disk) => `\\\\${own}\\${disk}$`),
+      ),
+    };
+    // This one is there on each Mac, and it is told that it is not when it is asked for its real name.
+    const byNumber = join(`/.vol/${dev}/${ino}`, '.dummy-proof/state.json');
+    if (process.platform === 'darwin') {
+      expect(await text(project, 'state.json')).toBe(await readFile(byNumber, 'utf8'));
+      expect(await refusalToWrite(project, byNumber)).toContain('Nobody can say from here where');
+      expect(await refusalToTouch(project, byNumber)).toContain('Nobody can say from here where');
+    }
+    for (const by of others[process.platform as keyof typeof others] ?? []) {
+      // What is shared on Windows is for who can manage it.
+      if (!existsSync(by(project.root))) continue;
+      const refused = (path: string) => refusalToWrite(project, by(join(project.root, path)));
+      for (const name of ['.dummy-proof/state.json', '.dummy-proof/new/one.json']) {
+        expect(await refused(name), by(name)).toContain('belongs to the engine');
+        expect(await refusalToTouch(project, by(join(project.root, name)))).toContain(
+          'belongs to the engine',
+        );
+      }
+      expect(await refused('.claude/settings.json')).toContain('is for the person to write');
+      expect(await refused('.git/config')).toContain('is written by git alone');
+      expect(await refused('src/app.ts')).toContain('is not written now');
+      expect(await refused('docs/specs.md')).toBeUndefined();
+      expect(await refusalToWrite(project, by(agreed))).toContain('only the person agrees to more');
+      expect(await refusalToRun(project, `echo '{}' > '${by(agreed)}'`)).toContain('only the person agrees');
+      expect(await refusalToRead(project, by(join(project.root, 'docs/specs.md')))).toBeUndefined();
+      expect(await refusalToRead(project, by(dirname(project.root)))).toContain('is out of the project');
+    }
+  });
+
+  it('is nowhere that a link hides: what is not there yet can be anywhere', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await goTo(project, 4);
+    const link = join(await folder(), 'a-link');
+    await symlink(join(project.root, '.claude/settings.json'), link);
+    expect(await refusalToWrite(project, link)).toContain('Nobody can say from here where');
+  });
+
   it('is still asked for at the end of a turn in the middle of which the stage was signed', async () => {
     const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
     await note(project, 'UserPromptSubmit');
@@ -275,6 +324,19 @@ describe('what the agent writes', () => {
     for (const at of ['~/Some\\ Data/App', '"$HOME/Some Data/App"', '${HOME}/"Some Data"/App/heads.json'])
       expect(await refusalToRun(home, `rm -r ${at}`), at).toContain(theirs);
     expect(await refusalToRun(home, 'ls ~/Some\\ Data')).toBeUndefined();
+    // An accent is written in two ways, and a disk of these takes one for the other.
+    const accent = { ...project, agreements: join(homedir(), 'Donn\u00e9es/App/agreements.json') };
+    const isAlike = process.platform === 'darwin' || process.platform === 'win32';
+    const typedApart = refusalToRun(accent, 'rm -r ~/Donne\u0301es/App');
+    expect(await typedApart).toEqual(isAlike ? expect.stringContaining(theirs) : undefined);
+    // The other names of the disk, in a line too.
+    const disks = ['/System/Volumes/Data', '/.nofollow', '/.resolve/1'];
+    for (const at of process.platform === 'win32' ? [] : disks)
+      expect(await refusalToRun(home, `rm -r "${at}${homedir()}/Some Data/App"`), at).toContain(theirs);
+    for (const at of ['\\\\localhost\\C$', '//127.0.0.1/C$', '\\\\?\\UNC\\localhost\\C$', '\\\\?\\C:'])
+      expect(await refusalToRun(windows, `del "${at}\\Users\\someone\\data\\heads.json"`), at).toContain(
+        theirs,
+      );
   });
 
   it('names the stage of what it refuses', async () => {
