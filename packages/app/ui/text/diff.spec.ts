@@ -58,4 +58,18 @@ describe('what a file would become', () => {
     const long = (sign: string) => Array.from({ length: 5_000 }, (_, i) => `${sign}${i}`).join('\n');
     expect(linesOfChange(long('a'), long('b'))).toHaveLength(10_000);
   });
+
+  it('says what little has changed in two long ones', () => {
+    // Every second line is an empty one, as in a code: no place to know a text by.
+    const before = Array.from({ length: 12_000 }, (_, i) => (i % 2 ? '' : `line ${i}`));
+    const after = before.with(10, 'first').toSpliced(6_000, 2).with(11_900, 'last');
+    const started = performance.now();
+    const lines = linesOfChange(before.join('\n'), after.join('\n'));
+    expect(performance.now() - started).toBeLessThan(2_000);
+    const of = (kind: string) =>
+      lines.flatMap((one) => (one.kind === kind && 'text' in one ? [one.text] : []));
+    expect(of('added')).toEqual(['first', 'last']);
+    expect(of('removed')).toHaveLength(4);
+    expect(of('removed')).toEqual(expect.arrayContaining(['line 10', 'line 6000', 'line 11902']));
+  });
 });

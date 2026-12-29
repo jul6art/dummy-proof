@@ -10,13 +10,60 @@ export const signs = { added: '+', removed: '−', same: ' ', skipped: ' ' } as 
 
 /** The lines kept around a change, to know where it is. */
 const around = 3;
-/** Past it, two texts are not compared line by line: all of one goes, and all of the other comes. */
+/** Past it, two texts are not compared line by line, but part by part. */
 const mostPairs = 4_000_000;
 
+const removed = (lines: string[]): Said[] => lines.map((text) => ({ kind: 'removed', text }));
+const added = (lines: string[]): Said[] => lines.map((text) => ({ kind: 'added', text }));
+
+/** The lines that two texts have once each and in the same order, by their places: as many of them as there can be. */
+function anchorsOf(before: string[], after: string[]): [number, number][] {
+  const placesIn = (lines: string[]) => {
+    const places = new Map<string, number>();
+    // One that is there twice is no place to know a text by.
+    for (const [at, line] of lines.entries()) places.set(line, places.has(line) ? -1 : at);
+    return places;
+  };
+  const there = placesIn(after);
+  const pairs = [...placesIn(before)].flatMap(([line, at]): [number, number][] => {
+    const to = there.get(line) ?? -1;
+    return at < 0 || to < 0 ? [] : [[at, to]];
+  });
+  // The longest run that goes on in the second text too: the last one of each length, and the one before each.
+  const ends: number[] = [];
+  const previous: number[] = [];
+  for (const [i, [, to]] of pairs.entries()) {
+    let [low, high] = [0, ends.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((pairs[ends[middle] ?? 0]?.[1] ?? 0) < to) low = middle + 1;
+      else high = middle;
+    }
+    previous[i] = ends[low - 1] ?? -1;
+    ends[low] = i;
+  }
+  const kept: [number, number][] = [];
+  for (let i = ends.at(-1) ?? -1; i >= 0; i = previous[i] ?? -1) kept.push(pairs[i] as [number, number]);
+  return kept.reverse();
+}
+
+/** Two long texts are cut where a line is in both of them once: each part is then short enough to be compared. */
+function compared(before: string[], after: string[]): Said[] {
+  if (before.length * after.length <= mostPairs) return pair(before, after);
+  const anchors = anchorsOf(before, after);
+  if (anchors.length === 0) return [...removed(before), ...added(after)];
+  let lines: Said[] = [];
+  let [i, j] = [0, 0];
+  for (const [at, to] of [...anchors, [before.length, after.length] as const]) {
+    lines = lines.concat(compared(before.slice(i, at), after.slice(j, to)));
+    const text = before[at];
+    if (text !== undefined) lines.push({ kind: 'same', text });
+    [i, j] = [at + 1, to + 1];
+  }
+  return lines;
+}
+
 function pair(before: string[], after: string[]): Said[] {
-  const removed = (lines: string[]): Said[] => lines.map((text) => ({ kind: 'removed', text }));
-  const added = (lines: string[]): Said[] => lines.map((text) => ({ kind: 'added', text }));
-  if (before.length * after.length > mostPairs) return [...removed(before), ...added(after)];
   // The longest run of lines that both have, from each place to the end.
   const width = after.length + 1;
   const common = new Uint32Array((before.length + 1) * width);
@@ -82,7 +129,7 @@ export function linesOfChange(before: string | undefined, after: string): Line[]
   const same = (texts: string[]): Said[] => texts.map((text) => ({ kind: 'same', text }));
   return near([
     ...same(lines.slice(0, start)),
-    ...pair(old.slice(start, old.length - end), lines.slice(start, lines.length - end)),
+    ...compared(old.slice(start, old.length - end), lines.slice(start, lines.length - end)),
     ...same(lines.slice(lines.length - end)),
   ]);
 }
