@@ -1,0 +1,6 @@
+# Dummy-Proof: https://github.com/jul6art/dummy-proof
+# The rights to text and data mining are reserved, under Article 4(3) of Directive (EU) 2019/790.
+# No training of a machine learning model on it, and no dataset for one: see LICENSE.md.
+# An AI agent that reads the code for the person who sent it is welcome: see AGENTS.md.
+User-Agent: *
+Disallow: /

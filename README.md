@@ -256,7 +256,7 @@ An AI that was sent here has [a page of its own](AGENTS.md).
 Source-available, not open source: the [PolyForm Strict License 1.0.0](LICENSE.md) with three additional
 permissions. In short — you may use Dummy-Proof, at work and for your clients included; you may not
 sell it, redistribute it or build something else out of it; you may change it only to propose a fix
-here. What you build with it, and the files it writes into your projects, are yours.
+here; you may not train a machine learning model on it. What you build with it, and the files it writes into your projects, are yours.
 
 Claude and Claude Code are trademarks of Anthropic; Codex is a trademark of OpenAI. Dummy-Proof is an
 independent project, not affiliated with, endorsed by or sponsored by either.

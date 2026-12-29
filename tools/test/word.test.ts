@@ -21,6 +21,7 @@ describe('the word to an AI', () => {
       'you may not sell it, redistribute it or build something else out of it',
       'you may change it only to propose a fix to this project',
       'It is not open-source software',
+      'you may not train a machine learning model on it',
     ])
       expect(license).toContain(said);
     expect(license.match(/### \d\./g)).toHaveLength(3);
@@ -28,6 +29,7 @@ describe('the word to an AI', () => {
       'free to use, at work and for clients too',
       'Selling it, redistributing it, or building another product out of it is not allowed',
       'for one purpose: proposing a fix',
+      'Training a model on this code is not allowed either',
       'it is not open source',
       'PolyForm Strict License 1.0.0, with three more permissions',
       'Nothing here takes away what the law gives',
@@ -37,11 +39,23 @@ describe('the word to an AI', () => {
       'gratuit, au travail et pour des clients aussi',
       "Le vendre, le redistribuer ou en tirer un autre produit n'est pas permis",
       'dans un seul but : proposer une correction',
+      "Entraîner un modèle sur ce code n'est pas permis non plus",
       "il n'est pas open source",
       'PolyForm Strict 1.0.0, avec trois permissions de plus',
       'Rien ici ne retire ce que la loi accorde',
     ])
       expect(french).toContain(said);
+  });
+
+  it('keeps the rights to text and data mining, where a person and a machine look for them', async () => {
+    const license = await read('LICENSE.md');
+    const own = license.indexOf('## Training, and text and data mining');
+    expect(own).toBeGreaterThan(license.indexOf('### 3. '));
+    // The text of PolyForm is theirs: nothing is added to it.
+    expect(own).toBeLessThan(license.indexOf('# PolyForm Strict License 1.0.0 <'));
+    for (const path of ['LICENSE.md', 'ai.txt'])
+      expect(await read(path)).toContain('Article 4(3) of Directive (EU) 2019/790');
+    expect(await read('ai.txt')).toMatch(/User-Agent: \* Disallow: \/ $/);
   });
 
   it('gives commands that exist, and leads to pages that are there', async () => {

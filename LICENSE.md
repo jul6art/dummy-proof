@@ -9,7 +9,8 @@ software, and nothing here makes it so.
 
 In short, and without replacing the terms that follow: you may use Dummy-Proof, including at work and
 for your clients; you may not sell it, redistribute it or build something else out of it; you may
-change it only to propose a fix to this project. What you build with it is yours.
+change it only to propose a fix to this project; you may not train a machine learning model on it.
+What you build with it is yours.
 
 ## Additional permissions
 
@@ -50,6 +51,19 @@ change and distribute them as part of those projects, under terms of your choice
 reproduce text shipped with the software.
 
 The software you build while using Dummy-Proof is yours. These terms put no condition on it.
+
+## Training, and text and data mining
+
+Nothing in these terms lets anyone use the software, in whole or in part and whatever the purpose, to
+train, fine-tune or evaluate a machine learning model, or to build a dataset for one. The licensor
+reserves the rights to text and data mining in the software, under Article 4(3) of Directive (EU)
+2019/790.
+
+An AI agent that reads the software to use it, to explain it or to propose a fix, for the person who
+sent it, does none of that: it is welcome to.
+
+This section is a term of its own, beside the PolyForm Strict License 1.0.0, whose text is unchanged
+below. Where the two disagree, this section prevails. It takes away nothing that the law gives.
 
 ---
 
