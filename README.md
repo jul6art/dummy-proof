@@ -27,12 +27,12 @@ whoever uses it.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/launch-screen-dark.png">
-    <img src=".github/assets/launch-screen.png" alt="The launch screen: a column of current projects on the left, each with its stage and an eight-segment progress rail; in the centre the question “What are we building today?”, a choice between Claude Code and Codex, and a large field to describe a project or paste a brief.">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/session-dark.png">
+    <img src=".github/assets/session.png" alt="A project in development, at its third batch of five: the terminal of the agent in the centre, where the tests of the batch fail first and pass after the code, the quick buttons below, and the eight stages on the right with four of them ticked.">
   </picture>
 </p>
 
-<p align="center"><sub>A design mockup of the launch screen. Nothing can be installed yet.</sub></p>
+<p align="center"><sub>The app itself, on a demonstration project. A stand-in of our tests plays the agent in these pictures.</sub></p>
 
 ## Status
 
@@ -81,7 +81,44 @@ You sign each move from one stage to the next.
 
 ## What you see
 
-Most of what a terminal scrolls past becomes a screen. In the first release:
+Most of what a terminal scrolls past becomes a screen.
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/launch-screen-dark.png">
+        <img src=".github/assets/launch-screen.png" alt="The launch screen: the question “What are we building today?”, the choice of the agent, and a large field where an idea is written.">
+      </picture>
+      <sub>You write an idea, or give a brief.</sub>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/mockups-dark.png">
+        <img src=".github/assets/mockups.png" alt="Three mockups of a page to choose from, one of them ticked and drawn large.">
+      </picture>
+      <sub>You choose the mockups before any code.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/stages-dark.png">
+        <img src=".github/assets/stages.png" alt="The checklist of a batch: nine boxes, five of them ticked, each with its proof, like “tests: 4, red at 11:19, green at 11:19”.">
+      </picture>
+      <sub>Each box says its proof, or what it waits for.</sub>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screens-dark.png">
+        <img src=".github/assets/screens.png" alt="The visual check of a batch: the mockup that was kept, beside the page on a computer and on a phone.">
+      </picture>
+      <sub>You look at each screen, beside the mockup that you kept.</sub>
+    </td>
+  </tr>
+</table>
+
+In the first release:
 
 - the real agent, in a terminal panel, next to the eight stages and the checklist of the current batch,
   with the proof behind each box. It draws in the colours of the app and folds its long results, or goes
