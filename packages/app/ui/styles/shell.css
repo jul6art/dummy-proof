@@ -2909,6 +2909,308 @@ button.project {
   }
 }
 
+/* The files of the project: their list, and the one that is read. */
+.files {
+  display: flex;
+  flex: 1;
+  gap: 14px;
+  min-height: 0;
+}
+
+.files-list {
+  flex: 0 0 320px;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.files-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.files-views .button {
+  justify-content: center;
+}
+
+.files-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.files-row:hover,
+.files-row[aria-current="true"],
+.files-row[aria-selected="true"] {
+  background: var(--column);
+}
+
+.files-row[aria-current="true"],
+.files-row[aria-selected="true"] {
+  box-shadow: inset 3px 0 var(--selected);
+}
+
+.files-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.files-mark {
+  flex: 0 0 12px;
+  color: var(--text-quiet);
+}
+
+.files-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-edge);
+}
+
+.files-added,
+.files-removed {
+  flex: none;
+  font: 600 12px / 1.4 var(--mono);
+}
+
+.files-added {
+  color: var(--ok);
+}
+
+.files-removed {
+  min-width: 4ch;
+  color: var(--bad);
+  text-align: end;
+}
+
+.files-more {
+  margin: 0;
+}
+
+.files-read {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.files-read > p {
+  margin: 0;
+}
+
+.files-read > .button {
+  align-self: flex-start;
+}
+
+.files-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.files-title {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.files-title h3,
+.files-title p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.files-path {
+  color: var(--text-quiet);
+  font: 12px / 1.5 var(--mono);
+}
+
+.files-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.files-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.files-document,
+.files-pictures,
+.code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.files-document {
+  padding: 16px 20px;
+  background: var(--surface);
+}
+
+.files-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 16px;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.files-pictures figure {
+  margin: 0;
+}
+
+/* A drawing can be black, or white, on nothing: its squares show it on both. */
+.files-pictures img {
+  display: block;
+  min-width: 32px;
+  max-width: 100%;
+  min-height: 32px;
+  max-height: 60vh;
+  background: repeating-conic-gradient(#8a93a0 0 25%, #b9c0c9 0 50%) 0 0 / 20px 20px;
+}
+
+.code-view {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.code {
+  padding: 8px 0;
+  background: var(--terminal);
+  color: var(--terminal-text);
+  font: 13px / 21px var(--mono);
+  font-variant-ligatures: none;
+  tab-size: 4;
+}
+
+.code-lines {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* The height is the one of code-view.ts. */
+.code-line {
+  display: flex;
+  height: 21px;
+  padding-inline-end: 16px;
+  white-space: pre;
+}
+
+.code-line code {
+  font: inherit;
+}
+
+.code-number {
+  flex: 0 0 6ch;
+  color: var(--text-faint);
+  text-align: end;
+  user-select: none;
+}
+
+.code-sign {
+  flex: 0 0 4ch;
+  text-align: center;
+  user-select: none;
+}
+
+.code-added {
+  background: var(--terminal-added);
+}
+
+.code-removed {
+  background: var(--terminal-removed);
+}
+
+.code-added .code-number,
+.code-removed .code-number {
+  color: var(--terminal-text);
+}
+
+.code-skipped {
+  padding-inline-start: 10ch;
+  background: var(--terminal-side);
+  color: var(--text-quiet);
+}
+
+.code-is-comment {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.code-is-keyword {
+  color: var(--code-keyword);
+}
+
+.code-is-string {
+  color: var(--code-string);
+}
+
+.code-is-number {
+  color: var(--code-number);
+}
+
+.code-is-title {
+  color: var(--code-title);
+}
+
+.code-is-type {
+  color: var(--code-type);
+}
+
+.code-is-name {
+  color: var(--code-name);
+}
+
+.code-is-meta {
+  color: var(--code-meta);
+}
+
+@media (width < 1000px) {
+  .files {
+    flex-direction: column;
+  }
+
+  .files-list {
+    flex: 0 1 auto;
+    max-height: 40%;
+  }
+}
+
 /* A message to the agent of another project, and the ones that went and came. */
 /* As the phone of the person shows it. */
 .leaving {

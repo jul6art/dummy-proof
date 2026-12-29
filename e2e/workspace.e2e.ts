@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   ask,
@@ -333,7 +333,7 @@ for (const theme of ['dark', 'light'] as const) {
     ]);
     const { app, window } = await open({ settings: { theme, language: said('en', 'fr') as 'en' } });
     const logs = tab(window, said('Logs', 'Journaux'));
-    await expect(window.getByRole('tab')).toHaveCount(4);
+    await expect(window.getByRole('tab')).toHaveCount(5);
     await expect(logs).toHaveCount(0);
     await prove(made, { batch }, 'lint');
     const running = prove(made, { batch }, 'slow');
@@ -648,6 +648,201 @@ test('a project taken out in a window of its own keeps its agent, its buttons an
     .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked.length))
     .toBe(1);
   expect(app.windows()).toHaveLength(2);
+  await quit(app);
+});
+
+for (const theme of ['dark', 'light'] as const)
+  test(`the files are read in the app, with what changes in them: ${theme}`, async () => {
+    const said = (english: string, french: string) => (theme === 'light' ? french : english);
+    const root = test.info().outputPath('work', name);
+    const at = (path: string) => join(root, path);
+    const git = (...words: string[]) => execFileSync('git', ['-C', root, ...words]);
+    const put = async (files: Record<string, string>) => {
+      for (const [path, text] of Object.entries(files)) {
+        await mkdir(dirname(at(path)), { recursive: true });
+        await writeFile(at(path), text);
+      }
+    };
+    const calendar = `import { days } from './days';
+
+/** The slots that are free in a day. */
+export function freeIn(day: Day): Slot[] {
+  const open = days.get(day.name) ?? [];
+  return open.filter((slot) => !slot.isTaken);
+}
+
+export const title = '<b>Calendar</b>';
+export const most = 12;
+`;
+    const logo = (color: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><circle cx="60" cy="60" r="40" fill="${color}"/><script>document.documentElement.innerHTML = ''</script></svg>\n`;
+    const long = Array.from({ length: 12_000 }, (_, i) => (i % 2 ? '' : `export const day${i} = ${i};`));
+    await put({
+      'src/calendar.ts': calendar,
+      'src/long.ts': `${long.join('\n')}\n`,
+      'docs/read.md': '# Read me\n\nHow to **start**.\n',
+      'assets/logo.svg': logo('#c2410c'),
+      'old.txt': 'An old note\n',
+      'runner.mjs': runner,
+      '.gitignore': 'out/\n',
+      'plan.md': 'The plan\n',
+      'out/hidden.txt': 'Not of the project',
+    });
+    git('init', '-q');
+    git('add', '-A');
+    git('-c', 'user.name=Ann', '-c', 'user.email=ann@example.com', 'commit', '-qm', 'The base');
+    await inBatch(mocked);
+    const changed = calendar
+      .replace(
+        'open.filter((slot) => !slot.isTaken)',
+        'open.filter((slot) => !slot.isTaken && slot.at > now())',
+      )
+      .replace('12', '20');
+    await put({
+      'src/calendar.ts': changed,
+      'src/long.ts': `${long.with(6_000, 'export const other = 1;').join('\n')}\n`,
+      'src/i18n/fr.ts': "export const fr = { title: 'Rendez-vous' };\n",
+      'assets/logo.svg': logo('#0a7d5a'),
+      'config/.env.local': 'KEY=never-shown\n',
+    });
+    await rm(at('old.txt'));
+    const index = await readFile(at('.git/index'));
+
+    const { app, window } = await open({ settings: { theme, language: said('en', 'fr') as 'en' } });
+    const files = tab(window, said('Files', 'Fichiers'));
+    await expect(files).toContainText('6');
+    await files.click();
+    const list = window.locator('.files-list');
+    const row = (words: string) => list.locator('.files-row', { hasText: words });
+    await expect(list.locator('.files-row')).toHaveCount(6);
+    await expect(row('fr.ts')).toContainText(said('new', 'nouveau'));
+    await expect(row('old.txt')).toContainText(said('deleted', 'supprimé'));
+
+    const code = window.locator('.code');
+    await row('calendar.ts').click();
+    await expect(code.locator('.code-added')).toHaveCount(2);
+    await expect(code.locator('.code-removed')).toHaveCount(2);
+    // The colors come from a program beside the page, in what came and in what went.
+    await expect(code.locator('.code-added .code-is-keyword').first()).toHaveText('return');
+    await expect(code.locator('.code-removed .code-is-number')).toHaveText('12');
+    await expect(code.locator('.code-is-string', { hasText: '<b>Calendar</b>' })).toBeVisible();
+    await picture(window, `files-change-${theme}`);
+    await window.getByRole('button', { name: said('The file', 'Le fichier'), exact: true }).click();
+    await expect(code.locator('.code-line')).toHaveCount(10);
+    await picture(window, `files-file-${theme}`);
+
+    // A long one is there at once, and only what is near of what is seen is drawn.
+    const started = Date.now();
+    await row('long.ts').click();
+    await expect(code).toContainText('day0');
+    expect(Date.now() - started).toBeLessThan(3_000 * patience);
+    await expect(code.locator('.code-line')).not.toHaveCount(12_000);
+    await code.evaluate((one) => one.scrollTo(0, one.scrollHeight));
+    await expect(code).toContainText('day11998');
+    await window.getByRole('button', { name: said('What changes', 'Ce qui change') }).click();
+    await expect(code.locator('.code-added')).toHaveText(/other = 1/);
+
+    // A drawing can be looked at, before and now, and the program that it holds does nothing.
+    await row('logo.svg').click();
+    await window.getByRole('button', { name: said('The image', 'L’image') }).click();
+    const images = window.locator('.files-pictures img');
+    await expect(images).toHaveCount(2);
+    const width = (one: HTMLImageElement) => one.naturalWidth;
+    await expect.poll(() => images.first().evaluate(width)).toBe(240);
+    await expect.poll(() => images.last().evaluate(width)).toBe(240);
+    await picture(window, `files-image-${theme}`);
+
+    // One that can hold keys is read when they ask for it.
+    await row('.env.local').click();
+    const read = window.locator('.files-read');
+    await expect(read).toContainText(said('may hold keys', 'peut contenir des clés'));
+    await expect(read).not.toContainText('never-shown');
+    await window.getByRole('button', { name: said('Show it anyway', 'Afficher quand même') }).click();
+    await expect(read).toContainText('never-shown');
+
+    // All of them, with the keyboard only.
+    await window.getByRole('button', { name: said('All files', 'Tous les fichiers') }).click();
+    const tree = window.getByRole('tree');
+    await expect(tree).not.toContainText('hidden.txt');
+    await tree.locator('[tabindex="0"]').focus();
+    await window.keyboard.press('Home');
+    const here = window.locator('[role=treeitem]:focus');
+    await expect(here).toContainText('.dummy-proof');
+    // The folders of what they have read are open.
+    for (const step of ['assets', 'logo.svg', 'config', '.env.local', 'docs']) {
+      await window.keyboard.press('ArrowDown');
+      await expect(here).toContainText(step);
+    }
+    await window.keyboard.press('ArrowRight');
+    await window.keyboard.press('ArrowRight');
+    await expect(here).toContainText('read.md');
+    await window.keyboard.press('Enter');
+    await expect(window.locator('.files-document')).toContainText('How to start.');
+    await picture(window, `files-all-${theme}`);
+    await list.getByRole('textbox').fill('i18n fr');
+    await expect(list.locator('.files-row')).toHaveCount(1);
+    await row('fr.ts').click();
+
+    // The agent writes in it: what they read stays, and they ask for the other.
+    await expect(code).toContainText('Rendez-vous');
+    await put({ 'src/i18n/fr.ts': "export const fr = { title: 'Agenda' };\n" });
+    const again = window.getByRole('button', { name: said('Read it again', 'Le relire') });
+    await expect(again).toBeVisible();
+    await expect(code).toContainText('Rendez-vous');
+    await again.click();
+    await expect(code).toContainText('Agenda');
+    await expect(again).toHaveCount(0);
+
+    // They go on with the agent, on this file.
+    await window
+      .getByRole('button', { name: said('Talk about it to the agent', 'En parler à l’agent') })
+      .click();
+    await expect(window.getByRole('textbox', { name: /^Terminal/ })).toBeFocused();
+    await expect(window.locator('.xterm-rows')).toContainText('src/i18n/fr.ts');
+    // Reading writes nothing, not even in what git keeps for itself.
+    expect((await readFile(at('.git/index'))).equals(index)).toBe(true);
+    await quit(app);
+  });
+
+test('ten thousand files are listed, and the window still answers', async () => {
+  const made = await inBatch(mocked);
+  for (let folder = 0; folder < 100; folder++) {
+    await mkdir(join(made.root, `many/${folder}`), { recursive: true });
+    await Promise.all(
+      Array.from({ length: 100 }, (_, i) => writeFile(join(made.root, `many/${folder}/${i}.txt`), `${i}\n`)),
+    );
+  }
+  await writeFile(join(made.root, 'heavy.txt'), 'words '.repeat(700_000));
+  const { app, window } = await open();
+  await tab(window, 'Files').click();
+  await window.getByRole('button', { name: 'All files' }).click();
+  const list = window.locator('.files-list');
+  await expect(list.getByRole('treeitem', { name: 'many' })).toBeVisible();
+  // The longest that the page has not answered, while the list is read again and a folder is opened.
+  const longest = window.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let [last, most] = [performance.now(), 0];
+        const end = last + 8_000;
+        const turn = () => {
+          const now = performance.now();
+          most = Math.max(most, now - last);
+          last = now;
+          if (now < end) setTimeout(turn, 10);
+          else done(most);
+        };
+        turn();
+      }),
+  );
+  await list.getByRole('treeitem', { name: 'many' }).click();
+  await list.getByRole('treeitem', { name: /^42 / }).click();
+  await expect(list.getByText('99.txt')).toBeVisible();
+  expect(await longest).toBeLessThan(500 * patience);
+  await list.getByRole('textbox').fill('77/33');
+  await expect(list.locator('.files-row')).toHaveCount(1);
+  await list.getByRole('textbox').fill('heavy');
+  await list.locator('.files-row').click();
+  await expect(window.locator('.files-read')).toContainText('Too long to be read here: 4.2 MB.');
   await quit(app);
 });
 

@@ -161,6 +161,59 @@ it('reads the logs of the list, and no other file by its name', async () => {
     expect(await workspaces.logs(root, other)).toEqual({ all: [expect.objectContaining({ id })] });
 });
 
+it('reads the files of the project, and shows none that is not in it', async () => {
+  const git = (...words: string[]) => execFileSync('git', ['-C', root, ...words]);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  writeFileSync(join(root, 'read.md'), 'One\n');
+  writeFileSync(join(root, 'logo.png'), png);
+  git('init', '-q');
+  git('add', '-A');
+  git('-c', 'user.name=Ann', '-c', 'user.email=ann@example.com', 'commit', '-qm', 'one');
+  expect(await workspaces.filesChanged(root)).toBe(0);
+  writeFileSync(join(root, 'read.md'), 'Two\n');
+  writeFileSync(join(root, 'logo.png'), Buffer.concat([png, png]));
+  writeFileSync(join(root, '.env'), 'KEY=1\n');
+  expect(await workspaces.filesChanged(root)).toBe(3);
+  const seen = await workspaces.files(root, undefined, 'read.md');
+  expect(seen).toMatchObject({
+    since: 'commit',
+    changed: [{ path: '.env' }, { path: 'logo.png' }, { path: 'read.md', added: 1, removed: 1 }],
+    stamp: expect.any(String),
+  });
+
+  const read = await workspaces.file(root, 'read.md', 'commit');
+  expect(read).toMatchObject({ kind: 'text', before: 'One\n', now: 'Two\n', stamp: seen?.stamp });
+  expect(await workspaces.file(root, '.env')).not.toHaveProperty('now');
+  expect(await workspaces.file(root, '.env', undefined, true)).toMatchObject({
+    kind: 'text',
+    now: 'KEY=1\n',
+  });
+
+  const logo = async () => (await workspaces.file(root, 'logo.png', 'commit'))?.images;
+  const shown = await logo();
+  const bytes = (address = '') => workspaces.images.read(address.slice(6, -4));
+  expect(await bytes(shown?.before)).toEqual(png);
+  expect(await bytes(shown?.now)).toEqual(Buffer.concat([png, png]));
+  // Another image has another address: the one of before is not shown in its place.
+  writeFileSync(join(root, 'logo.png'), Buffer.concat([png, png, png]));
+  expect((await logo())?.now).not.toBe(shown?.now);
+
+  expect(await workspaces.fileAt(root, 'read.md')).toBe(join(root, 'read.md'));
+  const bare = join(work, 'bare');
+  mkdirSync(bare);
+  writeFileSync(join(bare, 'keys.txt'), 'mine');
+  for (const outside of ['../bare/keys.txt', join(bare, 'keys.txt')]) {
+    await expect(workspaces.fileAt(root, outside), outside).rejects.toThrow('leaves the project');
+    await expect(workspaces.file(root, outside), outside).rejects.toThrow('leaves the project');
+  }
+  expect(await workspaces.fileAt(root, 'nothing.txt')).toBeUndefined();
+  expect(await workspaces.file(root, 'nothing.txt')).toEqual({ path: 'nothing.txt', kind: 'none' });
+  // A folder that is no project of the app says nothing of its files.
+  expect(await workspaces.files(bare)).toBeUndefined();
+  expect(await workspaces.file(bare, 'keys.txt')).toBeUndefined();
+  expect(await workspaces.filesChanged(bare)).toBe(0);
+});
+
 it('signs what the person was shown, and opens the next stage with its own checklist', async () => {
   const closed = await workspaces.checklist(root);
   expect(await workspaces.sign(root, closed?.print ?? '')).toBe('changed');

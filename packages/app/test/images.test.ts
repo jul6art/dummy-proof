@@ -7,10 +7,14 @@ const image = (words: string) => new TextEncoder().encode(words);
 it('gives the interface the images it was given a name for, and nothing else', async () => {
   const images = new Images();
   const answer = serve('/nowhere', (name) => images.read(name));
-  const address = images.add(['clinic', 'home-page/1'], async () => image('One'));
+  const png = '\x89PNG\r\n\x1a\n';
+  const address = images.add(['clinic', 'home-page/1'], async () => Buffer.from(`${png}One`, 'latin1'));
   expect(address).toMatch(/^drawn\/[\da-f]{64}\.png$/);
   const found = await answer(new Request(`dummy-proof://app/${address}`));
-  expect([found.status, await found.text()]).toEqual([200, 'One']);
+  expect([found.status, Buffer.from(await found.arrayBuffer()).toString('latin1')]).toEqual([
+    200,
+    `${png}One`,
+  ]);
   expect(found.headers.get('content-type')).toBe('image/png');
   expect(found.headers.get('cache-control')).toBe('no-store');
   const none = `drawn/${'0'.repeat(64)}.png`;
@@ -21,6 +25,23 @@ it('gives the interface the images it was given a name for, and nothing else', a
   }
   // Another host is not the interface.
   expect((await answer(new Request(`dummy-proof://other/${address}`))).status).toBe(404);
+});
+
+it('says what an image is by what it is, and lets none of them do anything', async () => {
+  const images = new Images();
+  const answer = serve('/nowhere', (name) => images.read(name));
+  const said = async (bytes: Uint8Array) => {
+    const { headers } = await answer(new Request(`dummy-proof://app/${images.add([], async () => bytes)}`));
+    return [headers.get('content-type'), headers.get('content-security-policy')];
+  };
+  const quiet = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>parent.x = 1</script></svg>';
+  expect(await said(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toEqual([
+    'image/png',
+    quiet,
+  ]);
+  expect(await said(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toEqual(['image/jpeg', quiet]);
+  expect(await said(image(svg))).toEqual(['image/svg+xml', quiet]);
 });
 
 it('reads an image each time it is asked for', async () => {

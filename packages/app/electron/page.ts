@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { imageTypeOf } from '@dummy-proof/engine';
 
 /**
  * The interface has an origin of its own. Under `file:`, the page policy would let it load any file of the
@@ -35,7 +36,7 @@ export function fileOf(folder: string, address: string): string | undefined {
   return join(folder, ...names);
 }
 
-/** Answers the requests of the interface with its files, and with the images the app has drawn. */
+/** Answers the requests of the interface with its files, and with the images the app has drawn or read in a project. */
 export function serve(
   folder: string,
   drawn: (name: string) => Promise<Uint8Array | undefined> = async () => undefined,
@@ -46,8 +47,15 @@ export function serve(
     if (name) {
       const image = await drawn(name).catch((error: unknown) => console.error(error));
       // The same name can be asked for again after a change: it is never the browser that answers.
-      const headers = { 'content-type': 'image/png', 'cache-control': 'no-store' };
-      return image ? new Response(new Uint8Array(image), { headers }) : new Response(null, { status: 404 });
+      if (!image) return new Response(null, { status: 404 });
+      const headers = {
+        // A drawing that is written as a text is the only one without a sign of its own.
+        'content-type': imageTypeOf(Buffer.from(image)) ?? 'image/svg+xml',
+        'cache-control': 'no-store',
+        // A drawing of a project can hold a program and addresses: it is looked at, and does nothing.
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      };
+      return new Response(new Uint8Array(image), { headers });
     }
     const file = fileOf(folder, url);
     if (!file) return new Response(null, { status: 404 });

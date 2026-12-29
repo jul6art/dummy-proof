@@ -39,6 +39,15 @@
   --terminal-removed: light-dark(#fde0dc, #3a1719);
   --terminal-removed-before: light-dark(#f9ecea, #241416);
   --terminal-removed-word: light-dark(#f7b5ad, #6d2529);
+  /* The colors of a code: each one is read on what came and on what went too. */
+  --code-comment: light-dark(#5b6673, #9aa4b2);
+  --code-keyword: light-dark(#8b2a9b, #e3a1f0);
+  --code-string: light-dark(#0b6b45, #6ee7a8);
+  --code-number: light-dark(#7a5600, #ffc400);
+  --code-title: light-dark(#1d4ed8, #8ab4ff);
+  --code-type: light-dark(#0e6674, #7bdcea);
+  --code-name: light-dark(#9a3412, #ffb27a);
+  --code-meta: light-dark(#46505c, #b4bdc9);
   --title: "Archivo", sans-serif;
   --body: "Inter", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;

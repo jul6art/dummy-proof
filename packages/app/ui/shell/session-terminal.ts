@@ -260,6 +260,11 @@ export class SessionTerminal {
     this.terminal.focus();
   }
 
+  /** Puts words in the line where the person writes. They go on, and only they send it. */
+  put(words: string): void {
+    if (this.state() === 'running') this.terminal.paste(words);
+  }
+
   /** Names the terminal for a screen reader. */
   name(text: string): void {
     this.terminal.textarea?.setAttribute('aria-label', text);

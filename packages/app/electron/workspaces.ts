@@ -24,6 +24,7 @@ import {
   connectionsOf,
   conversationOf,
   correctionOf,
+  countChanged,
   createProject,
   type Doing,
   decidedWithout,
@@ -31,8 +32,11 @@ import {
   doingOf,
   dropAnswers,
   EngineError,
+  type FilesSeen,
   type Finding,
   fieldsToAsk,
+  fileSeen,
+  filesOf,
   filesToSign,
   findingsOf,
   forgetSaid,
@@ -43,6 +47,7 @@ import {
   hasChanged,
   hasTalked,
   identityOf,
+  imageSeen,
   imagesShown,
   inSharedReading,
   isCopy,
@@ -128,6 +133,7 @@ import {
   type Work,
   waitingIn,
   wantScreens,
+  whereIs,
   whereOf,
   workOf,
 } from '@dummy-proof/engine';
@@ -247,6 +253,7 @@ import type {
   DeliverySeen,
   Drawn,
   Entering,
+  FileOpened,
   GateSeen,
   Given,
   Identity,
@@ -993,6 +1000,41 @@ export class Workspaces {
     const one = all.find(({ id }) => id === open);
     const text = one && (await logText(project, one));
     return { all, ...(text === undefined ? {} : { text }) };
+  }
+
+  async files(path: string, since?: string, open?: string): Promise<FilesSeen | undefined> {
+    const project = await this.open(path);
+    return project && filesOf(project, since, open);
+  }
+
+  async file(path: string, name: string, since?: string, isShown = false): Promise<FileOpened | undefined> {
+    const project = await this.open(path);
+    if (!project) return undefined;
+    const how = { isShown, ...(since === undefined ? {} : { since }) };
+    const { images, ...seen } = await fileSeen(project, name, how);
+    if (!images) return seen;
+    // Another address once it is another image: the one of before is not shown in its place.
+    const about = [path, name, since ?? '', seen.base ?? '', seen.stamp ?? ''];
+    const addressOf = (side: 'before' | 'now') =>
+      images[side]
+        ? {
+            [side]: this.images.add(
+              [...about, side],
+              async () => (await imageSeen(project, name, side, since))?.bytes,
+            ),
+          }
+        : {};
+    return { ...seen, images: { ...addressOf('before'), ...addressOf('now') } };
+  }
+
+  async filesChanged(path: string): Promise<number> {
+    const project = await this.open(path);
+    return project ? countChanged(project) : 0;
+  }
+
+  async fileAt(path: string, name: string): Promise<string | undefined> {
+    const project = await this.open(path);
+    return project && whereIs(project, name);
   }
 
   async findings(path: string, place: Place): Promise<Finding[]> {

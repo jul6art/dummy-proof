@@ -417,6 +417,19 @@ function serveProjects(
   answer('project:logs', (path, open) =>
     workspaces.logs(list.check(path), open === undefined ? undefined : checkText(open)),
   );
+  const maybe = (text: unknown) => (text === undefined ? undefined : checkText(text));
+  answer('project:files', (path, since, open) =>
+    workspaces.files(list.check(path), maybe(since), maybe(open)),
+  );
+  answer('project:file', (path, name, since, isShown) =>
+    workspaces.file(list.check(path), checkText(name), maybe(since), isShown === true),
+  );
+  answer('project:files-changed', (path) => workspaces.filesChanged(list.check(path)));
+  answer('project:reveal-file', async (path, name) => {
+    const at = await workspaces.fileAt(list.check(path), checkText(name));
+    if (at) shell.showItemInFolder(at);
+    return at !== undefined;
+  });
   answer('project:findings', (path, place) => workspaces.findings(list.check(path), checkPlace(place)));
   answer('project:sign', (path, print) => workspaces.sign(list.check(path), checkText(print)));
   answer('project:where', (path) => workspaces.where(list.check(path)));

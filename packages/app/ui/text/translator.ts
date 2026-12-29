@@ -43,6 +43,15 @@ export class Translator {
     }
   }
 
+  /** 1.2 MB in English, 1,2 Mo in French. */
+  size(bytes: number): string {
+    const [unit, by] = (
+      bytes < 1_000 ? ['byte', 1] : bytes < 1_000_000 ? ['kilobyte', 1_000] : ['megabyte', 1_000_000]
+    ) as ['byte' | 'kilobyte' | 'megabyte', number];
+    const how = { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: 1 } as const;
+    return new Intl.NumberFormat(this.preferences.language(), how).format(bytes / by);
+  }
+
   /** 60% in English, 60 % in French. */
   percent(value: number): string {
     return new Intl.NumberFormat(this.preferences.language(), { style: 'percent' }).format(value / 100);

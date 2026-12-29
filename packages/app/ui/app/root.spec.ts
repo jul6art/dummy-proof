@@ -65,6 +65,8 @@ async function open(
           reports: async () => [],
           demo: async () => undefined,
           logs: async () => undefined,
+          files: async () => undefined,
+          filesChanged: async () => 0,
           messages: async () => [],
           away: async () => ({ channels: [], sample: '' }),
           where: async () => undefined,
@@ -263,7 +265,7 @@ describe('the projects', () => {
     const tabs = () => [...page.querySelectorAll('[role=tab]')].map((tab) => tab.textContent.trim());
     await press('Clinic');
     // There, the banner says it, and what it is.
-    expect(tabs()).toEqual(['Session', 'Stages', 'Preview', 'Workarounds']);
+    expect(tabs()).toEqual(['Session', 'Stages', 'Preview', 'Files', 'Workarounds']);
     await press('Stages');
     expect(tabs()[0]).toMatch(/^Session\s+waiting for you$/);
     await press('Session');

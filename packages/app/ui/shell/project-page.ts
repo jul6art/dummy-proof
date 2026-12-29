@@ -34,6 +34,7 @@ import { AwayPage } from './away-page';
 import { DefectPage } from './defect-page';
 import { DeliveryPage } from './delivery-page';
 import { DemoPage } from './demo-page';
+import { FilesPage } from './files-page';
 import { GaugesPage } from './gauges-page';
 import { IdentityPanel } from './identity-panel';
 import { KitPage } from './kit-page';
@@ -75,6 +76,7 @@ import { afterOf, Workbench } from './workbench';
     DefectPage,
     DeliveryPage,
     DemoPage,
+    FilesPage,
     GaugesPage,
     IdentityPanel,
     KitPage,
@@ -193,6 +195,13 @@ import { afterOf, Workbench } from './workbench';
             [seen]="seen"
             (preview)="show($event)"
             (signedIn)="active.set('preview')"
+          />
+        } @else if (active() === 'files') {
+          <dp-files-page
+            role="tabpanel"
+            [attr.aria-label]="'tabs.files' | t"
+            [path]="project().path"
+            (told)="goOnWriting()"
           />
         } @else if (active() === 'logs') {
           <dp-logs-page role="tabpanel" [attr.aria-label]="'tabs.logs' | t" [path]="project().path" />
@@ -573,6 +582,11 @@ export class ProjectPage {
           },
         ]
       : []),
+    {
+      id: 'files',
+      label: this.translator.text('tabs.files'),
+      ...(this.changedFiles() > 0 ? { mark: String(this.changedFiles()) } : {}),
+    },
     // From the first thing that runs.
     ...(this.hasLogs() || this.active() === 'logs'
       ? [{ id: 'logs', label: this.translator.text('tabs.logs') }]
@@ -586,6 +600,8 @@ export class ProjectPage {
       ? [{ id: 'demo', label: this.translator.text('tabs.demo') }]
       : []),
   ]);
+  /** How many files the batch at work has changed, or are in no commit. */
+  private readonly changedFiles = signal(0);
   /** Something has run in this project. */
   private readonly hasLogs = signal(false);
   /** Where the product answers, and who goes in it, once the agent or the identity sheet has said it. */
@@ -608,6 +624,13 @@ export class ProjectPage {
     const { path } = this.project();
     const isOne = await this.previews.open(path, address);
     if (isOne && this.project().path === path) this.active.set('preview');
+  }
+
+  /** The name of a file is in the line of the agent: the keyboard is there too. */
+  protected goOnWriting(): void {
+    const { path } = this.project();
+    this.active.set('session');
+    afterNextRender(() => this.terminals.of(path).focus(), { injector: this.injector });
   }
 
   /** From the head of the project, or from the column: whatever they were on, this page takes its place. */
@@ -831,6 +854,23 @@ export class ProjectPage {
         .then((logs) => {
           if (asked === path() && logs?.all.length) this.hasLogs.set(true);
         });
+    });
+    effect(() => {
+      path();
+      this.changedFiles.set(0);
+    });
+    effect((clean) => {
+      const asked = path();
+      this.workbench.changesOf(asked);
+      this.active();
+      // An agent at work changes the project many times in a row: it is counted once it stops for an instant.
+      const clock = setTimeout(() => {
+        if (document.hidden) return;
+        bridge
+          .filesChanged(asked)
+          .then((count) => asked === path() && this.changedFiles.set(count), console.error);
+      }, 1_000);
+      clean(() => clearTimeout(clock));
     });
     effect((clean) => {
       const asked = path();

@@ -177,6 +177,8 @@ In the beta:
   projects, the settings say what each choice has cost you, by what was measured on your computer;
 - the model and the effort, chosen by their names for a project, for each of its stages and for each role handed
   to a sub-agent, without touching your own settings;
+- the files: the ones that the batch has changed, line by line and in color, and all the others in their
+  folders. They are read there, never written, and one that may hold keys stays hidden until you ask;
 - the logs: what a proof prints while it runs, each tool that a sub-agent uses, then all that it said, and the
   programs that the agent left at work;
 - several projects side by side, each with its own agent. A button writes from one to the other: your agent
@@ -255,8 +257,8 @@ provider of your model, as they do without Dummy-Proof.
 
 ## Stack
 
-Electron, TypeScript and Angular; xterm.js and node-pty for the terminal; Vitest, and Playwright for
-the whole application; electron-builder for the three platforms.
+Electron, TypeScript and Angular; xterm.js and node-pty for the terminal; highlight.js for the colors of
+the code; Vitest, and Playwright for the whole application; electron-builder for the three platforms.
 
 ## Contributing
 

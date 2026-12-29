@@ -14,6 +14,9 @@ import type {
   Doing,
   Effort,
   Expected,
+  FileChanged,
+  FileSeen,
+  FilesSeen,
   Finding,
   Gate,
   Gauge,
@@ -42,6 +45,7 @@ import type {
   RuleScope,
   Sheet,
   Signal,
+  Since,
   SmallDone,
   SmallProposed,
   Standing,
@@ -84,6 +88,8 @@ export type {
   Entry,
   Expected,
   Failure,
+  FileChanged,
+  FilesSeen,
   Finding,
   IdentityField,
   Kit,
@@ -105,6 +111,7 @@ export type {
   Role,
   Sheet,
   Signal,
+  Since,
   SmallDone,
   SmallProposed,
   Standing,
@@ -422,6 +429,11 @@ export interface Course {
 
 /** An image the app has drawn, or draws when it is asked for. The address is one of the interface, and holds for this one. */
 export type ImageAddress = string;
+
+/** A file of the project to read. An image is asked for by its address. */
+export type FileOpened = Omit<FileSeen, 'images'> & {
+  images?: { before?: ImageAddress; now?: ImageAddress };
+};
 
 /** One way to draw an element, as the app draws it: the interface gets an image, and never the page of the agent. */
 export interface Drawn extends Pick<Proposal, 'id' | 'title' | 'print' | 'width' | 'height'> {
@@ -841,6 +853,14 @@ export interface Bridge {
   output(path: string, place: Place, box: string): Promise<string | undefined>;
   /** What runs and what ran, and what the one that is open says up to now. */
   logs(path: string, open?: string): Promise<Logs | undefined>;
+  /** What has changed, since when, and all the files. `open`: the one that is read, to know when it is another one. */
+  files(path: string, since?: string, open?: string): Promise<FilesSeen | undefined>;
+  /** What a file says, and what it said then. `isShown`: they want to see one that keeps keys. */
+  file(path: string, name: string, since?: string, isShown?: boolean): Promise<FileOpened | undefined>;
+  /** How many files the batch at work has changed, or are in no commit. */
+  filesChanged(path: string): Promise<number>;
+  /** Shows a file in its folder, with the program of the system. Nothing opens it. */
+  revealFile(path: string, name: string): Promise<boolean>;
   /** What the review found in a batch, the closed ones too. */
   findings(path: string, place: Place): Promise<Finding[]>;
   /**
