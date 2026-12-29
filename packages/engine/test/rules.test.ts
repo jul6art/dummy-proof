@@ -176,12 +176,19 @@ describe('what the agent writes', () => {
         (own) => (path: string) => path.replace(/^(\w):/, (_, disk) => `\\\\${own}\\${disk}$`),
       ),
     };
-    // This one is there on each Mac, and it is told that it is not when it is asked for its real name.
-    const byNumber = join(`/.vol/${dev}/${ino}`, '.dummy-proof/state.json');
-    if (process.platform === 'darwin') {
-      expect(await text(project, 'state.json')).toBe(await readFile(byNumber, 'utf8'));
-      expect(await refusalToWrite(project, byNumber)).toContain('Nobody can say from here where');
-      expect(await refusalToTouch(project, byNumber)).toContain('Nobody can say from here where');
+    // These ones are there on a Mac, and nothing says their real name. The second one came with a later system.
+    for (const by of process.platform === 'darwin'
+      ? [`/.vol/${dev}/${ino}`, `/.resolve/1${project.root}`]
+      : []) {
+      if (!existsSync(by)) continue;
+      expect(await readFile(join(by, '.dummy-proof/state.json'), 'utf8')).toBe(
+        await text(project, 'state.json'),
+      );
+      for (const name of ['.dummy-proof/state.json', '.dummy-proof/new/one.json']) {
+        expect(await refusalToWrite(project, join(by, name)), by).toContain('Nobody can say from here where');
+        expect(await refusalToTouch(project, join(by, name)), by).toContain('Nobody can say from here where');
+      }
+      expect(await refusalToRead(project, dirname(by))).toContain('is out of the project');
     }
     for (const by of others[process.platform as keyof typeof others] ?? []) {
       // What is shared on Windows is for who can manage it.
@@ -220,6 +227,11 @@ describe('what the agent writes', () => {
     const link = join(await folder(), 'a-link');
     await symlink(join(project.root, '.claude/settings.json'), link);
     expect(await refusalToWrite(project, link)).toContain('Nobody can say from here where');
+    // Nor in links that lead to each other.
+    const [one, two] = [join(dirname(link), 'one'), join(dirname(link), 'two')];
+    await symlink(two, one);
+    await symlink(one, two);
+    expect(await refusalToWrite(project, join(one, 'a.txt'))).toContain('Nobody can say from here where');
   });
 
   it('is still asked for at the end of a turn in the middle of which the stage was signed', async () => {

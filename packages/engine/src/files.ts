@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { constants, type Stats } from 'node:fs';
+import { type BigIntStats, constants, type Stats } from 'node:fs';
 import {
   type FileHandle,
   lstat,
@@ -67,11 +67,13 @@ const asKept = (path: string): string =>
 export async function under(folder: string, path: string): Promise<string> {
   if (isIn(folder, path)) return path;
   const own = await stat(folder, { bigint: true }).catch(() => undefined);
-  // Some disks number nothing.
+  // Some disks number nothing, and some give one number twice: it was made at the same instant, too.
   if (!own?.ino) return path;
+  const isIt = (it: BigIntStats) =>
+    it.ino === own.ino && it.dev === own.dev && it.birthtimeNs === own.birthtimeNs;
   for (let at = path; ; at = dirname(at)) {
     const found = await stat(at, { bigint: true }).catch(() => undefined);
-    if (found?.ino === own.ino && found.dev === own.dev) return join(folder, path.slice(at.length));
+    if (found && isIt(found)) return join(folder, path.slice(at.length));
     if (at === dirname(at)) return path;
   }
 }
@@ -91,8 +93,8 @@ export async function follow(path: string): Promise<string | undefined> {
     try {
       return join(await realpath(known), asked.slice(known.length));
     } catch (error) {
-      // Under a file, there is nothing either.
-      if (!['ENOENT', 'ENOTDIR'].includes(String(codeOf(error)))) throw error;
+      // Under a file, there is nothing either. The two others are for what has no real name, and for links that turn round.
+      if (!['ENOENT', 'ENOTDIR', 'EINVAL', 'ELOOP'].includes(String(codeOf(error)))) throw error;
     }
     const found = await lstat(known).catch(() => undefined);
     // Writing to what a link leads to would create it, wherever it is.
