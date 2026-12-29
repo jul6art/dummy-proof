@@ -91,7 +91,7 @@ async function show(kit: Kit | undefined, more: object = {}, language: 'en' | 'f
     return page.querySelector('.starter-text')?.textContent ?? '';
   };
   /** The agent proposed something else, or a file of the project changed. */
-  const change = async (kit: Kit) => {
+  const change = async (kit: Kit | undefined) => {
     now = kit;
     tell('/work/clinic');
     await settle();
@@ -142,6 +142,13 @@ describe('the page of the starter kit', () => {
     expect(bridge.commitKit).not.toHaveBeenCalled();
     expect(page.querySelector('[role=status]')?.textContent).toContain('It is not committed yet');
     expect(back).not.toHaveBeenCalled();
+  });
+
+  it('goes back when the project has left the kickoff, and says nothing of a kit that cannot be read', async () => {
+    const { back, change, page } = await show(ready);
+    await change(undefined);
+    expect(back).toHaveBeenCalledOnce();
+    expect(page.textContent).not.toContain('could not be read');
   });
 
   it('forgets a tick when the words of the file change under it', async () => {

@@ -237,6 +237,11 @@ export class KitPage {
       () => ({ kit: this.kit(), failed: true }),
     );
     if (read !== this.reads) return;
+    // There was one, and there is none any more: the project has left the kickoff, and nothing failed.
+    if (!found.failed && !found.kit && this.kit()) {
+      this.back.emit();
+      return;
+    }
     this.kit.set(found.kit);
     this.failed.set(found.failed || !found.kit);
   }
