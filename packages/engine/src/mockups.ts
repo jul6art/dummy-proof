@@ -31,6 +31,8 @@ export interface Proposal {
   files: Partial<Record<Theme, string>>;
   /** The address of the screen that was there already, that the app took. Its files are images. */
   there?: string;
+  /** The one that the agent would keep. */
+  isRecommended?: true;
   /** The person made it, with a tool of theirs: see theirs.ts. */
   isTheirs?: true;
   /** The mark of these files as they are now. */
@@ -273,7 +275,7 @@ export const proposeMockup = (project: Project, given: Record<string, unknown>):
 
 async function keep(
   project: Project,
-  { element, title, width, height, drawings }: Record<string, unknown>,
+  { element, title, width, height, drawings, isRecommended }: Record<string, unknown>,
 ): Promise<string> {
   const { root } = project;
   if ((await readState(project)).stage !== 2)
@@ -332,7 +334,8 @@ async function keep(
   const id = `${found.id}/${number}`;
   const paths = Object.fromEntries([...files].map(([theme, { name }]) => [theme, `${folder}/${name}`]));
   const line = { id, element: found.id, title: title.trim(), at: new Date().toISOString(), width, height };
-  await append(root, proposed, { ...line, files: paths });
+  const best = isRecommended === true ? { isRecommended } : {};
+  await append(root, proposed, { ...line, ...best, files: paths });
   await log(project, 'drawn', { proposal: id });
   return id;
 }
@@ -354,6 +357,12 @@ export function mainOf({ proposals, kept }: Pick<MockupElement, 'proposals' | 'k
   const all = proposals.filter(({ id }) => kept.includes(id));
   return all.find(({ isTheirs }) => isTheirs) ?? all[0];
 }
+
+/** The one that is kept when the person has not chosen: theirs, then the last one that the agent recommends, or the first one. */
+export const bestOf = ({ proposals }: Pick<MockupElement, 'proposals'>): Proposal | undefined =>
+  proposals.find(({ isTheirs }) => isTheirs) ??
+  proposals.findLast((one) => one.isRecommended === true) ??
+  proposals[0];
 
 /** What the files of the brand are made from. Nothing when no logo is in the list, or as long as none is kept. */
 export function brandFrom({

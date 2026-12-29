@@ -10,6 +10,7 @@ import type { Theme } from './mockups.ts';
 import type { Project } from './project.ts';
 import { prove } from './prove.ts';
 import { isText } from './questions.ts';
+import { type Giver, thePerson } from './rulings.ts';
 import {
   batchAtWork,
   type Device,
@@ -215,6 +216,7 @@ export async function lookAt(
   project: Project,
   seen: string,
   remarks: { screen: string; text: string }[],
+  by: Giver = thePerson,
 ): Promise<void> {
   const place: Place = { batch: await batchAtWork(project) };
   const box = boxIn((await gateOf(project, place)).boxes);
@@ -228,7 +230,7 @@ export async function lookAt(
     const at = new Date().toISOString();
     await say(project.root, personFile, {
       at,
-      by: 'the person',
+      by,
       act: 'look',
       place,
       request: `s-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`,

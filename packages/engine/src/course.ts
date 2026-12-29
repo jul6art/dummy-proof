@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { isProvenHere } from './again.ts';
 import { changedIn } from './amendments.ts';
 import { awaySince, nextWithout, putAside } from './away.ts';
-import { breakdownOf, rangeOf, recordsFolder } from './breakdown.ts';
+import { breakdownOf, isLeft, rangeOf, recordsFolder } from './breakdown.ts';
 import { type BoxTemplate, fileOf } from './checklist.ts';
 import { marked, notCommitted, others, restore } from './commits.ts';
 import { EngineError } from './errors.ts';
@@ -13,6 +13,7 @@ import { alone, read } from './files.ts';
 import { gateOf, log } from './gate.ts';
 import { git } from './git.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
+import { isFree } from './pace.ts';
 import type { Project } from './project.ts';
 import { pendingOf, untold } from './questions.ts';
 import { specs } from './sections.ts';
@@ -37,7 +38,8 @@ export async function runBatches(
   isBusy = false,
 ): Promise<string[]> {
   return alone(project.root, async () => {
-    const state = await readState(project);
+    // The person starts them: nothing holds the ones after these any more.
+    const { paused: _, ...state } = await readState(project);
     checkDevelopment(state);
     const range = rangeOf(await breakdownOf(project), picked);
     if ('waits' in range) {
@@ -54,14 +56,25 @@ export async function runBatches(
   });
 }
 
-/** Has the range end with the batch at work. */
+/** Has the range end with the batch at work. In a project that goes on alone, it stays there until the person starts one. */
 export async function stopAfter(project: Project): Promise<void> {
   await alone(project.root, async () => {
     const { next = [], ...state } = await readState(project);
-    if (next.length === 0) return;
-    await writeState(project.root, state);
+    const isPaused = await isFree(project.root);
+    if (next.length === 0 && (!isPaused || state.paused)) return;
+    await writeState(project.root, { ...state, ...(isPaused ? { paused: true } : {}) });
     await log(project, 'run', { batches: [] });
   });
+}
+
+/** The batches that a project that goes on alone has to start now, in their order. */
+export async function toRun(project: Project): Promise<string[]> {
+  const state = await readState(project);
+  if (state.stage !== 4 || state.paused || atWork(state) || state.next?.length) return [];
+  if (!(await isFree(project.root))) return [];
+  const left = (await breakdownOf(project)).filter(({ status }) => isLeft(status)).map(({ id }) => id);
+  const range = rangeOf(await breakdownOf(project), left);
+  return 'waits' in range ? [] : range.order;
 }
 
 /** What became of the range: the batch that was over, and the one that has started. */
@@ -192,7 +205,9 @@ export async function returnTo(project: Project, batch: string, seen: string[]):
       batch,
       undone,
     });
-    await writeState(root, { ...rest, batch, batches });
+    // They went back to look at something: what comes next is for them to say.
+    const isPaused = await isFree(root);
+    await writeState(root, { ...rest, batch, batches, ...(isPaused ? { paused: true } : {}) });
     await takeReference(project);
     await log(project, 'returned', { batch, undone });
   });

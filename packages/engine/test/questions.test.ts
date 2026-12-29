@@ -76,7 +76,11 @@ describe('what the person answers', () => {
     }
     expect(await text(project, 'rulings.jsonl')).toBe('');
     await rule(project, [yes]);
-    await expect(rule(project, [yes])).rejects.toMatchObject({ code: 'changed' });
+    // Said twice, it is the same ruling. They can also change their mind.
+    await rule(project, [yes]);
+    expect(await rulingsOf(project)).toMatchObject([{ id: 'R-1', answer: 'Yes' }]);
+    await rule(project, [{ id, answer: 'No' }]);
+    expect(await rulingsOf(project)).toMatchObject([{ id: 'R-2', answer: 'No', replaces: 'R-1' }]);
   });
 
   it.each<[string, string, unknown]>([

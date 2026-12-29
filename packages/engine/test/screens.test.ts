@@ -12,6 +12,7 @@ import {
   pendingOf,
   planBatches,
   prove,
+  readScreens,
   refusalToRun,
   refusalToStop,
   setDemo,
@@ -28,8 +29,10 @@ import {
   NotTaken,
   printOfShots,
   screensLeft,
+  setPace,
   type Take,
   type Took,
+  takeNext,
   takeScreens,
   valueFrom,
   waive,
@@ -629,5 +632,42 @@ describe('what a tool of the project finds on the screens of a batch', () => {
     await takeScreens(project, take);
     expect(take.mock.calls.at(-1)?.[0]).not.toHaveProperty('tool');
     expect((await access(project))?.status).toBe('waived');
+  });
+});
+
+describe('the screens of a project that nobody waits for', () => {
+  const sources = { core: '/nowhere', packs: '/nowhere' };
+
+  it('are looked at by the agent, that says what it sees on each one', async () => {
+    const project = await reviewed();
+    await takeScreens(project, camera());
+    await expect(readScreens(project, [])).rejects.toMatchObject({ code: 'not-at-work' });
+    await setPace(project, false);
+    expect(await pendingOf(project)).toEqual([]);
+    expect(await refusalToStop(project)).toContain('screens_read');
+    const seen = [
+      { screen: 'home-page', text: 'The title, the search and three cards' },
+      { screen: 'the-agenda', text: 'The day, from 8 to 18, without a hole' },
+    ];
+    await expect(readScreens(project, seen.slice(1))).rejects.toThrow('home-page');
+    await readScreens(project, seen);
+    // It has nothing left to do: the app keeps it at once.
+    expect(await refusalToStop(project)).toBeUndefined();
+    expect((await boxOf(project))?.status).toBe('empty');
+    expect(await takeNext(project, sources)).toBe('screens');
+    expect((await boxOf(project))?.status).toBe('ticked');
+    expect(await untold(project)).toEqual([]);
+    expect(await text(project, 'person.jsonl')).toMatch(/"by":"the app","act":"look"/);
+  });
+
+  it('are looked at again once they have changed', async () => {
+    const project = await reviewed([home]);
+    await setPace(project, false);
+    await takeScreens(project, camera());
+    await readScreens(project, [{ screen: 'home-page', text: 'The title is cut' }]);
+    await wantScreens(project);
+    await takeScreens(project, camera());
+    expect(await takeNext(project, sources)).toBeUndefined();
+    expect(await refusalToStop(project)).toContain('screens_read');
   });
 });

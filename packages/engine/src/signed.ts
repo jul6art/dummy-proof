@@ -309,7 +309,7 @@ export async function startHead(root: string, files: string[]): Promise<void> {
  */
 export async function sayOfApp(
   root: string,
-  act: 'open' | 'close' | 'known',
+  act: 'open' | 'close' | 'known' | 'pace',
   about: object = {},
 ): Promise<void> {
   if (canSign()) await say(root, personFile, { at: now(), by: 'the app', act, ...about });

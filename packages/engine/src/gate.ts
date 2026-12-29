@@ -11,16 +11,18 @@ import {
   samePlace,
   writeBox,
 } from './checklist.ts';
-import { EngineError } from './errors.ts';
+import { EngineError, unlessOutside } from './errors.ts';
 import { type Evidence, isEvidence, isStale } from './evidence.ts';
 import type { Expected } from './expected.ts';
 import { alone, append, read, readLines } from './files.ts';
+import { isFree } from './pace.ts';
 import type { Project } from './project.ts';
 import { isMoved, linesOfMoved, type Moved, movedIn } from './seals.ts';
 import { inOneReading, once } from './shared.ts';
 import { ofAppIn } from './signed.ts';
 import { checkName, placeAtWork, readState, type State, writeState } from './state.ts';
 import { hasReference, straysOf, takeReference } from './strays.ts';
+import { filesAt } from './tree.ts';
 import { wordsOf } from './words.ts';
 
 /** What the engine read for one box, one day. */
@@ -41,12 +43,14 @@ export interface BoxSeen extends Box {
   last?: Proof;
   /** It was ticked, and the files it covers have changed since. */
   stale?: true;
+  /** It waits for the signature of the person, and the project does not: the gate can open without it. */
+  unsigned?: true;
   /** Who let it go, when and why. */
   waiver?: { at: string; by: string; reason: string };
 }
 
 export interface Gate {
-  /** Never "almost": every box is ticked or waived, and nothing else has changed. */
+  /** Never "almost": every box is ticked or waived, or only unsigned, and nothing else has changed. */
   open: boolean;
   /** The boxes that are not. */
   missing: string[];
@@ -57,6 +61,23 @@ export interface Gate {
   boxes: BoxSeen[];
   /** The mark of all that is above, proofs included: the person signs this, and nothing that is written later. */
   print: string;
+}
+
+/** Whether a box keeps its gate closed. */
+export const isLacking = ({ status, unsigned }: Pick<BoxSeen, 'status' | 'unsigned'>): boolean =>
+  status === 'empty' && !unsigned;
+
+/**
+ * Whether what a signature is about is there to read. Without its files, there is nothing to sign yet: they are for the agent
+ * to write. The person joins their images.
+ */
+export async function isToSignIn(root: string, expects: Expected): Promise<boolean> {
+  if (expects.type !== 'signature') return false;
+  if (expects.joined) return true;
+  const files = await Promise.all(
+    (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
+  );
+  return files.every((some) => some && (expects.optional || some.length > 0));
 }
 
 /** A box that is empty, in one line for the agent: what it asks for, and why it is not ticked. */
@@ -175,11 +196,13 @@ async function readBox(
     atWork,
     waivers,
     isOurs,
+    isAlone,
   }: {
     since: string;
     atWork: boolean;
     waivers: Record<string, unknown>[];
     isOurs: (thing: object) => boolean;
+    isAlone: boolean;
   },
 ): Promise<BoxSeen> {
   const waiver = box.status === 'waived' && waivers.findLast((one) => one.box === box.id);
@@ -193,7 +216,15 @@ async function readBox(
   if (proof && name && !(atWork && (await isStale(root, box.expects, proof))))
     return { ...box, proof: name, last: proof };
   const last = proof ?? (await proofIn(root, lastRunOf(place, box.id).attempt, place, box, since));
-  return { ...box, status: 'empty', ...(last ? { last } : {}), ...(proof ? { stale: true } : {}) };
+  // What the person does themselves, out of this computer, is done or it is not. To read is not to do.
+  const isUnsigned = isAlone && !box.isDeed && (await isToSignIn(root, box.expects));
+  return {
+    ...box,
+    status: 'empty',
+    ...(last ? { last } : {}),
+    ...(proof ? { stale: true } : {}),
+    ...(isUnsigned ? { unsigned: true } : {}),
+  };
 }
 
 /** What it takes to read the boxes of a gate. */
@@ -203,7 +234,8 @@ async function toRead(project: Project, place: Place) {
   const state = await readState(project);
   const atWork = isAtWork(state, place);
   const waivers = (await wordsOf(project.root, place, checklist)).filter(({ act }) => act === 'waive');
-  return { ...checklist, state, atWork, waivers, isOurs: await ofAppIn(project.root) };
+  const [isOurs, isAlone] = [await ofAppIn(project.root), await isFree(project.root)];
+  return { ...checklist, state, atWork, waivers, isOurs, isAlone };
 }
 
 /** One box of a gate, without the time that it takes to read the others. */
@@ -229,7 +261,7 @@ async function readGate(project: Project, place: Place): Promise<Gate> {
   const boxes: BoxSeen[] = [];
   // One after the other: they read the same files, and the second one finds them read.
   for (const box of all) boxes.push(await readBox(root, place, box, known));
-  const missing = boxes.filter(({ status }) => status === 'empty').map(({ id }) => id);
+  const missing = boxes.filter(isLacking).map(({ id }) => id);
   // Read by the app and found the same, a proof is the same one: it is only signed.
   const said = boxes.map((box) => (box.last ? { ...box, last: unsigned(box.last) } : box));
   const print = createHash('sha256').update(JSON.stringify(said)).digest('hex');

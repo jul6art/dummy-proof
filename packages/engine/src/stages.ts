@@ -22,11 +22,20 @@ import { checkName, readState, type State, writeState } from './state.ts';
 import { sealReference, takeFiles, takeReference } from './strays.ts';
 import { workInSheet } from './work.ts';
 
+/** What a stage behind has said of the batches: no one goes out of the breakdown without the person. */
+export const planOf = ({ stage, batches }: State): { plan?: string[] } =>
+  stage === 3 ? { plan: batches.map(({ id }) => id) } : {};
+
 /**
  * Goes to the next stage, with its checklist. Every box is ticked or waived, and the person signed the gate as it
- * is now. The last stage has no next one: its signature ends the project.
+ * is now. The last stage has no next one: its signature ends the project. `pass`: what closes a gate that they have not
+ * signed, in a project that does not wait for them. It never says that they did.
  */
-export async function advance(project: Project, checklist: BoxTemplate[]): Promise<void> {
+export async function advance(
+  project: Project,
+  checklist: BoxTemplate[],
+  pass?: (state: State, print: string) => Promise<void>,
+): Promise<void> {
   const boxes = instantiate(checklist, 'the next stage');
   await alone(project.root, async () => {
     const state = await readState(project);
@@ -36,8 +45,11 @@ export async function advance(project: Project, checklist: BoxTemplate[]): Promi
     const signed = (await saidIn(project.root)).some(
       (line) => line.act === 'sign' && samePlace(place, line.place) && line.gate === print,
     );
-    if (!signed)
-      throw new EngineError('unsigned', `The person has not signed the gate of the stage ${state.stage}`);
+    if (!signed) {
+      if (!pass)
+        throw new EngineError('unsigned', `The person has not signed the gate of the stage ${state.stage}`);
+      await pass(state, print);
+    }
     state.stage += 1;
     state.status = 'open';
     await writeChecklist(project.root, { stage: state.stage }, boxes);

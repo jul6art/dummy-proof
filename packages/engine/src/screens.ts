@@ -10,6 +10,7 @@ import { printOfCode } from './findings.ts';
 import { log } from './gate.ts';
 import { identityOf } from './identity.ts';
 import { slugOf, type Theme } from './mockups.ts';
+import { isFree } from './pace.ts';
 import type { Project } from './project.ts';
 import { looksSecret } from './secrets.ts';
 import { isOfApp, saidIn } from './signed.ts';
@@ -112,6 +113,8 @@ export interface Screens {
   failed?: { at: string; tree: string; screen: string; why: Failure; about?: string };
   /** The agent wants them taken again, after what it corrected. */
   wanted?: string;
+  /** What the agent saw on these images, by screen, in a project that does not wait for the person. */
+  read?: { at: string; print: string; seen: Record<string, string> };
 }
 
 /** Where the images of a batch are. */
@@ -413,6 +416,50 @@ export async function lookOf(project: Pick<Project, 'root'>, batch: string): Pro
   return Object.keys(remarks).length > 0
     ? { state: 'to-redo', screens, dropped, taken, remarks }
     : { state: 'seen', screens, dropped, taken };
+}
+
+/** What the agent said that it saw on the images that are there now. */
+export async function agentsLook(
+  project: Pick<Project, 'root'>,
+  batch: string,
+): Promise<Screens['read'] | undefined> {
+  const look = await lookOf(project, batch);
+  const { read: said } = (await screensOf(project, batch)) ?? {};
+  if (look.state !== 'to-see' || !said) return undefined;
+  return said.print === printOfShots(look.taken.images, look.dropped) ? said : undefined;
+}
+
+/**
+ * Keeps what the agent saw on the images of the batch at work. It looks at each screen, and says what is there: in a project
+ * that goes on without the person, nobody else does. One that is wrong is corrected first.
+ */
+export async function readScreens(
+  project: Project,
+  seen: { screen: string; text: string }[],
+): Promise<string[]> {
+  if (!(await isFree(project.root)))
+    throw new EngineError('not-at-work', 'The person looks at the screens of this project themselves');
+  return alone(project.root, async () => {
+    const batch = await batchAtWork(project);
+    const look = await lookOf(project, batch);
+    if (look.state !== 'to-see')
+      throw new EngineError('too-soon', 'There is no image to look at now: the app has to take them first');
+    const said = new Map((Array.isArray(seen) ? seen : []).map((one) => [one?.screen, one?.text]));
+    const left = look.screens.filter(({ id }) => !isLine(said.get(id), 1_000)).map(({ id }) => id);
+    if (left.length > 0)
+      throw damaged(`Say what you see on each screen, in a line. Not said: ${left.join(', ')}`);
+    if ([...said.values()].some((text) => looksSecret(String(text))))
+      throw new EngineError('secret', 'What you say of a screen looks like it holds a key');
+    const print = printOfShots(look.taken.images, look.dropped);
+    const words = Object.fromEntries(look.screens.map(({ id }) => [id, String(said.get(id))]));
+    const its = (await screensOf(project, batch)) as Screens;
+    await writeScreens(project, batch, {
+      ...its,
+      read: { at: new Date().toISOString(), print, seen: words },
+    });
+    await log(project, 'read-screens', { batch });
+    return look.screens.map(({ id }) => id);
+  });
 }
 
 /** The agent has corrected something, or started the product: the app takes the screens again. */

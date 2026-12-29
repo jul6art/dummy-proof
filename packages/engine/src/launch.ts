@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { type Agreed, type Agreement, agreementOf, changeAgreement, type Launch } from './agreements.ts';
 import { EngineError } from './errors.ts';
-import { type BoxSeen, gateOf, type Proof } from './gate.ts';
+import { type BoxSeen, gateOf, isLacking, type Proof } from './gate.ts';
 import type { Project } from './project.ts';
 import { runningOf } from './running.ts';
 import { placeAtWork, readState } from './state.ts';
@@ -82,7 +82,7 @@ export function checkOrder(boxes: BoxSeen[], id: string): void {
     0,
     boxes.findIndex((one) => one.id === id),
   );
-  const empty = before.filter(({ status }) => status === 'empty').map((one) => one.id);
+  const empty = before.filter(isLacking).map((one) => one.id);
   if (empty.length > 0)
     throw new EngineError(
       'too-soon',

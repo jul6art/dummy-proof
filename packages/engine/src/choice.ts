@@ -19,6 +19,7 @@ import {
 } from './mockups.ts';
 import type { Project } from './project.ts';
 import { isText } from './questions.ts';
+import { type Giver, thePerson } from './rulings.ts';
 import { settle } from './settle.ts';
 import { personFile, say } from './signed.ts';
 import { readState, writeState } from './state.ts';
@@ -36,7 +37,11 @@ export interface Choice {
 }
 
 /** Keeps what the person chose. An element that is not named stays as it was. */
-export async function chooseMockups(project: Project, choices: Choice[]): Promise<void> {
+export async function chooseMockups(
+  project: Project,
+  choices: Choice[],
+  by: Giver = thePerson,
+): Promise<void> {
   const { root } = project;
   if (!Array.isArray(choices) || choices.length === 0) throw new EngineError('damaged', 'Nothing is chosen');
   await alone(root, async () => {
@@ -57,7 +62,7 @@ export async function chooseMockups(project: Project, choices: Choice[]): Promis
     const at = new Date().toISOString();
     const chosen = lines.map((line) => {
       const request = `m-${at.replace(/\D/g, '').slice(0, 14)}-${randomBytes(3).toString('hex')}`;
-      return { at, by: 'the person', act: 'choose', place, request, ...line };
+      return { at, by, act: 'choose', place, request, ...line };
     });
     await say(root, personFile, ...chosen);
     if (blocked) await writeState(root, state);

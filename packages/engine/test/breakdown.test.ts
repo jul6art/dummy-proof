@@ -22,7 +22,7 @@ import {
   untold,
   whereOf,
 } from '@dummy-proof/engine';
-import { acceptRecords, fillIdentity, rule, sign } from '@dummy-proof/engine/person';
+import { acceptRecords, fillIdentity, rule, setPace, sign, takeNext } from '@dummy-proof/engine/person';
 import { describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { file, put, text } from './helpers/project.ts';
@@ -292,6 +292,22 @@ describe('the acceptance tests of the batches', () => {
 describe('a decision record', () => {
   const seen = async (project: Project, id: string) =>
     (await gateOf(project, stage)).boxes.find((box) => box.id === id)?.status;
+
+  it('is accepted by default in a project that nobody waits for, and says so', async () => {
+    const project = await planned();
+    await cut(project);
+    await setPace(project, false);
+    const path = four[1]?.record ?? '';
+    // The rest of the gate can still change what they say.
+    const isReady = async () =>
+      (await pendingOf(project)).some((one) => 'records' in one && one.records.early === undefined);
+    for (const { id } of (await gateOf(project, stage)).boxes) await prove(project, stage, id);
+    if (await isReady())
+      expect(await takeNext(project, { core: '/nowhere', packs: '/nowhere' })).toBe('records');
+    else await acceptRecords(project, await marks(project), 'the app');
+    expect(await readFile(join(project.root, path), 'utf8')).toMatch(/Accepted by default — \d{4}/);
+    expect(await seen(project, 'decisions')).toBe('ticked');
+  });
 
   it('is accepted by the person as they read it, and does not change after that', async () => {
     const project = await planned();

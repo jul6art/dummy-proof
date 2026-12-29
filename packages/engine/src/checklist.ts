@@ -34,6 +34,8 @@ export interface Box extends BoxTemplate {
   status: 'empty' | 'ticked' | 'waived';
   /** The name of the proof that ticked it. */
   proof?: string;
+  /** It asks for something that only the person does, out of this computer, and not for something to read. */
+  isDeed?: boolean;
 }
 
 /** What a checklist is the gate of: a stage, or a batch. */
@@ -130,7 +132,11 @@ export async function readChecklist({ root }: Project, place: Place): Promise<Ch
   }
   const [all, sheet] = [checkTemplates(boxes, path) as Box[], await readSheet(root)];
   // What a box leaves to the project is read in its sheet each time: said otherwise, it needs another proof.
-  const own = all.map((box) => ({ ...box, expects: ownIn(box.expects, sheet, place, box.id) }));
+  const own = all.map((box): Box => {
+    const expects = ownIn(box.expects, sheet, place, box.id);
+    const isDeed = box.expects.type === 'step' && expects.type === 'signature' && !expects.of;
+    return { ...box, expects, ...(isDeed ? { isDeed } : {}) };
+  });
   return { boxes: own, since, document };
 }
 

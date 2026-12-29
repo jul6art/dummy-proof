@@ -8,10 +8,11 @@ import { commits, leavesOut, pushes, takesBack, takesMore } from './commands.ts'
 import { noPushOf } from './commits.ts';
 import { EngineError } from './errors.ts';
 import { follow, isIn, read, under } from './files.ts';
-import { boxOfGate, gateOf, lineOf } from './gate.ts';
+import { boxOfGate, gateOf, isLacking, lineOf } from './gate.ts';
 import { refusalOfSecrets } from './guard.ts';
 import { acceptanceFolder, fieldIn, isOfProduct } from './identity.ts';
 import { lacksLicense } from './licenses.ts';
+import { isFree } from './pace.ts';
 import { type Project, readSheet } from './project.ts';
 import { isOpened } from './readings.ts';
 import { market, specs } from './sections.ts';
@@ -77,6 +78,10 @@ export async function allowedNow(project: Pick<Project, 'root'>): Promise<Allowe
   const records = stage > 3 ? [...(await acceptedIn(root)).keys(), ...(await refusedIn(root)).keys()] : [];
   const frozen = [...batches.flatMap(({ accepted = [] }) => accepted), ...records];
   const allowed = allowedAt(stage, sheet, frozen);
+  // Another answer to a question of the planning is written where the first one was, as long as nothing is made from it.
+  const isAlone = (stage === 2 || stage === 3) && (await isFree(root));
+  if (isAlone)
+    allowed.paths.push(...(table[1] ?? []), ...(allowedAt(1, sheet).paths.includes(market) ? [market] : []));
   // After a change of decision, the sections of the specs that it names, and no other.
   const open = stage > 2 ? await specsOpen(root) : undefined;
   const isKept = open?.outside((await read(root, specs)) ?? '').length === 0;
@@ -346,7 +351,7 @@ async function refusalToCommit(project: Project): Promise<string | undefined> {
   if (!('batch' in place)) return undefined;
   const { boxes, strays } = await gateOf(project, place);
   if (!boxes.some(({ expects }) => expects.type === 'commit')) return undefined;
-  const left = boxes.filter(({ status, expects }) => status === 'empty' && expects.type !== 'commit');
+  const left = boxes.filter((one) => isLacking(one) && one.expects.type !== 'commit');
   if (left.length + strays.length === 0) return undefined;
   return [
     `The batch "${place.batch}" has one commit, at its end, once the other boxes of its gate are full. These are not:`,

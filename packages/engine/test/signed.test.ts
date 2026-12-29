@@ -274,7 +274,7 @@ describe('what a program writes in the state', () => {
     await prove(project, { stage: 2 }, 'two');
     const there = await gateOf(project, { stage: 2 });
     expect(there).toMatchObject({ open: false, missing: [], moved: { stages: [0, 1], checklist: true } });
-    await expect(sign(project, there.print)).rejects.toThrow('the stage 1 is not signed');
+    await expect(sign(project, there.print)).rejects.toThrow('the stage 1 was not closed');
     // It cannot be left out: the state would still say it.
     const found = await strangersOf(project);
     expect(found).toMatchObject({ lines: [], stages: [0, 1], batches: [], checklist: true });

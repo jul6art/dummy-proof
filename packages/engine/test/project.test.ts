@@ -229,6 +229,17 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
     });
     // The others take no path and no name. A new one has to choose its side.
     const without = [
+      'isFree',
+      'startPace',
+      'setPace',
+      'isToPass',
+      'passStage',
+      'signLate',
+      'closedIn',
+      'decidedWithout',
+      'takeNext',
+      'toRun',
+      'readScreens',
       'hasChanged',
       'inSharedReading',
       'EngineError',

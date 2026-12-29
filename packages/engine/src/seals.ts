@@ -115,7 +115,7 @@ export async function movedIn(
 
 /** In one line each, for who reads them in a terminal or in a message to the agent. */
 export const linesOfMoved = ({ stages, batches, checklist, out, reference, gone, head }: Moved): string[] => [
-  ...stages.map((stage) => `the stage ${stage} is not signed`),
+  ...stages.map((stage) => `the stage ${stage} was not closed`),
   ...batches.map((id) => `the batch ${id} was not closed`),
   ...(checklist ? ['its checklist was changed'] : []),
   ...(out ?? []).map((id) => `the batch ${id} is out of the breakdown`),

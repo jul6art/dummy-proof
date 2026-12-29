@@ -9,6 +9,7 @@ import { isLicense, lacksLicense } from './licenses.ts';
 import type { PackSources } from './packs.ts';
 import type { Project } from './project.ts';
 import { isText } from './questions.ts';
+import { type Giver, thePerson } from './rulings.ts';
 import { looksSecret } from './secrets.ts';
 import { settle } from './settle.ts';
 import { personFile, say } from './signed.ts';
@@ -35,6 +36,7 @@ export async function approveKit(
   project: Project,
   sources: PackSources,
   { print, files, holder }: { print: string; files: string[]; holder?: string },
+  by: Giver = thePerson,
 ): Promise<void> {
   const { root } = project;
   if (!Array.isArray(files) || files.length === 0) throw new EngineError('damaged', 'Nothing is approved');
@@ -63,7 +65,7 @@ export async function approveKit(
     const about = { place: kickoff, files: marks };
     await say(root, personFile, {
       at: new Date().toISOString(),
-      by: 'the person',
+      by,
       act: 'approve',
       ...about,
     });

@@ -2,6 +2,7 @@ import { isLeft } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import { type BoxSeen, gateOf } from './gate.ts';
 import { git } from './git.ts';
+import { isFree } from './pace.ts';
 import type { Project } from './project.ts';
 import { type Pending, pendingOf } from './questions.ts';
 import { runningOf } from './running.ts';
@@ -34,7 +35,7 @@ export interface Where {
   boxes: BoxSeen[];
   strays: string[];
   pending: Pending[];
-  /** Nothing is missing, and the stage waits for its signature. */
+  /** Nothing is missing, and the stage waits for its signature. Never in a project that goes on without it. */
   isToSign: boolean;
   running?: { place: Place; box: string; at: string };
   repository?: Repository;
@@ -96,7 +97,9 @@ async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
   );
   const isOver = stage === 7 && state.status === 'signed';
   const areLeft = stage === 4 && batches.some(({ status }) => isLeft(status));
-  const isToSign = open && 'stage' in place && !isOver && !areLeft;
+  // In a project that goes on alone, the app closes the stage by itself.
+  const isAlone = await isFree(project.root);
+  const isToSign = open && 'stage' in place && !isOver && !areLeft && !isAlone;
 
   const now = (): Pick<Where, 'status' | 'for' | 'since'> => {
     if (isOver) return { status: 'done' };
@@ -110,7 +113,7 @@ async function readWhere(project: Project, hasAgent: boolean): Promise<Where> {
     if (blocked && !asked) return { status: 'blocked', since: blocked };
     const since = asked ?? (hasAgent ? turn?.at : undefined);
     // Between two batches, and with no range that goes on by itself, the person starts the next one.
-    const isToStart = areLeft && 'stage' in place && !state.next?.length;
+    const isToStart = areLeft && 'stage' in place && !state.next?.length && (!isAlone || state.paused);
     const by = isToSign ? 'signature' : isToStart ? 'batch' : hasAgent && turn ? 'message' : 'agent';
     // A rule to read holds nobody.
     const why = pending.some((one) => !('rule' in one)) ? 'answer' : by;

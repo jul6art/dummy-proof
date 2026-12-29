@@ -7,6 +7,7 @@ export interface Ruling {
   /** `R-12`: a number that can be counted from. */
   id: string;
   at: string;
+  /** The person, or the app when it went on with what the agent recommends: `isTaken` says which. */
   by: string;
   /** The id of the question. */
   question: string;
@@ -17,7 +18,16 @@ export interface Ruling {
   field?: string;
   /** What was asked, a field or `mockups`, when their words are no value of it: it is still empty, and the agent reads them. */
   wordsFor?: string;
+  /** The one before it, that says nothing any more: they answered something else than what was taken, or than they had. */
+  replaces?: string;
 }
+
+/** Who writes what a project goes on with when the person has said nothing. It is never in their name. */
+export const theApp = 'the app';
+export const thePerson = 'the person';
+export type Giver = typeof theApp | typeof thePerson;
+/** Whether nobody answered: the app went on with what the agent would take. */
+export const isTaken = ({ by }: { by?: unknown }): boolean => by === theApp;
 
 /** Whether a document has to name it. A field is in the sheet, and the list of what is drawn is read from the ruling itself. */
 export const isToWrite = ({ field, about }: Pick<Ruling, 'field' | 'about'>): boolean =>
@@ -30,13 +40,17 @@ export const askedFile = '.dummy-proof/questions.jsonl';
 /** The rulings of a project, the oldest first. */
 export async function rulingsOf({ root }: { root: string }): Promise<Ruling[]> {
   const lines = (await saidIn(root, rulingsFile)) as unknown as Ruling[];
-  return lines.filter(
+  const good = lines.filter(
     ({ id, at, by, question, text, answer, about, field }) =>
       /^R-\d{1,9}$/.test(id) &&
       [at, by, question, text, answer].every((one) => typeof one === 'string') &&
       (about === undefined || isTopic(about)) &&
       (field === undefined || typeof field === 'string'),
   );
+  // Said again under its id, it is the same one, that the person confirmed.
+  const all = new Map(good.map((one) => [one.id, one]));
+  for (const { replaces } of good) if (replaces !== undefined) all.delete(replaces);
+  return [...all.values()];
 }
 
 const areTexts = (all: unknown): boolean => Array.isArray(all) && all.every((one) => typeof one === 'string');

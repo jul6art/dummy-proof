@@ -7,24 +7,25 @@ import { samePlace } from './checklist.ts';
 import { languageNamed } from './conversation.ts';
 import { areOut, pointsNamed, pointsOf } from './corrections.ts';
 import { deliveryFolder } from './delivery.ts';
-import { EngineError, unlessOutside } from './errors.ts';
+import { EngineError } from './errors.ts';
 import { type Expected, isTopic, type Topic } from './expected.ts';
 import { alone, append, readLines } from './files.ts';
-import { type BoxSeen, boxAtWork, gateOf, log } from './gate.ts';
+import { type BoxSeen, boxAtWork, gateOf, isToSignIn, log } from './gate.ts';
 import { isGuarded, secretsLeft } from './guard.ts';
 import { type IdentityField, identityOf, valueFrom } from './identity.ts';
 import { launchIn } from './launch.ts';
 import { elementsFrom, isEnough, mockupsOf } from './mockups.ts';
 import { emptyBefore, waitsFor } from './order.ts';
+import { isFree } from './pace.ts';
 import { type Project, readSheet } from './project.ts';
 import { type Remark, type RuleScope, rulesProposed } from './remarks.ts';
-import { askedFile, askedIn, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
+import { askedFile, askedIn, isTaken, type Ruling, rulingsFile, rulingsOf } from './rulings.ts';
 import { lookOf, screensOf } from './screens.ts';
 import { inOneReading } from './shared.ts';
 import { saidIn } from './signed.ts';
 import { placeAtWork, readState } from './state.ts';
 import { straysOf } from './strays.ts';
-import { filesAt, isUnder } from './tree.ts';
+import { isUnder } from './tree.ts';
 
 export interface Question {
   text: string;
@@ -79,7 +80,11 @@ export type Pending =
   | { rule: { remark: string; rule: string } };
 
 /** What the person said, and that the agent has not been told: a ruling, or what they decided of a waiver. */
-export type Answer = { id: string } & (
+export type Answer = {
+  id: string;
+  /** The person has said nothing: the app went on with what the agent recommends. */
+  isTaken?: true;
+} & (
   | { ruling: Ruling }
   | { waiver: ({ box: string } | { file: string }) & { reason?: string } }
   /** What they kept of the proposals for an element, and what they said of them. */
@@ -336,7 +341,8 @@ async function readPending(project: Project): Promise<Pending[]> {
       if (count > 0) toSign.push({ records: { place, box, count, ...early } });
     }
     if (expects.type === 'delivery') toSign.push({ delivery: { place, box, isMade: false } });
-    if (expects.type !== 'signature') continue;
+    // The project goes on without their name under it: they sign it when they want, in the list of what went on.
+    if (expects.type !== 'signature' || seen.unsigned) continue;
     if (isOfRecord(expects)) {
       // As long as it is to make, or to make again, there is nothing to sign.
       if (!empty.some(({ expects }) => expects.type === 'delivery'))
@@ -345,12 +351,7 @@ async function readPending(project: Project): Promise<Pending[]> {
     }
     // The specs that a change of decision has to change are signed once they say it.
     if (isUnwritten(box)) continue;
-    const files = await Promise.all(
-      (expects.of ?? []).map((path) => filesAt(root, [path]).catch(unlessOutside)),
-    );
-    // Without its files, there is nothing to sign yet: they are for the agent to write. The person joins their images.
-    if (expects.joined || files.every((some) => some && (expects.optional || some.length > 0)))
-      toSign.push({ signature: { place, box, ...early } });
+    if (await isToSignIn(root, expects)) toSign.push({ signature: { place, box, ...early } });
   }
   // Drawn again after a remark, an element waits for them, and the box they had ticked too.
   const choices = boxes.find(
@@ -362,7 +363,8 @@ async function readPending(project: Project): Promise<Pending[]> {
   const screens = 'batch' in place && empty.find(({ expects }) => expects.type === 'screens');
   const look = screens ? await lookOf(project, place.batch) : undefined;
   const toSee: Pending[] =
-    screens && look?.state === 'to-see'
+    // Without them, the agent looks at the images, and says what it sees.
+    screens && look?.state === 'to-see' && !(await isFree(root))
       ? [{ screens: { place, box: screens.id, images: look.taken.images.length } }]
       : [];
   // At the breakdown, they are with the other records. One that cannot be accepted yet waits for the agent.
@@ -424,6 +426,8 @@ function toldIn(events: Record<string, unknown>[]): Set<unknown> {
 
 const over = ['start', 'Stop', 'StopFailure', 'Interrupt', 'SessionEnd'].map((name) => `session/${name}`);
 
+const takenBy = (one: { by?: unknown }): { isTaken?: true } => (isTaken(one) ? { isTaken: true } : {});
+
 /**
  * What the person answered and that no message has told the agent yet, the oldest first. The journal stays on its
  * machine: what is older than it came with the project, and was told where it was said.
@@ -434,8 +438,10 @@ export async function untold(project: Project): Promise<Answer[]> {
   const since = String(events[0]?.at ?? '');
   const told = toldIn(events);
   const rulings = (await rulingsOf(project)).map((ruling) => ({
-    id: ruling.question,
+    // Another answer to the same question is news: the agent was told the one before.
+    id: ruling.replaces === undefined ? ruling.question : `${ruling.question} ${ruling.id}`,
     at: ruling.at,
+    ...takenBy(ruling),
     ruling,
   }));
   const others = new Map<string, Answer & { at: string }>();
@@ -446,7 +452,8 @@ export async function untold(project: Project): Promise<Answer[]> {
     if (typeof id !== 'string') continue;
     if (act === 'accept') {
       const { record, reopened, added, dropped, specs } = Object(line.change) as Changed;
-      others.set(id, { id, at: String(at), change: { record, reopened, added, dropped, specs } });
+      const change = { record, reopened, added, dropped, specs };
+      others.set(id, { id, at: String(at), ...takenBy(line), change });
       continue;
     }
     if (act === 'refuse-change') {
@@ -499,7 +506,7 @@ export async function untold(project: Project): Promise<Answer[]> {
       const mockup = { element: String(element), kept: Object.keys(Object(kept)) };
       const about = typeof remark === 'string' ? { ...mockup, remark } : mockup;
       // Chosen again before the agent was told, only the last one is true.
-      chosen.set(mockup.element, { id, at: String(at), mockup: about });
+      chosen.set(mockup.element, { id, at: String(at), ...takenBy(line), mockup: about });
       continue;
     }
     if (act === 'look') {
@@ -510,7 +517,9 @@ export async function untold(project: Project): Promise<Answer[]> {
         text: String(text),
       }));
       // Seen again before the agent was told, only the last word is true.
-      others.set(`look ${batch}`, { id, at: String(at), screens: { batch: String(batch), remarks } });
+      // The agent has said by itself that it looked: it is not told so.
+      if (isTaken(line)) others.delete(`look ${batch}`);
+      else others.set(`look ${batch}`, { id, at: String(at), screens: { batch: String(batch), remarks } });
       continue;
     }
     const what = box === undefined ? { file: String(asked ?? file) } : { box: String(box) };

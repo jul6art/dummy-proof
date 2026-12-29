@@ -14,6 +14,9 @@ function signalOf(
   isWorking: boolean,
 ): Signal | undefined {
   switch (event) {
+    // The stage is over, and nobody signed it.
+    case 'passed':
+      return 'done';
     // Without a box, it is the gate of the stage.
     case 'signed':
       return box === undefined && Object(place).stage !== undefined ? 'done' : undefined;

@@ -22,7 +22,11 @@ export interface State {
   schema: 1;
   /** From 0, the kickoff, to 7, the showcase. */
   stage: number;
-  /** `gate-ready` once every box is ticked or waived, then `signed` by the person. The files decide, this says it. */
+  /**
+   * `gate-ready` once every box is ticked or waived, then `signed` by the person: the last stage is over then. In a project
+   * that goes on without them, the app closes it, and what is kept of the person says that nobody signed. The files decide,
+   * this says it.
+   */
   status: 'open' | 'gate-ready' | 'signed';
   /** The batch at work, or the last one that was. */
   batch?: string;
@@ -34,6 +38,8 @@ export interface State {
    * git. The one at work is there when that did not go back by itself.
    */
   aside?: Record<string, string>;
+  /** The person stopped the batches, or went back: the next one starts when they say so. */
+  paused?: true;
   /** Since when the agent has been stopping without filling a box. The person is needed. */
   blocked?: string;
 }
@@ -77,6 +83,7 @@ function isState(value: unknown): value is State {
     next,
     blocked,
     aside,
+    paused,
   } = Object(value) as Record<string, unknown>;
   if (written !== schema || !statuses.includes(status) || !Array.isArray(batches)) return false;
   if (!Number.isInteger(stage) || (stage as number) < 0 || (stage as number) > 7) return false;
@@ -88,6 +95,7 @@ function isState(value: unknown): value is State {
     (batch === undefined || ids.includes(batch)) &&
     (next === undefined || (Array.isArray(next) && next.every((id) => ids.includes(id)))) &&
     (blocked === undefined || typeof blocked === 'string') &&
+    (paused === undefined || paused === true) &&
     (aside === undefined || (typeof aside === 'object' && isAside(aside, ids)))
   );
 }

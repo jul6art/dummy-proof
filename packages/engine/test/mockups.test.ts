@@ -28,7 +28,9 @@ import {
   type Page,
   pageOf,
   rule,
+  setPace,
   signBox,
+  takeNext,
   waiveStray,
 } from '@dummy-proof/engine/person';
 import { describe, expect, it, vi } from 'vitest';
@@ -806,5 +808,40 @@ describe('the images', () => {
     };
     await expect(keepImages(project, slow)).rejects.toMatchObject({ code: 'changed' });
     expect(await images(project)).toEqual([]);
+  });
+});
+
+describe('a project that nobody waits for', () => {
+  const alone = async () => {
+    const project = await mocked();
+    await setPace(project, false);
+    return project;
+  };
+  const keptIn = async (project: Project) => (await mockupsOf(project)).elements.map(({ kept }) => kept);
+
+  it('keeps what the agent recommends, then what the person chooses', async () => {
+    const project = await alone();
+    await list(project, 'home page');
+    for (const [i, title] of three.entries())
+      await proposeMockup(project, screen(title, i === 1 ? { isRecommended: true } : {}));
+    expect(await takeNext(project, { core, packs: '/nowhere' })).toBe('mockups');
+    expect(await keptIn(project)).toEqual([['home-page/2']]);
+    expect(await untold(project)).toContainEqual(
+      expect.objectContaining({ isTaken: true, mockup: { element: 'home-page', kept: ['home-page/2'] } }),
+    );
+    // It is theirs from the moment they say so, and it is not taken again.
+    await choose(project, 'home-page', [3]);
+    expect(await takeNext(project, { core, packs: '/nowhere' })).toBeUndefined();
+    expect(await keptIn(project)).toEqual([['home-page/3']]);
+  });
+
+  it('keeps the first one when the agent recommends none, and nothing before there are enough', async () => {
+    const project = await alone();
+    await list(project, 'home page');
+    await proposeMockup(project, screen('One long list'));
+    expect(await takeNext(project, { core, packs: '/nowhere' })).toBeUndefined();
+    await draw(project);
+    await takeNext(project, { core, packs: '/nowhere' });
+    expect(await keptIn(project)).toEqual([['home-page/1']]);
   });
 });

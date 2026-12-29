@@ -11,6 +11,7 @@ import { log } from './gate.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import { joinedTo } from './online.ts';
 import type { Project } from './project.ts';
+import { type Giver, theApp, thePerson } from './rulings.ts';
 import { seal } from './seals.ts';
 import { looksSecret } from './secrets.ts';
 import { specs } from './sections.ts';
@@ -106,9 +107,14 @@ async function askForSpecs(root: string, stage: number, number: string): Promise
 /**
  * Accepts decision records, as the person had them in front of them: `seen` is the mark of each one. The engine writes the
  * status in the file, then keeps the mark of what is there. All of them, or none. One that changes a decision takes effect
- * at once: the ones it replaces say so, and the batches it names go through their gate again.
+ * at once: the ones it replaces say so, and the batches it names go through their gate again. By the app, in a project that
+ * goes on without the person, the file says that nobody has read it.
  */
-export async function acceptRecords(project: Project, seen: Record<string, string>): Promise<void> {
+export async function acceptRecords(
+  project: Project,
+  seen: Record<string, string>,
+  by: Giver = thePerson,
+): Promise<void> {
   const { root } = project;
   const paths = Object.keys(Object(seen));
   if (paths.length === 0) throw new EngineError('damaged', 'No decision record is accepted');
@@ -129,7 +135,11 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
         throw new EngineError('changed', `${path} has changed since it was read`);
       if (record.status !== 'proposed')
         throw new EngineError('changed', `${path} is ${record.status} already`);
-      const now = (isFrench: boolean) => `${isFrench ? 'Acceptée' : 'Accepted'} — ${day}`;
+      const now = (isFrench: boolean) => {
+        const word = isFrench ? 'Acceptée' : 'Accepted';
+        const alone = isFrench ? ' par défaut' : ' by default';
+        return `${word}${by === theApp ? alone : ''} — ${day}`;
+      };
       texts.set(path, withStatus(record, now));
     }
     if (state.stage > 3 && paths.some((path) => path !== change?.path && !change?.brings.includes(path)))
@@ -164,7 +174,7 @@ export async function acceptRecords(project: Project, seen: Record<string, strin
       };
       await say(root, personFile, {
         at,
-        by: 'the person',
+        by,
         act: 'accept',
         records,
         ...(about ? { request: `change-${about.number}`, change: about } : {}),

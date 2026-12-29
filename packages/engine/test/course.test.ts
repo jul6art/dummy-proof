@@ -33,8 +33,10 @@ import {
   returnTo,
   rule,
   runBatches,
+  setPace,
   sign,
   stopAfter,
+  toRun,
   waive,
 } from '@dummy-proof/engine/person';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -549,5 +551,30 @@ describe('what a program writes in the state of a course', () => {
     expect(await strangersOf(project)).toMatchObject({ checklist: true });
     await keep(project, [...(await linesOf(project)), first ?? '']);
     expect(await strangersOf(project)).toMatchObject({ checklist: true });
+  });
+});
+
+describe('the batches of a project that nobody waits for', () => {
+  it('follow each other until the person stops them, and start again when they say so', async () => {
+    const project = await planned();
+    expect(await toRun(project)).toEqual([]);
+    await setPace(project, false);
+    expect(await toRun(project)).toEqual(['base', 'slots', 'booking', 'notes']);
+    await runBatches(project, await toRun(project), boxes);
+    // One is at work, and the others come after it.
+    expect(await toRun(project)).toEqual([]);
+    await stopAfter(project);
+    await made(project, 'base');
+    expect(await goOn(project, next)).toEqual({ finished: 'base' });
+    expect(await toRun(project)).toEqual([]);
+    expect(await whereOf(project)).toMatchObject({ status: 'waiting', for: 'batch' });
+
+    await runBatches(project, ['slots'], boxes);
+    await made(project, 'slots');
+    await goOn(project, next);
+    expect(await toRun(project)).toEqual(['booking', 'notes']);
+    // They go back to look at something: nothing starts behind them.
+    await returnTo(project, 'base', ['slots']);
+    expect(await toRun(project)).toEqual([]);
   });
 });

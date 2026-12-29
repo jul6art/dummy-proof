@@ -19,15 +19,17 @@ import type { Project } from './project.ts';
 import { filesToSign, prove, toSign } from './prove.ts';
 import { type FilesToWaive, isText, pendingOf, type Question, stillThere } from './questions.ts';
 import { readingsOf } from './readings.ts';
-import { type Ruling, rulingsFile } from './rulings.ts';
+import { askedIn, type Giver, type Ruling, rulingsFile, rulingsOf, theApp, thePerson } from './rulings.ts';
 import { looksSecret } from './secrets.ts';
 import { personFile, say } from './signed.ts';
+import { planOf } from './stages.ts';
 import { placeAtWork, readState, writeState } from './state.ts';
 import { straysOf, takeFiles } from './strays.ts';
 import { isUnder, nameOf } from './tree.ts';
 
 export { acceptRecords, refuseChange } from './acceptance.ts';
 export { hasToRun, isProvenHere, proveAgain } from './again.ts';
+export { type Taken, takeNext } from './alone.ts';
 export { type Pictured, type Pin, takeOut, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { comeBack, stepAway } from './away.ts';
@@ -42,7 +44,7 @@ export {
   pageOf,
   readImage,
 } from './choice.ts';
-export { goOn, isToGoOn, returnsOf, returnTo, runBatches, stopAfter, type Went } from './course.ts';
+export { goOn, isToGoOn, returnsOf, returnTo, runBatches, stopAfter, toRun, type Went } from './course.ts';
 export {
   type Delivery,
   deliveredIn,
@@ -80,6 +82,8 @@ export {
   takeScreens,
   widths,
 } from './looks.ts';
+export { setPace, startPace } from './pace.ts';
+export { isToPass, passStage, signLate } from './pass.ts';
 export { closeReading, openReading } from './readings.ts';
 export type { Device } from './screens.ts';
 export { answerStrangers } from './strangers.ts';
@@ -109,8 +113,7 @@ export async function sign(project: Project, seen: string): Promise<void> {
         `The app has not run the proofs of the stage ${place.stage} by itself`,
       );
     // The breakdown is what they agreed to have made: no batch goes out of it without them.
-    const plan = state.stage === 3 ? { plan: state.batches.map(({ id }) => id) } : {};
-    await write(project, 'sign', { place, gate: print, ...plan });
+    await write(project, 'sign', { place, gate: print, ...planOf(state) });
     state.status = 'signed';
     await writeState(project.root, state);
     await log(project, 'signed', { place });
@@ -269,25 +272,45 @@ async function valueGiven(
   }
 }
 
-/** Records what the person answered, word for word. Each answer is a ruling, under an id that the documents name. */
+/** A question that has its answer already, for the person to give another one. What it had decided of a batch is done. */
+async function answeredBefore(
+  project: Project,
+  id: string,
+): Promise<{ question: Question; before: Ruling } | undefined> {
+  const before = (await rulingsOf(project)).findLast(({ question }) => question === id);
+  const asked = before && (await askedIn(project.root)).findLast((one) => one.id === id && one.question);
+  if (!before || !asked) return undefined;
+  const question = asked.question as Question;
+  return question.findings || question.points ? undefined : { question, before };
+}
+
+/**
+ * Records what the person answered, word for word. Each answer is a ruling, under an id that the documents name. They can
+ * answer again: what they said, or what was taken without them, is replaced. `by`: the app goes on with what the agent
+ * recommends. It agrees to nothing for the person: no command runs for that.
+ */
 export async function rule(
   project: Project,
   answers: { id: string; answer: string }[],
   /** Refuses what the project cannot take in a field. */
   checkField?: (field: string, value: unknown) => Promise<void>,
+  by: Giver = thePerson,
 ): Promise<Ruling[]> {
   return alone(project.root, async () => {
     const waiting = await pendingOf(project);
+    const { stage } = await readState(project);
     const fields: Identity = {};
     const commands: string[][] = [];
     const decisions: [NonNullable<Question['findings']>, string][] = [];
     let isToRead = false;
-    const given: Omit<Ruling, 'id' | 'at' | 'by'>[] = [];
+    const given: (Omit<Ruling, 'id' | 'at' | 'by'> & { before?: Ruling })[] = [];
     for (const { id, answer } of answers) {
       const asked = waiting.find((one) => 'question' in one && one.id === id);
-      if (!asked || !('question' in asked)) throw new EngineError('changed', `Nothing is asked under ${id}`);
+      const again = asked || by === theApp ? undefined : await answeredBefore(project, id);
+      const question = asked && 'question' in asked ? asked.question : again?.question;
+      if (!question) throw new EngineError('changed', `Nothing is asked under ${id}`);
       if (!isText(answer)) throw new EngineError('damaged', 'An answer has a text');
-      const { text, field, about, findings } = asked.question;
+      const { text, field, about, findings } = question;
       if (findings) decisions.push([findings, answer]);
       const { value } = (field && (await valueGiven(id, field, answer, checkField))) || {};
       const isValue = value !== undefined;
@@ -295,11 +318,19 @@ export async function rule(
       else if (field && isValue) fields[field] = value;
       // To say how the project is deployed is not to have it deployed.
       const isKept = field && isCommandField(field) && field !== 'deployCommand';
-      if (isKept && Array.isArray(value)) commands.push(value);
+      if (isKept && Array.isArray(value) && by === thePerson) commands.push(value);
       const its = field ? (isValue ? { field } : { wordsFor: field }) : {};
-      const isAbout = about && (about !== 'mockups' || isList(answer));
+      // Once they are drawn and kept, another list is a change of what is made, and not of what is to draw.
+      const isAbout = about && (about !== 'mockups' || (isList(answer) && !(again && stage > 2)));
       const topic = isAbout ? { about } : about ? { wordsFor: about } : {};
-      given.push({ question: id, text, answer, ...its, ...topic });
+      given.push({
+        question: id,
+        text,
+        answer,
+        ...its,
+        ...topic,
+        ...(again ? { before: again.before } : {}),
+      });
     }
     if (given.length === 0 || new Set(given.map(({ question }) => question)).size < given.length) {
       throw new EngineError('damaged', 'One answer for each question');
@@ -320,7 +351,13 @@ export async function rule(
     const all = await readLines(project.root, rulingsFile);
     const last = Math.max(0, ...all.map(({ id }) => Number(/^R-(\d{1,9})$/.exec(String(id))?.[1] ?? 0)));
     const at = new Date().toISOString();
-    const rulings = given.map((one, i) => ({ id: `R-${last + i + 1}`, at, by: 'the person', ...one }));
+    let count = last;
+    const rulings = given.map(({ before, ...one }): Ruling => {
+      // The same answer: what was taken without them is theirs from now on, under the id that the documents name.
+      if (before?.answer === one.answer) return { id: before.id, at, by, ...one };
+      count += 1;
+      return { id: `R-${count}`, at, by, ...one, ...(before ? { replaces: before.id } : {}) };
+    });
     await say(project.root, rulingsFile, ...rulings);
     await unblock(project);
     await log(project, 'ruled', { rulings: rulings.map(({ id }) => id) });

@@ -3,13 +3,15 @@ import { isLeft } from './breakdown.ts';
 import type { Place } from './checklist.ts';
 import type { Expected } from './expected.ts';
 import { alone, readLines } from './files.ts';
-import { type BoxSeen, gateOf, lineOf, log } from './gate.ts';
+import { type BoxSeen, gateOf, isLacking, lineOf, log } from './gate.ts';
 import { fieldsToAsk, identityOf } from './identity.ts';
 import { screensLeft } from './looks.ts';
 import { keptFolder, mockupsOf } from './mockups.ts';
 import { waitsFor } from './order.ts';
+import { isFree } from './pace.ts';
 import type { Project } from './project.ts';
 import { isOfRecord, type Pending, pendingOf, untold } from './questions.ts';
+import { agentsLook } from './screens.ts';
 import { settle } from './settle.ts';
 import { placeAtWork, readState, type State, writeState } from './state.ts';
 import { thereLeft } from './there.ts';
@@ -20,6 +22,10 @@ const patience = 3;
 /** Nothing for the agent to do: it says it, and does not write there. */
 export const movedElsewhere =
   'The gate is closed: something else than the app changed the state of the project. Tell the person, who looks at it in the app, and change nothing of it.';
+/** In a project that goes on without the person. */
+export const lookYourself: string =
+  'Nobody looks at the images of this batch for you. Read each one, as the tool "state" names them, correct what is wrong, ' +
+  'then say what you see with the tool "screens_read".';
 export const strayed = 'The gate is closed: these files changed, and the stage does not allow it.';
 /** What the journal says when something moved. */
 const progress = [
@@ -29,6 +35,8 @@ const progress = [
   'ticked',
   'waived',
   'signed',
+  'passed',
+  'read-screens',
   'ruled',
   'kept',
   'stage',
@@ -83,6 +91,8 @@ async function leftIn(
   // The app is about to take them.
   const isTaking = (await screensLeft(project)) !== undefined;
   const isTakingThere = (await thereLeft(project)).some(({ failed }) => !failed);
+  // It has said what it saw, and the app is about to keep it.
+  const isRead = 'batch' in place && (await agentsLook(project, place.batch)) !== undefined;
   const isForIt = ({ id, expects }: BoxSeen) =>
     !theirs.includes(id) &&
     !isOfRecord(expects) &&
@@ -91,9 +101,10 @@ async function leftIn(
     expects.type !== 'lookups' &&
     (isNothing || !isMade(expects)) &&
     !(isTaking && (expects.type === 'screens' || expects.type === 'faults')) &&
+    !(isRead && expects.type === 'screens') &&
     !(isTakingThere && expects.type === 'mockups');
   const missing = boxes.filter(
-    (one) => one.status === 'empty' && isForIt(one) && waitsFor(boxes, one).every(isForIt),
+    (one) => isLacking(one) && isForIt(one) && waitsFor(boxes, one).every(isForIt),
   );
   return { missing, strays };
 }
@@ -183,12 +194,18 @@ export async function refusalToStop(project: Project): Promise<string | undefine
     const several = (lines: string[]) =>
       lines.length > 20 ? [...lines.slice(0, 20), `- and ${lines.length - 20} more`] : lines;
     const empty = `The gate is closed: ${left.length === 1 ? 'one box is' : `${left.length} boxes are`} empty.`;
+    const isAlone = await isFree(project.root);
+    const isToLook = isAlone && missing.some(({ last }) => last?.reason === 'not-seen-yet');
     return [
       ...(left.length > 0 ? [empty, ...several(left), 'Prove a box with the tool "prove".'] : []),
+      ...(isToLook ? [lookYourself] : []),
       ...(strays.length > 0
         ? [strayed, ...several(strays.map((name) => `- ${name}`)), 'Put them back as they were.']
         : []),
-      'If you need the person, ask with the tool "ask", or "waiver_request".',
+      isAlone
+        ? 'Nobody is waited for: what you would choose is what the project goes on with. Ask it with the tool "ask", with ' +
+          'what you recommend, then stop: you go on right after.'
+        : 'If you need the person, ask with the tool "ask", or "waiver_request".',
     ].join('\n');
   });
 }

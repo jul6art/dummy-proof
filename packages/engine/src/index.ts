@@ -127,6 +127,7 @@ export {
   roles,
   type Worker,
 } from './models.ts';
+export { isFree } from './pace.ts';
 export {
   type Checklists,
   checkTaken,
@@ -144,6 +145,7 @@ export {
   type Waiting,
   waitingIn,
 } from './packs.ts';
+export { type Closed, closedIn } from './pass.ts';
 export { addressOf, askPreview, previewSince } from './previews.ts';
 export { connectionsOf, isUnheld, type Progress, readProgress, unheldSince } from './progress.ts';
 export { createProject, type Documents, isCopy, openProject, type Project, pathInside } from './project.ts';
@@ -203,6 +205,7 @@ export {
   imagesSeen,
   type Look as LookSeen,
   lookOf,
+  readScreens,
   type Screen,
   type Shot,
   type Step,
@@ -238,6 +241,7 @@ export { type Stranger, type Strangers, strangersOf } from './strangers.ts';
 export { askForThere, type There, thereLeft } from './there.ts';
 export { besideOf, type Doing, doingOf, hasTalked, type Turn, turnOf } from './turn.ts';
 export { type Repository, type Where, whereOf } from './where.ts';
+export { decidedWithout, type Without } from './without.ts';
 export { type Work, workOf } from './work.ts';
 export {
   addWorkaround,
