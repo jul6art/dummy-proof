@@ -1,6 +1,6 @@
 format: 1
 name: core
-version: 0.1.5
+version: 0.1.6
 languages: [en, fr]
 description:
   en: The gates of the eight stages, for no stack in particular.

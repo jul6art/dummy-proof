@@ -1,11 +1,11 @@
 {
   "name": "@dummy-proof/plugin",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "license": "SEE LICENSE IN ../../LICENSE.md",
   "type": "module",
   "dependencies": {
-    "@dummy-proof/engine": "0.1.5"
+    "@dummy-proof/engine": "0.1.6"
   },
   "exports": {
     ".": {
