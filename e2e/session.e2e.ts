@@ -486,18 +486,23 @@ test('the right side of a table is under its top, whatever font has its lines', 
   ];
   await window.setViewportSize({ width: 1900, height: 900 });
   await say(window, rows.join('\r\n'));
-  await expect(screen(window)).toContainText('┘');
-  const ends = await screen(window).evaluate((all) => {
-    const right = (row: Element) => {
-      const range = document.createRange();
-      range.selectNodeContents(row);
-      return range.getBoundingClientRect().right;
-    };
-    return [...all.children].filter((row) => /[┐│┘]\s*$/.test(row.textContent ?? '')).map(right);
-  });
-  expect(ends).toHaveLength(rows.length);
-  // On a hundred and twenty columns, less than what an eye can see.
-  expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(1);
+  const ends = () =>
+    screen(window).evaluate((all) => {
+      const right = (row: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(row);
+        return range.getBoundingClientRect().right;
+      };
+      return [...all.children].filter((row) => /[┐│┘]\s*$/.test(row.textContent ?? '')).map(right);
+    });
+  // What is typed has these lines too, before the agent prints them. On a hundred and twenty columns, less than what an eye
+  // can see.
+  await expect
+    .poll(async () => {
+      const all = await ends();
+      return { rows: all.length, isStraight: Math.max(...all) - Math.min(...all) < 1 };
+    })
+    .toEqual({ rows: rows.length, isStraight: true });
   await photograph(window, 'table.png');
   await quit(app);
 });
