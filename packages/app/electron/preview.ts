@@ -92,6 +92,8 @@ class Preview {
   async open(address: string): Promise<void> {
     // Where a name leads can have changed.
     this.here.clear();
+    // Both go there: the one that was to follow the other has nothing to follow any more.
+    clearTimeout(this.following);
     const { wanted } = this.seen;
     this.change({ address, status: 'loading', sites: [], wanted: wanted === address ? '' : wanted });
     this.made ??= this.make();
