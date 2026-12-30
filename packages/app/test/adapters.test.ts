@@ -216,7 +216,6 @@ describe('the command line of Codex', () => {
     expect(looks(modern)).toEqual([
       'tui.alternate_screen="always"',
       'tui.theme="ansi"',
-      'tui.max_conversation_width=100',
       'tui.terminal_title=["run-state"]',
     ]);
     // The theme is the one that they chose in it.

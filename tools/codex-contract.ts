@@ -1,10 +1,11 @@
 // Plays the contract of the hooks and the server with the real Codex, on projects that are thrown away: they are written
 // after its documentation, and only this shows that it is true. It uses the plan of the person, so nothing starts it but
-// them: `npm run codex:contract`. Its report is printed.
+// them: `npm run codex:contract`. Its report is printed, and kept in `out/codex-contract.txt`.
 // Codex runs a hook once the person has read it and said yes, in its own command "/hooks". The first time, it opens here for
 // that: nothing answers in their place. It opens again after, for what only its terminal shows: a new conversation, one that
 // goes on, and one that is closed from the outside, as the app has them.
 import { execFile, spawn } from 'node:child_process';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +35,15 @@ interface Trial {
 }
 
 const plugin = fileURLToPath(new URL('../packages/plugin', import.meta.url));
+
+const kept = fileURLToPath(new URL('../out/codex-contract.txt', import.meta.url));
+mkdirSync(join(kept, '..'), { recursive: true });
+writeFileSync(kept, '');
+/** Line by line: what was played is not lost with the rest, if this stops on its way. */
+const report = (text: string): void => {
+  console.log(text);
+  appendFileSync(kept, `${text}\n`);
+};
 const { review } = parseArgs({ options: { review: { type: 'boolean', default: false } } }).values;
 const brief: Expected = { type: 'file', path: 'docs/history.md' };
 
@@ -129,9 +139,13 @@ if (!found) {
   process.exit(1);
 }
 const { file, env: own } = found;
-const argumentsWith = (env: Record<string, string>, current?: string) =>
+const argumentsWith = (
+  env: Record<string, string>,
+  current?: string,
+  display: 'modern' | 'classic' = 'modern',
+) =>
   codex.argumentsOf(
-    { plugin, settings: '', env, display: 'modern' },
+    { plugin, settings: '', env, display },
     '',
     current !== undefined,
     current ? { current } : {},
@@ -140,12 +154,28 @@ const isHook = (one: string | undefined) => one?.startsWith('hooks.');
 const withoutHooks = (args: string[]) =>
   args.filter((one, i) => !isHook(one) && !(one === '-c' && isHook(args[i + 1])));
 
-/** What the app writes on its command line to go on with a conversation, that nothing above does. It costs nothing. */
-async function helpOfResume(): Promise<Checks> {
+/** What it says of its command line without a conversation: it costs nothing. */
+async function commandLine(): Promise<Checks> {
   const { stdout } = await promisify(execFile)(file, ['resume', '--help'], { env: own });
-  return Object.fromEntries(
-    ['--model', '--config'].map((option) => [`"codex resume" takes ${option}`, stdout.includes(option)]),
+  const { root, env } = await prepare();
+  const looks = await Promise.all(
+    (['modern', 'classic'] as const).map(async (display) => {
+      // It reads all of its settings before it answers anything, and stops at one that it does not know.
+      const settings = argumentsWith(env, undefined, display);
+      const said = await promisify(execFile)(file, [...settings, 'features', 'list'], {
+        cwd: root,
+        env: own,
+      }).then(
+        () => '',
+        ({ stderr }: { stderr?: string }) => `: ${stderr?.trim()}`,
+      );
+      return [`it knows all the settings of the ${display} display${said}`, said === ''] as const;
+    }),
   );
+  const options = ['--model', '--config'].map(
+    (option) => [`"codex resume" takes ${option}`, stdout.includes(option)] as const,
+  );
+  return Object.fromEntries([...looks, ...options]);
 }
 
 async function play({
@@ -193,7 +223,7 @@ async function play({
 }
 
 const version = await versionOf(file, own, undefined, codex);
-console.log(
+report(
   `# The contract with Codex ${version ?? '(it does not say its version as expected)'}, ${new Date().toISOString()}`,
 );
 
@@ -237,6 +267,7 @@ async function reviewed(): Promise<string[]> {
       return `  ${after.padStart(6)} s  ${event}${source ? ` (${source})` : ''}`;
     });
     told.push(`\n${what}`, ...(seen.length > 0 ? seen : ['  nothing was told']));
+    appendFileSync(kept, `${told.slice(-1 - Math.max(seen.length, 1)).join('\n')}\n`);
   };
   await open('Hooks that nobody has trusted yet', [
     'Write "hello", and wait for its answer. See what it says of the hooks.',
@@ -263,10 +294,13 @@ async function reviewed(): Promise<string[]> {
   return told;
 }
 
-const told = review ? await reviewed() : [];
+const line = await commandLine().catch(() => ({ 'it says what its command line takes': false }) as Checks);
+// It would not open: nothing after would say more.
+const opens = Object.values(line).every(Boolean);
+const told = review && opens ? await reviewed() : [];
 
 const played = await Promise.all(
-  Object.entries(trials).map(async ([name, trial]) => ({
+  Object.entries(opens ? trials : {}).map(async ([name, trial]) => ({
     name,
     ...(await play(trial).catch((error: unknown) => ({
       checks: { 'it goes to its end': false } as Checks,
@@ -274,19 +308,15 @@ const played = await Promise.all(
     }))),
   })),
 );
-played.unshift({
-  name: 'its command line',
-  checks: await helpOfResume().catch(() => ({ 'it says how to go on with a conversation': false }) as Checks),
-  trace: '',
-});
+played.unshift({ name: 'its command line', checks: line, trace: '' });
 for (const folder of made) await rm(folder, { recursive: true, force: true });
 for (const { name, checks, trace } of played) {
-  console.log(`\n${name}`);
-  for (const [what, isTrue] of Object.entries(checks)) console.log(`  ${isTrue ? 'ok ' : 'RED'} ${what}`);
-  if (!Object.values(checks).every(Boolean)) console.log(trace);
+  report(`\n${name}`);
+  for (const [what, isTrue] of Object.entries(checks)) report(`  ${isTrue ? 'ok ' : 'RED'} ${what}`);
+  if (!Object.values(checks).every(Boolean)) report(trace);
 }
 if (review) {
-  console.log(
+  report(
     '\n# What you played, with the seconds since Codex opened\n' +
       '\nsession/SessionStart long before session/UserPromptSubmit: it runs when Codex opens, and not at the first message.' +
       '\nTwo session/UserPromptSubmit for one Enter: Ctrl+J sends the message too.' +
@@ -294,12 +324,12 @@ if (review) {
       '\nWhat comes after Escape, after /quit and once it is closed from the outside is what each of them tells.' +
       `\nPlayed in ${process.env.TERM_PROGRAM ?? 'a terminal that does not say its name'}: another one can send its keys otherwise.`,
   );
-  for (const line of told) console.log(line);
+  for (const line of told) report(line);
 }
-console.log(
+report(
   '\nNot played: one hook that is turned off alone in /hooks while the others run. The app would not know of it.',
 );
 const isRed = !version || played.some(({ checks }) => !Object.values(checks).every(Boolean));
 if (isRed && !review)
-  console.log('\nIf no hook ran, they were not trusted yet: npm run codex:contract -- --review');
+  report('\nIf no hook ran, they were not trusted yet: npm run codex:contract -- --review');
 process.exitCode = isRed ? 1 : 0;

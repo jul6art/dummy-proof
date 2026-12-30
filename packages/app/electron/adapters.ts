@@ -192,14 +192,14 @@ export const codex: Adapter = {
     const start = isResumed && isConversation(current) ? ['resume', current] : [];
     return [...start, ...chosen, ...settings, ...(lead ? [fileOf(lead, plugin)] : [])];
   },
-  // After the schema of its settings (0.180.0, read on 2026-12-28).
+  // It does not open at all with one that it does not know, and the schema of its site can be ahead of it: the contract asks
+  // the one that is installed (0.180.0, on 2026-12-30, that has no width of its text yet).
   looksOf: (display): Record<string, string | number> =>
     display === 'classic'
       ? { 'tui.alternate_screen': 'never' }
       : {
           'tui.alternate_screen': 'always',
           'tui.theme': 'ansi',
-          'tui.max_conversation_width': mostColumns,
         },
   // After its source (0.180.0, read on 2026-12-30), with what it puts before while it listens to a voice.
   isAtWork(title) {
