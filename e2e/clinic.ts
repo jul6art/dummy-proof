@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -322,8 +321,10 @@ export async function lead(person: Person, work: Work): Promise<void> {
   // 0. The answers, the kit and the first commit.
   await person.answer('kickoff-questions');
   const sheet = window.locator('dp-identity-panel');
-  await sheet.getByRole('button', { name: 'Make it a repository' }).click();
-  await expect.poll(() => existsSync(join(root, '.git'))).toBe(true);
+  const make = sheet.getByRole('button', { name: 'Make it a repository' });
+  await make.click();
+  // Its folder is there before git has written all of it.
+  await expect(make).toBeHidden();
   for (const [key = '', value = ''] of [
     ['user.name', 'Somebody'],
     ['user.email', 'somebody@example.com'],

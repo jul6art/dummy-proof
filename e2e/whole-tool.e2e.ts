@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { doingOf, openProject, readState, turnOf } from '@dummy-proof/engine';
@@ -410,10 +409,10 @@ for (const [title, how] of [
     await idea.fill('Un outil en ligne de commande qui liste les créneaux libres.');
     await idea.press('Enter');
     await person.answer('kickoff-questions');
-    await sheet()
-      .getByRole('button', { name: said('identity.repository.make') })
-      .click();
-    await expect.poll(() => existsSync(join(root, '.git'))).toBe(true);
+    const make = sheet().getByRole('button', { name: said('identity.repository.make') });
+    await make.click();
+    // Its folder is there before git has written all of it.
+    await expect(make).toBeHidden();
     for (const [key = '', value = ''] of [
       ['user.name', 'Somebody'],
       ['user.email', 'somebody@example.com'],
