@@ -969,7 +969,8 @@ describe('what the workarounds wait for', () => {
     );
   });
 
-  it('has the agent go on, once what it was behind is looked up', soon, async () => {
+  /** The agent has stopped behind the look, that waits for the agreement of the person. */
+  const stopsBehind = async (say: Say) => {
     await waits();
     await openStage(6);
     const label = { en: 'a', fr: 'b' };
@@ -979,7 +980,6 @@ describe('what the workarounds wait for', () => {
     ];
     const since = new Date().toISOString();
     writeFileSync(join(root, '.dummy-proof/stages/6.yaml'), JSON.stringify({ stage: 6, since, boxes }));
-    const say = vi.fn<Say>(() => true);
     workspaces.say = say;
     workspaces.hasAgent = () => true;
     await workspaces.checklist(root);
@@ -988,6 +988,28 @@ describe('what the workarounds wait for', () => {
     await note(project, 'UserPromptSubmit');
     await note(project, 'Stop');
     expect(await leftForAgent(project)).toEqual([]);
+  };
+
+  it(
+    'is looked up again when the person asks, while the agent is told of the look before',
+    soon,
+    async () => {
+      let again: Promise<unknown> | undefined;
+      await stopsBehind(() => {
+        writeFileSync(join(root, 'tool.txt'), '2.0');
+        again ??= workspaces.lookUp(root);
+        return true;
+      });
+      await workspaces.agree(root, (await workspaces.waiting(root))?.print ?? '');
+      await vi.waitFor(() => expect(again).toBeDefined(), soon);
+      expect(await again).toBe('kept');
+      expect(await looked()).toMatchObject({ state: 'ready', said: '2.0' });
+    },
+  );
+
+  it('has the agent go on, once what it was behind is looked up', soon, async () => {
+    const say = vi.fn<Say>(() => true);
+    await stopsBehind(say);
     // Nobody asks for the look: their agreement is enough.
     await workspaces.agree(root, (await workspaces.waiting(root))?.print ?? '');
     await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), soon);

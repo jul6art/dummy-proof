@@ -1874,7 +1874,10 @@ export class Workspaces {
     });
   }
 
-  /** Looks whether what each workaround waits for has come. One look at a time: the same servers are asked. */
+  /**
+   * Looks whether what each workaround waits for has come. One look at a time: the same servers are asked. It is over once
+   * what it found is written: who asks from then on has another one.
+   */
   async lookUp(path: string): Promise<Outcome> {
     const running = this.looks.get(path);
     if (running) return running;
@@ -1883,13 +1886,13 @@ export class Workspaces {
         const { packs } = await packsOf(project, this.packs);
         await lookUp(project, lookupsIn(packs), { env: await this.environment() });
         this.blind.delete(path);
-      }),
+      }).finally(() => this.looks.delete(path)),
     );
     this.looks.set(path, look);
     try {
       return await look;
     } finally {
-      this.looks.delete(path);
+      if (this.looks.get(path) === look) this.looks.delete(path);
     }
   }
 
