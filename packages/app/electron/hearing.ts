@@ -16,14 +16,20 @@ export class Hearing {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly answered: (path: string, since?: string) => Promise<Answered | undefined>;
   private readonly unheard: (path: string) => void;
+  private readonly hasWorked: (path: string) => boolean | undefined;
 
-  /** `answered`: what is heard since the agent was started, or since a time. Nothing when it cannot be known. */
+  /**
+   * `answered`: what is heard since the agent was started, or since a time. Nothing when it cannot be known. `hasWorked`:
+   * whether it has worked since it was started, by its own words. Nothing when it does not say.
+   */
   constructor(
     answered: (path: string, since?: string) => Promise<Answered | undefined>,
     unheard: (path: string) => void,
+    hasWorked: (path: string) => boolean | undefined = () => undefined,
   ) {
     this.answered = answered;
     this.unheard = unheard;
+    this.hasWorked = hasWorked;
   }
 
   /** The agent of a project may have something to do: its hooks have to be heard since it was started. */
@@ -50,7 +56,8 @@ export class Hearing {
       const isLate = now - (from ?? now) >= hearing.afterServer || now - since >= hearing.atAll;
       if (!hooks && !isLate) return;
       this.forget(path);
-      if (!hooks) this.unheard(path);
+      // Its hooks run with its first turn: before that, it is only silent. It is listened to again once it works.
+      if (!hooks && this.hasWorked(path) !== false) this.unheard(path);
     };
     const timer = setInterval(() => void look().catch(console.error), hearing.every).unref();
     this.timers.set(path, timer);

@@ -4581,6 +4581,11 @@ test('another agent whose hooks do not run is stopped, and the person is told on
   await window.getByRole('button', { name: 'Resume' }).click();
   await expect(screen(window)).toContainText('goes on with');
   await expect(hooks).toBeHidden();
+  // One of its menus is no work: its hooks have nothing to say of it, for longer than they would be waited for.
+  await tell(window, '/model');
+  await expect(screen(window)).toContainText('a menu of models');
+  await window.waitForTimeout(18_000);
+  await expect(hooks).toBeHidden();
   // The person gives it something to do themselves, in its terminal.
   await tell(window, 'work');
   await expect(screen(window)).toContainText('working');

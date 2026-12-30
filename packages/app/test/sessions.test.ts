@@ -425,6 +425,33 @@ describe('the sessions', () => {
     expect(whole + sessions.printed(one)?.data).toBe(said());
   });
 
+  it('say when the agent begins to work, by the titles of its terminal, one of them cut in two', async () => {
+    const [path = ''] = folders;
+    const begins = vi.fn();
+    sessions.begins = begins;
+    const titled = { ...agent, adapter: { ...claudeCode, isAtWork: codex.isAtWork } as typeof codex };
+    sessions.start(path, 'open', size, titled);
+    await until('ready');
+    // One that says nothing of its work, as the terminal of Windows gives.
+    sessions.type(path, 'say "\\u001b]0;C:/codex.exe\\u0007untitled"\r');
+    await until('\x07untitled');
+    expect(sessions.hasWorked(path)).toBeUndefined();
+    sessions.type(path, 'say "\\u001b]0;Ready\\u0007waits"\r');
+    await until('\x07waits');
+    expect(sessions.hasWorked(path)).toBe(false);
+    expect(begins).not.toHaveBeenCalled();
+    const turn = ['\x1b]0;Wor', 'king\x07', '\x1b]0;Thinking\x07', '\x1b]0;Ready\x07', 'over'];
+    sessions.type(path, `slowly ${JSON.stringify(turn)}\r`);
+    await until('\x07over');
+    expect(begins).toHaveBeenCalledExactlyOnceWith(path);
+    expect(sessions.hasWorked(path)).toBe(true);
+    // Another one has not worked yet.
+    sessions.type(path, 'bye\r');
+    await vi.waitFor(() => expect(ends()).toBe(1), { timeout: 4_000 * patience });
+    sessions.start(path, 'resume', size, titled);
+    expect(sessions.hasWorked(path)).toBeUndefined();
+  });
+
   it('say when the agent leaves, then resume its conversation or start another', async () => {
     const [path = ''] = folders;
     const ids = () =>

@@ -17,6 +17,8 @@ interface Talker {
   close: () => void;
   /** What it does of its own commands, like "/hooks". */
   commands?: Record<string, () => string>;
+  /** Says that it works, or that it does not any more. */
+  says?: (isAtWork: boolean) => void;
   /** How its settings have it draw. */
   look: () => Look;
 }
@@ -39,7 +41,7 @@ interface Talker {
  * DUMMY_PROOF_FAKE_AGENT_OWN names a file of what it does by itself, by how the message that has it do so begins, and at its
  * "start". A step {"wait":true} has it stay there until it is started again, and do the rest then. A list of lists: the first time, the second time…
  */
-export function talk({ act, prompt, resumed, close, look, commands = {} }: Talker): void {
+export function talk({ act, prompt, resumed, close, look, commands = {}, says = () => {} }: Talker): void {
   const { stdin, stdout } = process;
   const print = (text: string) => stdout.write(`${text}\r\n`);
   let keys = '';
@@ -117,7 +119,11 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
   let turns: Promise<unknown> = Promise.resolve();
   /** One turn after the other: what is typed in the middle of one waits for its end, as with the real one. */
   const inTurn = (turn: () => Promise<unknown>) => {
-    turns = turns.then(turn).catch((error: Error) => print(`error: ${error.message}`));
+    turns = turns
+      .then(() => says(true))
+      .then(turn)
+      .catch((error: Error) => print(`error: ${error.message}`))
+      .then(() => says(false));
   };
 
   const answer = (): void => {
@@ -165,6 +171,7 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
       else print('line after line');
     } else if (message === 'work') {
       working = true;
+      says(true);
       print('working');
     } else if (message === 'deaf') {
       process.on('SIGHUP', () => {});
@@ -184,7 +191,8 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
     message = '';
   };
 
-  inTurn(() => goOn([...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]));
+  if (prompt || own.start) inTurn(() => goOn([...(own.start ?? []), ...(prompt ? doneFor(prompt) : [])]));
+  else says(false);
   stdin.setRawMode(true).setEncoding('utf8');
   stdin.on('data', (typed: string) => {
     if (whole) {
@@ -209,6 +217,7 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
         // Alone, the real one would go back in time.
         print(working ? 'interrupted' : 'rewound');
         working = false;
+        says(false);
       } else if (key === '\r') {
         answer();
       } else {

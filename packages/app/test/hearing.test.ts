@@ -8,8 +8,9 @@ function place() {
   const answered = { hooks: false, server: false };
   const unheard = vi.fn();
   const heard = vi.fn(async (): Promise<typeof answered | undefined> => ({ ...answered }));
-  const its = new Hearing(heard, unheard);
-  return { answered, heard, unheard, its };
+  const hasWorked = vi.fn((): boolean | undefined => undefined);
+  const its = new Hearing(heard, unheard, hasWorked);
+  return { answered, heard, unheard, hasWorked, its };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -28,6 +29,20 @@ it('says that the hooks do not run, a while after the server has answered', asyn
   expect(unheard).toHaveBeenCalledExactlyOnceWith(path);
   await vi.advanceTimersByTimeAsync(5 * hearing.atAll);
   expect(unheard).toHaveBeenCalledOnce();
+});
+
+it('says nothing of an agent that has not worked yet, by its own words, and hears it once it works', async () => {
+  const { answered, unheard, hasWorked, its } = place();
+  answered.server = true;
+  hasWorked.mockReturnValue(false);
+  // A question that it asks as it starts, or one of its own menus.
+  its.listen(path);
+  await vi.advanceTimersByTimeAsync(2 * hearing.atAll);
+  expect(unheard).not.toHaveBeenCalled();
+  hasWorked.mockReturnValue(true);
+  its.listen(path);
+  await vi.advanceTimersByTimeAsync(hearing.every + hearing.afterServer);
+  expect(unheard).toHaveBeenCalledExactlyOnceWith(path);
 });
 
 it('does not wait for ever for a server that never answers', async () => {

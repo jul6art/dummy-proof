@@ -55,6 +55,8 @@ const commands = {
     if (trust) writeFileSync(trust, '');
     return 'the hooks are trusted';
   },
+  // No turn begins with it, and its hooks are told of nothing.
+  '/model': () => 'a menu of models',
 };
 
 /** Tells its hooks of an event. A refusal says why, and the rest is what they add for the agent. */
@@ -169,7 +171,11 @@ if (process.argv.includes('--version')) {
     },
     search: { key: '\x1bOR' },
   });
-  talk({ act, prompt, resumed, commands, look, close: () => client?.close() });
+  const hasState = JSON.stringify(settings.get('tui.terminal_title')) === '["run-state"]';
+  const says = (isAtWork: boolean) => {
+    if (hasState) process.stdout.write(`\x1b]0;${isAtWork ? 'Working' : 'Ready'}\x07`);
+  };
+  talk({ act, prompt, resumed, commands, look, says, close: () => client?.close() });
 } else {
   const steps = JSON.parse(
     await readFile(String(process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO), 'utf8'),

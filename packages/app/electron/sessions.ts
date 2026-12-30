@@ -83,6 +83,9 @@ function environmentOf(env: NodeJS.ProcessEnv, told: Record<string, string>): No
 // biome-ignore lint/suspicious/noControlCharactersInRegex: it is how a sequence begins
 const modeSet = /\x1b\[\?([\d;]+)([hl])/g;
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: it is how a terminal is given its title
+const titleSet = /\x1b\]0;([^\x07\x1b]*)(?:\x07|\x1b\\)/g;
+
 /** Whether the agent is asking for its pastes to be marked, after what it has just printed. */
 function marksPastes(printed: string, before: boolean): boolean {
   return printed.split('\x1b[?').reduce((marked, sequence, i) => {
@@ -119,6 +122,9 @@ interface Session {
   isClosed?: true;
   /** The end of what it printed last, where a sequence can be cut in two. */
   end: string;
+  /** Whether it works, and whether it has since it was started, by its own words. Missing as long as it has not said. */
+  isAtWork?: boolean;
+  hasWorked?: boolean;
   /** What the person typed since something was asked there. In memory, and nowhere else. */
   typed?: string;
   /** What it printed, for another window. In memory, and nowhere else. */
@@ -306,6 +312,7 @@ export class Sessions {
       }
       if (!data) return;
       const printed = session.end + data;
+      this.readTitles(path, session, printed);
       session.marked = marksPastes(printed, session.marked);
       if (session.marked) session.isThere = true;
       session.end = printed.slice(-32);
@@ -316,6 +323,30 @@ export class Sessions {
       delete session.terminal;
       if (!session.isReplaced) this.say({ path, ended: true });
     });
+  }
+
+  /** What the agent says of its work in the titles that it gives its terminal. `printed` begins with the end of before. */
+  private readTitles(path: string, session: Session, printed: string): void {
+    const { adapter, end } = session;
+    if (!adapter.isAtWork) return;
+    for (const { 0: set, 1: title = '', index } of printed.matchAll(titleSet)) {
+      // It was whole before, and read then.
+      if (index + set.length <= end.length) continue;
+      const isAtWork = adapter.isAtWork(title);
+      if (isAtWork === undefined) continue;
+      const begins = isAtWork && !session.isAtWork;
+      session.isAtWork = isAtWork;
+      session.hasWorked = session.hasWorked || isAtWork;
+      if (begins) this.begins(path);
+    }
+  }
+
+  /** An agent begins to work, by its own words. */
+  begins: (path: string) => void = () => {};
+
+  /** Whether the agent of a project has worked since it was started. Nothing when it has not said. */
+  hasWorked(path: string): boolean | undefined {
+    return this.sessions.get(path)?.hasWorked;
   }
 
   /**

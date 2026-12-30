@@ -793,9 +793,13 @@ function serveSessions(
   const hearing = new Hearing(
     (path, since) => workspaces.heardOf(path, since),
     (path) => holdBack(path),
+    (path) => sessions.hasWorked(path),
   );
   /** Only for the agent whose hooks wait for the person: any other one says that they are there as it starts. */
   const isToHear = (path: string) => adapters[agents.of(path)].toApprove !== undefined;
+  sessions.begins = (path) => {
+    if (isToHear(path)) hearing.listen(path);
+  };
   const holdBack = (path: string) => {
     if (!sessions.open.includes(path) || agents.waiting.has(path)) return;
     sessions.stop(path);
@@ -892,8 +896,10 @@ function serveSessions(
   answer('session:type', (project, typed) => {
     const [path, keys] = [list.check(project), checkKeys(typed)];
     sessions.type(path, keys);
-    // Nothing is given to an agent without this key, in a conversation that goes on as in a new one.
-    if (keys.includes('\r') && isToHear(path)) hearing.listen(path);
+    // Nothing is given to an agent without this key, in a conversation that goes on as in a new one. It opens its menus too:
+    // one that says when it works is listened to from there.
+    const isSilent = sessions.hasWorked(path) === undefined;
+    if (isSilent && keys.includes('\r') && isToHear(path)) hearing.listen(path);
   });
   answer('session:send', (project, text) => {
     const path = list.check(project);

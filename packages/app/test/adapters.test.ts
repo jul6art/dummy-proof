@@ -217,11 +217,19 @@ describe('the command line of Codex', () => {
       'tui.alternate_screen="always"',
       'tui.theme="ansi"',
       'tui.max_conversation_width=100',
+      'tui.terminal_title=["run-state"]',
     ]);
     // The theme is the one that they chose in it.
-    expect(looks(classic)).toEqual(['tui.alternate_screen="never"']);
+    expect(looks(classic)).toEqual(['tui.alternate_screen="never"', 'tui.terminal_title=["run-state"]']);
     const others = (args: string[] = []) => args.filter((one) => one !== '-c' && !one.startsWith('tui.'));
     expect(others(modern)).toEqual(others(classic));
+  });
+
+  it('says whether it works in the title of its terminal, and any other title says nothing', () => {
+    const said = (titles: string[]) => titles.map((title) => codex.isAtWork?.(title));
+    expect(said(['Working', 'Thinking', 'Waiting', '● Working'])).toEqual([true, true, true, true]);
+    expect(said(['Starting', 'Ready'])).toEqual([false, false]);
+    expect(said(['', 'C:\\codex.exe', 'Working on it'])).toEqual([undefined, undefined, undefined]);
   });
 
   it('has the conversation that it says and the message, and no model of the other agent', () => {

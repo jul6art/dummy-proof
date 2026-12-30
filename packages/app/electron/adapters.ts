@@ -56,6 +56,11 @@ export interface Adapter {
   argumentsOf(files: Files, id: string, isResumed: boolean, beginning?: Beginning): string[];
   /** Its own settings for how it draws, by their names. */
   looksOf(display: Display): Record<string, string | number>;
+  /**
+   * Whether it works, by the title that it gives its terminal. Nothing when this title does not say. Missing when none of
+   * its titles does.
+   */
+  isAtWork?(title: string): boolean | undefined;
   /** What the person approves in it before it runs it: another text is another approval. Missing when it asks for none. */
   toApprove?(files: Pick<Files, 'plugin'>): string;
   /** The message that has it lead something. */
@@ -180,6 +185,8 @@ export const codex: Adapter = {
       ...Object.entries(server).map(([name, value]) => [`mcp_servers.dummy_proof.${name}`, value]),
       ...hooksOf({ plugin }),
       ...Object.entries(codex.looksOf(display)),
+      // The app has no other way to know that it works, when its hooks do not run.
+      ['tui.terminal_title', ['run-state']],
     ].flatMap(([name, value]) => ['-c', `${name}=${toml(value)}`]);
     // It names its conversations by itself: without the name of the last one, another begins.
     const start = isResumed && isConversation(current) ? ['resume', current] : [];
@@ -194,6 +201,11 @@ export const codex: Adapter = {
           'tui.theme': 'ansi',
           'tui.max_conversation_width': mostColumns,
         },
+  // After its source (0.180.0, read on 2026-12-30), with what it puts before while it listens to a voice.
+  isAtWork(title) {
+    if (/^(?:● )?(?:Working|Thinking|Waiting)$/.test(title)) return true;
+    return /^(?:● )?(?:Starting|Ready)$/.test(title) ? false : undefined;
+  },
   toApprove: (files) => JSON.stringify(hooksOf(files)),
   wordsOf: fileOf,
 };

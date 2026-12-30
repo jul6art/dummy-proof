@@ -244,9 +244,9 @@ async function reviewed(): Promise<string[]> {
     'Leave with /quit.',
   ]);
   const steps = [
-    'Wait ten seconds, without a key.',
+    'Wait ten seconds, without a key. The title of this window says "Ready".',
     'Type /status, and wait ten seconds more.',
-    'Write a word, press Ctrl+J, write another word, then press Enter. Wait for its answer.',
+    'Write a word, press Ctrl+J, write another word, then press Enter. The title says "Working" or "Thinking" until its answer is there.',
     'See that it draws all over the terminal, and that its colours follow the ones of yours. Ask for a long text, press Escape while it answers, then press F3: its search opens. Leave it with Escape.',
     'Leave with /quit.',
   ];
