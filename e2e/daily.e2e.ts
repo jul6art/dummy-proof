@@ -206,6 +206,13 @@ for (const [theme, language] of [
       said('The button says “Book”', 'Le bouton dit « Réserver »'),
     );
     await photograph(window, `stages-${theme}.png`);
+    // The agent has heard that they want none of it: nothing is run as long as it speaks.
+    const isAtRest = async () => {
+      const all = (await readFile(join(root, '.dummy-proof/journal.jsonl'), 'utf8')).trim().split('\n');
+      const left = all.flatMap((one, i) => (/"told","answers":\["leave /.test(one) ? [i] : []));
+      return left.length === 2 && all.slice(left[1]).some((one) => one.includes('"session/Stop"'));
+    };
+    await expect.poll(isAtRest, soon).toBe(true);
     // Nobody leads this stage: the app runs what it asks for, and they sign what they see of it.
     await stages
       .getByRole('button', { name: said('Prepare the delivery', 'Préparer la livraison') })
