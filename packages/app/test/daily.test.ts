@@ -216,13 +216,18 @@ it(
     });
     // Nobody leads the stage between two changes: the app runs what it asks for, and the person signs what they see of it.
     expect(await workspaces.checklist(root)).toMatchObject({ open: false, isDaily: true });
-    // As long as the app reads what has just closed, it says that the project has changed: they press again.
-    const prepares = (outcome: string) =>
-      vi.waitFor(async () => expect(await workspaces.prepareDelivery(root)).toBe(outcome), soon);
+    // The app still reads what has just closed: they press once, and it waits for its turn.
     await note(project, 'UserPromptSubmit');
-    await prepares('agent');
+    expect(await workspaces.prepareDelivery(root)).toBe('agent');
     await note(project, 'Stop');
-    await prepares('kept');
+    // A second look starts as soon as the first one ends.
+    const looks: Map<string, unknown> = Reflect.get(workspaces, 'atRead');
+    const look = (then: () => void) => {
+      const done = new Promise((later) => setTimeout(later, 100)).then(then);
+      looks.set(root, { stop: new AbortController(), hasRead: false, done });
+    };
+    look(() => look(() => looks.delete(root)));
+    expect(await workspaces.prepareDelivery(root)).toBe('kept');
     const ready = await vi.waitFor(async () => {
       const gate = await workspaces.checklist(root);
       expect(gate).toMatchObject({ open: true });

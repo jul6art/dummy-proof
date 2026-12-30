@@ -2854,12 +2854,15 @@ export class Workspaces {
    * They sign after that, with the proofs in front of them.
    */
   async prepareDelivery(path: string): Promise<Outcome> {
-    await this.atRead.get(path)?.done;
     const project = await this.open(path);
-    if (!project || this.atRead.has(path)) return 'changed';
-    const state = await readState(project);
-    if (state.stage !== 4 || !(await isDaily(project, state))) return 'changed';
-    if (this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading') return 'agent';
+    if (!project) return 'changed';
+    // What has just changed is being read, and one look can follow another: they have asked, and it waits for its turn.
+    do {
+      await this.atRead.get(path)?.done.catch(() => {});
+      const state = await readState(project);
+      if (state.stage !== 4 || !(await isDaily(project, state))) return 'changed';
+      if (this.hasAgent(path) && this.doing(path, await turnOf(project)) !== 'reading') return 'agent';
+    } while (this.atRead.has(path));
     const stop = new AbortController();
     const run = async () => {
       const place = { stage: 4 };
