@@ -73,8 +73,25 @@ export class Workbench {
     inject(DestroyRef).onDestroy(() => removeEventListener('focus', back));
     this.bridge.onProject((path) => {
       this.changes.update((changes) => ({ ...changes, [path]: (changes[path] ?? 0) + 1 }));
-      this.bridge.listProjects().then((list) => this.projects.set(list), console.error);
+      this.readProjects().catch(console.error);
     });
+  }
+
+  /** How many times the list was asked for, and which of them is on screen. */
+  private asked = 0;
+  private shown = 0;
+
+  /**
+   * The list, as it is now. Two answers can come in another order than they were asked for: the one from before is not
+   * shown over the one from after, where a project that has just left would be back.
+   */
+  private async readProjects(): Promise<void> {
+    this.asked += 1;
+    const mine = this.asked;
+    const list = await this.bridge.listProjects();
+    if (mine < this.shown) return;
+    this.shown = mine;
+    this.projects.set(list);
   }
 
   /** The agent that works on a project. */
@@ -99,7 +116,7 @@ export class Workbench {
   }
 
   async refresh(): Promise<void> {
-    const projects = this.bridge.listProjects().then((list) => this.projects.set(list));
+    const projects = this.readProjects();
     const known = this.agent();
     const isMissing = [known, ...Object.values(known?.others ?? {})].some((one) => !one?.found);
     const agent = isMissing ? this.findAgent() : undefined;
@@ -129,7 +146,7 @@ export class Workbench {
       await (agent && agent !== 'claude-code'
         ? this.bridge.openProject(path, agent)
         : this.bridge.openProject(path));
-      this.projects.set(await this.bridge.listProjects());
+      await this.readProjects();
       if (start) this.starts.update((starts) => ({ ...starts, [path]: start }));
       this.path.set(path);
       this.entrance.set(undefined);

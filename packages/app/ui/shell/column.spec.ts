@@ -87,6 +87,27 @@ describe('the list of the projects', () => {
     expect(nameOf(document.activeElement)).toBe('Remove Gone from the list');
   });
 
+  it('does not come back to what was asked before one left it, however late that is answered', async () => {
+    let answer = (_: Project[]) => {};
+    const late = new Promise<Project[]>((done) => {
+      answer = done;
+    });
+    let changed = (_: string) => {};
+    const onProject = (listener: typeof changed) => {
+      changed = listener;
+    };
+    const { bridge, press, groups, settle } = await show([clinic, gone], { onProject });
+    // Its agent ends, and says so before it is off the list.
+    bridge.listProjects.mockReturnValueOnce(late);
+    changed(clinic.path);
+    await press('Remove Clinic from the list');
+    await press('Remove');
+    expect(groups()).toEqual([['Current projects', 'Gone']]);
+    answer([clinic, gone]);
+    await settle();
+    expect(groups()).toEqual([['Current projects', 'Gone']]);
+  });
+
   it('gives the keyboard back where it was, in whatever order they were looked at', async () => {
     const { nameOf, press } = await show([atlas, clinic, gone]);
     await press('Remove Clinic from the list');
