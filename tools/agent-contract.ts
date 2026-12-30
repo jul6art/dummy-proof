@@ -1,6 +1,7 @@
 // Plays the contract of the plugin with the real agent, on projects that are thrown away: what the hooks and the server
 // do is what its documentation says, and only this shows that it is true. It uses the plan of the person, so nothing
-// starts it but them: `npm run agent:contract`. Its report is printed.
+// starts it but them: `npm run agent:contract`. Its report is printed. One trial of it, by some words of its name:
+// `npm run agent:contract -- haiku "all over the terminal"`.
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -19,6 +20,7 @@ import {
   pendingOf,
 } from '@dummy-proof/engine';
 import { fillIdentity, openReading, rule } from '@dummy-proof/engine/person';
+import xterm from '@xterm/xterm';
 import { spawn as spawnInTerminal } from 'node-pty';
 import { claudeCode } from '../packages/app/electron/adapters.ts';
 import { messageOf } from '../packages/app/electron/answers.ts';
@@ -30,6 +32,7 @@ import { chooseYes } from './trust.ts';
 const plugin = fileURLToPath(new URL('../packages/plugin', import.meta.url));
 /** The smallest model: what is played is the agent around it. */
 const model = process.argv[2] ?? 'haiku';
+const only = process.argv[3] ?? '';
 const wait = (time: number) => new Promise((later) => setTimeout(later, time));
 
 type Json = Record<string, unknown>;
@@ -496,11 +499,12 @@ async function play(
 /**
  * Brings the agent back to its field. Sent back by the gate, it answers again until it is let go, or goes to work and waits
  * for a permission: it chooses, and no trial in a terminal is about that. Another one counts how often it is sent back.
+ * `since`: how much of the journal is about the messages before this one.
  */
-async function backToField(terminal: { write(keys: string): void }, root: string): Promise<void> {
+async function backToField(terminal: { write(keys: string): void }, root: string, since = 0): Promise<void> {
   for (let i = 0; i < 300; i++) {
-    const journal = await journalOf(root);
-    if (events(journal, 'blocked').length > 0) return;
+    const journal = (await journalOf(root)).slice(since);
+    if (['blocked', 'Stop'].some((event) => events(journal, event).length > 0)) return;
     if (events(journal, 'PermissionRequest').length > 0) break;
     await wait(200);
   }
@@ -575,6 +579,9 @@ async function talk(): Promise<{ name: string; checks: Checks; trace: string }> 
   return { name: 'in a terminal', checks, trace };
 }
 
+/** The keys that the app presses to go from a message to another, and how it knows that they work: see `agentNames`. */
+const messages = { open: '\x0f', previous: '{', next: '}', shows: /transcript/i };
+
 /** Whether what was printed turns a mode of the terminal on. */
 const isSet = (printed: string, mode: number) =>
   [...printed.matchAll(/\?([\d;]+)h/g)].some(([, modes]) => modes?.split(';').includes(String(mode)));
@@ -594,9 +601,18 @@ async function draw(): Promise<Trial> {
     },
   );
   let printed = '';
+  // What the person sees, and the app reads: the agent sends only the letters that change.
+  const screen = new xterm.Terminal({ cols: 120, rows: 40, allowProposedApi: true });
   terminal.onData((data) => {
     printed += data;
+    screen.write(data);
   });
+  const rows = () =>
+    Array.from({ length: 40 }, (_, row) => {
+      const { active } = screen.buffer;
+      return active.getLine(active.viewportY + row)?.translateToString(true) ?? '';
+    });
+  const isOpen = () => rows().some((row) => messages.shows.test(row));
   const ended = new Promise((done) => terminal.onExit(done));
   const plain = (from = 0) =>
     stripVTControlCharacters(printed.slice(from).replaceAll('\x1b[', ' \x1b[')).replace(/\s+/g, ' ');
@@ -627,9 +643,8 @@ async function draw(): Promise<Trial> {
   await wait(2_000);
   const before = [printed.length, await sent()] as const;
   // As the button of the app presses them.
-  terminal.write('\x0f');
-  await wait(1_000);
-  checks['Ctrl+O opens the whole conversation'] = /transcript/i.test(plain(before[0]));
+  terminal.write(messages.open);
+  checks['Ctrl+O opens the whole conversation'] = await until(isOpen, 5);
   terminal.write('/');
   await wait(500);
   terminal.write('PONG');
@@ -639,34 +654,41 @@ async function draw(): Promise<Trial> {
   checks['/ opens its search there, and Enter sends nothing'] =
     (await sent()) === before[1] && !/unknown/i.test(plain(before[0]));
   terminal.write('q');
-  await wait(1_000);
+  checks['q leaves it'] = await until(() => !isOpen(), 5);
+  const known = (await journalOf(root)).length;
   // Longer than its screen: the message before it is not there any more.
   terminal.write(asPaste('Write the numbers from 1 to 90, one on each line, and use no tool.'));
   terminal.write('\r');
   await until(async () => (await sent()) === 2);
-  await backToField(terminal, root);
+  await backToField(terminal, root, known);
   await wait(2_000);
   const pressed = async (key: string) => {
-    const from = printed.length;
     terminal.write(key);
     await wait(1_500);
-    return plain(from);
+    return rows().join('\n');
   };
-  await pressed('\x0f');
-  const steps = [await pressed('{'), await pressed('{'), await pressed('}')];
+  const last = await pressed(messages.open);
+  const steps = [
+    await pressed(messages.previous),
+    await pressed(messages.previous),
+    await pressed(messages.next),
+  ];
   checks['{ goes to the message that the person sent before, and } comes back'] =
+    // The answer is longer than the screen: its message is not there before.
+    !/one on each line/.test(last) &&
     /one on each line/.test(steps[0] ?? '') &&
     /Write it once/.test(steps[1] ?? '') &&
     /one on each line/.test(steps[2] ?? '');
   const left = await pressed('\x1b');
-  checks['Escape leaves it, and none of its keys is in the message'] = !/[{}]/.test(left);
+  checks['Escape leaves it, and none of its keys is in the message'] = !isOpen() && !/[{}]/.test(left);
   terminal.write(asPaste('/exit'));
   terminal.write('\r');
   await Promise.race([ended, wait(10_000)]);
   checks['it gives the terminal back as it was'] = /\?[\d;]*1049[\d;]*l/.test(printed);
-  const seen = { journal: await journalOf(root), steps, left, screen: plain().slice(-4_000) };
+  const seen = { journal: await journalOf(root), last, steps, left, screen: plain().slice(-4_000) };
   const trace = JSON.stringify(seen, null, 2);
   terminal.kill();
+  screen.dispose();
   return { name: 'all over the terminal, with our theme', checks, trace };
 }
 
@@ -811,10 +833,12 @@ const trials: [string, () => Promise<Trial>][] = [
     () => play(name, scenario),
   ]),
 ];
+const chosen = trials.filter(([name]) => name.includes(only));
+if (chosen.length === 0) throw new Error(`No trial is called "${only}"`);
 const done: Trial[] = [];
 // A few at a time: each of them is an agent. One that breaks is red, and the others go on.
 const next = async (): Promise<void> => {
-  for (let trial = trials.shift(); trial; trial = trials.shift()) {
+  for (let trial = chosen.shift(); trial; trial = chosen.shift()) {
     const [name, start] = trial;
     done.push(
       await start().catch((error: unknown) => ({
