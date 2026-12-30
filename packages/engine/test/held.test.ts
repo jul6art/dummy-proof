@@ -1,13 +1,14 @@
 // On Windows, a file is refused for the instant when another program puts one in its place, or looks at it by itself.
+import programs from 'node:child_process';
 import sync from 'node:fs';
 import fs, { mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { createProject, gateOf, type Project, prove, readState } from '@dummy-proof/engine';
+import { createProject, gateOf, type Project, prove, readState, startBatch } from '@dummy-proof/engine';
 import { acceptRecords } from '@dummy-proof/engine/person';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { change, developed, marks, read, write } from './helpers/developed.ts';
+import { boxes, change, developed, marks, read, write } from './helpers/developed.ts';
 
 const stage = { stage: 0 } as const;
 
@@ -66,6 +67,45 @@ it('waits for a file that is refused for an instant', async () => {
   on('win32');
   refuse(project, 2);
   expect(await readState(project)).toMatchObject({ stage: 0 });
+});
+
+it('asks git again when it could not be started for an instant', async () => {
+  const project = await developed('base');
+  const place = { batch: 'slots' };
+  await startBatch(project, 'slots', boxes);
+  await prove(project, place, 'red');
+  await write(project, 'src/slots.js', 'slots\n');
+  await prove(project, place, 'green');
+  const missing = async () => (await gateOf(project, place)).missing;
+  expect(await missing()).toEqual(['suite', 'commit']);
+  const { execFile } = programs;
+  const refused = new Map<string, number>();
+  let most = 2;
+  const spy = vi.spyOn(programs, 'execFile').mockImplementation(((
+    file: string,
+    args: string[],
+    how: object,
+    done: (error: Error | null, printed: string, said: string) => void,
+  ) => {
+    const asked = JSON.stringify(args);
+    const count = refused.get(asked) ?? 0;
+    // On Windows, the engine has other programs run.
+    if (!asked.includes('core.fsmonitor=false') || count >= most)
+      return execFile(file, args, how, done as never);
+    refused.set(asked, count + 1);
+    const error = Object.assign(new Error('Command failed'), { code: 0xc0000142 });
+    return execFile(process.execPath, ['--version'], () => done(error, '', ''));
+  }) as unknown as typeof execFile);
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    spy.mockRestore();
+    syncBuiltinESMExports();
+  });
+  expect(await missing()).toEqual(['suite', 'commit']);
+  expect(refused.size).toBeGreaterThan(0);
+  // It never starts: nobody knows whether the code is the one that was tested.
+  most = 1_000;
+  expect(await missing()).toContain('green');
 });
 
 it('says it when a file stays refused', async () => {

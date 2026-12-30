@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { EngineError } from './errors.ts';
 import { once } from './shared.ts';
 import { around, startOf } from './start.ts';
@@ -36,13 +37,32 @@ const always = [
 /** Past it, git is stopped, and has given no answer. */
 const most = 256 * 1024 * 1024;
 
-function run(
+/** What Windows says of a program that it has no room to start for an instant: nothing of it has run. */
+const unstarted = 0xc0000142;
+
+async function run(
   own: Record<string, string>,
   root: string,
   args: string[],
   input?: string,
   encoding: BufferEncoding = 'utf8',
 ): Promise<string | undefined> {
+  let said = await runOnce(own, root, args, input, encoding);
+  // Without its answer a gate is closed, and nothing would say why.
+  for (let tries = 1; said === unstarted && tries < 5; tries++) {
+    await pause(100 * tries);
+    said = await runOnce(own, root, args, input, encoding);
+  }
+  return said === unstarted ? undefined : said;
+}
+
+function runOnce(
+  own: Record<string, string>,
+  root: string,
+  args: string[],
+  input: string | undefined,
+  encoding: BufferEncoding,
+): Promise<string | typeof unstarted | undefined> {
   // A program started by git itself inherits variables that name another repository.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   // What is not on this computer is not fetched: a setting can name a program for that, and nothing goes out.
@@ -62,7 +82,7 @@ function run(
         windowsHide: true,
         encoding,
       },
-      (error, printed) => done(error ? undefined : printed),
+      (error, printed) => done(error ? (error.code === unstarted ? unstarted : undefined) : printed),
     );
     // It can end before it has read all of it.
     child.stdin?.on('error', () => {}).end(input);
