@@ -758,21 +758,28 @@ test('what the agent prints cannot reach the clipboard, the title or an unsafe a
 
   const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
   expect(await opened()).toEqual([]);
-  for (const text of ['file-one', 'script-one', 'safe-one']) {
+  const click = async (text: string, isLed: () => Promise<void>) => {
     const [x, y] = await inside(window, new RegExp(`^${text}$`));
-    // The mouse of who runs this can cross the window: the terminal then lets go of the link, until another cell is pointed at.
-    await expect(async () => {
-      await window.mouse.move(x, y - 60);
-      await window.mouse.move(x - 2, y);
-      if (text === 'safe-one')
-        await expect(window.getByTitle('https://outside.example/page')).toBeVisible({ timeout: 500 });
-    }).toPass({ timeout: 10_000 * patience });
+    await window.mouse.move(x, y - 60);
+    await window.mouse.move(x - 2, y);
+    await isLed();
     await window.mouse.click(x, y);
-    if (text !== 'safe-one')
-      await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
+  };
+  for (const text of ['file-one', 'script-one']) {
+    await click(text, async () => {});
+    await expect(window.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true');
   }
   // Another machine is not reached before the person says so, here or in their browser.
-  await expect(window.getByText('This page is on another machine: outside.example. Load it?')).toBeVisible();
+  const asked = window.getByText('This page is on another machine: outside.example. Load it?');
+  // The mouse of who runs this can cross the window, and the terminal can draw: it then lets go of the link, until another
+  // cell is pointed at.
+  await expect(async () => {
+    if (await asked.isVisible()) return;
+    await click('safe-one', () =>
+      expect(window.getByTitle('https://outside.example/page')).toBeVisible({ timeout: 500 }),
+    );
+    await expect(asked).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 10_000 * patience });
   expect(await opened()).toEqual([]);
   await window.locator('.preview-say').getByRole('button', { name: 'Open in the browser' }).click();
   await expect.poll(opened).toEqual(['https://outside.example/page']);
