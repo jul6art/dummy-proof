@@ -34,8 +34,8 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@electron/fuses": "1.8.0",
-    "@fontsource/archivo": "6.0.0",
-    "@fontsource/inter": "6.0.0",
+    "@fontsource/archivo": "6.0.2",
+    "@fontsource/inter": "6.0.2",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",

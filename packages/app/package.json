@@ -11,9 +11,9 @@
     "@angular/core": "22.3.4",
     "@angular/platform-browser": "22.3.4",
     "@dummy-proof/engine": "0.1.2",
-    "@fontsource/archivo": "6.0.0",
-    "@fontsource/inter": "6.0.0",
-    "@fontsource/jetbrains-mono": "6.0.0",
+    "@fontsource/archivo": "6.0.2",
+    "@fontsource/inter": "6.0.2",
+    "@fontsource/jetbrains-mono": "6.0.2",
     "@xterm/xterm": "6.0.0",
     "highlight.js": "11.13.0",
     "node-pty": "1.1.0"
