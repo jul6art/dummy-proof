@@ -451,7 +451,7 @@ test('the plugin holds the agent to the gate, with no other runtime than the app
   await act({ call: 'prove', input: { box: 'brief' } });
   await expect.poll(async () => (await gateOf(held, { stage: 0 })).missing).toEqual([]);
   await act({ stop: true });
-  await expect(screen(window)).toContainText('stopped');
+  await expect.poll(async () => (await turnOf(held))?.event).toBe('Stop');
   await quit(app);
 });
 
@@ -1745,7 +1745,7 @@ for (const [theme, language] of [
     await expect(line).toBeFocused();
     await keys(window).focus();
     await act({ stop: true });
-    await expect(screen(window)).toContainText('stopped');
+    await expect.poll(async () => (await turnOf(clinic))?.event).toBe('Stop');
 
     // With the keys alone: the model, then the effort, then the button.
     await line.focus();
@@ -1902,10 +1902,13 @@ test('a stage with a model of its own is led by it, in the same conversation, an
   await act({ event: 'SessionStart', with: { source: 'startup' } });
   await act({ event: 'UserPromptSubmit' });
   await act({ stop: true });
-  await expect(screen(window)).toContainText('stopped');
+  // Not on screen: what the agent is told as it starts has the same word.
+  const isAt = async () => (await turnOf(clinic))?.event;
+  await expect.poll(isAt).toBe('Stop');
 
   // The person signs the stage while the agent works: it is not cut.
   await act({ event: 'UserPromptSubmit' });
+  await expect.poll(isAt).toBe('UserPromptSubmit');
   await window.getByRole('tab', { name: 'Stages' }).click();
   await window.getByRole('button', { name: 'Sign and move to stage 1' }).click();
   await expect.poll(async () => (await readState(clinic)).stage).toBe(1);
