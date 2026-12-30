@@ -110,7 +110,8 @@ beforeEach(async () => {
 });
 afterEach(() => {
   workspaces.leave(root);
-  rmSync(work, { recursive: true, force: true, maxRetries: 10 });
+  // Windows keeps a folder as long as a program works in it.
+  rmSync(work, { recursive: true, force: true, maxRetries: 20 });
 });
 
 /** Puts the project at a stage, with the checklist that comes with the app, without the ones before. */

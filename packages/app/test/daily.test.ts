@@ -106,7 +106,8 @@ beforeEach(() => {
 afterEach(() => {
   workspaces.leave(root);
   useKeys(undefined);
-  rmSync(work, { recursive: true, force: true, maxRetries: 10 });
+  // Windows keeps a folder as long as a program works in it.
+  rmSync(work, { recursive: true, force: true, maxRetries: 20 });
 });
 
 /** What the agent does, from its own process that signs nothing: one turn. */
