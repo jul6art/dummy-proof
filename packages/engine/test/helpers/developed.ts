@@ -117,13 +117,17 @@ const listed = ({ id, label, expects }: BoxTemplate) =>
 /** What the agent does in a batch: its tests red, its code, its commit. */
 export async function made(project: Project, id: string, code = id): Promise<void> {
   const place = { batch: id };
-  expect(await prove(project, place, 'red')).toMatchObject({ passed: true });
+  const passes = async (one: string) => {
+    const { passed, reason } = await prove(project, place, one);
+    expect({ one, passed, reason }).toEqual({ one, passed: true });
+  };
+  await passes('red');
   await write(project, `src/${id}.js`, `${code}\n`);
-  for (const one of ['green', 'suite'])
-    expect(await prove(project, place, one)).toMatchObject({ passed: true });
+  await passes('green');
+  await passes('suite');
   git(project, 'add', '-A');
   git(project, 'commit', '-qm', `feat: the batch ${id}`);
-  expect(await prove(project, place, 'commit')).toMatchObject({ passed: true });
+  await passes('commit');
   expect(await goOn(project, next)).toMatchObject({ finished: id });
 }
 

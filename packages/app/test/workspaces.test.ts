@@ -495,7 +495,9 @@ it('takes back the word of the person for a deployment, once it has started', so
 
 it('says that a project has changed, whoever changed it, and not when it is only read', async () => {
   await workspaces.checklist(root);
-  await new Promise((done) => setTimeout(done, 300));
+  // An instant after it starts to follow a project, the app says so once by itself.
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled(), soon);
+  await new Promise((done) => setTimeout(done, 300 * patience));
   changed.mockClear();
   for (let i = 0; i < 3; i++) await workspaces.checklist(root);
   await new Promise((done) => setTimeout(done, 300));

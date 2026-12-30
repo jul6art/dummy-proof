@@ -164,8 +164,10 @@ describe('what is drawn', () => {
   it('can be nothing: each box says so, nothing is asked of the person any more, and a list brings it all back', async () => {
     const project = await mocked([]);
     const passes = async () => {
-      const all = await Promise.all(boxes.map(({ id }) => prove(project, stage, id)));
-      return all.map(({ reason }) => reason);
+      const reasons = [];
+      // One after the other: they would wait for each other, for too long on a slow machine.
+      for (const { id } of boxes) reasons.push((await prove(project, stage, id)).reason);
+      return reasons;
     };
     // It is the answer of the person, and nobody gives it for them.
     expect((await passes()).every(Boolean)).toBe(true);

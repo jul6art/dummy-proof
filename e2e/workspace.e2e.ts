@@ -706,7 +706,7 @@ export const most = 12;
       'config/.env.local': 'KEY=never-shown\n',
     });
     await rm(at('old.txt'));
-    const index = await readFile(at('.git/index'));
+    const index = git('ls-files', '--stage').toString();
 
     const { app, window } = await open({ settings: { theme, language: said('en', 'fr') as 'en' } });
     const files = tab(window, said('Files', 'Fichiers'));
@@ -799,8 +799,8 @@ export const most = 12;
       .click();
     await expect(window.getByRole('textbox', { name: /^Terminal/ })).toBeFocused();
     await expect(window.locator('.xterm-rows')).toContainText('src/i18n/fr.ts');
-    // Reading writes nothing, not even in what git keeps for itself.
-    expect((await readFile(at('.git/index'))).equals(index)).toBe(true);
+    // Reading changes nothing, not even in what git keeps for itself. It can only write the dates of the files there again.
+    expect(git('ls-files', '--stage').toString()).toBe(index);
     await quit(app);
   });
 

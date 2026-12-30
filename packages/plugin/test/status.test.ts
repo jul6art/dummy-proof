@@ -96,10 +96,10 @@ it.skipIf(process.platform === 'win32')(
     const left = join(await folder(), 'left');
     const start = performance.now();
     // The shell is over at once, and what it started keeps the line open.
-    const { printed } = await shown(numbers, { statusLine: `(sleep 6; echo > '${left}') & echo late` });
-    expect(performance.now() - start).toBeLessThan(5_900);
+    const { printed } = await shown(numbers, { statusLine: `(sleep 9; echo > '${left}') & echo late` });
+    expect(performance.now() - start).toBeLessThan(8_500);
     expect(printed).toBe('late');
-    await new Promise((done) => setTimeout(done, 1_500));
+    await new Promise((done) => setTimeout(done, start + 10_500 - performance.now()));
     expect(existsSync(left)).toBe(false);
   },
   20_000,

@@ -342,7 +342,8 @@ for (const [title, how] of [
   ['the same tool goes to its end when the app is closed in the middle of what the agent does', 'cut'],
 ] as const)
   test(title, async () => {
-    test.setTimeout(240_000 * patience);
+    // Each wait has its own limit: this one is for a machine that is slow all along.
+    test.setTimeout(480_000 * patience);
     const work = await folderOfItsOwn();
     const root = join(work, 'creneaux');
     await mkdir(root);

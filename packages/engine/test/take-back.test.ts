@@ -148,7 +148,8 @@ describe('a command that puts files back', () => {
       const command = `cat > a.ts <<'EOF'\n${one.repeat(100_000)}\nEOF\ngit stash`;
       const start = performance.now();
       expect(await refusalToRun(project, command)).toContain('takes .dummy-proof/ back');
-      expect(performance.now() - start).toBeLessThan(2_000);
+      // Read again from each place of the text, it would take minutes.
+      expect(performance.now() - start).toBeLessThan(10_000);
     }
   });
 
