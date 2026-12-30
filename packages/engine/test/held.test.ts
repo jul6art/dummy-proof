@@ -94,44 +94,47 @@ it('never takes what the files were for something that is not there, when it is 
   expect(await reference()).toBe(before);
 });
 
-it('asks git again when it could not be started for an instant', async () => {
-  const project = await developed('base');
-  const place = { batch: 'slots' };
-  await startBatch(project, 'slots', boxes);
-  await prove(project, place, 'red');
-  await write(project, 'src/slots.js', 'slots\n');
-  await prove(project, place, 'green');
-  const missing = async () => (await gateOf(project, place)).missing;
-  expect(await missing()).toEqual(['suite', 'commit']);
-  const { execFile } = programs;
-  const refused = new Map<string, number>();
-  let most = 2;
-  const spy = vi.spyOn(programs, 'execFile').mockImplementation(((
-    file: string,
-    args: string[],
-    how: object,
-    done: (error: Error | null, printed: string, said: string) => void,
-  ) => {
-    const asked = JSON.stringify(args);
-    const count = refused.get(asked) ?? 0;
-    // On Windows, the engine has other programs run.
-    if (!asked.includes('core.fsmonitor=false') || count >= most)
-      return execFile(file, args, how, done as never);
-    refused.set(asked, count + 1);
-    const error = Object.assign(new Error('Command failed'), { code: 0xc0000142 });
-    return execFile(process.execPath, ['--version'], () => done(error, '', ''));
-  }) as unknown as typeof execFile);
-  syncBuiltinESMExports();
-  onTestFinished(() => {
-    spy.mockRestore();
+it.each([0xc0000142, 'UNKNOWN'])(
+  'asks git again when it could not be started for an instant: %s',
+  async (code) => {
+    const project = await developed('base');
+    const place = { batch: 'slots' };
+    await startBatch(project, 'slots', boxes);
+    await prove(project, place, 'red');
+    await write(project, 'src/slots.js', 'slots\n');
+    await prove(project, place, 'green');
+    const missing = async () => (await gateOf(project, place)).missing;
+    expect(await missing()).toEqual(['suite', 'commit']);
+    const { execFile } = programs;
+    const refused = new Map<string, number>();
+    let most = 2;
+    const spy = vi.spyOn(programs, 'execFile').mockImplementation(((
+      file: string,
+      args: string[],
+      how: object,
+      done: (error: Error | null, printed: string, said: string) => void,
+    ) => {
+      const asked = JSON.stringify(args);
+      const count = refused.get(asked) ?? 0;
+      // On Windows, the engine has other programs run.
+      if (!asked.includes('core.fsmonitor=false') || count >= most)
+        return execFile(file, args, how, done as never);
+      refused.set(asked, count + 1);
+      const error = Object.assign(new Error('Command failed'), { code });
+      return execFile(process.execPath, ['--version'], () => done(error, '', ''));
+    }) as unknown as typeof execFile);
     syncBuiltinESMExports();
-  });
-  expect(await missing()).toEqual(['suite', 'commit']);
-  expect(refused.size).toBeGreaterThan(0);
-  // It never starts: nobody knows whether the code is the one that was tested.
-  most = 1_000;
-  expect(await missing()).toContain('green');
-});
+    onTestFinished(() => {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    });
+    expect(await missing()).toEqual(['suite', 'commit']);
+    expect(refused.size).toBeGreaterThan(0);
+    // It never starts: nobody knows whether the code is the one that was tested.
+    most = 1_000;
+    expect(await missing()).toContain('green');
+  },
+);
 
 it('says it when a file stays refused', async () => {
   const project = await start();

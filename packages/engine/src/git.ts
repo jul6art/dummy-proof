@@ -39,6 +39,10 @@ const most = 256 * 1024 * 1024;
 
 /** What Windows says of a program that it has no room to start for an instant: nothing of it has run. */
 const unstarted = 0xc0000142;
+/** What is said of one that the system did not even make, for the same reason. The one that is not there is ENOENT. */
+const unmade = ['UNKNOWN', 'EAGAIN', 'ENOMEM', 'EMFILE', 'ENFILE', 'EBUSY'];
+const isUnstarted = ({ code }: { code?: unknown }): boolean =>
+  code === unstarted || unmade.includes(String(code));
 
 async function run(
   own: Record<string, string>,
@@ -82,7 +86,7 @@ function runOnce(
         windowsHide: true,
         encoding,
       },
-      (error, printed) => done(error ? (error.code === unstarted ? unstarted : undefined) : printed),
+      (error, printed) => done(error ? (isUnstarted(error) ? unstarted : undefined) : printed),
     );
     // It can end before it has read all of it.
     child.stdin?.on('error', () => {}).end(input);
