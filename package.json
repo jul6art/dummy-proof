@@ -1,6 +1,6 @@
 {
   "name": "@dummy-proof/monorepo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "A desktop app that wraps a coding agent and takes a project through eight stages, each closed by a gate that reads proof.",
   "homepage": "https://github.com/jul6art/dummy-proof#readme",
