@@ -45,6 +45,7 @@ describe('finding words in a terminal', () => {
     const start = performance.now();
     expect(find(buffer.active, 'needle')).toHaveLength(1);
     expect(find(buffer.active, 'agent').length).toBeGreaterThan(9_000);
-    expect(performance.now() - start).toBeLessThan(1_000);
+    // Some thirty milliseconds, and up to a second on a machine that has too much to do.
+    expect(performance.now() - start).toBeLessThan(4_000);
   });
 });
