@@ -63,9 +63,11 @@ async function printOfFile(path: string): Promise<string> {
     // Written an instant ago, it can change again without its date saying so.
     if (Date.now() - Number(found.ctimeMs) > 2_000) known.set(path, { stamp, print });
     return print;
-  } catch {
+  } catch (error) {
     known.delete(path);
-    return 'gone';
+    // One that is there and that nobody can read is not one that has gone: what it holds is not known.
+    const isGone = ['ENOENT', 'ENOTDIR'].includes(String((error as { code?: unknown }).code));
+    return isGone ? 'gone' : 'unread';
   }
 }
 

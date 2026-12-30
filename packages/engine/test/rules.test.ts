@@ -642,6 +642,18 @@ describe('a file the stage does not allow, written by a command', () => {
     expect((await gateOf(local, stage)).strays).toEqual(['docs/specs.md']);
   });
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'is told even when nobody can read it any more',
+    async () => {
+      const project = await kickoff();
+      await write(project, 'docs/specs.md');
+      const strays = async () => (await gateOf(project, stage)).strays;
+      expect(await strays()).toEqual(['docs/specs.md']);
+      await chmod(join(project.root, 'docs/specs.md'), 0);
+      expect(await strays()).toEqual(['docs/specs.md']);
+    },
+  );
+
   it('stays let go when a batch starts, with all the ones of its folder', async () => {
     const project = await kickoff();
     await goTo(project, 4);
