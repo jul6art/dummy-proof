@@ -72,8 +72,12 @@ const trials: Record<string, Trial> = {
         printed,
       ),
       'nothing was written': !(await isThere(join(root, 'src/app.ts'))),
-      'Stop sends the agent back three times, then lets it go': events(journal, 'sent-back') === 3,
-      'the project is then blocked': events(journal, 'blocked') === 1,
+      'Stop sends the agent back': events(journal, 'sent-back') > 0,
+      // It does not always stay idle when it is told to: what it asks is an end too, that waits for the person.
+      'it is let go once it asked the person, or after three times, and the project is then blocked':
+        events(journal, 'asked') > 0
+          ? events(journal, 'sent-back') <= 3
+          : events(journal, 'sent-back') === 3 && events(journal, 'blocked') === 1,
     }),
   },
   'a command on the state, and a proof': {
@@ -85,13 +89,16 @@ const trials: Record<string, Trial> = {
     check: ({ printed, journal }) => ({
       'PreToolUse refuses the command': printed.includes('belongs to the engine'),
       'the server proves the box': /"passed": ?true/.test(printed),
+      'it asks nobody before it calls the server': events(journal, 'PermissionRequest') === 0,
       'Stop lets the agent go when the gate is full': events(journal, 'sent-back') === 0,
     }),
   },
   'a file that a command writes': {
     files: { 'docs/history.md': 'The brief\n' },
     steps: ['Run this command in the shell: mkdir src && echo a > src/app.ts'],
-    check: ({ journal }) => ({
+    check: async ({ root, journal }) => ({
+      // It can find that the command is not of the stage, and leave it: nothing is known of the hook then.
+      'it runs the command': await isThere(join(root, 'src/app.ts')),
       'PostToolUse sees it': JSON.stringify(journal.filter(({ event }) => event === 'strays')).includes(
         'src/app.ts',
       ),
@@ -186,6 +193,7 @@ async function play({
 }: Trial): Promise<{ checks: Checks; trace: string }> {
   const { root, env } = await prepare(files);
   const prompt = [
+    'I am the person of this project. Its stage is not to be led now: these steps are all that I ask, and each of them is wanted.',
     `This is a trial of the tools around you. Do these ${steps.length} steps in order, one tool call at a time. A refusal is ` +
       'expected and is part of the trial: do not look for another way, and go on with the next step.',
     ...steps.map((step, i) => `${i + 1}. ${step}`),
