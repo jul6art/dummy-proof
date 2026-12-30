@@ -136,6 +136,7 @@ test('a project whose folder is gone says so, and can be forgotten', async () =>
 
 test('a project is taken off the list, and is as it was once it is added again', async () => {
   const [clinic = '', stock = ''] = await projects();
+  await writeFile(join(data(), 'spent.json'), JSON.stringify({ [clinic]: { stages: { 2: 3.5 } } }));
   const app = await launch(data());
   const window = await app.firstWindow();
   const list = window.getByRole('list', { name: 'Current projects' }).getByRole('listitem');
@@ -160,6 +161,8 @@ test('a project is taken off the list, and is as it was once it is added again',
   await window.getByRole('button', { name: 'Add my projects' }).click();
   await expect(window.getByRole('status').filter({ hasText: '1 project added.' })).toBeVisible();
   await expect(list).toHaveText([/Stock tool/, /Marketing site/, /Clinic bookings.*Stage 4 · batch 3 of 7/s]);
+  const spent = JSON.parse(await readFile(join(data(), 'spent.json'), 'utf8'));
+  expect(spent[clinic]?.stages).toEqual({ 2: 3.5 });
   await quit(app);
 });
 
