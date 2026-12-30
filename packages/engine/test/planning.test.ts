@@ -19,7 +19,7 @@ import {
   whereOf,
 } from '@dummy-proof/engine';
 import { fillIdentity, rule, signBox, valueFrom } from '@dummy-proof/engine/person';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { parse } from 'yaml';
 import { file, folder, start, text } from './helpers/project.ts';
 
@@ -211,6 +211,18 @@ describe('the stack', () => {
       expect(() => valueFrom('testCommand', command), command).toThrow('Not a value');
     }
     expect(valueFrom('localStack', 'make  up \'a b\'c ""')).toEqual(['make', 'up', 'a bc', '']);
+    // Windows writes a path with what a shell of the other systems takes for itself.
+    const { platform } = process;
+    const on = (value: string) => Object.defineProperty(process, 'platform', { value });
+    onTestFinished(() => void on(platform));
+    const command = '"C:\\Program Files\\php\\php.exe" vendor\\bin\\phpunit';
+    on('win32');
+    expect(valueFrom('testCommand', command)).toEqual([
+      'C:\\Program Files\\php\\php.exe',
+      'vendor\\bin\\phpunit',
+    ]);
+    on('linux');
+    expect(() => valueFrom('testCommand', command)).toThrow('Not a value');
     for (const code of ['docs', './docs/a', '.', '../src', '/src', '.git', '.dummy-proof/a', 'C:\\src', ''])
       expect(() => valueFrom('code', code), code).toThrow('Not a value');
     expect(valueFrom('code', 'src, docsify, .github')).toEqual(['src', 'docsify', '.github']);

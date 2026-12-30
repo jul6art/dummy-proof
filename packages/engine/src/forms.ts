@@ -28,7 +28,9 @@ export const isPageTool = (value: unknown): value is string => isPath(value) && 
  * refused, and not passed along to the program. So is what nobody sees: they agree to what they read.
  */
 export function commandFrom(words: string): string[] | undefined {
-  if (/[|&;<>`$\\\p{Cc}\p{Cf}]/u.test(words) || /^\s*\w+=/.test(words)) return undefined;
+  if (/[|&;<>`$\p{Cc}\p{Cf}]/u.test(words) || /^\s*\w+=/.test(words)) return undefined;
+  // Windows writes its paths with it. Anywhere else, only a shell knows what it is for.
+  if (words.includes('\\') && process.platform !== 'win32') return undefined;
   const parts: string[] = [];
   let quote = '';
   let isInPart = false;
