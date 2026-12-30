@@ -349,21 +349,24 @@ test('a page is there however fast the person answers, and is loaded once in eac
   // They go on in the page, and give another address at once: the width that was to follow has nothing to follow.
   shop.asked.length = 0;
   const address = `http://shop.example:${shop.port}/`;
-  const given = window.evaluate(
-    ({ path, address }) =>
-      new Promise<void>((done, fail) => {
-        const { dummyProof: bridge } = globalThis as unknown as { dummyProof: Bridge };
+  // Somebody listens before the page moves: it can be there first otherwise.
+  await window.evaluate(
+    ({ path, address }) => {
+      const { dummyProof: bridge } = globalThis as unknown as { dummyProof: Bridge };
+      const given = new Promise<void>((done, fail) => {
         let isGiven = false;
         bridge.onPreview((_, seen) => {
           if (isGiven || !seen.address.endsWith('?on')) return;
           isGiven = true;
           bridge.openPreview(path, address).then(() => done(), fail);
         });
-      }),
+      });
+      Object.assign(globalThis, { given });
+    },
     { path, address },
   );
   await inPages(app, `location.search = 'on'; 1`);
-  await given;
+  await window.evaluate(() => (globalThis as unknown as { given: Promise<void> }).given);
   await expect.poll(() => inPages(app, 'location.search')).toEqual(['', '']);
   await isQuiet();
   expect(shop.asked.filter((asked) => !asked.endsWith('?on'))).toEqual(['shop.example/', 'shop.example/']);
