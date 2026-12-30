@@ -135,8 +135,17 @@ export interface Installed {
   adapter: Adapter;
 }
 
-/** What the programs of the person find when they start them by themselves. */
-export const environmentHere = (): Promise<NodeJS.ProcessEnv> => loginEnvironment(own(), process.platform);
+let asked: Promise<NodeJS.ProcessEnv> | undefined;
+/**
+ * What the programs of the person find when they start them by themselves. Their shell can take a second to open: who asks
+ * while it does has the same answer. After, it is asked again.
+ */
+export function environmentHere(): Promise<NodeJS.ProcessEnv> {
+  asked ??= loginEnvironment(own(), process.platform).finally(() => {
+    asked = undefined;
+  });
+  return asked;
+}
 
 /** Looks for the agent. Its sign-in and its files are none of the app's business. */
 export async function locateAgent(adapter: Adapter = claudeCode): Promise<Installed | undefined> {

@@ -234,18 +234,18 @@ for (const [theme, language] of [
   });
 }
 
-test('without the agent, its card says how to install it and the field still works', async () => {
+test('without an agent, each card says how to install it and the field still works', async () => {
   const app = await launch(data(), { agent: false });
   const window = await app.firstWindow();
-  await expect(window.getByText('Not found on this computer')).toBeVisible();
-  await expect(window.getByRole('link', { name: 'How to install it' })).toHaveAttribute(
-    'href',
+  await expect(window.getByText('Not found on this computer')).toHaveCount(2);
+  const links = window.getByRole('link', { name: 'How to install it' });
+  const hrefs = await links.evaluateAll((all) => all.map((one) => one.getAttribute('href')));
+  expect(hrefs).toEqual([
     'https://code.claude.com/docs/en/setup',
-  );
+    'https://developers.openai.com/codex/cli/',
+  ]);
   await idea(window).fill('A booking tool');
   await expect(idea(window)).toHaveValue('A booking tool');
-  await expect(window.getByRole('button', { name: /Codex/ })).toBeDisabled();
-  await expect(window.getByText('Coming next')).toBeVisible();
   await quit(app);
 });
 
@@ -478,18 +478,25 @@ test('nothing is read outside the data of the app before a folder is chosen', as
     const own = (path: string) => mine.some((folder) => path === folder || path.startsWith(folder + sep));
     return { outside: [...new Set(paths)].filter((path) => !own(path)), started };
   };
-  // Looking for the agent: its file on the path, the shell of the person for that path, and its version.
-  const agents = (process.platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude']).map((name) =>
-    join(fakeAgent, name),
+  // Looking for the agents: the file of each on the path, the shell of the person for that path, and their versions.
+  const agents = ['claude', 'codex'].map((name) =>
+    (process.platform === 'win32' ? [`${name}.exe`, `${name}.cmd`] : [name]).map((one) =>
+      join(fakeAgent, one),
+    ),
   );
   const shell =
     process.platform === 'win32' ? [] : [[fakeShell, '-ilc', "/usr/bin/printf '\\0'; /usr/bin/env -0"]];
   const before = await seen();
-  expect(before.outside).toEqual(agents);
-  // On Windows, its own shell starts a script: this one asks for its version, and nothing else.
-  const { file = '', args = [] } = startOf([agents.at(-1) ?? '', '--version'], { env: environment() }) ?? {};
-  expect([file, ...args].join(' ')).toMatch(/claude(\.cmd)?\W+--version\W*$/);
-  expect(before.started).toEqual([...shell, [file, ...args]]);
+  expect(before.outside.toSorted()).toEqual(agents.flat().toSorted());
+  // On Windows, its own shell starts a script: these ones ask for a version, and nothing else.
+  const versions = agents.map((files) => {
+    const { file = '', args = [] } = startOf([files.at(-1) ?? '', '--version'], { env: environment() }) ?? {};
+    expect([file, ...args].join(' ')).toMatch(/(claude|codex)(\.cmd)?\W+--version\W*$/);
+    return [file, ...args];
+  });
+  // Both are asked at once: either one can be the first.
+  expect(before.started.slice(0, shell.length)).toEqual(shell);
+  expect(before.started.slice(shell.length).toSorted()).toEqual(versions.toSorted());
 
   await idea(window).press('Enter');
   await expect(window.getByRole('heading', { name: 'New thing' })).toBeVisible();
@@ -567,6 +574,7 @@ test('the whole screen is reached with the keyboard, in the order it is read', a
     /Turn the sounds off/,
     /Settings/,
     /Claude Code/,
+    /^Codex/,
     /Your idea/,
     /Attach a brief/,
     /Choose the repository/,

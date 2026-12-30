@@ -112,8 +112,12 @@ describe.skipIf(process.platform === 'win32')('asking the agent and the shell', 
       expect(await seen(version)).toEqual({ found: true, version, tried });
     // It would not say it, or nobody tried this one.
     expect(await seen('soon')).toEqual({ found: true });
-    const file = script('codex', 'echo "codex-cli 0.1.0"');
-    expect(await describeAgent({ file, env: {}, adapter: codex })).toEqual({ found: true, version: '0.1.0' });
+    const file = script('codex', 'echo "codex-cli 0.150.1"');
+    expect(await describeAgent({ file, env: {}, adapter: codex })).toEqual({
+      found: true,
+      version: '0.150.1',
+      tried: codex.tried,
+    });
     // The plugin says the same to the agent.
     const manifest = join(import.meta.dirname, '../../plugin/.claude-plugin/plugin.json');
     expect(JSON.parse(readFileSync(manifest, 'utf8')).engines).toEqual({

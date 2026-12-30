@@ -59,7 +59,7 @@ export const fr: Catalogue = {
   'hooks.why':
     "Ce sont les portes de Dummy-Proof. {agent} s'en passe tant que vous ne les avez pas approuvés, et rien de ce qu'il fait ne serait refusé : c'est pourquoi il n'a encore rien à faire.",
   'hooks.how':
-    "Dans son terminal, tapez /hooks, lisez ceux de Dummy-Proof et approuvez-les. Une mise à jour de l'application peut le redemander.",
+    "Dans son terminal, acceptez le dossier s'il le demande, puis lisez les hooks et approuvez-les quand il dit qu'ils sont à relire (« Hooks need review »). Ils portent le nom de ce qu'ils surveillent, comme PreToolUse ou Stop, et la commande de chacun mène à Dummy-Proof. Plus tard, /hooks les montre de nouveau. Une mise à jour de l'application peut le redemander.",
   'hooks.done': 'Ils sont approuvés : démarrer',
   'limits.codex':
     "Avec Codex, une règle est demandée et non tenue : ne rien lire hors du projet. Il lit les fichiers par le shell, où aucun hook ne peut dire ce qu'une commande lit.",

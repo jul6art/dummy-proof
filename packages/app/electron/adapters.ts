@@ -151,16 +151,19 @@ function hooksOf({ plugin }: Pick<Files, 'plugin'>): [name: string, value: unkno
 }
 
 /**
- * Codex, after its documentation (hooks, configuration and command line, read on 2026-12-27). It loads no plugin for one
+ * Codex, after its documentation (hooks, configuration and command line, read on 2026-12-27), and as the contract found it
+ * (0.180.0, on 2026-12-31). It loads no plugin for one
  * session: each of its settings is given on its command line instead, and nothing is written in the ones of the person. It
  * runs these hooks once the person has trusted them, in its own command "/hooks": nothing here does it for them.
  */
 export const codex: Adapter = {
   name: 'Codex',
-  isProven: false,
+  isProven: true,
   isAlone: true,
   programs: { win32: ['codex.exe', 'codex.cmd'], other: ['codex'] },
   version: /^codex(?:-cli)? (\d+\.\d+\.\d+\S*)$/m,
+  // Its command line is what it changes the most: the contract is played again with another one.
+  tried: { from: '0.180.0', before: '1.0.0' },
   env: { DUMMY_PROOF_AGENT: 'codex' },
   models: modelsOf.codex,
   efforts: effortsOf.codex,

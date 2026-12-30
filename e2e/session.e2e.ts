@@ -4532,11 +4532,11 @@ for (const [theme, language] of [
   });
 }
 
-/** With the other agent offered. A file says that the person trusts its hooks: they are not trusted at first. */
+/** A file says that the person trusts the hooks of the other agent: they are not trusted at first. */
 const launchCodex = (settings: NonNullable<Options['settings']>) =>
   launch(data(), {
     settings,
-    env: { DUMMY_PROOF_AGENTS: 'codex', DUMMY_PROOF_FAKE_CODEX_TRUST: test.info().outputPath('trusted') },
+    env: { DUMMY_PROOF_FAKE_CODEX_TRUST: test.info().outputPath('trusted') },
   });
 
 async function giveToCodex(app: ElectronApplication, folder: string, idea = 'Your idea'): Promise<Page> {
@@ -4606,7 +4606,6 @@ for (const [theme, language] of [
   ['dark', 'en'],
   ['light', 'fr'],
 ] as const) {
-  // Until its contract is played with the real one, an installed app does not offer it.
   test(`a project is given to another agent, that is held and found again as the first one: ${theme}`, async () => {
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const folder = test.info().outputPath('Clinic');

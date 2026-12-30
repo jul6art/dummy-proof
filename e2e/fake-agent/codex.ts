@@ -144,8 +144,8 @@ async function act(step: Json): Promise<string> {
 }
 
 if (process.argv.includes('--version')) {
-  // No real version is 0.0.0.
-  console.log('codex-cli 0.0.0');
+  // No real version is this one, and it is among the ones that the app takes for tried.
+  console.log('codex-cli 0.999.0');
 } else if (!process.env.DUMMY_PROOF_FAKE_AGENT_SCENARIO) {
   const model = words[words.indexOf('--model') + 1];
   const effort = settings.get('model_reasoning_effort');

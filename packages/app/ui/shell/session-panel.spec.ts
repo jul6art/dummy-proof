@@ -163,7 +163,8 @@ describe('the panel of a session', () => {
     await TestBed.inject(Workbench).refresh();
     await stable();
     expect(card()).toContain('Codex asks you to approve the hooks first');
-    expect(card()).toContain('type /hooks');
+    // It shows them by what they watch, and never by the name of the app.
+    expect(card()).toContain('like PreToolUse or Stop');
     await press('They are approved: start');
     expect(approveHooks).toHaveBeenCalledExactlyOnceWith('/work/clinic');
     // Nothing is approved in an agent that has left.

@@ -57,7 +57,7 @@ export const en = {
   'hooks.why':
     'They are the gates of Dummy-Proof. {agent} leaves them out until you approve them, and nothing it does would be refused: that is why it has nothing to do yet.',
   'hooks.how':
-    'In its terminal, type /hooks, read the ones of Dummy-Proof and trust them. An update of the app can ask for it again.',
+    'In its terminal, say yes to the folder if it asks, then read the hooks and trust them when it says that they need review. They have the name of what they watch, like PreToolUse or Stop, and the command of each one leads to Dummy-Proof. Later, /hooks shows them again. An update of the app can ask for it again.',
   'hooks.done': 'They are approved: start',
   'limits.codex':
     'With Codex, one rule is asked and not held: to read nothing out of the project. It reads files with the shell, where no hook can say what a command reads.',

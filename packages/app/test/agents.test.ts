@@ -14,7 +14,7 @@ import { beforeEach, expect, it, onTestFinished } from 'vitest';
 import { Agents, adapters, checkAgent, offered } from '../electron/agents.ts';
 import { installation } from './installation.ts';
 
-const both = () => offered('codex');
+const both = () => offered();
 let [folder, file] = ['', ''];
 beforeEach(() => {
   folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'agents-')));
@@ -55,7 +55,7 @@ it('are the ones that the app has, and are approved by the person alone, whateve
   agents.approve('codex', plugin);
   const written = readFileSync(file, 'utf8');
   // The one that an installed app does not have is not started, for a word that somebody wrote there.
-  expect(new Agents(file).of(folder)).toBe('claude-code');
+  expect(new Agents(file, () => ['claude-code']).of(folder)).toBe('claude-code');
   expect(new Agents(file, both).isToApprove('codex', plugin)).toBe(false);
   const { signature: _, ...unsigned } = JSON.parse(written);
   useKeys(other);
@@ -82,16 +82,15 @@ it('are the usual one when what was written is none of them', () => {
 it('are offered once their contract was played with the real one, and no other is taken', () => {
   const proven = Object.entries(adapters).flatMap(([id, one]) => (one.isProven ? [id] : []));
   expect(offered()).toEqual(proven);
-  expect(proven).toEqual(['claude-code']);
-  expect(offered('codex')).toEqual(['claude-code', 'codex']);
-  expect(offered('gemini,constructor')).toEqual(['claude-code']);
-  expect(checkAgent('codex', offered('codex'))).toBe('codex');
+  expect(proven).toEqual(['claude-code', 'codex']);
+  expect(offered('gemini,constructor')).toEqual(proven);
+  expect(checkAgent('codex', offered())).toBe('codex');
   for (const [said, among] of [
-    ['codex', offered()],
+    ['codex', ['claude-code']],
     ['gemini', offered('gemini')],
-    ['constructor', offered('codex')],
-    [undefined, offered('codex')],
-    [['codex'], offered('codex')],
+    ['constructor', offered()],
+    [undefined, offered()],
+    [['codex'], offered()],
   ] as const) {
     expect(() => checkAgent(said, among), String(said)).toThrow('Not an agent');
   }
