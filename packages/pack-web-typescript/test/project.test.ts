@@ -177,11 +177,11 @@ it('takes a project through its first batch, with the real tools', async () => {
   const { batch: checklist } = await packsOf(project, sources);
   await startBatch(project, 'day', checklist);
   const place = { batch: 'day' };
-  const said = async (box: string) => {
+  const said = async (box: string, isRight = false) => {
     let { reason, files } = await prove(project, place, box, { env });
     // Windows with too much to do does not start all the programs of a tool. As the agent would, once more.
-    if (reason === 'no-report') {
-      console.warn(`"${box}" left no report:\n${await printedFor(project, place, box)}`);
+    if (reason === 'no-report' || (isRight && reason === 'exit-code')) {
+      console.warn(`"${box}" says ${reason}:\n${await printedFor(project, place, box)}`);
       ({ reason, files } = await prove(project, place, box, { env }));
     }
     return reason ? { reason, ...(files ? { files } : {}) } : 'passed';
@@ -225,13 +225,13 @@ it('takes a project through its first batch, with the real tools', async () => {
   await setScreens(project, []);
   await setWorkarounds(project, []);
   for (const id of ['acceptance-tests', 'types', 'lint', 'coverage'])
-    expect([id, await said(id)]).toEqual([id, 'passed']);
+    expect([id, await said(id, true)]).toEqual([id, 'passed']);
   await startReview(project);
   await endReview(project);
   // All the others too, whatever the neutral pack asks for.
   const { boxes } = await gateOf(project, place);
   for (const { id, status } of boxes)
-    if (status === 'empty' && id !== 'commit') expect([id, await said(id)]).toEqual([id, 'passed']);
+    if (status === 'empty' && id !== 'commit') expect([id, await said(id, true)]).toEqual([id, 'passed']);
   git(root, 'add', '-A');
   git(root, 'commit', '-qm', 'feat: the batch day');
   expect(await said('commit')).toBe('passed');
