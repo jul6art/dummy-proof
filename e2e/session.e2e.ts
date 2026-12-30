@@ -1114,8 +1114,11 @@ for (const [theme, language] of [
       return one?.getContentSize() ?? [];
     });
     await window.setViewportSize({ width, height });
-    await next.hover();
-    await expect(window.locator('#step-next')).toBeInViewport({ ratio: 1 });
+    // The buttons move with the window, and the pointer stays where it is.
+    await expect(async () => {
+      await next.hover();
+      await expect(window.locator('#step-next')).toBeInViewport({ ratio: 1, timeout: 500 });
+    }).toPass({ timeout: 10_000 * patience });
     await photograph(window, `session-messages-small-${theme}.png`);
     await quit(app);
   });
