@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { type Configuration, build as pack } from 'electron-builder';
 import { build } from 'esbuild';
 import { gather, gatherPlugin } from './plugin-files.ts';
+import { forgetEmpty } from './signing.ts';
 import { word } from './word.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -86,6 +87,7 @@ async function stageLicenses(): Promise<void> {
     await cp(join(root, file), join(licenses, `font-${basename(file)}`));
 }
 
+forgetEmpty(process.env);
 /** A certificate is only ever in the environment. Without one, the packages are made all the same, not signed. */
 const isSigned = Boolean(process.env.CSC_LINK) && !isTried;
 
