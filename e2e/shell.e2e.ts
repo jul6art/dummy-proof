@@ -185,6 +185,7 @@ test('the interface has no access to the system', async () => {
       'signBox',
       'signLate',
       'signStage',
+      'skipOnline',
       'small',
       'smallBatches',
       'startSession',
