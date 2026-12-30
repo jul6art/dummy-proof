@@ -159,7 +159,7 @@ export class SessionPanel {
       // What was searched in another project says nothing here.
       this.searching.set(false);
       this.result.set(undefined);
-      untracked(() => session.show(frame).then(() => session.focus()));
+      untracked(() => void this.focusOnce(session.show(frame)));
     });
     effect(() => {
       // Apart from the effect above: the project is read again and again, and the person can be writing elsewhere.
@@ -199,13 +199,23 @@ export class SessionPanel {
   /** Their word that they did it in the agent: nobody here can do it for them. */
   protected async approve(): Promise<void> {
     this.isStarting.set(true);
-    await this.bridge.approveHooks(this.path()).catch(console.error);
+    await this.focusOnce(this.bridge.approveHooks(this.path()).catch(console.error));
     this.isStarting.set(false);
-    this.session().focus();
   }
 
   protected async start(how: 'open' | 'resume' | 'new'): Promise<void> {
-    await this.session().start(how);
-    this.session().focus();
+    await this.focusOnce(this.session().start(how));
+  }
+
+  /**
+   * The keyboard goes to the agent once this is done. The person can have gone on to a field meanwhile, on a slow computer:
+   * what they type there is not for the agent.
+   */
+  private async focusOnce(ready: Promise<unknown>): Promise<void> {
+    const at = document.activeElement;
+    await ready;
+    const now = document.activeElement;
+    // The button that they pressed can have gone with what it asked.
+    if (now === at || now === document.body) this.session().focus();
   }
 }

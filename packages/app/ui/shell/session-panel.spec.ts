@@ -6,7 +6,12 @@ import type { SessionState } from './session-terminal';
 import { Terminals } from './terminals';
 import { Workbench } from './workbench';
 
-async function panel(state: SessionState, agent?: 'codex', isToApprove?: true) {
+async function panel(
+  state: SessionState,
+  agent?: 'codex',
+  isToApprove?: true,
+  ready: Promise<void> = Promise.resolve(),
+) {
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -16,8 +21,8 @@ async function panel(state: SessionState, agent?: 'codex', isToApprove?: true) {
   );
   const session = {
     state: signal(state),
-    show: vi.fn(async () => {}),
-    start: vi.fn(async () => {}),
+    show: vi.fn(() => ready),
+    start: vi.fn(() => ready),
     stop: vi.fn(),
     focus: vi.fn(),
     name: vi.fn(),
@@ -105,6 +110,29 @@ describe('the panel of a session', () => {
     await TestBed.inject(Workbench).refresh();
     await stable();
     expect(session.conversation.keys).toMatchObject({ previous: expect.anything() });
+    expect(session.focus).toHaveBeenCalledOnce();
+  });
+
+  it('does not take the keyboard from a person who has gone on to a field while the agent was starting', async () => {
+    let arrive = () => {};
+    const ready = new Promise<void>((done) => {
+      arrive = done;
+    });
+    const { session, press, stable } = await panel('ended', undefined, undefined, ready);
+    const field = document.createElement('input');
+    document.body.append(field);
+    onTestFinished(() => field.remove());
+    await press('Resume');
+    field.focus();
+    arrive();
+    await stable();
+    await new Promise((done) => setTimeout(done));
+    expect(session.focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+    // Who stays there has it as soon as it is ready.
+    field.blur();
+    await press('Resume');
+    await new Promise((done) => setTimeout(done));
     expect(session.focus).toHaveBeenCalledOnce();
   });
 
