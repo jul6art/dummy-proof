@@ -1,10 +1,11 @@
 // Projects that a person moves, copies, puts in the place of one another and starts again, in any order; and a program that
 // cuts what they said last. By hand, the case that nobody thought of is not there.
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import files, { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { createProject, openProject, rememberHeads, strangersOf, useKeys } from '@dummy-proof/engine';
 import { answerStrangers, waive } from '@dummy-proof/engine/person';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { installation } from './helpers/keys.ts';
 import { box, folder } from './helpers/project.ts';
 
@@ -147,4 +148,55 @@ it.each([
   let cuts = 0;
   for (const seed of seeds) cuts += await play(seed, hasCopies);
   expect(cuts).toBeGreaterThanOrEqual(seeds.length - 1);
+});
+
+it('knows a project in one folder only, when two of them go on at the same time', async () => {
+  const home = await folder();
+  const [first, last, beside] = ['first', 'last', 'beside'].map((name) => join(home, name)) as [
+    string,
+    string,
+    string,
+  ];
+  useKeys({ ...installation(), heads: join(home, 'heads.json') });
+  const say = async (root: string, id: string) => waive(await openProject(root), { stage: 0 }, id, 'Said');
+  for (const root of [first, beside]) {
+    await mkdir(root);
+    await createProject(root, template);
+    await say(root, 'box-0');
+  }
+  await rename(first, last);
+  // What is read of the list comes late: the other project has gone on meanwhile.
+  const { open } = files;
+  vi.spyOn(files, 'open').mockImplementation(async (path, ...how) => {
+    const file = await open(path, ...how);
+    if (!String(path).endsWith('heads.json')) return file;
+    const readFile = file.readFile.bind(file) as (...how: unknown[]) => Promise<string>;
+    file.readFile = (async (...how: unknown[]) => {
+      const text = await readFile(...how);
+      await new Promise((done) => setTimeout(done, 5 + 10 * pick(4)));
+      return text;
+    }) as typeof file.readFile;
+    return file;
+  });
+  const pick = picks(3);
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+  });
+  for (const id of ['box-1', 'box-2', 'box-3'])
+    await Promise.all([last, beside].map((root) => say(root, id)));
+  const { heads } = JSON.parse(await readFile(join(home, 'heads.json'), 'utf8')) as {
+    heads: { root: string }[];
+  };
+  expect(heads.map(({ root }) => root).sort()).toEqual([beside, last]);
+  // Back where it was, without the last thing that the person said.
+  const journal = join(last, '.dummy-proof/person.jsonl');
+  const lines = (await readFile(journal, 'utf8')).trim().split('\n');
+  const { n } = JSON.parse(lines.pop() ?? '') as { n: number };
+  await writeFile(journal, lines.concat('').join('\n'));
+  await rename(last, first);
+  expect(await strangersOf(await openProject(first))).toMatchObject({
+    gone: [`.dummy-proof/person.jsonl ${n}`],
+  });
 });
