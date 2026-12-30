@@ -185,6 +185,8 @@ In the beta:
   folders. They are read there, never written, and one that may hold keys stays hidden until you ask;
 - the logs: what a proof prints while it runs, each tool that a sub-agent uses, then all that it said, and the
   programs that the agent left at work;
+- the number of things that wait for you, on the icon of the app: in the Dock of macOS, in the task bar of Windows, and
+  in the docks of Linux that show one;
 - several projects side by side, each with its own agent. A button writes from one to the other: your agent
   proposes the text, you change it, and only you send it. It arrives as information, never as an order. A
   project can have a window of its own, where its agent goes on;

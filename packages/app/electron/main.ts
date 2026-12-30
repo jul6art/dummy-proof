@@ -63,6 +63,7 @@ import type {
   Settings,
 } from './api.ts';
 import { checkChannel, Phones } from './away.ts';
+import { Badge, badgeText, placeOf } from './badge.ts';
 import { bytesOf, contentOf, piecesOf } from './brief.ts';
 import { take } from './camera.ts';
 import { checkCosts, OwnCosts } from './costs.ts';
@@ -80,6 +81,7 @@ import { leaveOf } from './leave.ts';
 import { opensOutside } from './links.ts';
 import { menuOf } from './menu.ts';
 import { checkModels, isOther, Models } from './models.ts';
+import { numbers } from './numbers.ts';
 import { OwnRules } from './own-rules.ts';
 import { origin, scheme, serve } from './page.ts';
 import { writePlaces } from './places.ts';
@@ -189,6 +191,17 @@ function keepOwn(folder: string, files: Record<string, { putRight(): unknown }>)
   watcher.on('error', console.error);
 }
 
+/** The number on the icon of the app, as each system has it. */
+function badgeOf(windows: Windows, language: () => Language): (count: number) => void {
+  if (process.platform !== 'win32') return (count) => app.setBadgeCount(count);
+  const strip = nativeImage.createFromBuffer(Buffer.from(numbers, 'base64'));
+  return (count) => {
+    const image = count > 0 ? strip.crop(placeOf(count)) : null;
+    const words = count > 0 ? badgeText(language(), count) : '';
+    for (const window of windows.all) window.setOverlayIcon(image, words);
+  };
+}
+
 /** Tells the interface what happens in a project, and the system when the person looks elsewhere. */
 function ringIn(
   windows: Windows,
@@ -220,7 +233,15 @@ function serveProjects(
   windows: Windows,
   language: () => Language,
   costs: OwnCosts,
-): { list: ProjectList; workspaces: Workspaces; gauges: Gauges; models: Models; agents: Agents } {
+): {
+  list: ProjectList;
+  workspaces: Workspaces;
+  gauges: Gauges;
+  models: Models;
+  agents: Agents;
+  /** Something is different in a project: the interface reads it again, and so does the number on the icon. */
+  changed: (path: string) => void;
+} {
   const list = new ProjectList(join(app.getPath('userData'), 'projects.json'));
   const progresses = new ProgressReader(readProgress);
   const agents = new Agents(join(app.getPath('userData'), 'agents.json'), agentsHere);
@@ -253,7 +274,11 @@ function serveProjects(
     if (picked) briefs.add(picked);
     return picked;
   });
-  const tell = (path: string) => windows.tell('all', 'project:changed', path);
+  const tell = (path: string) => {
+    windows.tell('all', 'project:changed', path);
+    void badge.look(path);
+  };
+  const badge = new Badge((path) => workspaces.countFor(path), badgeOf(windows, language));
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   const data = app.getPath('userData');
   const models = new Models(modelsPath());
@@ -396,6 +421,7 @@ function serveProjects(
   answer('projects:forget', (message) => {
     const path = list.check(message);
     workspaces.leave(path);
+    void badge.look(path);
     list.forget(path);
     gauges.forget(path);
     models.forget(path);
@@ -408,7 +434,13 @@ function serveProjects(
   answer('project:answer-strangers', (path, print, isTaken) =>
     workspaces.answerStrangers(list.check(path), checkText(print), isTaken === true),
   );
-  answer('project:agree', (path, print) => workspaces.agree(list.check(path), checkText(print)));
+  answer('project:agree', async (message, print) => {
+    const path = list.check(message);
+    const isAgreed = await workspaces.agree(path, checkText(print));
+    // It is kept out of the project: nothing changes there.
+    void badge.look(path);
+    return isAgreed;
+  });
   answer('project:checklist', (path, stage) =>
     workspaces.checklist(list.check(path), stage === undefined ? undefined : checkStage(stage)),
   );
@@ -571,7 +603,7 @@ function serveProjects(
   answer('project:gates', (path) => workspaces.gates(list.check(path)));
   answer('app:version', () => app.getVersion());
   answer('project:connections', (path) => workspaces.connections(list.check(path)));
-  return { list, workspaces, gauges, models, agents };
+  return { list, workspaces, gauges, models, agents, changed: tell };
 }
 
 /** Where the packs are: the one that comes with the app, and the ones the person added. */
@@ -592,7 +624,7 @@ const agreementsFile = () => join(app.getPath('userData'), 'agreements.json');
 
 function serveSessions(
   windows: Windows,
-  { list, workspaces, gauges, models, agents }: ReturnType<typeof serveProjects>,
+  { list, workspaces, gauges, models, agents, changed }: ReturnType<typeof serveProjects>,
   {
     language,
     display,
@@ -652,7 +684,7 @@ function serveSessions(
     windows.tell({ where: event.path }, 'session:event', event);
     // Each one has a button for the others.
     const now = sessions.open.join('\n');
-    if (now !== known) for (const path of sessions.open) windows.tell('all', 'project:changed', path);
+    if (now !== known) for (const path of sessions.open) changed(path);
     known = now;
   });
   workspaces.nameOf = (path) => list.nameOf(path);
@@ -729,7 +761,7 @@ function serveSessions(
     if (agents.waiting.has(path) === isWaiting) return;
     if (isWaiting) agents.waiting.add(path);
     else agents.waiting.delete(path);
-    windows.tell('all', 'project:changed', path);
+    changed(path);
   };
   const hearing = new Hearing(
     (path, since) => workspaces.heardOf(path, since),

@@ -6,7 +6,7 @@ import type { Settings } from '../packages/app/electron/api.ts';
 import { appFolder, launch, photograph, quit } from './app.ts';
 import { patience } from './patience.ts';
 
-// The go-live, that the person passes with one press.
+// The go-live, that the person passes with one press, and the number on the icon of the app.
 
 /** A project that has just come to its go-live, with the boxes of the pack that comes with the app. */
 async function open(settings: Partial<Settings>) {
@@ -39,6 +39,10 @@ async function say(window: Page, step: object): Promise<void> {
   await window.keyboard.press('Enter');
 }
 
+/** Windows has an image there, that nothing reads back. */
+const isRead = process.platform !== 'win32';
+const onIcon = (app: ElectronApplication) => app.evaluate(({ app }) => app.getBadgeCount());
+
 for (const [theme, language] of [
   ['dark', 'fr'],
   ['light', 'en'],
@@ -63,9 +67,11 @@ for (const [theme, language] of [
     await quit(app);
   });
 
-  test(`the agent asks first, and one answer passes the go-live: ${theme}`, async () => {
+  test(`the agent asks first, and one answer passes the go-live, with its number on the icon: ${theme}`, async () => {
     const said = (english: string, french: string) => (language === 'fr' ? french : english);
     const { app, window, stage, online } = await open({ theme, language });
+    // What it has for them to sign already.
+    const before = isRead ? await onIcon(app) : 0;
     await say(window, { event: 'SessionStart', with: { source: 'startup' } });
     await expect(window.locator('.xterm-rows')).toContainText(/What\s*is\s*written\s*now/);
     await say(window, { event: 'UserPromptSubmit' });
@@ -75,10 +81,12 @@ for (const [theme, language] of [
     await say(window, { call: 'ask', input: { questions: [question] } });
     const banner = window.locator('dp-waiting-banner');
     await expect(banner).toContainText(text);
+    if (isRead) await expect.poll(() => onIcon(app)).toBeGreaterThan(before);
     await photograph(window, `go-live-asked-${theme}.png`);
     await banner.getByRole('button', { name: said('No, or I see to it', "Non, ou je m'en occupe") }).click();
     await expect.poll(stage, { timeout: 15_000 * patience }).toBe(7);
     expect(await online()).toBe('no');
+    if (isRead) await expect.poll(() => onIcon(app)).toBe(0);
     await quit(app);
   });
 }

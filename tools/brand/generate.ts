@@ -220,7 +220,23 @@ for (const [name, color, ring] of [
   await page.close();
 }
 
-// 7. GitHub: the avatar and the social preview (1280 x 640).
+// 7. The numbers that the task bar of Windows shows on the icon of the app: from 1 to 9, then what is over, in one strip.
+const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, '9+'].map(
+  (n) =>
+    `<span style="width:32px;height:32px;border-radius:16px;background:#C42B1C;color:#fff;font:800 ${n === '9+' ? 19 : 23}px/32px Archivo,` +
+    `sans-serif;text-align:center">${n}</span>`,
+);
+const strip = await png(`<div style="display:flex">${numbers.join('')}</div>`, 320, 32);
+const lines = strip.toString('base64').match(/.{1,96}/g) ?? [];
+write(
+  join(ROOT, 'packages', 'app', 'electron', 'numbers.ts'),
+  '// Written by `npm run brand`: change tools/brand/generate.ts, never this file.\n' +
+    '/** A PNG of ten images of 32 points, one beside the other: from 1 to 9, then what is over. */\n' +
+    `export const numbers: string = [\n${lines.map((line) => `  '${line}',\n`).join('')}].join('');\n`,
+);
+count.png++;
+
+// 8. GitHub: the avatar and the social preview (1280 x 640).
 putPng(join(GITHUB, 'avatar.png'), await png(sized(SVG.avatar, 512), 512, 512, true));
 const rail = [1, 1, 1, 1, 2, 0, 0, 0]
   .map(

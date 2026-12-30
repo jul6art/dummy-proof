@@ -105,10 +105,30 @@ it('is passed by their answer to the agent, that leads the next stage then', asy
   expect(asked).toMatchObject({ goesAlone: true, waiting: [{ id, isLeftToThem: true }] });
   expect(isTheirs(asked)).toBe(true);
   expect(countOf(asked)).toBe(1);
+  expect(await workspaces.countFor(root)).toBe(1);
   expect(await workspaces.rule(root, [{ id, answer: 'no' }])).toBe('kept');
   expect(await stage()).toBe(7);
   await vi.waitFor(() => expect(say).toHaveBeenCalled(), soon);
   expect(countOf(await workspaces.asked(root))).toBe(0);
+});
+
+it('counts what waits for them in the terminal too, as long as the project is open', async () => {
+  await startPace(project);
+  // Nobody has opened it since the app started: nothing is waited for there.
+  expect(await workspaces.countFor(root)).toBe(0);
+  await workspaces.checklist(root);
+  await note(project, 'SessionStart', { source: 'startup' });
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'PermissionRequest');
+  expect(await workspaces.countFor(root)).toBe(0);
+  workspaces.hasAgent = () => true;
+  expect(await workspaces.countFor(root)).toBe(1);
+  await note(project, 'PostToolBatch');
+  expect(await workspaces.countFor(root)).toBe(0);
+  workspaces.isHeldBack = () => true;
+  expect(await workspaces.countFor(root)).toBe(1);
+  workspaces.leave(root);
+  expect(await workspaces.countFor(root)).toBe(0);
 });
 
 it('goes on with the boxes when they say yes', async () => {

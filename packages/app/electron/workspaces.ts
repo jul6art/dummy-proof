@@ -291,7 +291,7 @@ import type {
   Waiting,
   WithoutSeen,
 } from './api.ts';
-import { awayText, isTheirs, type Phones } from './away.ts';
+import { awayText, countOf, isTheirs, type Phones } from './away.ts';
 import { rootOf } from './files.ts';
 import { Images } from './images.ts';
 import type { OwnRules } from './own-rules.ts';
@@ -1269,6 +1269,18 @@ export class Workspaces {
       ...(defect ? { defect } : {}),
       ...(closing ? { closing } : {}),
     };
+  }
+
+  /**
+   * How many things wait for the person in a project that is followed: what they can do in the app, a permission that its
+   * agent asks for in its terminal, and what holds an agent that they have to approve.
+   */
+  async countFor(path: string): Promise<number> {
+    if (!this.watchers.has(path)) return 0;
+    const project = await this.open(path);
+    if (!project) return 0;
+    const isAsking = this.hasAgent(path) && this.doing(path, await turnOf(project)) === 'asking';
+    return countOf(await this.asked(path)) + Number(isAsking) + Number(this.isHeldBack(path));
   }
 
   /** The proofs of a batch are run once more before it is closed, for as long as its tests: they have nothing to do. */
