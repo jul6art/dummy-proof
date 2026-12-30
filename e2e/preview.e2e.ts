@@ -138,6 +138,8 @@ test('a link of the terminal opens the page in both widths, and a click in one g
       return width / (one?.textContent?.length || 1);
     });
     const at = box.x + (text.indexOf(link) + 10) * column;
+    // It asks again for the links of a line once the mouse comes from another one: this one may have been half printed.
+    await window.mouse.move(at, box.y - box.height / 2);
     await window.mouse.move(at - 3, box.y + box.height / 2);
     await window.mouse.click(at, box.y + box.height / 2);
     await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 1_000 });
