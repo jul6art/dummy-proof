@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { posix, relative, resolve, sep } from 'node:path';
 import { isOfBefore } from './adoption.ts';
 import { agreementsFile } from './agreements.ts';
 import { specsOpen } from './amendments.ts';
@@ -110,6 +110,21 @@ export async function settingsOf(root: string): Promise<string[]> {
   return [...new Set([...settings, ...real])];
 }
 
+const ofPerson =
+  'These settings hold for all the projects of the person, and nothing would show here that they changed: only the person ' +
+  'writes them.';
+const tellThem =
+  'Tell the person what to write there, and why. To read them, use the tool that reads a file, and not a command.';
+
+/** Whether a path leads to the settings that an agent has in the folder of the person, by their name alone. */
+async function isOfPerson(project: Project, path: unknown): Promise<boolean> {
+  if (typeof path !== 'string' || path.includes('\0')) return false;
+  const [home, asked] = [homedir(), resolve(project.root, path)];
+  const real = await follow(asked, [project.root, home]).catch(() => undefined);
+  const found = [asked, ...(real === undefined ? [] : [await under(home, real)])];
+  return found.some((one) => isSettings(relative(home, one).split(sep).join('/')));
+}
+
 export function isAllowed(name: string, allowed: Allowed): boolean {
   if (isSettings(name) || isFrozen(name, allowed)) return false;
   const { paths, code } = allowed;
@@ -184,6 +199,24 @@ function placesIn(command: string): string {
   return folded(bare.replace(/(?<![\w./~-])~(?=\/)|\$\{?HOME\}?(?=\/)/g, () => home));
 }
 
+/** Whether a command names the settings that an agent has in the folder of the person, from where it works. */
+function namesOfPerson(command: string, cwd: string): boolean {
+  const [home, at, said] = [homedir(), placeOf(command, cwd), command].map(placesIn) as [
+    string,
+    string,
+    string,
+  ];
+  const words = said.split(/[\s;&|<>()`=]+/).map((word) => posix.join(at, word));
+  return settings.some((name) => {
+    const full = `${home}/${folded(name)}`;
+    const isNamed = said.split(full).some((before, i, all) => {
+      const rest = all[i + 1];
+      return rest !== undefined && !/[\w.-]$/.test(before) && !/^[\w.-]/.test(rest);
+    });
+    return isNamed || words.includes(full);
+  });
+}
+
 /** What it would create can be anywhere, in what is kept too. */
 const lost = (path: string) => `Nobody can say from here where "${path}" leads: nothing is written there.`;
 
@@ -221,6 +254,7 @@ export async function refusalToWrite(
   const [stage, sheet] = [stageNow(await readState(project)), await readSheet(root)];
   const allowed = await allowedNow(project);
   if (await isAgreements(project, path)) return refusal(theirs, stage, allowed, askFor);
+  if (await isOfPerson(project, path)) return refusal(ofPerson, stage, allowed, tellThem);
   let name: string;
   try {
     name = await nameOf(root, path);
@@ -353,6 +387,7 @@ async function refusalOfCode(
 export async function refusalToTouch(project: Project, path: string): Promise<string | undefined> {
   if (await nameOf(project.root, path).then(isKept, () => false)) return kept;
   if (await isAgreements(project, path)) return theirs;
+  if (await isOfPerson(project, path)) return `${ofPerson} ${tellThem}`;
   // Any text can come here, and not only a path.
   const isLost = follow(resolve(project.root, path), [project.root]).then((real) => real === undefined);
   return (await isLost.catch(() => false)) ? lost(path) : undefined;
@@ -384,6 +419,10 @@ const notAgreed =
   'Nothing is opened in the repository of Dummy-Proof before the person has read it. A report: use the tool "defect_report". A ' +
   'correction: say that it is proven with the tool "correction_ready", then end your turn. They agree to it in the app.';
 
+/** Where a command works, as it says it before anything else. */
+const placeOf = (command: string, cwd: string): string =>
+  resolve(cwd, placeIn(command)?.replace(/^~(?=\/|$)/, homedir()) ?? '.');
+
 /**
  * Whether a command works in the copy of the app that the agent corrects, and why it cannot run there. The gates of the
  * project say nothing of that copy, and what goes to its repository waits for the word of the person.
@@ -394,8 +433,7 @@ async function inCopy(
   cwd: string,
 ): Promise<{ isThere: boolean; refused?: string }> {
   const correction = await correctionOf(project);
-  const at = resolve(cwd, placeIn(command)?.replace(/^~(?=\/)/, homedir()) ?? '.');
-  const isThere = correction !== undefined && isIn(correction.folder, at);
+  const isThere = correction !== undefined && isIn(correction.folder, placeOf(command, cwd));
   // Dummy-Proof is built with itself too: its own project is held like the others.
   const isItself = ours.test(String(fieldIn(await readSheet(project.root), 'remote') ?? ''));
   const isFor = isThere || (ours.test(command) && !isItself);
@@ -435,9 +473,11 @@ export async function refusalToRun(
     /DUMMY_PROOF_(AGREEMENTS|COSTS|HEADS|LINE|MODELS|PLACES)/i.test(said) ||
     folders.some((folder) => isKeptIn(folder, placesIn(command)));
   const isNamed = /\.dummy-proof(?![\w-])/i.test(said.replace(leavesOut, ' '));
-  if (!isTheirs && !isNamed && !isTaken) return undefined;
+  const isSet = namesOfPerson(command, cwd);
+  if (!isTheirs && !isNamed && !isTaken && !isSet) return undefined;
   const stage = stageNow(await readState(project));
   const allowed = allowedAt(stage, await readSheet(project.root));
   if (isTheirs) return refusal(theirs, stage, allowed, askFor);
+  if (isSet) return refusal(ofPerson, stage, allowed, tellThem);
   return isNamed ? refusal(kept, stage, allowed, instead) : refusal(alsoTaken, stage, allowed, leaveOut);
 }

@@ -5,6 +5,7 @@ import {
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   rm,
   stat,
@@ -13,7 +14,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   advance,
   gateOf,
@@ -34,7 +35,7 @@ import {
   writableNow,
 } from '@dummy-proof/engine';
 import { sign, waiveStray } from '@dummy-proof/engine/person';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { box, file, folder, put, start, text } from './helpers/project.ts';
 import { git, repository } from './helpers/repository.ts';
 
@@ -378,6 +379,52 @@ describe('what the agent writes', () => {
       expect(await refusalToRun(windows, `del "${at}\\Users\\someone\\data\\heads.json"`), at).toContain(
         theirs,
       );
+  });
+
+  it('is never the settings that an agent has for all the projects of the person', async () => {
+    const project = await repository({ brief: { type: 'file', path: 'docs/history.md' } });
+    await goTo(project, 4);
+    const home = await realpath(await folder());
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const theirs = 'for all the projects of the person';
+    const all = [
+      '.claude/settings.json',
+      '.claude/settings.local.json',
+      '.codex/config.toml',
+      '.codex/hooks.json',
+    ];
+    for (const name of all) {
+      const path = join(home, name);
+      expect(await refusalToWrite(project, path), name).toContain(theirs);
+      expect(await refusalToTouch(project, path), name).toContain(theirs);
+      for (const command of [
+        `echo '{}' > ~/${name}`,
+        `sed -i '' s/a/b/ "$HOME/${name}"`,
+        `cp settings "${path}"`,
+        `rm '${path}'`,
+        `cd ~/${dirname(name)} && rm ${basename(name)}`,
+      ])
+        expect(await refusalToRun(project, command), command).toContain(theirs);
+    }
+    // By a link that leads there, from the project or not.
+    await mkdir(join(home, '.codex'));
+    await writeFile(join(home, '.codex/config.toml'), '');
+    await symlink(join(home, '.codex'), join(home, 'other'), 'junction');
+    expect(await refusalToWrite(project, join(home, 'other/config.toml'))).toContain(theirs);
+
+    // What is beside them is the business of the person, and so are the ones of another folder.
+    for (const name of [
+      '.claude/commands/a.md',
+      '.codex/config.toml.d/a',
+      'work/.codex/config.toml',
+      'config.toml',
+    ]) {
+      expect(await refusalToWrite(project, join(home, name)), name).toBeUndefined();
+      expect(await refusalToRun(project, `cat "${join(home, name)}"`), name).toBeUndefined();
+    }
+    for (const command of ['cat config.toml', 'ls ~/.codex', 'cd ~/work && rm config.toml', 'npm test'])
+      expect(await refusalToRun(project, command), command).toBeUndefined();
   });
 
   it('names the stage of what it refuses', async () => {
