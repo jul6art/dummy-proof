@@ -88,14 +88,20 @@ export async function play(
     plugin,
     ...(settings ? ['--settings', settings, '--session-id', 's-1'] : []),
   ];
-  const result: SpawnSyncReturns<string> = spawnSync(node, line, {
-    cwd: where,
-    encoding: 'utf8',
-    env: { ...own, ...env, DUMMY_PROOF_FAKE_AGENT_SCENARIO: scenario },
-    // Each hook starts a program: minutes, on a small computer that does something else.
-    timeout: 120_000,
-  });
-  if (result.status !== 0) throw new Error(`The agent failed: ${result.stderr}`);
+  const run = (tries = 1): SpawnSyncReturns<string> => {
+    const done = spawnSync(node, line, {
+      cwd: where,
+      encoding: 'utf8',
+      env: { ...own, ...env, DUMMY_PROOF_FAKE_AGENT_SCENARIO: scenario },
+      // Each hook starts a program: minutes, on a small computer that does something else.
+      timeout: 120_000,
+    });
+    // Windows with too much to do did not start it: nothing of it has run.
+    return done.status === 0xc0000142 && tries < 5 ? run(tries + 1) : done;
+  };
+  const result = run();
+  const { status, signal, stderr, error } = result;
+  if (status !== 0) throw new Error(`The agent failed: ${error?.message ?? signal ?? status} ${stderr}`);
   if (result.stderr) console.error(result.stderr);
   return result.stdout
     .split(`${between}\n`)
