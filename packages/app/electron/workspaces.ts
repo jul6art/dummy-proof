@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { type FSWatcher, watch } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -702,6 +703,10 @@ export class Workspaces {
   /** Whether the person typed these words in the terminal of this project, since something was asked there. */
   hasTyped: (path: string, words: string) => boolean = () => false;
   private readonly watchers = new Map<string, FSWatcher>();
+  /** How many times the person has closed each project. */
+  private readonly closed = new Map<string, number>();
+  /** What that was when the work at hand began: it can end a little after the project is closed. */
+  private readonly begun = new AsyncLocalStorage<{ path: string; closed: number }>();
   private readonly typing = new Map<string, Promise<unknown>>();
   /** What the plugin had last said when a message was typed. */
   private readonly typed = new Map<string, Turn | undefined>();
@@ -805,14 +810,16 @@ export class Workspaces {
     if (this.watchers.has(path)) return;
     let isTold = false;
     let glance: Promise<void> = Promise.resolve();
-    const tell = () => {
-      isTold = false;
-      glance = this.glance(path);
-      this.changed(path);
-      this.listen(path).catch(console.error);
-      this.speak(path);
-      this.fetch(path);
-    };
+    const here = { path, closed: this.closed.get(path) ?? 0 };
+    const tell = () =>
+      this.begun.run(here, () => {
+        isTold = false;
+        glance = this.glance(path);
+        this.changed(path);
+        this.listen(path).catch(console.error);
+        this.speak(path);
+        this.fetch(path);
+      });
     try {
       const at = join(path, '.dummy-proof');
       const root = rootOf(path);
@@ -825,16 +832,18 @@ export class Workspaces {
         // Told faster than it is read, a slow computer would read it many times at once, and never be done.
         setTimeout(() => glance.then(tell), 100);
       });
-      watcher.on('error', () => this.leave(path));
+      watcher.on('error', () => this.stopFollowing(path));
       this.watchers.set(path, watcher);
       // The system can miss what is written as it starts to look: nothing would say it before the next change.
       setTimeout(() => {
         if (this.watchers.get(path) === watcher) tell();
       }, starting);
-      // What happened before is no news.
-      this.listen(path).catch(console.error);
-      // What was asked while the app was closed.
-      this.fetch(path);
+      this.begun.run(here, () => {
+        // What happened before is no news.
+        this.listen(path).catch(console.error);
+        // What was asked while the app was closed.
+        this.fetch(path);
+      });
     } catch {
       // No state yet, or a folder that is gone. It is looked at again when the person comes back to it.
     }
@@ -896,6 +905,8 @@ export class Workspaces {
       if (!project) return;
       const from = this.heard.get(path);
       const { told, until } = await signalsSince(project, from);
+      // Closed meanwhile: nobody is at work there for the app.
+      if (!this.watchers.has(path)) return;
       this.heard.set(path, until);
       // The agent asks for a page: the last one is enough.
       const address = from === undefined ? undefined : await previewSince(project, from);
@@ -934,7 +945,13 @@ export class Workspaces {
     return project ? gatesOf(project, this.packs) : [];
   }
 
+  /** The person closes the project. */
   leave(path: string): void {
+    this.closed.set(path, (this.closed.get(path) ?? 0) + 1);
+    this.stopFollowing(path);
+  }
+
+  private stopFollowing(path: string): void {
     this.atRead.get(path)?.stop.abort();
     this.wasRead.delete(path);
     this.heard.delete(path);
@@ -3047,9 +3064,11 @@ export class Workspaces {
   /** Nothing for a folder without a state: it waits for its kickoff. */
   private async open(path: string): Promise<Project | undefined> {
     try {
+      const at = this.begun.getStore();
+      const closed = at?.path === path ? at.closed : (this.closed.get(path) ?? 0);
       const project = await openProject(path, { agreements: this.agreements });
-      // It may have had no state to follow when the person came to it.
-      this.follow(path);
+      // It may have had no state to follow when the person came to it. Closed since then, it is not followed again.
+      if ((this.closed.get(path) ?? 0) === closed) this.follow(path);
       return project;
     } catch (error) {
       if ((error as { code?: unknown }).code === 'no-project') return undefined;

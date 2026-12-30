@@ -1799,6 +1799,26 @@ it('begins another conversation with the model of the stage when nothing was sai
   expect(again).toHaveBeenCalledExactlyOnceWith(root, 0, 'new');
 });
 
+it('follows no more a project that is closed while the app reads what has changed in it', async () => {
+  const heard = vi.fn();
+  workspaces.ring = heard;
+  await workspaces.asked(root);
+  changed.mockClear();
+  changed.mockImplementationOnce((path) => workspaces.leave(path));
+  await vi.waitFor(() => expect(changed).toHaveBeenCalled(), soon);
+  await new Promise((done) => setTimeout(done, 300 * patience));
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await new Promise((done) => setTimeout(done, 1_200 * patience));
+  expect(heard).not.toHaveBeenCalled();
+  // They come back to it.
+  await workspaces.asked(root);
+  await new Promise((done) => setTimeout(done, 300 * patience));
+  await note(project, 'UserPromptSubmit');
+  await note(project, 'Stop');
+  await vi.waitFor(() => expect(heard).toHaveBeenCalled(), soon);
+});
+
 it('tells nothing of a project that the person has just closed', async () => {
   const heard = vi.fn();
   workspaces.ring = heard;
