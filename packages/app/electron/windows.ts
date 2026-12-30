@@ -55,6 +55,11 @@ export class Windows {
     this.bring(this.of(path));
   }
 
+  /** The project is off the list: the window that it had goes with it. */
+  close(path: string): void {
+    if (this.isApart(path)) this.of(path).destroy();
+  }
+
   /** The app was started once more: the one that is open comes forward. */
   front(): void {
     this.bring(this.main);

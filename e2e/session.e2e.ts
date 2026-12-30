@@ -286,7 +286,7 @@ async function delivering(root: string, titles: string) {
 const screen = (window: Page) => window.locator('.xterm-rows');
 const keys = (window: Page) => window.getByRole('textbox', { name: /^Terminal (of the agent|de l'agent)/ });
 const project = (window: Page, name: string) =>
-  window.getByRole('navigation').getByRole('button', { name: new RegExp(name) });
+  window.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}`) });
 
 async function open(names: string[], options: Pick<Options, 'settings' | 'agent' | 'env'> = {}) {
   const paths = await projects(...names);
@@ -347,6 +347,31 @@ const alive = (pid: number) => {
     return false;
   }
 };
+
+test('a project that leaves the list has its agent end, and the one beside it goes on', async () => {
+  const { app, window, paths } = await open(['clinic', 'stock']);
+  const { pid } = await whereabouts(window, 1);
+  await project(window, 'stock').click();
+  await expect(window.getByRole('heading', { name: 'stock', level: 1 })).toBeVisible();
+  await expect(screen(window)).not.toContainText('"pid"');
+  await expect(screen(window)).toContainText('ready');
+  const beside = await whereabouts(window, 1);
+  const remove = async (name: string) => {
+    await window.getByRole('button', { name: `Remove ${name} from the list` }).click();
+    await window.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(project(window, name)).toHaveCount(0);
+  };
+  await remove('clinic');
+  await expect.poll(() => alive(pid)).toBe(false);
+  expect(alive(beside.pid)).toBe(true);
+  await expect(screen(window)).toContainText('"pid"');
+  // The one that they are in: its page goes with it.
+  await remove('stock');
+  await expect.poll(() => alive(beside.pid)).toBe(false);
+  await expect(window.getByRole('heading', { name: 'stock', level: 1 })).toHaveCount(0);
+  for (const path of paths) expect(await readdir(join(path, '.dummy-proof'))).toContain('state.json');
+  await quit(app);
+});
 
 test('opening a project starts the agent in its folder, with three options and no other', async () => {
   const { app, window, paths } = await open(['clinic']);

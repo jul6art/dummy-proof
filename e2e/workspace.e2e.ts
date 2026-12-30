@@ -434,7 +434,7 @@ for (const theme of ['dark', 'light'] as const) {
     const go = (to: string) =>
       window
         .getByRole('navigation')
-        .getByRole('button', { name: new RegExp(to) })
+        .getByRole('button', { name: new RegExp(`^${to}`) })
         .click();
     const button = (label: string) => window.getByRole('button', { name: label, exact: true });
     const to = (other: string) => button(said(`Message “${other}”`, `Message « ${other} »`));
@@ -540,7 +540,7 @@ test('a project taken out in a window of its own keeps its agent, its buttons an
   );
   const { app, window } = await open();
   const inColumn = (label: string) =>
-    window.getByRole('navigation').getByRole('button', { name: new RegExp(label) });
+    window.getByRole('navigation').getByRole('button', { name: new RegExp(`^${label}`) });
   const type = async (page: Page, keys: string) => {
     await page.locator('.xterm-helper-textarea').focus();
     await page.keyboard.insertText(keys);

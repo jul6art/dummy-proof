@@ -1,5 +1,5 @@
 import { computed, DestroyRef, Injectable, inject, signal } from '@angular/core';
-import type { Agent, AgentName, Chosen, Project, ReadingFor } from '../../electron/api';
+import type { Added, Agent, AgentName, Chosen, Project, ReadingFor } from '../../electron/api';
 import type { PlainKey } from '../text/en';
 import { BRIDGE } from './preferences';
 
@@ -54,6 +54,8 @@ export class Workbench {
   readonly current = computed(() => this.projects()?.find(({ path }) => path === this.path()));
   /** The page that they sign to work in a project as it is, in the place of the launch screen. */
   readonly entrance = signal<Entrance | undefined>(undefined);
+  /** A folder of the list that has nothing to lead yet: the launch screen starts with it. */
+  readonly folder = signal<Chosen | undefined>(undefined);
   /** What they had typed on the launch screen, for them to find it there again. */
   private typed = '';
   /** The settings are on screen, over the project or the launch screen. */
@@ -145,8 +147,30 @@ export class Workbench {
   }
 
   async forget(path: string): Promise<void> {
-    await this.attempt('projects.forget.failed', () => this.bridge.forgetProject(path));
+    await this.attempt('projects.forget.failed', async () => {
+      await this.bridge.forgetProject(path);
+      // Its page goes with it.
+      if (this.path() === path || this.entrance()?.path === path) this.leave();
+    });
     await this.refresh();
+  }
+
+  /** The projects of a folder that they point at. Nothing comes back when they close the picker. */
+  async addProjects(): Promise<Added | undefined> {
+    const added = await this.attempt('projects.add.failed', () => this.bridge.addProjects());
+    if (added) await this.refresh();
+    return added;
+  }
+
+  /** One that they have never opened: its code is read, and nothing is written there before they sign. */
+  async visit(path: string): Promise<void> {
+    await this.attempt('projects.failed', async () => {
+      const seen = await this.bridge.lookAtFolder(path);
+      if (seen.holds === 'project') return this.open(path);
+      this.leave();
+      if (seen.holds === 'code') this.enter({ path });
+      else this.folder.set(seen);
+    });
   }
 
   enter(entrance: Entrance): void {

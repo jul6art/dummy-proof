@@ -34,6 +34,25 @@ it('forgets a folder', () => {
   expect(new ProjectList(file).all()).toEqual([]);
 });
 
+it('adds the ones that were never opened, after the others and by their name', () => {
+  const list = new ProjectList(file);
+  list.opened('/work/clinic', day(1));
+  expect(list.add(['/work/stock', '/work/clinic', '/work/atlas', '/work/stock'])).toBe(2);
+  expect(list.add(['/work/stock'])).toBe(0);
+  // The one that they work in keeps its place, and its day.
+  expect(new ProjectList(file).all()).toEqual([
+    { path: '/work/clinic', name: 'clinic', lastOpened: '2026-01-01T00:00:00.000Z' },
+    { path: '/work/atlas', name: 'atlas', lastOpened: '' },
+    { path: '/work/stock', name: 'stock', lastOpened: '' },
+  ]);
+  expect(list.check('/work/atlas')).toBe('/work/atlas');
+  list.opened('/work/stock', day(2));
+  expect(list.all().map(({ name }) => name)).toEqual(['stock', 'clinic', 'atlas']);
+  expect(list.has('/work/atlas')).toBe(true);
+  list.forget('/work/atlas');
+  expect(list.has('/work/atlas')).toBe(false);
+});
+
 it('starts without a list, or with what is readable of a damaged one', () => {
   expect(new ProjectList(file).all()).toEqual([]);
   writeFileSync(file, '[{ "path": "/wo');

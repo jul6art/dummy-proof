@@ -28,6 +28,8 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   detectAgent: () => ipcRenderer.invoke('agent:detect'),
   listProjects: () => ipcRenderer.invoke('projects:list'),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),
+  lookAtFolder: (path) => ipcRenderer.invoke('folder:look', path),
+  addProjects: () => ipcRenderer.invoke('projects:add'),
   chooseBrief: () => ipcRenderer.invoke('brief:choose'),
   beginProject: (path, idea, brief, after, adopts) =>
     ipcRenderer.invoke('projects:begin', path, idea, brief, after, adopts),

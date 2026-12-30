@@ -425,8 +425,8 @@ describe('the projects', () => {
     });
     const alert = () => page.querySelector('[role=alert]')?.textContent.trim();
     expect(alert()).toBeUndefined();
-    await press('Forget Gone');
-    expect(alert()).toBe('This project could not be forgotten.');
+    await press('Remove Gone from the list');
+    expect(alert()).toBe('This project could not be removed from the list.');
     expect(page.textContent).toContain('Gone');
     await press('Clinic');
     expect(alert()).toBe('This folder could not be opened.');

@@ -105,7 +105,7 @@ test('the projects show their stage and their batch, read from their files each 
   await expect(rail.locator('.segment-done')).toHaveCount(4);
 
   await writeFile(join(clinic, '.dummy-proof/state.json'), JSON.stringify(stateOf(5)));
-  await list.nth(1).getByRole('button').click();
+  await list.nth(1).getByRole('button').first().click();
   await window.getByRole('button', { name: 'New project' }).click();
   await expect(window.getByText('Stage 5 · delivery')).toBeVisible();
 
@@ -123,7 +123,7 @@ test('a project whose folder is gone says so, and can be forgotten', async () =>
   let app = await launch(data());
   let window = await app.firstWindow();
   await expect(window.getByText('Not found')).toHaveCount(2);
-  await window.getByRole('button', { name: 'Forget Clinic bookings' }).click();
+  await window.getByRole('button', { name: 'Remove Clinic bookings from the list' }).click();
   await expect(window.getByText('Clinic bookings')).toHaveCount(0);
   await quit(app);
   app = await launch(data());
@@ -133,6 +133,103 @@ test('a project whose folder is gone says so, and can be forgotten', async () =>
   // Forgotten by the app, not deleted from the disk.
   expect(await readdir(join(stock, '.dummy-proof'))).toEqual(['state.json']);
 });
+
+test('a project is taken off the list, and is as it was once it is added again', async () => {
+  const [clinic = '', stock = ''] = await projects();
+  const app = await launch(data());
+  const window = await app.firstWindow();
+  const list = window.getByRole('list', { name: 'Current projects' }).getByRole('listitem');
+  await expect(list).toHaveCount(3);
+  await window.getByRole('button', { name: 'Remove Clinic bookings from the list' }).press('Enter');
+  await expect(window.getByText('Its folder and its state stay where they are.')).toBeVisible();
+  // The keyboard is on what they were asked, and Escape says no.
+  await window.keyboard.press('Escape');
+  await expect(window.getByRole('button', { name: 'Remove Clinic bookings from the list' })).toBeFocused();
+  await window.keyboard.press('Enter');
+  await expect(window.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+  await window.keyboard.press('Enter');
+  await expect(list).toHaveText([/Stock tool/, /Marketing site/]);
+  expect(await readdir(join(clinic, '.dummy-proof'))).toEqual(['state.json']);
+  const kept = async () =>
+    (JSON.parse(await readFile(join(data(), 'projects.json'), 'utf8')) as { path: string }[]).map(
+      ({ path }) => path,
+    );
+  expect(await kept()).not.toContain(clinic);
+
+  await answerPickers(app, [dirname(stock)]);
+  await window.getByRole('button', { name: 'Add my projects' }).click();
+  await expect(window.getByRole('status').filter({ hasText: '1 project added.' })).toBeVisible();
+  await expect(list).toHaveText([/Stock tool/, /Marketing site/, /Clinic bookings.*Stage 4 · batch 3 of 7/s]);
+  await quit(app);
+});
+
+for (const [theme, language] of [
+  ['dark', 'en'],
+  ['light', 'fr'],
+] as const) {
+  test(`all the projects of a folder are added at once, and each one is entered: ${theme}`, async () => {
+    const said = (en: string, fr: string) => (language === 'fr' ? fr : en);
+    await projects();
+    const repositories = test.info().outputPath('repositories');
+    const git = (at: string, ...args: string[]) => execFileSync('git', args, { cwd: at, stdio: 'ignore' });
+    const names = ['atlas', 'libraries/dates', ...Array.from({ length: 46 }, (_, i) => `site-${i + 10}`)];
+    for (const name of names) await mkdir(join(repositories, name, '.git'), { recursive: true });
+    // One that has code, and one that has nothing yet.
+    await rm(join(repositories, 'atlas/.git'), { recursive: true });
+    await writeFile(join(repositories, 'atlas/index.js'), 'export const one = 1;\n');
+    const [atlas, dates] = [join(repositories, 'atlas'), join(repositories, 'libraries/dates')];
+    git(atlas, 'init');
+    git(atlas, 'add', '.');
+    git(atlas, '-c', 'user.name=a', '-c', 'user.email=a@a.test', 'commit', '-m', 'One');
+    const app = await launch(data(), { settings: { theme, language } });
+    const window = await app.firstWindow();
+    await window.setViewportSize({ width: 1440, height: 900 });
+    await answerPickers(app, [null, repositories, repositories]);
+    const add = window.getByRole('button', { name: said('Add my projects', 'Ajouter mes projets') });
+    const never = window
+      .getByRole('list', { name: said('Not opened yet', 'Pas encore ouverts') })
+      .getByRole('listitem');
+    await add.click();
+    await expect(never).toHaveCount(0);
+    await add.click();
+    await expect(never).toHaveCount(48);
+    await expect(window.getByText(said('48 projects added.', '48 projets ajoutés.'))).toBeVisible();
+    await expect(never.nth(0)).toHaveText('atlas');
+    // Nothing is written in them.
+    expect(await readdir(dates)).toEqual(['.git']);
+    // The button stays there, however long the list is.
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await photograph(window, `list-${theme}.png`);
+    await add.click();
+    await expect(
+      window.getByText(
+        said('All of its projects are in the list already.', 'Tous ses projets sont déjà dans la liste.'),
+      ),
+    ).toBeVisible();
+
+    await window.getByRole('button', { name: 'atlas', exact: true }).click();
+    await expect(
+      window.getByRole('heading', { name: said('Work in atlas as it is', 'Travailler dans atlas tel quel') }),
+    ).toBeVisible();
+    await expect(
+      window.getByRole('button', { name: said('Sign and enter', 'Signer et entrer') }),
+    ).toBeVisible();
+    await photograph(window, `list-entry-${theme}.png`);
+    await window
+      .getByRole('button', {
+        name: said('Remove Stock tool from the list', 'Retirer Stock tool de la liste'),
+      })
+      .click();
+    await photograph(window, `list-remove-${theme}.png`);
+    await window.keyboard.press('Escape');
+    // There is nothing to work in there: it starts from an idea, and its folder is chosen.
+    await window.getByRole('button', { name: 'dates', exact: true }).click();
+    await expect(idea(window)).toHaveCount(language === 'fr' ? 0 : 1);
+    await expect(window.locator('.idea-foot')).toContainText('dates');
+    expect(await readdir(atlas)).toEqual(['.git', 'index.js']);
+    await quit(app);
+  });
+}
 
 test('without the agent, its card says how to install it and the field still works', async () => {
   const app = await launch(data(), { agent: false });
@@ -204,7 +301,7 @@ test('the folder of a project opens it, and a copy without its state says what i
   // Nothing was started over it.
   expect(existsSync(join(copy, '.dummy-proof'))).toBe(false);
   await idea(window).fill('');
-  await window.getByRole('button', { name: 'Clinic' }).click();
+  await window.getByRole('button', { name: /^Clinic/ }).click();
   await expect(window.getByRole('heading', { name: 'Atlas' })).toBeVisible();
   await quit(app);
 });
@@ -433,7 +530,7 @@ test('a project beside is looked at once the person chooses it, and nothing of t
   };
   await window
     .getByRole('navigation')
-    .getByRole('button', { name: /Clinic/ })
+    .getByRole('button', { name: /^Clinic/ })
     .click();
   await expect(window.getByRole('heading', { name: 'Clinic' })).toBeVisible();
   expect(await beside()).toEqual([]);
@@ -455,9 +552,13 @@ test('the whole screen is reached with the keyboard, in the order it is read', a
   const expected = [
     /New project/,
     /Search projects/,
-    /Clinic bookings/,
-    /Stock tool/,
-    /Marketing site/,
+    /^Clinic bookings/,
+    /Remove Clinic bookings from the list/,
+    /^Stock tool/,
+    /Remove Stock tool from the list/,
+    /^Marketing site/,
+    /Remove Marketing site from the list/,
+    /Add my projects/,
     /Change the theme/,
     /Passer en français/,
     /Turn the sounds off/,

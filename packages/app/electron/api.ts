@@ -644,6 +644,12 @@ export interface Identity extends Sheet {
   packs: { name: string; description: Record<string, string> }[];
 }
 
+/** The projects that a folder has, and how many of them were not in the list. */
+export interface Added {
+  found: number;
+  added: number;
+}
+
 /**
  * A folder the person chose. `copy`: it is the one of a project whose state is not there, since it was kept out of git on
  * another computer. `code`: a repository that has code, and that nobody led here before.
@@ -804,6 +810,10 @@ export interface Bridge {
   listProjects(): Promise<Project[]>;
   /** Opens the picker of the system. Nothing comes back when the person closes it. */
   chooseFolder(): Promise<Chosen | undefined>;
+  /** What a folder of the list holds, when it was never opened here. */
+  lookAtFolder(path: string): Promise<Chosen>;
+  /** Opens the picker of the system, and puts the projects of the folder that they point at in the list. */
+  addProjects(): Promise<Added | undefined>;
   chooseBrief(): Promise<string | undefined>;
   /**
    * Starts a project in a folder that has none, and keeps there what the person came with: the words they typed, as they
@@ -842,6 +852,7 @@ export interface Bridge {
   catchUp(path: string): Promise<Outcome>;
   /** Opens a folder the person chose, now or before. `agent`: who works on it, for one that was never opened here. */
   openProject(path: string, agent?: AgentName): Promise<Project>;
+  /** Takes it off the list, and ends its agent. Nothing is erased in its folder. */
   forgetProject(path: string): Promise<void>;
   /** What this project brings and would have run, that the person has not agreed to. */
   waiting(path: string): Promise<Waiting | undefined>;

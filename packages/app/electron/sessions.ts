@@ -405,6 +405,21 @@ export class Sessions {
     session.size = { columns, rows };
   }
 
+  /** Ends the agent of a project that the person takes off their list. Its conversation is of the agent, and stays there. */
+  async leave(path: string, grace = 2_000): Promise<void> {
+    const session = this.sessions.get(path);
+    if (!session) return;
+    const { terminal } = session;
+    if (terminal) {
+      await this.close(session);
+      await this.left(session, grace);
+      if (session.terminal) stopNow(terminal);
+      await this.left(session, grace);
+    }
+    // Another one may have started there since: that one is not forgotten.
+    if (!session.terminal && this.sessions.get(path) === session) this.sessions.delete(path);
+  }
+
   /** Ends every agent. The ones that do not leave when their terminal closes are stopped. */
   async end(grace = 2_000): Promise<void> {
     this.leaving = true;

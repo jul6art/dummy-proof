@@ -27,7 +27,10 @@ import { drawn } from '../text/written';
     } @else if (workbench.current(); as project) {
       <dp-project-page [project]="project" />
     } @else if (workbench.entrance(); as entrance) {
-      <dp-entry-page [from]="entrance" />
+      <!-- Another folder is another page: nothing of the one before stays on it. -->
+      @for (one of [entrance]; track one.path) {
+        <dp-entry-page [from]="one" />
+      }
     } @else if (!workbench.own) {
       <dp-launch-page />
     }

@@ -52,9 +52,11 @@ import {
   troubleOf,
 } from './answers.ts';
 import type {
+  Added,
   Agent,
   AgentName,
   Begun,
+  Chosen,
   DefectSeen,
   DefectSent,
   Display,
@@ -72,6 +74,7 @@ import { closeRecord, printRecord, showRecord } from './delivery.ts';
 import { actOnDemo, checkDemoAct, demoHere, demoSeen } from './demo.ts';
 import { draw } from './drawing.ts';
 import { readJson, writeJson } from './files.ts';
+import { projectsIn } from './finding.ts';
 import { Gauges } from './gauges.ts';
 import { Hearing } from './hearing.ts';
 import type { Images } from './images.ts';
@@ -268,6 +271,17 @@ function serveProjects(
     list.chosen(path);
     return { path, ...(await workspaces.holds(path)) };
   });
+  // The interface names no folder: the person points at one, and what is found in it is read here.
+  answer('projects:add', async (): Promise<Added | undefined> => {
+    const picked = await pick('openDirectory');
+    if (!picked) return undefined;
+    const found = await projectsIn(await realpath(picked));
+    return { found: found.length, added: list.add(found) };
+  });
+  answer('folder:look', async (message): Promise<Chosen> => {
+    const path = list.check(message);
+    return { path, ...(await workspaces.holds(path)) };
+  });
   const briefs = new Set<string>();
   answer('brief:choose', async () => {
     const picked = await pick('openFile');
@@ -278,7 +292,11 @@ function serveProjects(
     windows.tell('all', 'project:changed', path);
     void badge.look(path);
   };
-  const badge = new Badge((path) => workspaces.countFor(path), badgeOf(windows, language));
+  // Nothing waits for them in a project that they took off their list.
+  const badge = new Badge(
+    async (path) => (list.has(path) ? workspaces.countFor(path) : 0),
+    badgeOf(windows, language),
+  );
   const workspaces = new Workspaces(agreementsFile(), packSources(), tell);
   const data = app.getPath('userData');
   const models = new Models(modelsPath());
@@ -414,19 +432,27 @@ function serveProjects(
   answer('project:catch-up', (path) => workspaces.catchUp(list.check(path)));
   answer('projects:open', (message, agent) => {
     const path = list.check(message);
-    const isKnown = list.all().some((one) => one.path === path);
-    if (agent !== undefined && !isKnown) agents.choose(path, checkAgent(agent, agentsHere()));
-    return describe(list.opened(path, new Date()));
-  });
-  answer('projects:forget', (message) => {
-    const path = list.check(message);
-    workspaces.leave(path);
+    const wasOpened = list.all().some((one) => one.path === path && one.lastOpened);
+    if (agent !== undefined && !wasOpened) agents.choose(path, checkAgent(agent, agentsHere()));
+    const project = list.opened(path, new Date());
     void badge.look(path);
+    return describe(project);
+  });
+  answer('projects:forget', async (message) => {
+    const path = list.check(message);
+    const isThere = (await progresses.of(path)) !== undefined;
+    windows.close(path);
+    await workspaces.endAgent(path);
+    workspaces.leave(path);
     list.forget(path);
+    void badge.look(path);
+    phones.choose(path, undefined);
+    previews.close(path);
+    // Added again, a project that is still there is as they left it.
+    if (isThere) return;
     gauges.forget(path);
     models.forget(path);
     agents.forget(path);
-    phones.choose(path, undefined);
     previews.forget(path);
   });
   answer('project:waiting', (path) => workspaces.waiting(list.check(path)));
@@ -691,6 +717,7 @@ function serveSessions(
   workspaces.others = (path) =>
     sessions.open.filter((one) => one !== path).map((one) => ({ path: one, name: list.nameOf(one) }));
   workspaces.hasAgent = (path) => sessions.open.includes(path);
+  workspaces.endAgent = (path) => sessions.leave(path);
   sessions.isToHear = workspaces.isToHear;
   workspaces.hasTyped = (path, words) => sessions.hasTyped(path, words);
   workspaces.isWriting = (path) => sessions.isWriting(path);

@@ -7,6 +7,8 @@ import { findState, placeAtWork } from './state.ts';
 /** Where a project is: its stage, from 0 to 7, and its batch during the development. */
 export interface Progress {
   stage: number;
+  /** Nothing of a project is there yet: the person has not opened it, or its state is gone. */
+  isNew?: true;
   batch?: { position: number; count: number };
   /** The person signed the last gate. */
   isDelivered?: true;
@@ -27,7 +29,7 @@ export async function readProgress(project: string): Promise<Progress | undefine
     const root = await realpath(project);
     if (!(await stat(root)).isDirectory()) return undefined;
     const state = await findState(root);
-    if (!state) return { stage: 0 };
+    if (!state) return { stage: 0, isNew: true };
     const { stage, batch, batches, status } = state;
     const place = placeAtWork(state);
     const title = 'batch' in place ? (await smallIn(root)).get(place.batch)?.title : undefined;

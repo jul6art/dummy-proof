@@ -772,6 +772,8 @@ export class Workspaces {
   /** Known once there are sessions. */
   say: Say = () => false;
   hasAgent: (path: string) => boolean = () => false;
+  /** Ends the agent of a project that the person takes off their list. */
+  endAgent: (path: string) => Promise<void> = async () => {};
   /** The other projects whose agent is there. */
   others: (path: string) => Other[] = () => [];
   nameOf: (path: string) => string = basename;

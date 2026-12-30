@@ -4,12 +4,14 @@ import {
   computed,
   DestroyRef,
   ElementRef,
+  effect,
   Injector,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import type { AgentName } from '../../electron/api';
+import type { AgentName, Chosen } from '../../electron/api';
 import { Button } from '../kit/button';
 import { Icon } from '../kit/icon';
 import { Mark } from '../kit/mark';
@@ -214,6 +216,13 @@ export class LaunchPage {
 
   constructor() {
     this.life.onDestroy(() => clearTimeout(this.back));
+    // One of the list, that they have pressed: it is chosen already.
+    effect(() => {
+      const folder = this.workbench.folder();
+      if (!folder) return;
+      this.workbench.folder.set(undefined);
+      untracked(() => this.take(folder));
+    });
     afterNextRender(() => {
       // Not under the fingers of a person who is already typing in the search.
       if (!(document.activeElement instanceof HTMLInputElement)) this.field().nativeElement.focus();
@@ -241,6 +250,10 @@ export class LaunchPage {
     // It is there already: there is nothing to start. What they have typed goes there with them.
     if (chosen.holds === 'project' && !this.idea().trim() && !this.brief())
       return this.workbench.open(chosen.path, undefined, this.chosen());
+    this.take(chosen);
+  }
+
+  private take(chosen: Chosen): void {
     this.folder.set(chosen.path);
     this.isCopy.set(chosen.holds === 'copy');
     this.files.set(chosen.holds === 'code' ? chosen.files : undefined);

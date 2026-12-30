@@ -90,3 +90,24 @@ for (const [theme, language] of [
     await quit(app);
   });
 }
+
+test('a project taken off the list closes the window it had, and is not counted on the icon any more', async () => {
+  const { app, window } = await open({ theme: 'dark', language: 'en' });
+  await say(window, { event: 'SessionStart', with: { source: 'startup' } });
+  await expect(window.locator('.xterm-rows')).toContainText(/What\s*is\s*written\s*now/);
+  await say(window, { event: 'UserPromptSubmit' });
+  const question = { text: 'Which hour do we open at?', options: ['8', '9'], recommended: '9', why: 'Usual' };
+  await say(window, { call: 'ask', input: { questions: [question] } });
+  await expect(window.locator('dp-waiting-banner')).toContainText('Which hour do we open at?');
+  if (isRead) await expect.poll(() => onIcon(app)).toBeGreaterThan(0);
+  const opening = app.waitForEvent('window');
+  await window.getByRole('button', { name: 'Open in a window of its own' }).click();
+  const own = await opening;
+  await expect(own.getByRole('heading', { name: 'clinic', level: 1 })).toBeVisible();
+  await window.getByRole('button', { name: 'Remove clinic from the list' }).click();
+  await window.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(() => own.isClosed()).toBe(true);
+  await expect(window.getByRole('navigation').getByRole('button', { name: /^clinic/ })).toHaveCount(0);
+  if (isRead) await expect.poll(() => onIcon(app)).toBe(0);
+  await quit(app);
+});

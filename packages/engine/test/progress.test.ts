@@ -51,7 +51,7 @@ it('knows an agent that the app started, and that no hook has said anything of',
 });
 
 it('puts a folder that has no state yet at the kickoff', async () => {
-  expect(await readProgress(project)).toEqual({ stage: 0 });
+  expect(await readProgress(project)).toEqual({ stage: 0, isNew: true });
 });
 
 it('gives nothing for a folder that is gone, or that is a file', async () => {

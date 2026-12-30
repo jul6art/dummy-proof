@@ -518,17 +518,75 @@ code {
   flex-direction: column;
   gap: 4px;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .projects ul {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-height: 0;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
+}
+
+.projects ul + .overline {
+  margin-block-start: 14px;
+}
+
+.projects-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.projects-added:empty {
+  display: none;
+}
+
+.projects-added {
+  margin: 0;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+.project-line-of {
+  position: relative;
+}
+
+/* Always there: what only shows under the mouse is not found. */
+.project-remove {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-quiet);
+  cursor: pointer;
+}
+
+.project-remove:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.project-line-of .project strong {
+  padding-inline-end: 26px;
+}
+
+.project-sure {
+  padding: 0 10px 10px;
+}
+
+.project-sure p {
+  margin: 0 0 8px;
+  font-size: 13px;
 }
 
 .projects-none {

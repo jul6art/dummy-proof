@@ -313,6 +313,27 @@ describe('the sessions', () => {
   });
 
   // On Windows, the library that holds a terminal falls with the whole app when it is told a second time to close it.
+  it('end alone when their project leaves the list, and what they printed is forgotten', async () => {
+    const [one = '', two = ''] = folders;
+    for (const path of [one, two]) {
+      sessions.start(path, 'open', size, agent);
+      await until('ready', path);
+    }
+    await sessions.leave(one, stopped);
+    expect(sessions.open).toEqual([two]);
+    expect(ends(one)).toBe(1);
+    expect(sessions.printed(one)).toBeUndefined();
+    expect(sessions.printed(two)).toBeDefined();
+    // Nothing runs there, and nobody has to know it before.
+    await sessions.leave(one);
+    // Added again, it starts as any other one.
+    sessions.start(one, 'open', size, agent);
+    await vi.waitFor(() => expect(sessions.printed(one)?.data).toContain('ready'), {
+      timeout: 4_000 * patience,
+    });
+    expect(sessions.open.toSorted()).toEqual([one, two].toSorted());
+  });
+
   it('are closed once, whoever asks for it again', async () => {
     const [path = ''] = folders;
     sessions.start(path, 'open', size, agent);
