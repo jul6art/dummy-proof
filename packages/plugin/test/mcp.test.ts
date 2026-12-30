@@ -1,5 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { serve } from '@dummy-proof/plugin/mcp';
+import { published } from '@dummy-proof/plugin/tools';
 import { expect, it, vi } from 'vitest';
 
 /** A server that repeats, or waits until it is cancelled, in front of a client that writes line by line. */
@@ -64,6 +65,17 @@ it('answers each request, and nothing to a notification', async () => {
   expect(await answered(3)).toMatchObject({ result: { content: [{ text: '{"text":"é\u2028"}' }] } });
   expect(answers.map(({ id }) => id).sort()).toEqual([1, 2, 3]);
   expect(answers.find(({ id }) => id === 2)).toMatchObject({ result: { tools: [{ name: 'repeat' }] } });
+});
+
+it('says of each tool whether it changes work that is there: an agent takes one that says nothing for one that destroys', () => {
+  type Said = Record<'readOnlyHint' | 'destructiveHint' | 'openWorldHint', boolean>;
+  const all = published as { name: string; annotations: Said }[];
+  const said = all.map(({ name, annotations }) => ({ name, ...annotations }));
+  const asks = said.filter((one) => one.destructiveHint !== false || one.openWorldHint !== false);
+  expect(asks.map(({ name }) => name).sort()).toEqual(['batch_aside', 'repair']);
+  // They write, and what they write is read again by the engine or by the person.
+  for (const name of ['prove', 'ask', 'waiver_request'])
+    expect(said.find((one) => one.name === name)?.readOnlyHint, name).toBe(false);
 });
 
 it('goes on after what it cannot read, and after a tool that fails', async () => {

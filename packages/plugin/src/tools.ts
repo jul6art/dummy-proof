@@ -105,6 +105,8 @@ interface Tool {
   /** What it does without. */
   mayTake?: Record<string, object>;
   isReadOnly: boolean;
+  /** It changes what is there already, and not only what the engine keeps: an agent asks before, as the person set it. */
+  movesWork?: true;
   /** Used at each turn: the agent has it from the start. It looks for the others when it needs them. */
   isUpfront?: true;
   run(project: Project, given: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
@@ -1309,6 +1311,7 @@ export const tools: Record<string, Tool> = {
       '"state" after it: another batch is at work.',
     takes: {},
     isReadOnly: false,
+    movesWork: true,
     run: async (project) => setAside(project, async () => (await packsOf(project, packsHere())).batch),
   },
   trouble: {
@@ -1346,6 +1349,7 @@ export const tools: Record<string, Tool> = {
       option: text('For the same: the option of the question that these words mean, when there is one', 500),
     },
     isReadOnly: false,
+    movesWork: true,
     run: async (project, { repair: id, words, option }) => ({
       done: await repair(project, packSources, String(id), {
         ...(typeof words === 'string' ? { words } : {}),
@@ -1477,7 +1481,7 @@ export const tools: Record<string, Tool> = {
 
 /** The tools as the protocol publishes them. */
 export const published: object[] = Object.entries(tools).map(
-  ([name, { title, description, takes, mayTake, isReadOnly, isUpfront }]) => ({
+  ([name, { title, description, takes, mayTake, isReadOnly, movesWork = false, isUpfront }]) => ({
     name,
     title,
     description,
@@ -1487,7 +1491,8 @@ export const published: object[] = Object.entries(tools).map(
       required: Object.keys(takes),
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: isReadOnly, openWorldHint: false },
+    // One that does not say that it destroys nothing is taken for one that does.
+    annotations: { readOnlyHint: isReadOnly, destructiveHint: movesWork, openWorldHint: false },
     ...(isUpfront ? { _meta: { 'anthropic/alwaysLoad': true } } : {}),
   }),
 );
