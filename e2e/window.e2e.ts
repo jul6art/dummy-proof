@@ -25,8 +25,12 @@ test('started once more, the app comes forward, and nothing else is opened', asy
   await expect(window.getByRole('heading', { name: 'What are we building today?' })).toBeVisible();
   const isMinimized = () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => one.isMinimized()));
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize());
-  await expect.poll(isMinimized).toEqual([true]);
+  // A window that is still coming to the screen can stay there: it is asked until it goes.
+  const minimize = async () => {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize());
+    return isMinimized();
+  };
+  await expect.poll(minimize).toEqual([true]);
   const kept = async () => {
     const names = ['settings.json', 'alerts.json', 'person.key'];
     return Promise.all(names.map(async (name) => (await stat(join(data, name))).mtimeMs));
