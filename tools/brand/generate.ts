@@ -250,7 +250,7 @@ const social =
   sized(svg(mark(YELLOW)), 128) +
   `<div style="font:800 104px/1 Archivo,sans-serif;letter-spacing:-0.01em">Dummy-Proof</div></div>` +
   `<div style="margin-top:40px;font-size:40px;line-height:1.3;color:#B4BDC9">Quality by default for vibe coding.</div>` +
-  `<div style="margin-top:16px;font-size:28px;line-height:1.4;color:#9AA4B2">Stages you cannot skip. Boxes ticked by proof. Gates that really block.</div>` +
+  `<div style="margin-top:16px;font-size:28px;line-height:1.4;color:#9AA4B2">Stages your agent cannot skip. Boxes ticked by proof. Gates that really block.</div>` +
   `<div style="margin-top:56px;display:flex;gap:12px;width:640px">${rail}</div></div>`;
 putPng(join(GITHUB, 'social-preview.png'), await png(social, 1280, 640, true));
 
