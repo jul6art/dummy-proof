@@ -13,7 +13,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-FFC400" alt="Status: beta">
-  <a href="https://github.com/jul6art/dummy-proof/releases"><img src="https://img.shields.io/badge/version-0.1.3-FFC400" alt="The version"></a>
+  <a href="https://github.com/jul6art/dummy-proof/releases"><img src="https://img.shields.io/badge/version-0.1.4-FFC400" alt="The version"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%20%2B%20permissions-101418" alt="License: PolyForm Strict 1.0.0 with additional permissions"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-101418" alt="macOS, Windows and Linux">
 </p>

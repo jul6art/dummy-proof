@@ -1,6 +1,6 @@
 {
   "name": "dummy-proof",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Holds a project to its stages: the agent writes what the stage allows, and a box is ticked by a proof.",
   "author": { "name": "The Dummy-Proof authors" },
   "homepage": "https://github.com/jul6art/dummy-proof#readme",
