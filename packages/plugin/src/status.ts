@@ -50,6 +50,8 @@ function printedBy(command: string, said: Buffer): Promise<Buffer | undefined> {
     const stop = () => {
       try {
         if (!run.pid) return;
+        // Once it is over, Windows gives its number to any other program, and that one would be stopped.
+        if (!detached && (run.exitCode !== null || run.signalCode !== null)) return;
         if (detached) process.kill(-run.pid, 'SIGKILL');
         else execFile(ofWindows('taskkill.exe'), ['/pid', String(run.pid), '/T', '/F'], () => {});
       } catch {

@@ -13,6 +13,7 @@ import {
   prove,
   readState,
   startBatch,
+  stop,
 } from '@dummy-proof/engine';
 import { acceptRecords } from '@dummy-proof/engine/person';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -278,4 +279,26 @@ it('undoes nothing when what it keeps for that is looked at once all is written'
   await acceptRecords(project, given);
   expect(refused()).toBe(2);
   expect(await read(project, change)).toContain('Accepted');
+});
+
+it('stops a program by its number as long as it runs, and never once it is over', async () => {
+  const tasks = vi.spyOn(programs, 'execFile').mockImplementation((() => {}) as never);
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    tasks.mockRestore();
+    syncBuiltinESMExports();
+  });
+  const child = programs.spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  const over = new Promise((done) => child.on('exit', done));
+  on('win32');
+  stop(child);
+  expect(tasks.mock.lastCall?.[1]).toEqual(['/pid', String(child.pid), '/T', '/F']);
+  tasks.mockClear();
+  child.stdin?.end();
+  await over;
+  // Windows gives the number to another program at once: that one would be stopped, with all that it started.
+  stop(child);
+  expect(tasks).not.toHaveBeenCalled();
 });

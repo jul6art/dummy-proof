@@ -31,6 +31,8 @@ process.on('exit', () => running.forEach(stop));
 export function stop(child: ChildProcess): void {
   if (!child.pid) return;
   if (process.platform === 'win32') {
+    // Once it is over, Windows gives its number to any other program, and that one would be stopped.
+    if (child.exitCode !== null || child.signalCode !== null) return;
     execFile(ofWindows('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], () => {});
     return;
   }
