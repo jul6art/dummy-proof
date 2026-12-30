@@ -10,6 +10,8 @@ import { patience } from './patience.ts';
 import { allFromHere, folderOfItsOwn, neverBlocked } from './whole.ts';
 
 const soon = { timeout: 60_000 * patience };
+/** What the agent does by itself from one end of a batch to the other. */
+const later = { timeout: 150_000 * patience };
 
 /** A project of one sentence, whose person says nothing more. */
 async function begun(settings: { theme: 'dark' | 'light'; language: 'en' | 'fr' }) {
@@ -41,7 +43,7 @@ const signaturesOf = async (root: string): Promise<string[]> =>
     .filter((line) => line.includes('"act":"sign"'));
 
 test('a project of one sentence goes on by itself when nobody answers, up to what leaves the computer', async () => {
-  test.setTimeout(240_000 * patience);
+  test.setTimeout(360_000 * patience);
   const { app, window, root, server, state } = await begun({ theme: 'dark', language: 'en' });
   // It is said where they look, and the button leads to it.
   const banner = window.locator('dp-waiting-banner');
@@ -53,7 +55,7 @@ test('a project of one sentence goes on by itself when nobody answers, up to wha
   await expect(act).toBeFocused();
   await act.press('Enter');
   await expect
-    .poll(async () => (await state()).batches.filter(({ status }) => status === 'done').length, soon)
+    .poll(async () => (await state()).batches.filter(({ status }) => status === 'done').length, later)
     .toBe(2);
   await expect.poll(async () => (await state()).stage, soon).toBe(6);
   // Its documents, its code and its record are there, and nothing is out of this computer.

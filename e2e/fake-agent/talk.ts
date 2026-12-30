@@ -67,9 +67,18 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
     keep();
     return first;
   };
-  /** Sent back for a box: what the app would have told it to go on with, done once, or the proof of it alone. */
+  /**
+   * Sent back for a box: what the app would have told it to go on with, done once, or the proof of it alone. A commit that
+   * was refused is made again, now that the other boxes had their turn.
+   */
   const sentBack = (why: string): object[] =>
     [...why.matchAll(/^- ([\w-]+): /gm)].flatMap(([, box]) => {
+      const { refused } = own;
+      if (box === 'commit' && refused) {
+        delete own.refused;
+        keep();
+        return [...refused, { call: 'prove', input: { box } }];
+      }
       const words = Object.keys(own).find((one) => one.endsWith(`: ${box}`)) ?? '';
       const [begins, ...work] = own[words] ?? [];
       const ends = work.pop();
@@ -88,6 +97,11 @@ export function talk({ act, prompt, resumed, close, look, commands = {} }: Talke
       }
       const answered = await act(step as Record<string, unknown>);
       print(answered);
+      if ('use' in step && step.use === 'Bash') {
+        if (answered.startsWith('refused')) own.refused = [step];
+        else delete own.refused;
+        keep();
+      }
       // The terminal scrolls: what a tool said is found again beside the file.
       if (file)
         appendFileSync(
