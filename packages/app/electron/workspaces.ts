@@ -1549,8 +1549,16 @@ export class Workspaces {
     };
   }
 
-  /** Makes the record from the page of the engine, that the app prints. Nothing of it goes through the agent. */
-  async makeDelivery(path: string, brief: boolean): Promise<Delivering> {
+  /** Makes the record, for the person who asks for it. */
+  makeDelivery(path: string, brief: boolean): Promise<Delivering> {
+    return this.inOrder(path, () => this.recordOf(path, brief));
+  }
+
+  /**
+   * Makes the record from the page of the engine, that the app prints. Nothing of it goes through the agent. In its turn:
+   * its folder is emptied first, and nothing else that the app does may read it, or make it, before all of it is there.
+   */
+  private async recordOf(path: string, brief: boolean): Promise<Delivering> {
     let leak: Leak | undefined;
     const outcome = await this.act(path, async (project) => {
       const { packs } = await packsOf(project, this.packs);
@@ -2157,7 +2165,9 @@ export class Workspaces {
       const print = await this.printOf(project);
       if (this.stuck.get(path) === print) return undefined;
       try {
-        return await this.stepAlone(path, project);
+        const step = await this.stepAlone(path, project);
+        if (step === 'delivery') await this.deliverAlone(path);
+        return step;
       } catch (error) {
         // Tried once: the agent is told what stops it, and nothing is tried again and again.
         console.error(error);
@@ -2170,8 +2180,7 @@ export class Workspaces {
     this.changed(path);
     if (next === 'answers') await this.tell(path);
     else if (next === 'lead') await this.lead(path);
-    else if (next === 'delivery') await this.deliverAlone(path);
-    else await this.free(path, next.freed, true);
+    else if (next !== 'delivery') await this.free(path, next.freed, true);
   }
 
   /** What the state and the words of the person are now: the same, nothing is different for the app either. */
@@ -2222,7 +2231,7 @@ export class Workspaces {
 
   /** The record is made without the words of the brief: these are for the person to give. */
   private async deliverAlone(path: string): Promise<void> {
-    const made = await this.makeDelivery(path, false);
+    const made = await this.recordOf(path, false);
     const project = made === 'kept' ? undefined : await this.open(path);
     if (project) this.stuck.set(path, await this.printOf(project));
   }

@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url';
 import {
   type Answer,
   ask,
+  createProject,
   note,
   openProject,
   type Project,
   prove,
   type Question,
+  readPack,
   readState,
   rulingsOf,
   useKeys,
@@ -188,6 +190,47 @@ it('tries once what it cannot do, and says nothing in the name of the person', a
   await turn(project, () => ask(project, questions));
   await vi.waitFor(() => expect(failed).toHaveBeenCalled(), soon);
   expect(said).toEqual([]);
+  failed.mockRestore();
+}, 60_000);
+
+/** The record of delivery is made while its own files say that the project changes. */
+it('makes the record of delivery once, and looks at it only when all of it is there', async () => {
+  const project = await begun();
+  const { stages } = await readPack(core);
+  const other = join(work, 'stage-5');
+  mkdirSync(other);
+  await createProject(other, { documents: 'repository', checklist: stages[5] ?? [] });
+  const at = (folder: string, name: string) => join(folder, '.dummy-proof', name);
+  const gate = readFileSync(at(other, 'stages/0.yaml'), 'utf8').replace('stage: 0', 'stage: 5');
+  const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let making = 0;
+  const most: number[] = [];
+  workspaces.print = async () => {
+    most.push(++making);
+    // As long as the page takes to print, the project is seen to change.
+    for (let count = 0; count < 12; count++) {
+      await new Promise((later) => setTimeout(later, 100));
+      writeFileSync(at(root, 'stages/note.txt'), `${count}`);
+    }
+    making--;
+    return Buffer.from('%PDF-1.7');
+  };
+  await turn(project, async () => {
+    writeFileSync(at(root, 'stages/5.yaml'), gate);
+    const state = readFileSync(at(root, 'state.json'), 'utf8');
+    writeFileSync(at(root, 'state.json'), state.replace(/"stage": \d/, '"stage": 5'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+    git('init');
+    git('add', '.');
+    git('-c', 'user.name=a', '-c', 'user.email=a@a.test', 'commit', '-m', 'All of it');
+  });
+  await vi.waitFor(
+    async () => expect(await workspaces.delivery(root)).toMatchObject({ state: 'ready' }),
+    soon,
+  );
+  await new Promise((later) => setTimeout(later, 2_000));
+  expect(most).toEqual([1]);
+  expect(failed.mock.calls).toEqual([]);
   failed.mockRestore();
 }, 60_000);
 
