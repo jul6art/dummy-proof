@@ -29,7 +29,7 @@ export const longestLines: number = 64 * longest;
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 /** EBADF: it was removed between the instant when it was opened and the one when it was asked where it is. */
-const isHeld = (error: unknown): boolean =>
+export const isHeld = (error: unknown): boolean =>
   ['EPERM', 'EACCES', 'EBUSY', 'EBADF'].includes(codeOf(error) ?? '');
 /** Where Windows puts a file that is removed while somebody looks at it: its name leads there until they are done. */
 const removed = /\\\$Extend\\\$Deleted\\/i;

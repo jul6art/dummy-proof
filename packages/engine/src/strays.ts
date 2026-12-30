@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { longestLines, read, write } from './files.ts';
+import { isHeld, longestLines, read, write } from './files.ts';
 import { acceptancePlace, identityOf } from './identity.ts';
 import { documents, type Project } from './project.ts';
 import { allowedNow, isAllowed, settingsOf } from './rules.ts';
@@ -190,7 +190,9 @@ async function readReference(root: string): Promise<Reference | undefined> {
     if (typeof at !== 'string' || typeof files !== 'object' || !files) return undefined;
     const isMap = (value: unknown): value is object => typeof value === 'object' && value !== null;
     return { at, files, ...(isMap(also) ? { also } : {}), ...(isMap(seal) ? { seal } : {}) };
-  } catch {
+  } catch (error) {
+    // Windows refuses it for an instant, and it is there all the same: without it, nothing would have changed.
+    if (process.platform === 'win32' && isHeld(error)) throw error;
     return undefined;
   }
 }

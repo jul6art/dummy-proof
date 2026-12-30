@@ -5,7 +5,15 @@ import fs, { mkdir, mkdtemp, readdir, realpath, rm, utimes, writeFile } from 'no
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { createProject, gateOf, type Project, prove, readState, startBatch } from '@dummy-proof/engine';
+import {
+  createProject,
+  gateOf,
+  noteStrays,
+  type Project,
+  prove,
+  readState,
+  startBatch,
+} from '@dummy-proof/engine';
 import { acceptRecords } from '@dummy-proof/engine/person';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { boxes, change, developed, marks, read, write } from './helpers/developed.ts';
@@ -29,13 +37,13 @@ function on(platform: NodeJS.Platform): void {
   onTestFinished(() => void Object.defineProperty(process, 'platform', { value: own }));
 }
 
-/** Refuses to read each file of a project, as many times as asked. */
-function refuse({ root }: Project, times: number): void {
+/** Refuses to read each file of a project, or the ones of a name, as many times as asked. */
+function refuse({ root }: Project, times: number, only = ''): void {
   const refused = new Map<string, number>();
   const check = (path: unknown) => {
     const file = String(path);
     const count = refused.get(file) ?? 0;
-    if (!file.startsWith(root) || count >= times) return;
+    if (!file.startsWith(root) || !file.endsWith(only) || count >= times) return;
     refused.set(file, count + 1);
     throw Object.assign(new Error(`EPERM: operation not permitted, open '${file}'`), { code: 'EPERM' });
   };
@@ -67,6 +75,23 @@ it('waits for a file that is refused for an instant', async () => {
   on('win32');
   refuse(project, 2);
   expect(await readState(project)).toMatchObject({ stage: 0 });
+});
+
+it('never takes what the files were for something that is not there, when it is refused', async () => {
+  const project = await developed('base');
+  await write(project, 'docs/specs.md', 'Something else\n');
+  const strays = async () => (await gateOf(project, { stage: 4 })).strays;
+  expect(await strays()).toEqual(['docs/specs.md']);
+  const reference = () => read(project, '.dummy-proof/proofs/raw/reference.json');
+  const before = await reference();
+  on('win32');
+  refuse(project, 1_000, 'reference.json');
+  await expect(strays()).rejects.toMatchObject({ code: 'EPERM' });
+  await expect(noteStrays(project)).rejects.toMatchObject({ code: 'EPERM' });
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
+  // Another one would have all that changed as it has always been.
+  expect(await reference()).toBe(before);
 });
 
 it('asks git again when it could not be started for an instant', async () => {
