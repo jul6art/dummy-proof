@@ -29,7 +29,7 @@ import { isUnder, nameOf } from './tree.ts';
 
 export { acceptRecords, refuseChange } from './acceptance.ts';
 export { hasToRun, isProvenHere, proveAgain } from './again.ts';
-export { type Taken, takeNext, takeSettings } from './alone.ts';
+export { isLeftToThem, type Taken, takeNext, takeSettings } from './alone.ts';
 export { type Pictured, type Pin, takeOut, writeCorrections } from './annotate.ts';
 export { approveKit, commitKit, keepLicense } from './approval.ts';
 export { comeBack, stepAway } from './away.ts';
@@ -89,6 +89,7 @@ export { setPace, startPace } from './pace.ts';
 export { isToPass, passStage, signLate } from './pass.ts';
 export { closeReading, openReading } from './readings.ts';
 export type { Device } from './screens.ts';
+export { settleOnline, skipOnline } from './skip.ts';
 export { answerStrangers } from './strangers.ts';
 export { type Brought, type BroughtIn, bringLogos, type NotBrought } from './theirs.ts';
 export { takeThere } from './there.ts';

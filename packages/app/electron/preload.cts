@@ -39,6 +39,7 @@ const bridge: import('./api.ts', { with: { 'resolution-mode': 'import' }}).Bridg
   leaveSmall: (path, print, words) => ipcRenderer.invoke('project:leave-small', path, print, words),
   reviewSmall: (path, batch) => ipcRenderer.invoke('project:review-small', path, batch),
   dropSmall: (path, batch) => ipcRenderer.invoke('project:drop-small', path, batch),
+  skipOnline: (path) => ipcRenderer.invoke('project:skip-online', path),
   prepareDelivery: (path) => ipcRenderer.invoke('project:prepare-delivery', path),
   smallBatches: (path) => ipcRenderer.invoke('project:small-batches', path),
   catchUp: (path) => ipcRenderer.invoke('project:catch-up', path),

@@ -383,6 +383,7 @@ function serveProjects(
   );
   answer('project:review-small', (path, batch) => workspaces.reviewSmall(list.check(path), checkText(batch)));
   answer('project:drop-small', (path, batch) => workspaces.dropSmall(list.check(path), checkText(batch)));
+  answer('project:skip-online', (path) => workspaces.skipOnline(list.check(path)));
   answer('project:prepare-delivery', (path) => workspaces.prepareDelivery(list.check(path)));
   answer('project:small-batches', (path) => workspaces.smallBatches(list.check(path)));
   answer('project:catch-up', (path) => workspaces.catchUp(list.check(path)));

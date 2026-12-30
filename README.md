@@ -74,7 +74,7 @@ The app never checks for a new version by itself. The releases page is where to 
 | 3   | Breakdown         | The project is cut into batches, each with its decision record and its acceptance tests. Every open question is asked.                                                     | Each batch has its tests, no open question, records accepted                         |
 | 4   | Development       | Batch by batch, test first. A quality agent reviews each delivery. The whole suite runs again between two batches.                                                         | Acceptance tests green by their count, every box ticked, no open finding, one commit |
 | 5   | Delivery          | The delivery record is generated: specifications, decisions, test counts, screenshots, waived gates, workarounds left.                                                     | Record generated                                                                     |
-| 6   | Go-live           | A checklist: domain, server, environment, deployment, and a check after deployment.                                                                                        | Every box ticked by proof                                                            |
+| 6   | Go-live           | For who wants it: one press passes this stage. A checklist: domain, server, environment, deployment, and a check after deployment.                                         | Every box ticked by proof, or the stage passed by you                                |
 | 7   | Showcase          | The project card, the release and its tag, the badges of the README.                                                                                                       | Card produced, version tagged                                                        |
 
 **Nobody waits for you.** The agent asks what is worth your word, with the answer that it recommends. When you
@@ -89,8 +89,8 @@ your word.
 
 ## What makes it hold
 
-- **A stage is not skipped.** Hooks refuse a write outside the current stage, and refuse to let the
-  agent end its turn on “done” while a box is empty.
+- **The agent skips no stage.** Hooks refuse a write outside the current stage, and refuse to let the
+  agent end its turn on “done” while a box is empty. You alone can pass one: the go-live, when nothing goes online.
 - **A box is ticked by proof.** The engine ticks it when it reads the proof. The agent proposes; it does
   not tick.
 - **A gate is read from the count**, never from an exit code alone: a test run that printed nothing is

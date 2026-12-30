@@ -2155,6 +2155,21 @@ button.project {
   font-size: 13px;
 }
 
+.gate-skip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.gate-skip p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
 .gate-strays {
   margin: 0;
   padding: 0;

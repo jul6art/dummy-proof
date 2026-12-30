@@ -1981,7 +1981,9 @@ it('has a skill for the go-live, that asks once for what the project has of its 
     const [state] = await play(root, [{ call: 'state' }]);
     return read(state).value.online;
   };
-  expect(await online()).toEqual({ values: {}, missing: [...fieldsOfOnline] });
+  // Whether they want it comes before all the rest, and is asked again once the stage is there.
+  expect(text).toContain('`online.askFirst`');
+  expect(await online()).toEqual({ askFirst: 'goesOnline', values: {}, missing: [...fieldsOfOnline] });
   const asked = { ...question, options: ['node count.mjs', 'none'], recommended: 'none' };
   const [welcome, told, tools] = await play(root, [
     { event: 'SessionStart', with: { source: 'startup' } },
@@ -1994,6 +1996,11 @@ it('has a skill for the go-live, that asks once for what the project has of its 
   await appendFile(
     join(root, '.dummy-proof/project.yaml'),
     'online: { variables: none, check: [node, a.mjs] }\n',
+  );
+  const yes = { id: 'R-9', at: new Date().toISOString(), by: 'the person', question: 'q-9', text: 'Now?' };
+  await appendFile(
+    join(root, '.dummy-proof/rulings.jsonl'),
+    `${JSON.stringify({ ...yes, answer: 'yes', field: 'goesOnline' })}\n`,
   );
   expect(await online()).toEqual({
     values: { variablesCheck: 'none', siteCheck: ['node', 'a.mjs'] },

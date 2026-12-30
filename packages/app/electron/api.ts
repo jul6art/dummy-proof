@@ -255,8 +255,10 @@ export interface Checklist extends Gate {
 }
 
 /** What the agent asked, and that waits for the person: a question, or a waiver with the box as it is. */
-export type Request = { id: string } & (
-  | { question: Question }
+export type Request = {
+  id: string;
+} /** `isLeftToThem`: nobody answers it in their place, even in a project that goes on without them. */ & (
+  | { question: Question; isLeftToThem?: true }
   | {
       waiver: { place: Place; why: string } & (
         | { box: BoxSeen }
@@ -830,6 +832,8 @@ export interface Bridge {
   /** They want the small batch at work reviewed, or they give it up. */
   reviewSmall(path: string, batch: string): Promise<Outcome>;
   dropSmall(path: string, batch: string): Promise<Outcome>;
+  /** Passes the go-live, and goes to the next stage: nothing goes online from here. */
+  skipOnline(path: string): Promise<Outcome>;
   /** Has the app run what the delivery stands on, in a project that is led one change after the other. They sign after it. */
   prepareDelivery(path: string): Promise<Outcome>;
   /** The small batches, the last one first. */

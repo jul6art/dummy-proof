@@ -37,6 +37,7 @@ const progress = [
   'waived',
   'signed',
   'passed',
+  'skipped',
   'read-screens',
   'ruled',
   'kept',

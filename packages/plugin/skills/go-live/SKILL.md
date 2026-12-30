@@ -1,7 +1,7 @@
 ---
 
 name: go-live
-description: Leads the go-live of a project, the stage 6. Asks the person what the project has of its own to be put online, writes the files it is deployed with, and proves the boxes. Use it once the delivery record is signed, or when a box of the go-live is empty.
+description: Leads the go-live of a project, the stage 6, or has it passed. Asks the person whether they want the project online from here, what it has of its own for that, writes the files it is deployed with, and proves the boxes. Use it once the delivery record is signed, when a box of the go-live is empty, or when the person does not want to put the project online.
 ---
 
 The project is about to be used by people. Nothing goes online that the person has not chosen, and you deploy nothing beside the
@@ -13,12 +13,26 @@ box that does it: a deployment is a proof like any other, and the person agrees 
 2. Read `docs/handoff.md`, the sections of `docs/specs.md` that say where the product is used, and the files that the project has
    for its hosting already.
 
-When the gate has the box `nothing-online`, the person said at the kickoff that the project does not go online: tell them that this
-box is theirs to sign, and stop here.
+When the gate has the box `nothing-online`, the person has said that nothing goes online from here: the app ticks it by itself. Say
+that the stage is passed, and stop here.
+
+## Whether it goes online
+
+This stage is for who wants it. Many projects are never put online, and many people have their own way to do it, or none.
+
+When `online.askFirst` is there, ask this before anything else, on its own, with the tool `ask`: `field` is `goesOnline`, and the
+options are `yes` and `no`. Say in the text what each one brings: with `yes`, you prepare the deployment together, and you ask what you
+need; with `no`, the app passes this stage and goes to the next one, because the project does not go online, because they see to it
+themselves, or because they do not know how. Recommend `yes` when the brief is about something that people reach online, and `no`
+otherwise. Then end your turn. This question waits for them, in every project: nobody answers it in their place.
+
+When they say later that they do not want it, that they cannot, or that they do it themselves, ask the same question again: one press
+passes the stage. Never press them, and never leave them in front of a box that they do not know how to fill. A button does the
+same in the app, under the boxes of this stage.
 
 ## What the project has of its own
 
-`online.missing` names what nobody has said yet. Ask for each of them once, in one round, with the tool `ask`, `field` filled.
+They said `yes`. `online.missing` names what nobody has said yet. Ask for each of them once, in one round, with the tool `ask`, `field` filled.
 Each option is a value as the sheet keeps it: the command itself, word for word, or `none` when the person does this step by hand
 and signs it. Say in the text of the question what the command does, what it reaches, and what it changes there.
 

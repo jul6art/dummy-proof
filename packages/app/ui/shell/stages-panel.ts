@@ -31,6 +31,9 @@ const isOfRecord = (expects: Expected): boolean =>
   expects.type === 'delivery' ||
   (expects.type === 'signature' && expects.of?.length === 1 && expects.of[0] === '.dummy-proof/delivery');
 
+/** The stage where the project goes online, for who wants it. */
+const goLive = 6;
+
 /** The eight stages, and the gate of one of them: each box with its proof, and the signature that goes on. */
 @Component({
   selector: 'dp-stages-panel',
@@ -67,6 +70,23 @@ const isOfRecord = (expects: Expected): boolean =>
         </div>
         @if (sizeOf(gate); as size) {
           <p class="gate-size">{{ size }}</p>
+        }
+        @if (gate.isAtWork && gate.stage === goLive && !gate.batch && !gate.open) {
+          <!-- Above the boxes: who does not want this stage finds it before they read what it asks. -->
+          <div class="gate-skip">
+            @if (isSkipping()) {
+              <p>{{ 'online.skip.sure' | t }}</p>
+              <div class="ask-acts">
+                <button dpButton="primary" [disabled]="signing()" (click)="skipOnline()">{{ 'online.skip.confirm' | t }}</button>
+                <button dpButton (click)="isSkipping.set(false)">{{ 'online.skip.keep' | t }}</button>
+              </div>
+            } @else {
+              <p>{{ 'online.skip.about' | t }}</p>
+              <div class="ask-acts">
+                <button dpButton (click)="isSkipping.set(true)">{{ 'online.skip' | t }}</button>
+              </div>
+            }
+          </div>
         }
         <ul class="gate-boxes">
           @for (box of boxes(); track box.id) {
@@ -260,6 +280,9 @@ export class StagesPanel {
   protected readonly signing = signal(false);
   /** They are about to give up the small batch at work. */
   protected readonly isDropping = signal(false);
+  /** They are about to pass the go-live. */
+  protected readonly isSkipping = signal(false);
+  protected readonly goLive = goLive;
   protected readonly isPreparing = signal(false);
   /** Why their signature was not taken. */
   protected readonly refused = signal<PlainKey | undefined>(undefined);
@@ -310,6 +333,7 @@ export class StagesPanel {
       this.picked.set(undefined);
       this.open.set(undefined);
       this.isDropping.set(false);
+      this.isSkipping.set(false);
       this.checklist.set(undefined);
     });
     effect(() => {
@@ -346,6 +370,11 @@ export class StagesPanel {
   protected async drop(batch: string): Promise<void> {
     await this.act((path) => this.bridge.dropSmall(path, batch));
     this.isDropping.set(false);
+  }
+
+  protected async skipOnline(): Promise<void> {
+    await this.act((path) => this.bridge.skipOnline(path));
+    this.isSkipping.set(false);
   }
 
   /** The app runs the whole suite: it can take as long as the tests do. */

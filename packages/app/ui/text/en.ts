@@ -751,6 +751,13 @@ export const en = {
   'gate.missing': 'The gate is closed: {count} boxes are missing.',
   'gate.batches.one': 'One batch is not done yet.',
   'gate.batches': '{count} batches are not done yet.',
+  'online.skip': 'Skip the go-live',
+  'online.skip.about':
+    'This stage is for who wants it: your project is not for the web, or you put it online your own way.',
+  'online.skip.sure':
+    'Nothing goes online from here, and the project goes on to stage 7. You can still put it online yourself, whenever you want.',
+  'online.skip.confirm': 'Skip it',
+  'online.skip.keep': 'Stay here',
   'gate.strays': 'These files changed, and this stage does not allow it:',
   'box.waived': 'Waived',
   'proof.tests.one': '1 test, {passed} passed',
@@ -1000,9 +1007,10 @@ export const en = {
   'field.variablesCheck': 'Command that counts the variables',
   'field.deployCommand': 'Command that deploys it',
   'value.online.yes': 'Yes',
-  'value.online.no': 'No, there is nothing to put online',
+  'value.online.no': 'No, or I see to it',
   'value.by-hand': 'None: I do it, and I sign',
-  'about.online.no': 'A library, or a tool that people run at home: the go-live is one box to sign.',
+  'about.online.no':
+    'It is not for the web, or you put it online your own way: the go-live is passed, and asks for nothing.',
   'field.testFiles': 'Files of the tests',
   'field.acceptance': 'Acceptance tests of a batch',
   'expects.breakdown.batches': 'waiting for the batches',

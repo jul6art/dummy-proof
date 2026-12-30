@@ -123,7 +123,8 @@ export class Requests {
   readonly isStopped = computed(() => {
     const { waiting, goesAlone, isToAgree, isToStart } = this.asked();
     if (isToAgree) return true;
-    return goesAlone ? !!isToStart || waiting.some((one) => 'waiver' in one) : this.isWaiting();
+    if (!goesAlone) return this.isWaiting();
+    return !!isToStart || waiting.some((one) => 'waiver' in one || one.isLeftToThem);
   });
   readonly failure = signal<PlainKey | undefined>(undefined);
   /** Their signature is on its way: the app reads the proofs once more before it writes it. */

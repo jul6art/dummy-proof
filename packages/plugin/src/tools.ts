@@ -30,6 +30,7 @@ import {
   isAsIs,
   isFree,
   isLeft,
+  isToAskOnline,
   kitOf,
   type Lookups,
   leftBy,
@@ -348,14 +349,18 @@ async function stackIn(project: Project): Promise<Record<string, unknown>> {
   };
 }
 
-/** What the project has of its own to go online, and what nobody has said yet. The commands are the ones the person chose. */
+/**
+ * Whether the person has to say first that they want the project online from here, what it has of its own for that, and what
+ * nobody has said yet. The commands are the ones the person chose.
+ */
 async function onlineIn(project: Project): Promise<Record<string, unknown>> {
   const { values } = await identityOf(project);
   const said = Object.fromEntries(
     fieldsOfOnline.flatMap((name) => (values[name] === undefined ? [] : [[name, values[name]]])),
   );
   if (values.goesOnline === 'no') return { goesOnline: 'no' };
-  return { values: said, missing: fieldsOfOnline.filter((name) => values[name] === undefined) };
+  const first = (await isToAskOnline(project)) ? { askFirst: 'goesOnline' } : {};
+  return { ...first, values: said, missing: fieldsOfOnline.filter((name) => values[name] === undefined) };
 }
 
 /** What the last stage is written from: the version that is tagged, the images that the person saw, what can be pushed. */

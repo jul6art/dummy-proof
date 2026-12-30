@@ -41,7 +41,7 @@ ask about `documents` and `reads` too.
   this skill was started with the word "$ARGUMENTS" and that word is `rules` or `model`: they are choosing it.
 - `url`, `domain` and `remote`: they are never missing. Ask only when the brief speaks of one.
 - `goesOnline`: never missing either, `yes` is the usual one. Ask it, with `yes` and `no`, when the brief is about something that
-  people install or that other code uses: with `no`, the go-live is one box to sign.
+  people install or that other code uses: with `no`, the go-live asks for nothing. They can also say it once they are there.
 - `packs`: `core` is always there. `identitySheet.packs` names the others, each with what it is for. Ask it only when the brief says
   what the product is made with, and one of them is for that: with `core, <name>` and `core`. It adds its boxes to the gates, its
   files to the starter kit, and says what is usual for its stack: say so in the text of the question. Otherwise, the planning asks.

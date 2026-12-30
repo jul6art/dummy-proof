@@ -294,9 +294,6 @@ const screenOf = (person: Person) => {
     board: at('dp-records-page'),
     delivery: at('dp-delivery-page'),
     word: () => person.window.locator('dp-sign-page').getByRole('button', { name: person.said('sign.act') }),
-    /** Where there is nothing to read. */
-    promise: () =>
-      person.window.locator('dp-sign-page').getByRole('button', { name: person.said('sign.act.word') }),
   };
 };
 
@@ -361,7 +358,7 @@ for (const [title, how] of [
       return window;
     };
     const person = await Person.at(await opens(), 'fr');
-    const { sheet, kit, signing, page, board, delivery, word, promise } = screenOf(person);
+    const { sheet, kit, signing, page, board, delivery, word } = screenOf(person);
     const opensAgain = async () => {
       if (app) await quit(app);
       const window = await opens();
@@ -541,11 +538,7 @@ for (const [title, how] of [
     await person.sign(6);
     await expect.poll(stage).toBe(6);
 
-    // 6. There is nothing to put online, and they say so.
-    await person.open('sign.open');
-    await expect(promise()).toBeVisible();
-    await person.picture('nothing-online');
-    await promise().click();
+    // 6. They said at the kickoff that nothing goes online: nothing is asked of them there.
     await person.sign(7);
     await expect.poll(stage).toBe(7);
 

@@ -23,6 +23,7 @@ import { pendingOf, type Question } from './questions.ts';
 import { readingsOf } from './readings.ts';
 import { theApp } from './rulings.ts';
 import { agentsLook, lookOf, printOfShots } from './screens.ts';
+import { isAtGoLive } from './skip.ts';
 import { refusalOfSmall, smallProposed } from './small.ts';
 import { placeAtWork, readState } from './state.ts';
 
@@ -51,10 +52,18 @@ async function isCorrectedOften(project: Project, { findings: its }: Question): 
   return findings.some(({ id, turns }) => its.ids.includes(id) && turns.some(({ isTaken }) => isTaken));
 }
 
+/**
+ * Whether a question waits for the person in every project: nobody says for them that the project goes online, nor that it
+ * does not, once it is about to.
+ */
+export const isLeftToThem = async (project: Project, question: Question): Promise<boolean> =>
+  (question.field === 'goesOnline' && (await isAtGoLive(project))) ||
+  (await isCorrectedOften(project, question));
+
 async function takeAnswers(project: Project, sources: PackSources): Promise<boolean> {
   const asked: { id: string; question: Question }[] = [];
   for (const one of await pendingOf(project))
-    if ('question' in one && !(await isCorrectedOften(project, one.question))) asked.push(one);
+    if ('question' in one && !(await isLeftToThem(project, one.question))) asked.push(one);
   if (asked.length === 0) return false;
   const hasReadings = (await readingsOf(project)).some(({ state }) => state === 'open');
   const answers = await Promise.all(

@@ -763,6 +763,13 @@ export const fr: Catalogue = {
   'gate.missing': 'La porte est fermée : il manque {count} cases.',
   'gate.batches.one': "Un lot n'est pas encore fini.",
   'gate.batches': '{count} lots ne sont pas encore finis.',
+  'online.skip': 'Passer la mise en ligne',
+  'online.skip.about':
+    "Cette étape est facultative : votre projet n'est pas fait pour le web, ou vous le mettez en ligne à votre façon.",
+  'online.skip.sure':
+    "Rien n'est mis en ligne d'ici, et le projet continue à l'étape 7. Vous pourrez toujours le mettre en ligne vous-même, quand vous voudrez.",
+  'online.skip.confirm': 'La passer',
+  'online.skip.keep': 'Rester ici',
   'gate.strays': 'Ces fichiers ont changé, et cette étape ne le permet pas :',
   'box.waived': 'Levée',
   'proof.tests.one': '1 test, {passed} au vert',
@@ -1016,10 +1023,10 @@ export const fr: Catalogue = {
   'field.variablesCheck': 'Commande qui compte les variables',
   'field.deployCommand': 'Commande qui le déploie',
   'value.online.yes': 'Oui',
-  'value.online.no': "Non, il n'y a rien à mettre en ligne",
+  'value.online.no': "Non, ou je m'en occupe",
   'value.by-hand': 'Aucune : je le fais, et je signe',
   'about.online.no':
-    'Une bibliothèque, ou un outil que chacun lance chez soi : la mise en ligne tient en une case à signer.',
+    "Il n'est pas fait pour le web, ou vous le mettez en ligne à votre façon : l'étape est passée, et ne demande rien.",
   'field.testFiles': 'Fichiers de tests',
   'field.acceptance': "Tests d'acceptation d'un lot",
   'expects.breakdown.batches': 'attend les lots',

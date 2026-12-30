@@ -45,12 +45,14 @@ import {
   gateOf,
   gatesOf,
   isFree as goesAlone,
+  goLive,
   hasChanged,
   hasTalked,
   identityOf,
   imageSeen,
   imagesShown,
   inSharedReading,
+  isAtGoLive,
   isCopy,
   isDaily,
   isLeft,
@@ -104,6 +106,7 @@ import {
   reportsOf,
   repositoryOf,
   rulesProposed,
+  rulingsOf,
   type Shown,
   type Signal,
   type SmallDone,
@@ -174,6 +177,7 @@ import {
   hasToRun,
   imagesLeft,
   initRepository,
+  isLeftToThem,
   isProvenHere,
   isToGoOn,
   isTooHeavy,
@@ -215,10 +219,12 @@ import {
   runBatches,
   screensLeft,
   setPace,
+  settleOnline,
   sign,
   signBox,
   signLate,
   siteOf,
+  skipOnline,
   startPace,
   stepAway,
   stopAfter,
@@ -472,7 +478,10 @@ async function askedIn(project: Project): Promise<Asked> {
   const waiting: Request[] = [];
   const pending = await pendingOf(project);
   for (const one of pending) {
-    if ('question' in one) waiting.push({ id: one.id, question: one.question });
+    if ('question' in one) {
+      const isLeft = (await isLeftToThem(project, one.question)) ? { isLeftToThem: true as const } : {};
+      waiting.push({ id: one.id, question: one.question, ...isLeft });
+    }
     if (!('waiver' in one)) continue;
     const { place, why, ...what } = one.waiver;
     if ('file' in what) {
@@ -872,6 +881,7 @@ export class Workspaces {
       .catch(console.error)
       .then(() => this.readAgain(path))
       .then(() => this.goOn(path))
+      .then(() => this.settleOnline(path))
       .then(() => this.goAlone(path))
       .catch(console.error);
     this.makeImages(path).catch(console.error);
@@ -882,6 +892,12 @@ export class Workspaces {
     this.open(path)
       .then((project) => project && forgetLaunch(project))
       .catch(console.error);
+  }
+
+  /** The sheet said it before the go-live, or somebody wrote it there since. */
+  private async settleOnline(path: string): Promise<void> {
+    const project = await this.open(path);
+    if (project && isSigning()) await settleOnline(project, this.packs);
   }
 
   /** How they want to be told when they are away, in each project. */
@@ -933,8 +949,13 @@ export class Workspaces {
   /** The end of a turn says that the person can come back, and more when something waits for them: a gate, a signature. */
   private async tellOf(path: string, project: Project, signal: Signal): Promise<void> {
     const isAlone = await goesAlone(project.root);
-    const stops = (one: Pending) => (isAlone ? 'agreement' in one || 'waiver' in one : !isEarly(one));
-    const isTheirs = signal === 'turn' && (await pendingOf(project)).some(stops);
+    const pending = await pendingOf(project);
+    const theirs = await Promise.all(
+      pending.map(async (one) => 'question' in one && (await isLeftToThem(project, one.question))),
+    );
+    const stops = (one: Pending, i: number) =>
+      isAlone ? 'agreement' in one || 'waiver' in one || theirs[i] : !isEarly(one);
+    const isTheirs = signal === 'turn' && pending.some(stops);
     // They may have closed it meanwhile.
     if (this.watchers.has(path)) this.ring(path, isTheirs ? 'waits' : signal);
   }
@@ -2373,6 +2394,7 @@ export class Workspaces {
     if (outcome === 'kept') {
       // A pack that they have just taken says what is usual: the agent finds it there when it reads their answer.
       await takeSettings(project, this.packs).catch(console.error);
+      await this.passOnline(path, project, answers);
       await this.tell(path);
     }
     // Alone, it is the one.
@@ -2432,9 +2454,39 @@ export class Workspaces {
       },
       { as: 'sheet', again: () => this.fill(path, field, words), key: `sheet ${field}` },
     );
+    if (outcome === 'kept' && field === 'goesOnline' && words.trim() === 'no') {
+      const project = await this.open(path);
+      if (project && (await isAtGoLive(project))) await this.skipOnline(path);
+    }
     if (outcome !== 'kept' || !isWords) return outcome;
     await this.tell(path);
     return 'words';
+  }
+
+  /** The person passes the go-live, as late as in the middle of it: their word closes the stage, and the project goes on. */
+  skipOnline(path: string): Promise<Outcome> {
+    return this.act(
+      path,
+      async (project) => {
+        // Tried again, or pressed as the project went on by itself: it is done.
+        if ((await readState(project)).stage > goLive) return;
+        await skipOnline(project, this.packs);
+        const { open, print } = await gateOf(project, { stage: goLive });
+        // A file that this stage does not allow holds it, as any other one: it is shown under the boxes.
+        const { error } = open ? await this.signNow(path, project, print) : {};
+        if (error) throw error;
+      },
+      { as: 'signature', again: () => this.skipOnline(path), key: 'go-live' },
+    );
+  }
+
+  /** They have just said to the agent that nothing goes online from here: they are not asked to say it again. */
+  private async passOnline(path: string, project: Project, answers: Given[]): Promise<void> {
+    const isSaid = (await rulingsOf(project)).some(
+      ({ question, field, answer }) =>
+        field === 'goesOnline' && answer === 'no' && answers.some(({ id }) => id === question),
+    );
+    if (isSaid && (await isAtGoLive(project))) await this.skipOnline(path);
   }
 
   usual(path: string): Promise<Outcome> {

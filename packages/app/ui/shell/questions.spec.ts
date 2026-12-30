@@ -605,6 +605,19 @@ describe('in a project that goes on by itself', () => {
     expect(page.querySelector('dp-questions-page')).toBeNull();
   });
 
+  it('waits for them all the same on the question that only they can answer, in two buttons', async () => {
+    const one = question('q1') as { question: object };
+    const online = { text: 'Do we put it online?', options: ['yes', 'no'], recommended: 'yes' };
+    const waiting = [
+      { ...one, question: { ...one.question, ...online, field: 'goesOnline' }, isLeftToThem: true },
+    ];
+    const now = { waiting, isHeld: true, toSign: [], toChoose: 0, toAccept: 0, toChange: 0, goesAlone: true };
+    const { banner } = await show([], false, { asked: async () => now });
+    expect(banner?.textContent).toContain('Waiting for you: Do we put it online?');
+    const acts = [...(banner?.querySelectorAll('button') ?? [])].map((act) => act.textContent?.trim());
+    expect(acts.slice(0, 2)).toEqual([expect.stringMatching(/^Yes/), 'No, or I see to it']);
+  });
+
   it('says what it goes on with', async () => {
     const now = {
       waiting: [],

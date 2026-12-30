@@ -1,11 +1,12 @@
 # What a project has of its own for a step is in its identity sheet: the files it is deployed with, the command that deploys
-# it, the ones that look at it. Without it, the person signs the step.
+# it, the ones that look at it. Without it, the person signs the step. The whole stage is for who wants it: the sheet says that
+# nothing goes online, or that the person sees to it themselves, and one box is left, that the sheet proves.
 boxes:
   - id: nothing-online
     label:
-      en: There is nothing to put online
-      fr: Il n'y a rien à mettre en ligne
-    expects: { type: signature }
+      en: Nothing goes online from here
+      fr: Rien n'est mis en ligne d'ici
+    expects: { type: identity, of: [goesOnline] }
     when: { goesOnline: "no" }
   - id: workarounds-looked-up
     label:

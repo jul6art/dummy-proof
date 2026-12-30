@@ -4,6 +4,9 @@ import type { Place } from './checklist.ts';
 import type { Expected } from './expected.ts';
 import { fieldIn, type IdentityField } from './identity.ts';
 
+/** The stage where the project goes online. */
+export const goLive = 6;
+
 /** The files of the deployment, the variables, the deployment, and the site once it is there. */
 export type Step = 'files' | 'variables' | 'deployment' | 'site';
 

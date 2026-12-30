@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Checklist, GaugesSeen, Signing } from '../../electron/api';
+import type { Checklist, GaugesSeen, Outcome, Signing } from '../../electron/api';
 import { BRIDGE } from './preferences';
 import { StagesPanel } from './stages-panel';
 
@@ -473,4 +473,39 @@ it('closes a stage by itself in a project that goes on alone, and has the ones b
   const { page } = await panel(ready);
   expect([...page.querySelectorAll('.gate-foot button')]).toEqual([]);
   expect(page.textContent).toContain('This stage closes by itself once all is proven.');
+});
+
+describe('the go-live', () => {
+  const online = (more: object = {}) => gate({ place: { stage: 6 }, stage: 6, ...more });
+
+  it('is passed with one press once they are sure, whatever its boxes say', async () => {
+    const skipOnline = vi.fn(async (_path: string): Promise<Outcome> => 'kept');
+    const { button, page, press } = await panel(online(), { skipOnline });
+    expect(page.querySelector('.gate-skip')?.textContent).toContain('This stage is for who wants it');
+    await press('Skip the go-live');
+    expect(page.textContent).toContain('Nothing goes online from here');
+    await press('Stay here');
+    expect(skipOnline).not.toHaveBeenCalled();
+    await press('Skip the go-live');
+    await press('Skip it');
+    expect(skipOnline).toHaveBeenCalledExactlyOnceWith('/work/clinic');
+    expect(button('Skip the go-live').disabled).toBe(false);
+  });
+
+  it('says why it could not be passed', async () => {
+    const skipOnline = vi.fn(async (): Promise<Outcome> => 'not-at-work');
+    const { page, press } = await panel(online(), { skipOnline });
+    await press('Skip the go-live');
+    await press('Skip it');
+    expect(page.querySelector('.gate-why .failed')?.textContent?.trim()).toBeTruthy();
+  });
+
+  it.each([
+    ['at another stage', gate()],
+    ['once its boxes are full', online({ open: true, missing: [] })],
+    ['once it is behind', online({ isAtWork: false })],
+  ])('has nothing to pass %s', async (_, seen) => {
+    const { button } = await panel(seen);
+    expect(() => button('Skip the go-live')).toThrow();
+  });
 });

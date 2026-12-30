@@ -150,6 +150,7 @@ export {
   roles,
   type Worker,
 } from './models.ts';
+export { goLive } from './online.ts';
 export { isFree } from './pace.ts';
 export {
   type Checklists,
@@ -269,6 +270,7 @@ export {
   signList,
   useKeys,
 } from './signed.ts';
+export { isAtGoLive, isToAskOnline } from './skip.ts';
 export {
   changesFolder,
   isAsIs,
