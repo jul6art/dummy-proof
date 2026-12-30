@@ -1756,7 +1756,7 @@ it('does not cut the agent that takes a message of the person as its turn ends',
   // With the same model, nobody waits for anything.
   isDue = false;
   await note(project, 'SessionStart', { source: 'resume' });
-  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), { timeout: 800, interval: 20 });
+  await vi.waitFor(() => expect(say).toHaveBeenCalledOnce(), { timeout: 800 * patience, interval: 20 });
   expect(again).toHaveBeenCalledOnce();
 });
 
