@@ -108,7 +108,8 @@ it('takes the answers of somebody whose sheet holds a sentence in the place of i
   const answers = ids.map((id, i) => ({ id, answer: asked[i]?.options[0] ?? '' }));
   expect(await workspaces.rule(root, answers)).toBe('kept');
   expect(await rulingsOf(project)).toHaveLength(4);
-  expect(readFileSync(sheet(), 'utf8')).not.toContain('framework');
+  // The app puts it right by itself, as soon as it has read that the project has changed.
+  await vi.waitFor(() => expect(readFileSync(sheet(), 'utf8')).not.toContain('framework'), soon);
   // They can read it, with what was there.
   const seen = await workspaces.without(root);
   expect(seen?.all).toMatchObject([{ repaired: { field: 'packs', before: pieces.join(', ') } }]);

@@ -129,9 +129,10 @@ it('goes from the first questions to the next stage without a word of the person
 it('leaves a project alone when no agent was heard in it, and when they want to be waited for', async () => {
   const project = await begun();
   workspaces.hasAgent = () => false;
+  // Closed before: a slow machine would find the agent at rest between two of these lines.
+  workspaces.leave(root);
   await turn(project, () => ask(project, questions));
   await note(project, 'start');
-  workspaces.leave(root);
   // Opened again: what happened before is no news.
   await workspaces.checklist(root);
   await new Promise((later) => setTimeout(later, 2_500 * patience));

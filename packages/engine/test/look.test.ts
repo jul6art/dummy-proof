@@ -44,12 +44,13 @@ describe('the files that have changed', () => {
     });
     expect(await countChanged(project)).toBe(0);
     await write(project, 'code/b.ts', 'one\n2\nthree\nfour\n');
-    await write(project, 'notes/a name\twith "signs" é.md', 'a\nb');
+    // Windows has no file of the first name.
+    const strange = process.platform === 'win32' ? 'notes/a name é.md' : 'notes/a name\twith "signs" é.md';
+    await write(project, strange, 'a\nb');
     await rm(join(project.root, 'code/old.ts'));
     await put(project, 'logo.png', png);
     git(project, 'add', 'logo.png');
     const { changed, all } = await filesOf(project);
-    const strange = 'notes/a name\twith "signs" é.md';
     expect(changed).toEqual([
       { path: 'code/b.ts', how: 'changed', added: 2, removed: 1 },
       { path: 'code/old.ts', how: 'gone', added: 0, removed: 1 },

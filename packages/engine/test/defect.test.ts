@@ -155,13 +155,15 @@ describe('a correction of the app', () => {
     await git(project, 'init', '-q');
     await agreeToCorrect(project, copy);
     const commit = 'git commit -m "fix: keep it"';
-    expect(await refusalToRun(project, `cd ${copy} && ${commit}`)).toBeUndefined();
+    // As the shell of the agent takes them, on Windows too.
+    const [there, here] = [copy, project.root].map((path) => path.replaceAll('\\', '/'));
+    expect(await refusalToRun(project, `cd ${there} && ${commit}`)).toBeUndefined();
     expect(await refusalToRun(project, commit, copy)).toBeUndefined();
-    expect(await refusalToRun(project, `git -C ${copy} commit -m "fix"`)).toBeUndefined();
+    expect(await refusalToRun(project, `git -C ${there} commit -m "fix"`)).toBeUndefined();
     // The first commit of the project holds its license.
     expect(await refusalToRun(project, commit)).toContain('license');
-    expect(
-      await refusalToRun(project, `cd ${copy} && cat ${project.root}/.dummy-proof/state.json`),
-    ).toContain('belongs to the engine');
+    expect(await refusalToRun(project, `cd ${there} && cat ${here}/.dummy-proof/state.json`)).toContain(
+      'belongs to the engine',
+    );
   });
 });

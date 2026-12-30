@@ -33,7 +33,8 @@ import { patience } from './patience.ts';
 
 const packs = fileURLToPath(new URL('../../', import.meta.url));
 const soon = { timeout: 20_000 * patience, interval: 50 };
-const node = process.execPath;
+// As a person types it: a backslash is for a shell, on every system.
+const node = process.execPath.replaceAll('\\', '/');
 /** Each of its runs is a real one, and there are many. */
 const long = 60_000 * patience;
 
@@ -215,10 +216,13 @@ it(
     });
     // Nobody leads the stage between two changes: the app runs what it asks for, and the person signs what they see of it.
     expect(await workspaces.checklist(root)).toMatchObject({ open: false, isDaily: true });
+    // As long as the app reads what has just closed, it says that the project has changed: they press again.
+    const prepares = (outcome: string) =>
+      vi.waitFor(async () => expect(await workspaces.prepareDelivery(root)).toBe(outcome), soon);
     await note(project, 'UserPromptSubmit');
-    expect(await workspaces.prepareDelivery(root)).toBe('agent');
+    await prepares('agent');
     await note(project, 'Stop');
-    expect(await workspaces.prepareDelivery(root)).toBe('kept');
+    await prepares('kept');
     const ready = await vi.waitFor(async () => {
       const gate = await workspaces.checklist(root);
       expect(gate).toMatchObject({ open: true });

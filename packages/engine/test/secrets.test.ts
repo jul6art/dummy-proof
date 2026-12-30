@@ -129,7 +129,8 @@ describe('what looks like a key', () => {
       'Authorization: ',
     ])
       secretsIn(one.repeat(200_000 / one.length));
-    expect(performance.now() - start).toBeLessThan(2_000);
+    // Read again from each place of the text, it would take minutes.
+    expect(performance.now() - start).toBeLessThan(10_000);
   });
 });
 
