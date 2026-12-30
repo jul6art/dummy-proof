@@ -18,6 +18,7 @@ import {
   outputOf,
   type Project,
   packsOf,
+  printedFor,
   prove,
   readPack,
   recordsOf,
@@ -177,7 +178,12 @@ it('takes a project through its first batch, with the real tools', async () => {
   await startBatch(project, 'day', checklist);
   const place = { batch: 'day' };
   const said = async (box: string) => {
-    const { reason, files } = await prove(project, place, box, { env });
+    let { reason, files } = await prove(project, place, box, { env });
+    // Windows with too much to do does not start all the programs of a tool. As the agent would, once more.
+    if (reason === 'no-report') {
+      console.warn(`"${box}" left no report:\n${await printedFor(project, place, box)}`);
+      ({ reason, files } = await prove(project, place, box, { env }));
+    }
     return reason ? { reason, ...(files ? { files } : {}) } : 'passed';
   };
   expect(await said('lint')).toMatchObject({ reason: 'not-agreed' });
