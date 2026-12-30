@@ -4,12 +4,12 @@
 //   { "say": "text" }     prints a line
 //   { "expect": "text" }  waits for a line, and fails if it is another one
 //   and what an agent does with the plugin of its command line, see act()
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { type Outcome, Plugin } from './plugin.ts';
+import { isUnstarted, type Outcome, Plugin } from './plugin.ts';
 import { talk } from './talk.ts';
 import type { Look } from './whole-screen.ts';
 
@@ -37,6 +37,17 @@ function shell(line: string): [file: string, args: string[]] {
   return existsSync(bash) ? [bash, ['-c', line]] : ['powershell.exe', ['-NoProfile', '-Command', line]];
 }
 
+/** Runs a line, and says what it prints. */
+function runIn([file, args]: ReturnType<typeof shell>, input = ''): string {
+  for (let tries = 1; ; tries++) {
+    const { status, stdout, stderr, error } = spawnSync(file, args, { input, encoding: 'utf8' });
+    if (status === 0) return stdout;
+    if (tries === 5 || !isUnstarted(status, stdout + stderr))
+      throw error ?? new Error(`It ended with ${status}: ${[file, ...args].join(' ')}\n${stderr}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * tries);
+  }
+}
+
 /** What the line of the settings of its command line prints, after its documentation (statusline, read on 2026-12-27). */
 function statusLine(numbers: object): string {
   const { statusLine } = JSON.parse(readFileSync(after('--settings') ?? '', 'utf8'));
@@ -47,10 +58,7 @@ function statusLine(numbers: object): string {
     workspace: { current_dir: folder, project_dir: folder },
     ...numbers,
   };
-  return execFileSync(...shell(statusLine.command), {
-    input: JSON.stringify(said),
-    encoding: 'utf8',
-  }).trimEnd();
+  return runIn(shell(statusLine.command), JSON.stringify(said)).trimEnd();
 }
 
 /** How the settings of its command line have it draw. A theme of a plugin is a file of it, by its name. */
@@ -85,7 +93,7 @@ async function act(step: Record<string, unknown>): Promise<string> {
       await mkdir(dirname(String(input.file_path)), { recursive: true });
       await writeFile(String(input.file_path), String(input.content));
     }
-    if (step.use === 'Bash') execFileSync(...shell(String(input.command)), { stdio: 'ignore' });
+    if (step.use === 'Bash') runIn(shell(String(input.command)));
     // Nobody is started: it says with what one would have been.
     if (step.use === 'Agent') return `started ${JSON.stringify(outcome.input ?? input)}`;
     const done = outcome.isAllowed ? 'done, and nobody was asked' : 'done';

@@ -4,6 +4,7 @@ import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { setTimeout as pause } from 'node:timers/promises';
 
 interface Hook {
   type: string;
@@ -37,7 +38,22 @@ interface How {
 }
 
 /** Runs the program of a hook on what it is told, and reads all that it says. */
-export async function run(
+export async function run(...asked: Parameters<typeof runOnce>): ReturnType<typeof runOnce> {
+  for (let tries = 1; ; tries++) {
+    const done = await runOnce(...asked);
+    if (tries === 5 || !isUnstarted(done.code, done.printed + done.errors)) return done;
+    await pause(100 * tries);
+  }
+}
+
+/**
+ * Windows with too much to do cannot always start a program: nothing of it has run. The shell of Git says so of what it was
+ * to start in its own way, and without a word.
+ */
+export const isUnstarted = (code: unknown, said: string): boolean =>
+  process.platform === 'win32' && (code === 0xc0000142 || (code === 127 && said === ''));
+
+async function runOnce(
   command: string,
   args: string[],
   how: How,
