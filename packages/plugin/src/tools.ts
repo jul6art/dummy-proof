@@ -18,6 +18,7 @@ import {
   EngineError,
   type Evidence,
   endReview,
+  explainGone,
   failedIn,
   fieldsOfOnline,
   fieldsOfStack,
@@ -635,6 +636,13 @@ export const tools: Record<string, Tool> = {
         ...(isAgain
           ? { next: 'The app takes the screens again now: this box waits for that, and not for you.' }
           : {}),
+        ...(passed && (proof as Evidence).gone?.tests.some(({ why }) => !why)
+          ? {
+              next:
+                'Each test of "gone" ran in the last batch and does not any more. Say why with the tool "tests_gone_set", ' +
+                'or put back the ones that should be there. The box stays ticked.',
+            }
+          : {}),
         ...(ran ? { printedByTheProject: await printedFor(project, place, String(box)) } : {}),
       };
     },
@@ -1096,6 +1104,37 @@ export const tools: Record<string, Tool> = {
     },
     isReadOnly: false,
     run: async (project, { workarounds }) => ({ left: await setWorkarounds(project, workarounds) }),
+  },
+  tests_gone_set: {
+    title: 'Say why tests went away',
+    description:
+      'Says why tests that ran in the last batch do not run any more: "gone" has them, in the proof of the box that ran the ' +
+      'tests. Give all the reasons at once. One that was renamed or moved has gone too: say which one it is now. The person ' +
+      'reads it, and the review checks it.',
+    takes: {
+      reasons: {
+        type: 'array',
+        maxItems: 100,
+        items: {
+          type: 'object',
+          properties: {
+            tests: text(
+              'The name of a test as "gone" has it, or words that all the ones of this reason have in theirs',
+              400,
+            ),
+            why: text(
+              'Why they are gone, in one sentence and in the language of the person: what they were about that is not there ' +
+                'any more, or the test that says it now',
+              400,
+            ),
+          },
+          required: ['tests', 'why'],
+          additionalProperties: false,
+        },
+      },
+    },
+    isReadOnly: false,
+    run: async (project, { reasons }) => ({ withoutReason: await explainGone(project, reasons) }),
   },
   review_start: {
     title: 'Start the review of a batch',

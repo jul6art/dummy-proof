@@ -36,6 +36,10 @@ At every depth:
 - each box of the decision record of the batch is done, by a test that would be red without the code;
 - each file of code that the batch added or changed has a test that uses it: the box `quality` says so, and it can be quoted;
 - a test that was made weaker, skipped, or that proves nothing is a finding;
+- `gone` is the tests that ran in the batch before and do not any more, each with the reason that the batch gives, and `came`
+  the new ones. Look at each reason: a test that was renamed or moved is in `came` and still says as much, and one that was
+  removed was about something that a decision took away. When it is not so, what it said is not proven any more: it is a
+  finding. The box `quality` says that each one has a reason, and it can be quoted;
 - `screens` is what the batch says it changes on screen: a page, a template, a style or a text that it changed and that no
   screen of this list shows is a finding, and an empty list too when one of them changed. So is a screen that shows the data of
   real people, or an account that is not of demonstration. The box `screens` says so, and it can be quoted.

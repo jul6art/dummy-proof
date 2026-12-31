@@ -95,7 +95,8 @@ your word.
 - **A box is ticked by proof.** The engine ticks it when it reads the proof. The agent proposes; it does
   not tick.
 - **A gate is read from the count**, never from an exit code alone: a test run that printed nothing is
-  not a green run.
+  not a green run. From one batch to the next, a suite with fewer tests is refused, and a test that was
+  replaced by another is named, with the reason the agent gives.
 - **Tests come first.** No production code without a test written and seen failing before it.
 - **Only you can waive a gate.** When one blocks wrongly, the agent asks you, like any other question.
   The waiver is recorded — which gate, which box, when, why — and shown in the delivery record.

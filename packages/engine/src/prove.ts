@@ -11,6 +11,7 @@ import { alone, endOf, inside, read, remove, write } from './files.ts';
 import { boxAtWork, changeBox, gateOf, lastRunOf, type Proof, proofOf, unsigned } from './gate.ts';
 import { ranIn } from './junit.ts';
 import { askedIn, checkOrder, takeLaunch } from './launch.ts';
+import { keepNames, namesKept, reasonsOf } from './names.ts';
 import { type Project, readSheet } from './project.ts';
 import { lock, raw, running } from './running.ts';
 import { canSign, isOfApp, signedHere } from './signed.ts';
@@ -22,36 +23,59 @@ import { wordsOf } from './words.ts';
 
 const written = (proof: Proof): string => stringify(proof, { ...format, aliasDuplicateObjects: false });
 
+/** What ran in a batch that is over: how many tests, and the mark of their names. */
+interface Ran {
+  batch: string;
+  finished: string;
+  tests: number;
+  names: unknown;
+}
+
 /**
- * How many tests ran in the last finished batch, for the same box: a suite that lost some is not green. Where the person
- * let fewer of them go, the floor goes down to that number, and no lower. Where nothing was counted, the batch before
- * still speaks.
+ * What ran in the last finished batch, for the same box: a suite that lost some is not green. Where the person let fewer
+ * of them go, the floor goes down to that number, and no lower. Where nothing was counted, the batch before still speaks.
  */
-async function floorOf(project: Project, place: Place, id: string): Promise<number> {
+async function lastOf(project: Project, place: Place, id: string): Promise<Ran | undefined> {
   const { batches } = await readState(project);
-  const counts: { finished: string; tests: number }[] = [];
+  const all: Ran[] = [];
   for (const { id: batch, status } of batches) {
     if (status !== 'done' || ('batch' in place && place.batch === batch)) continue;
     const checklist = await readChecklist(project, { batch });
     const { boxes, since, document } = checklist;
     const box = boxes.find((one) => one.id === id);
     if (!box) continue;
-    const count =
-      box.status === 'waived' ? undefined : (await proofOf(project.root, { batch }, box, since))?.count;
-    const tests =
-      box.status === 'waived'
-        ? (await wordsOf(project.root, { batch }, checklist)).findLast(
-            ({ act, box }) => act === 'waive' && box === id,
-          )?.tests
-        : count && ranIn(count);
+    const isWaived = box.status === 'waived';
+    const proof = isWaived ? undefined : await proofOf(project.root, { batch }, box, since);
+    const word = isWaived
+      ? (await wordsOf(project.root, { batch }, checklist)).findLast(
+          ({ act, box }) => act === 'waive' && box === id,
+        )
+      : undefined;
+    const tests = proof?.count ? ranIn(proof.count) : word?.tests;
     if (typeof tests === 'number')
-      counts.push({ finished: String(document.get('finished') ?? since), tests });
+      all.push({
+        batch,
+        finished: String(document.get('finished') ?? since),
+        tests,
+        names: proof?.names ?? word?.names,
+      });
   }
-  // The first one counted: the tests that were there when it started are not fewer at its end.
-  if (counts.length === 0) return besideIn(project, place);
   // The dates are written the same way: they sort as text. Of two at the same instant, the last one of the list.
-  return counts.reduce((last, one) => (one.finished < last.finished ? last : one), { finished: '', tests: 0 })
-    .tests;
+  return all.reduce<Ran | undefined>(
+    (last, one) => (last && one.finished < last.finished ? last : one),
+    undefined,
+  );
+}
+
+/** The first batch that is counted has none before it: the tests that were there when it started are not fewer at its end. */
+const floorOf = async (project: Project, place: Place, id: string): Promise<number> =>
+  (await lastOf(project, place, id))?.tests ?? besideIn(project, place);
+
+/** The names of the tests that ran in the last finished batch. `boxes`: one of them is about the whole suite. */
+async function namesBefore(project: Project, place: Place, boxes: Box[]): Promise<string[] | undefined> {
+  const suite = boxes.find(({ expects }) => expects.type === 'tests' && expects.atLeast === 'last-batch');
+  const last = suite && (await lastOf(project, place, suite.id));
+  return last && namesKept(project.root, last.batch, last.names);
 }
 
 /** How many other tests were green when the ones of this batch were seen red. */
@@ -72,12 +96,14 @@ const isSame = (one: Proof, other: Proof): boolean => {
  * Writes what was read, and ticks the box or empties it. Read again and found the same, a full box keeps its proof: the
  * person can have the gate on screen, and what they sign is what it was made of.
  */
-async function record(project: Project, proof: Proof, hasRun: boolean): Promise<void> {
+async function record(project: Project, proof: Proof, hasRun: boolean, names?: string[]): Promise<void> {
   const { place, box: id, at } = proof;
   await changeBox(project, place, id, async (box, { since }, isFull) => {
     if (!isDeepStrictEqual(box.expects, proof.expected) || Date.parse(at) < Date.parse(since)) {
       throw new EngineError('changed', `The box ${id} has changed during its proof`);
     }
+    // With the proof that has their mark, or the word of the person who lets some of them go.
+    if (names && 'batch' in place) await keepNames(project.root, place.batch, names);
     if (!proof.passed) {
       await write(project.root, lastRunOf(place, id).attempt, written(proof));
       // What the person waived stays so: it is known not to be proven.
@@ -145,6 +171,7 @@ export async function prove(
   };
   const work = async (stopped = signal): Promise<Proof> => {
     const at = new Date().toISOString();
+    let names: string[] | undefined;
     const evidence: Evidence = await evidenceOf(root, expected, {
       env,
       ...(stopped ? { signal: stopped } : {}),
@@ -152,6 +179,11 @@ export async function prove(
       output: lastRunOf(place, id).output,
       tests: Object((await readSheet(root)).tests) as Record<string, unknown>,
       floor: () => floorOf(project, place, id),
+      before: () => namesBefore(project, place, checklist.boxes),
+      reasons: async () => ('batch' in place ? reasonsOf(root, place.batch) : []),
+      keep: (all) => {
+        names = all;
+      },
       ...('batch' in place ? { batch: place.batch } : {}),
       redAt: async () => {
         const { boxes } = await gateOf(project, place);
@@ -171,7 +203,7 @@ export async function prove(
     });
     const proof: Proof = { place, box: id, expected, at, passed: !evidence.reason, ...evidence };
     // Stopped on the way, it says nothing of the code: the box stays as it was.
-    if (proof.reason !== 'cancelled') await record(project, proof, isRun(expected));
+    if (proof.reason !== 'cancelled') await record(project, proof, isRun(expected), names);
     const isRed = proof.passed && expected.type === 'acceptance' && expected.holds === 'red';
     // Seen red, they do not change any more.
     if (isRed && 'batch' in place) await alone(root, () => acceptTests(project, place.batch));

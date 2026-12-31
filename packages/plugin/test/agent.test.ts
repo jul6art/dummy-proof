@@ -1130,6 +1130,7 @@ describe('the server', () => {
       ['workaround_mark', ['workaround', 'isToCheck']],
       ['workaround_remove', ['workaround']],
       ['workarounds_set', ['workarounds']],
+      ['tests_gone_set', ['reasons']],
       ['review_start', []],
       ['finding_open', ['rule', 'proof', 'expected']],
       ['finding_confirm', ['finding', 'isFixed', 'why']],
@@ -1299,6 +1300,7 @@ it('gives the agent no way to answer, to sign or to waive in the place of the pe
     'small_batch',
     'state',
     'template',
+    'tests_gone_set',
     'trouble',
     'waiver_request',
     'where',
@@ -1673,6 +1675,7 @@ it('has a skill for a batch, that commits once, when every other box is full, an
     'preview_open',
     'workarounds_set',
     'workaround_add',
+    'tests_gone_set',
     'finding_resolve',
   ]) {
     expect(text).toContain(`\`${tool}\``);

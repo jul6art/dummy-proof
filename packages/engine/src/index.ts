@@ -75,6 +75,7 @@ export { asksAnother } from './files.ts';
 export { type Finding, type Findings, findingsOf } from './findings.ts';
 export { type BoxSeen, type Gate, gateOf, lineOf, note, noteStrays, type Proof } from './gate.ts';
 export { type Gauge, gaugeFile, gaugeIn, keepGauge, type Used } from './gauges.ts';
+export { explainGone } from './gone.ts';
 export { type Found, noteCommits, refusalAtCommit, secretPlaces } from './guard.ts';
 export {
   fieldsOfOnline,
@@ -150,6 +151,7 @@ export {
   roles,
   type Worker,
 } from './models.ts';
+export type { MovedTests } from './names.ts';
 export { goLive } from './online.ts';
 export { isFree } from './pace.ts';
 export {

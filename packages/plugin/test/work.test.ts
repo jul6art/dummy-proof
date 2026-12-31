@@ -2,10 +2,10 @@
 import { execFileSync } from 'node:child_process';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { besideOf, type Project, planBatches, startBatch } from '@dummy-proof/engine';
+import { besideOf, finishBatch, type Project, planBatches, startBatch } from '@dummy-proof/engine';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { box, folder, goTo, play, read, start, write } from './session.ts';
+import { agreeTo, box, folder, goTo, node, play, read, start, write } from './session.ts';
 
 type Way = 'sub-agents' | 'in-series';
 const tool = 'mcp__plugin_dummy-proof_state__';
@@ -106,6 +106,62 @@ it('says which file cannot be read, and not only that something failed', async (
     if (isRefused) expect(said).toContain(`batches/${batch}/findings.yaml`);
     expect(said).not.toContain('blocking because');
   }
+});
+
+it('asks why a test went away as soon as it knows, and gives the reasons to who reviews', async () => {
+  const project = await start();
+  execFileSync('git', ['init', '-q'], { cwd: project.root });
+  await goTo(project, 4);
+  await appendFile(join(project.root, '.dummy-proof/project.yaml'), 'work: in-series\n');
+  const code = `const all = require('node:fs').readFileSync('names.txt', 'utf8').split(',');
+    const cases = all.map((name) => '<testcase name="' + name + '" classname="tests/a.js"/>');
+    require('node:fs').writeFileSync('report.xml', '<testsuites name="all">' + cases.join('') + '</testsuites>');`;
+  const command = [node, '-e', code];
+  const env = await agreeTo(project, command);
+  const boxes = [
+    box('full-suite', { type: 'tests', command, report: 'report.xml', atLeast: 'last-batch' }),
+    box('quality', { type: 'review' }),
+  ];
+  const ids = ['0001-slots', '0002-notes'];
+  await planBatches(
+    project,
+    ids.map((id) => ({ id, adr: `docs/adr/${id}.md`, tests: ['tests/a.js'] })),
+  );
+  await write(project, '.gitignore', 'report.xml\n');
+  await write(project, 'names.txt', 'opens,closes');
+  await startBatch(project, ids[0] ?? '', [...boxes.slice(0, 1)]);
+  await play(project.root, [{ call: 'prove', input: { box: 'full-suite' } }], { env });
+  await finishBatch(project);
+  await startBatch(project, ids[1] ?? '', boxes);
+  await write(project, 'names.txt', 'opens,shuts');
+  const reasons = [{ tests: 'closes', why: 'Renamed: shuts' }];
+  const said = await play(
+    project.root,
+    [
+      { call: 'prove', input: { box: 'full-suite' } },
+      { call: 'review_start' },
+      { call: 'tests_gone_set', input: { reasons: [{ tests: 'opens', why: 'None' }] } },
+      { call: 'tests_gone_set', input: { reasons } },
+      { call: 'review_start' },
+      { call: 'prove', input: { box: 'full-suite' } },
+    ],
+    { env },
+  );
+  const [name, why] = ['tests/a.js > closes', 'Renamed: shuts'];
+  expect(read(said[0]).value).toMatchObject({
+    passed: true,
+    proof: {
+      gone: { count: 1, tests: [{ name }] },
+      came: { count: 1, tests: [{ name: 'tests/a.js > shuts' }] },
+    },
+    next: expect.stringContaining('"tests_gone_set"'),
+  });
+  expect(said[1]).toContain(`Without a reason: ${name}`);
+  expect(read(said[2]).isError).toBe(true);
+  expect(read(said[3]).value).toEqual({ withoutReason: [] });
+  expect(read(said[4]).value).toMatchObject({ gone: { count: 1, tests: [{ name, why }] } });
+  expect(read(said[5]).value).toMatchObject({ passed: true, proof: { gone: { tests: [{ name, why }] } } });
+  expect(read(said[5]).value).not.toHaveProperty('next');
 });
 
 it('writes a workaround down with its tools alone, and is told of the ones to look at', async () => {

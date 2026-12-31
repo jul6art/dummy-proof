@@ -518,6 +518,8 @@ describe.each<Documents>(['repository', 'local'])('a project whose documents are
       'removeWorkaround',
       'setWorkarounds',
       'workaroundsOf',
+      // It takes the words of the names of tests: see gone.test.ts.
+      'explainGone',
       // The delivery record has a folder of its own: see delivery.test.ts.
       'deliveredIn',
       'deliveryFiles',

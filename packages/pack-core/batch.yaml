@@ -27,8 +27,8 @@ boxes:
     expects: { type: acceptance, holds: green }
   - id: quality
     label:
-      en: The quality review left no open finding, and each file of code the batch changed has a test
-      fr: La relecture qualité ne laisse aucun manquement ouvert, et chaque fichier de code changé par le lot a un test
+      en: The quality review left no open finding, each file of code the batch changed has a test, and each test that went away has a reason
+      fr: La relecture qualité ne laisse aucun manquement ouvert, chaque fichier de code changé par le lot a un test, et chaque test parti a sa raison
     expects:
       type: review
       # A small batch, one change that the person asks for in a sentence, is reviewed past this: more files of code, more

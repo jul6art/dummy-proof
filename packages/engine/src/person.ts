@@ -174,10 +174,13 @@ export async function waive(
     if (seen !== undefined && seen !== (last?.at ?? '')) {
       throw new EngineError('changed', `The box ${box} was proven again since it was read`);
     }
-    // The number of tests they let go: the next batch has no fewer.
-    const tests = last?.reason === 'fewer-tests' && last.count ? ranIn(last.count) : undefined;
+    // The tests that are left once they let some go: the next batch has no fewer, and is compared with these ones.
+    const left =
+      last?.reason === 'fewer-tests' && last.count
+        ? { tests: ranIn(last.count), ...(last.names ? { names: last.names } : {}) }
+        : {};
     const about = { place, box, reason, ...(request ? { request } : {}) };
-    await write(project, 'waive', { ...about, ...(tests === undefined ? {} : { tests }) });
+    await write(project, 'waive', { ...about, ...left });
     return { event: 'waived', status: 'waived' };
   });
 }

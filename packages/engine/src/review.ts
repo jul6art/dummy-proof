@@ -7,6 +7,8 @@ import { EngineError } from './errors.ts';
 import { alone, read, write } from './files.ts';
 import { type Finding, type Findings, findingsFile, findingsOf, printOfAll } from './findings.ts';
 import { gateOf, log } from './gate.ts';
+import { movedIn, unexplained } from './gone.ts';
+import type { MovedTests } from './names.ts';
 import type { Project } from './project.ts';
 import { addQuestions, checkQuestion, type Question } from './questions.ts';
 import { printToReview, type Screen, screensOf } from './screens.ts';
@@ -119,6 +121,9 @@ export interface ToReview extends Changes {
   screens?: Screen[];
   /** The workarounds that it says it leaves, and the ones it says it has removed. */
   workarounds?: Pick<Left, 'left' | 'removed'>;
+  /** The tests that the suite has lost since the batch before, each with its reason, and the ones that are new. */
+  gone?: MovedTests;
+  came?: MovedTests;
   /** The documents that each batch writes again: what they say is to be checked against what changed. */
   documents?: string[];
   /** How much it reads. */
@@ -162,6 +167,14 @@ export async function startReview(project: Project, depth: Depth = usualCosts.de
           `The review reads ${expects.path} with what the batch changed: write it again first, for "${batch}", by its name`,
         );
     }
+    const moved = await movedIn(project, batch, boxes);
+    const mute = unexplained(moved.gone);
+    if (mute.length > 0)
+      throw new EngineError(
+        'too-soon',
+        'The review reads why each test went away: say it first, with the tool "tests_gone_set". ' +
+          `Without a reason: ${mute.slice(0, 20).join(' | ')}`,
+      );
     const documents = written(boxes);
     const tree = await printToReview(project.root, batch);
     if (!tree) throw new EngineError('no-project', 'There is no repository here');
@@ -176,6 +189,7 @@ export async function startReview(project: Project, depth: Depth = usualCosts.de
       boxes: boxes.map(({ id, label }) => ({ id, label })),
       ...(said ? { screens: said.screens } : {}),
       ...(stand ? { workarounds: { left: stand.left, removed: stand.removed } } : {}),
+      ...moved,
       ...(documents.length > 0 ? { documents } : {}),
       depth,
       toConfirm: all.findings.filter(({ status }) => status === 'to-confirm'),

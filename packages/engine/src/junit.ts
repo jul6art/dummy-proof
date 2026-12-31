@@ -14,6 +14,8 @@ export interface TestSeen {
   /** The words of the test itself. */
   name: string;
   labels: string[];
+  /** The same, without the name of the whole report: it says which test it is, with its own words. */
+  path: string[];
   outcome: 'green' | 'red' | 'skipped';
 }
 
@@ -72,8 +74,10 @@ export function countTests(text: string, seen?: (test: TestSeen) => void): Count
   ];
   /** What names each suite that is open. */
   const around: string[][] = [];
+  /** The one of the whole report, that has no file. */
+  let whole = 0;
   let test:
-    | { failed: boolean; broken: boolean; skipped: boolean; name: string; labels: string[] }
+    | { failed: boolean; broken: boolean; skipped: boolean; name: string; labels: string[]; path: string[] }
     | undefined;
   let rooted = false;
 
@@ -87,6 +91,7 @@ export function countTests(text: string, seen?: (test: TestSeen) => void): Count
       seen?.({
         name: test.name,
         labels: test.labels,
+        path: test.path,
         outcome: isRed ? 'red' : test.skipped ? 'skipped' : 'green',
       });
       test = undefined;
@@ -132,19 +137,22 @@ export function countTests(text: string, seen?: (test: TestSeen) => void): Count
     }
     if (name === 'testsuites' || name === 'testsuite') {
       around.push(named(tag, 'file', 'name'));
+      if (name === 'testsuites') whole = around.length;
       suites.push({
         says: { failures: numberSaid(tag, 'failures'), errors: numberSaid(tag, 'errors') },
         inside: { failures: 0, errors: 0 },
       });
     } else if (name === 'testcase') {
       // Some say it here and nowhere else.
-      const own = [...named(tag, 'file', 'classname', 'class'), ...around.flat()];
+      const its = named(tag, 'file', 'classname', 'class');
+      const own = [...its, ...around.flat()];
       test = {
         failed: /^(fail|error)/i.test(said(tag, 'status')),
         broken: false,
         skipped: false,
         name: said(tag, 'name'),
         labels: own.length > 0 ? own : named(tag, 'name'),
+        path: [...its, ...around.slice(whole).flat()],
       };
     } else if (test) {
       test.failed ||= name === 'failure';

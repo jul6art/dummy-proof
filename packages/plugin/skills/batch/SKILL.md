@@ -65,6 +65,8 @@ Say it before the review, that reads all of it:
 - `workarounds_set`, after `workaround_add` for what is there only until something else follows. An empty list is an answer too.
   Give a `lookup` when one of the `lookups` of `state` can say that the wait is over: the app then looks by itself, at each batch.
   Give a `trace` when the workaround leaves the same words in each of its files.
+- `tests_gone_set`, when the proof of the acceptance tests has `gone`: tests that ran in the last batch and do not any more. Put
+  back the ones that the batch had no reason to remove, and say why for the others. Never remove a test because it is red.
 - `docs/handoff.md`, written again for this batch, with its name: what is done, what was learned, what comes next. The next
   session has nothing else.
 

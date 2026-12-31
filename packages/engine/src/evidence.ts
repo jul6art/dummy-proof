@@ -42,6 +42,7 @@ import {
   type MockupElement,
   mockupsOf,
 } from './mockups.ts';
+import { type MovedTests, markOfNames, movedBetween, namesOf, type Reason as Why } from './names.ts';
 import { groupsIn } from './patterns.ts';
 import { type Project, readSheet } from './project.ts';
 import { isToWrite, names, questionsLeft, rulingsOf } from './rulings.ts';
@@ -204,6 +205,11 @@ export interface Evidence {
   atLeast?: number;
   /** The acceptance tests of the batches to come: they are red for now, and are not in the count. */
   toCome?: number;
+  /** The mark of the names of the tests that ran, that are kept for the next batch. */
+  names?: string;
+  /** The tests that ran in the last finished batch and do not any more, and the ones that are new. */
+  gone?: MovedTests;
+  came?: MovedTests;
   /** How many other tests were green when the ones of the batch were red: its suite keeps them. */
   beside?: number;
   score?: number;
@@ -255,6 +261,17 @@ export interface Evidence {
 const isText = (value: unknown) => typeof value === 'string';
 const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
 const isNumber = (value: unknown) => Number.isFinite(value);
+const isMoved = (value: unknown) => {
+  const { count, tests } = Object(value) as Record<string, unknown>;
+  return (
+    isNumber(count) &&
+    Array.isArray(tests) &&
+    tests.every((one) => {
+      const { name, why } = Object(one) as Record<string, unknown>;
+      return isText(name) && (why === undefined || isText(why));
+    })
+  );
+};
 const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   reason: (value) => reasons.includes(value as Reason),
   command: isCommand,
@@ -267,6 +284,9 @@ const forms: Record<keyof Evidence, (value: unknown) => boolean> = {
   atLeast: isNumber,
   toCome: isNumber,
   beside: isNumber,
+  names: isText,
+  gone: isMoved,
+  came: isMoved,
   score: isNumber,
   files: isTexts,
   reports: isTexts,
@@ -398,6 +418,12 @@ export interface Context {
   tests: { command?: unknown; report?: unknown };
   /** The number of tests of the last finished batch. */
   floor(): Promise<number>;
+  /** The names of the ones that ran there, when they were kept. */
+  before(): Promise<string[] | undefined>;
+  /** Why tests went away, as the agent says it. */
+  reasons(): Promise<Why[]>;
+  /** Has the names of the ones that ran now kept with the proof. */
+  keep(names: string[]): void;
   /** The batch of the gate, if it is the one of a batch. */
   batch?: string;
   /** When its acceptance tests were seen red. */
@@ -530,6 +556,28 @@ const isOfRedTests = (exitCode: number | null | undefined, red: number): boolean
   exitCode > 0 &&
   (exitCode < 128 || exitCode === Math.min(red, 255));
 
+/** What the suite has lost and gained since the last finished batch. One that is skipped has gone, as for the count. */
+async function movedNow(
+  root: string,
+  seen: TestSeen[],
+  batchOf: (test: TestSeen) => BatchSeen | undefined,
+  context: Context,
+): Promise<{ now: string[]; moved: Pick<Evidence, 'gone' | 'came'> }> {
+  const ran = seen.filter(({ outcome }) => outcome !== 'skipped');
+  const now = await namesOf(
+    root,
+    ran.filter((test) => !batchOf(test)),
+  );
+  const before = await context.before();
+  if (!before) return { now, moved: {} };
+  // The ones of a batch that is opened again were there, and are only left out for now.
+  const there = await namesOf(
+    root,
+    ran.filter((test) => batchOf(test)?.status === 'reopened'),
+  );
+  return { now, moved: movedBetween(before, now, { there, reasons: await context.reasons() }) };
+}
+
 /** The tests are green, and there are enough of them. The ones of the batches to come are not counted. */
 async function suite(root: string, expected: Suite, context: Context): Promise<Evidence> {
   const { evidence, written, exitCode } = await reportOf(root, expected, context);
@@ -551,7 +599,7 @@ async function suite(root: string, expected: Suite, context: Context): Promise<E
     skipped: all.skipped - toCome.skipped,
   };
   const atLeast = expected.atLeast === 'last-batch' ? await context.floor() : (expected.atLeast ?? 0);
-  const read = {
+  const read: Evidence = {
     ...evidence,
     count,
     ...(atLeast > 0 ? { atLeast } : {}),
@@ -562,6 +610,11 @@ async function suite(root: string, expected: Suite, context: Context): Promise<E
   if (ranIn(count) === 0) return { ...read, reason: 'no-test' };
   // A runner says no for one test that is red, whichever it is.
   if (exitCode !== 0 && !isOfRedTests(exitCode, toCome.failures)) return { ...read, reason: 'exit-code' };
+  if (expected.atLeast === 'last-batch') {
+    const { now, moved } = await movedNow(root, seen, batchOf, context);
+    context.keep(now);
+    Object.assign(read, moved, { names: markOfNames(now) });
+  }
   if (ranIn(count) + again < atLeast) return { ...read, reason: 'fewer-tests' };
   if (count.skipped > 0 && expected.skipped === 'refused') return { ...read, reason: 'skipped-tests' };
   return read;
@@ -946,8 +999,8 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes, inst
   const { evidence, written } = await reportOf(root, minutes === undefined ? {} : { minutes }, context);
   if (!written) return evidence;
   const seen: TestSeen[] = [];
-  if (!countTests(written.toString('utf8'), (test) => seen.push(test)))
-    return { ...evidence, reason: 'unreadable-report' };
+  const all = countTests(written.toString('utf8'), (test) => seen.push(test));
+  if (!all) return { ...evidence, reason: 'unreadable-report' };
   const { acceptance: convention } = (await identityOf({ root })).values;
   const place = acceptancePlace(String(convention), batch.id);
   const its = seen.filter(({ labels }) => isOfBatch(labels, place, batch.tests));
@@ -966,7 +1019,12 @@ const acceptance: Read<'acceptance'> = async (root, { holds: what, minutes, inst
   }
   if (count.failures > 0) return { ...read, reason: 'red-tests' };
   const redAt = await context.redAt();
-  return { ...read, ...(redAt ? { redAt } : {}) };
+  // A file that could not even start names none of its tests: they did not go away.
+  const isWhole = all.failures + all.errors === countOf(seen).failures;
+  const { moved } = isWhole
+    ? await movedNow(root, seen, await toComeIn(root, context.batch), context)
+    : { moved: {} };
+  return { ...read, ...moved, ...(redAt ? { redAt } : {}) };
 };
 
 const breakdown: Read<'breakdown'> = async (root, { holds: what, sections = [], minutes }, context) => {
