@@ -22,6 +22,7 @@ import type { Count } from './junit.ts';
 import { type Standing, standingOf } from './lookups.ts';
 import { imagesOf, mockupsOf, type Theme } from './mockups.ts';
 import { type OtherAgent, otherAgentIn, type Ran, ranIn, type Worker } from './models.ts';
+import type { MovedTests } from './names.ts';
 import type { Project } from './project.ts';
 import { isTaken, rulingsOf } from './rulings.ts';
 import { type Device, screensOf } from './screens.ts';
@@ -134,6 +135,8 @@ export interface DeliveredBatch {
   /** Its acceptance tests, then the whole suite, as its gate counted them. */
   acceptance?: Count;
   suite?: Count;
+  /** The tests that ran in the batch before and did not in this one, each with its reason. */
+  gone?: MovedTests;
   findings: {
     rule: { from: string; words: string };
     /** A file and its line, or a command. What a command printed stays out. */
@@ -182,7 +185,7 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
     const seen = (is: (expects: BoxSeen['expects']) => boolean) =>
       boxes.find((one) => one.status === 'ticked' && is(one.expects))?.last;
     const acceptance = seen((one) => one.type === 'acceptance' && one.holds === 'green')?.count;
-    const suite = seen(({ type }) => type === 'tests')?.count;
+    const { count: suite, gone } = seen(({ type }) => type === 'tests') ?? {};
     const commit = seen(({ type }) => type === 'commit')?.commit;
     const { findings } = boxes.length > 0 ? await findingsOf(project, id) : { findings: [] };
     const said = await screensOf(project, id);
@@ -202,6 +205,7 @@ async function batchesOf(project: Project, titles: Map<string, string>): Promise
       ...modelsOf(plan.models),
       ...(acceptance ? { acceptance } : {}),
       ...(suite ? { suite } : {}),
+      ...(gone ? { gone } : {}),
       findings: findings.map(({ rule, proof, expected, turns }) => {
         const corrected = turns.findLast(({ by }) => by === 'developer')?.said;
         const decided = turns.findLast(({ by }) => by === 'person');

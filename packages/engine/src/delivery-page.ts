@@ -46,6 +46,9 @@ const en = {
   'batch.dropped': 'dropped',
   acceptance: 'Acceptance tests',
   suite: 'Whole suite',
+  gone: 'Tests that no longer run ({count})',
+  'gone.more': '{count} more',
+  'gone.mute': 'No reason was given',
   green: '{count} green',
   skipped: '{count} skipped',
   unproven: 'not proven',
@@ -160,6 +163,9 @@ const fr: Record<Key, string> = {
   'batch.dropped': 'retiré',
   acceptance: "Tests d'acceptation",
   suite: 'Suite complète',
+  gone: 'Tests qui ne tournent plus ({count})',
+  'gone.more': '{count} de plus',
+  'gone.mute': 'Aucune raison donnée',
   green: '{count} verts',
   skipped: '{count} ignorés',
   unproven: 'sans preuve',
@@ -384,6 +390,17 @@ export function pageOf(delivery: Delivery): string {
     const address = esc(src.split('/').map(encodeURIComponent).join('/'));
     return `<figure><img src="${address}" alt="${about}"><figcaption>${about}</figcaption></figure>`;
   };
+  const goneOf = (gone: DeliveredBatch['gone']): string => {
+    if (!gone) return '';
+    const { count, tests } = gone;
+    const items = tests.map(
+      ({ name, why }) =>
+        `<li><code>${esc(name)}</code><br>${why ? esc(why) : `<span class="quiet">${t('gone.mute')}</span>`}</li>`,
+    );
+    if (count > tests.length)
+      items.push(`<li class="quiet">${t('gone.more', { count: count - tests.length })}</li>`);
+    return `<h4>${t('gone', { count })}</h4>\n<ul>${items.join('')}</ul>`;
+  };
   const batch = (one: DeliveredBatch): string => {
     const findings = one.findings.map((found) =>
       facts([
@@ -419,6 +436,7 @@ export function pageOf(delivery: Delivery): string {
           ])
         : '',
       ...its.map(({ number, at }) => `<p>${t('batch.reopened')} ${day(at)} (ADR ${esc(number)})</p>`),
+      isOver ? goneOf(one.gone) : '',
       isOver && (!one.isSmall || one.isReviewed)
         ? `<h4>${t('findings')}</h4>${findings.join('\n') || `<p>${t('findings.none')}</p>`}`
         : '',

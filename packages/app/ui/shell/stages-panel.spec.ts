@@ -293,6 +293,38 @@ describe('the proof of a box', () => {
     ]);
   });
 
+  it('names the tests that went away with their reasons, and the new ones, as texts', async () => {
+    const expects = { type: 'tests', atLeast: 'last-batch' };
+    const count = { tests: 12, failures: 0, errors: 0, skipped: 0 };
+    const gone = {
+      count: 3,
+      tests: [{ name: 'old.js > <b>one</b>\u202e' }, { name: 'old.js > two', why: 'Its screen is gone' }],
+    };
+    const came = { count: 1, tests: [{ name: 'new.js > three' }] };
+    const last = { at: '2026-12-31T10:00:00Z', passed: true, expected: expects, count, gone, came };
+    const suite = { id: 'full-suite', label: 'The suite is green', status: 'ticked', expects, last };
+    const { page, press } = await panel(gate({ boxes: [suite] as unknown as Checklist['boxes'] }));
+    await press('The suite is green');
+    const said = [...page.querySelectorAll('.sheet-tests')].map((one) => [
+      one.querySelector('summary')?.textContent.trim(),
+      ...[...one.querySelectorAll('li')].map((its) => its.textContent.replace(/\s+/g, ' ').trim()),
+    ]);
+    expect(said).toEqual([
+      [
+        'Tests of the last batch that no longer run (3)',
+        'old.js > <b>one</b>\ufffdNo reason was given',
+        'old.js > twoIts screen is gone',
+        '1 more',
+      ],
+      ['New tests (1)', 'new.js > three'],
+    ]);
+    // What went away is read at once. What is new is there for who looks for it.
+    expect([...page.querySelectorAll<HTMLDetailsElement>('.sheet-tests')].map(({ open }) => open)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it('draws what a terminal would obey, and never reads it as a page', async () => {
     const output = vi.fn(async () => '\x1b[31mred\x1b[0m\r\n<script>alert(1)</script>\u202e\u061c\tend\r');
     const { page, press } = await panel(gate(), { output });

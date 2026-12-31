@@ -2284,6 +2284,21 @@ button.project {
   display: block;
 }
 
+.sheet-tests summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.sheet-tests ul {
+  max-height: 40vh;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.sheet-tests code {
+  overflow-wrap: anywhere;
+}
+
 .sheet-findings p {
   margin: 0 0 4px;
 }

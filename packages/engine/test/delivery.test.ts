@@ -568,6 +568,30 @@ describe('the delivery record', () => {
     expect(await text(project, 'delivery/delivery-record.pdf')).toBe(`%PDF of ${Buffer.byteLength(words)}`);
   });
 
+  it('names the tests that went away in a batch, each with its reason', async () => {
+    const project = await delivered();
+    await make(project);
+    expect(await page(project)).not.toContain('Tests that no longer run');
+    const [, proof] = /proof: (suite-\S+)/.exec(await text(project, 'batches/base/batch.yaml')) ?? [];
+    const tests = [
+      { name: 'tests/old.js > keeps <b>' },
+      { name: 'tests/old.js > opens', why: 'Its screen & it' },
+    ];
+    await put(
+      project,
+      `proofs/${proof}.yaml`,
+      `${await text(project, `proofs/${proof}.yaml`)}gone: ${JSON.stringify({ count: 5, tests })}\n`,
+    );
+    await make(project);
+    const words = await page(project);
+    expect(words).toContain('<h4>Tests that no longer run (5)</h4>');
+    expect(words).toContain(
+      '<li><code>tests/old.js &gt; keeps &lt;b&gt;</code><br><span class="quiet">No reason was given</span></li>',
+    );
+    expect(words).toContain('<li><code>tests/old.js &gt; opens</code><br>Its screen &amp; it</li>');
+    expect(words).toContain('<li class="quiet">3 more</li>');
+  });
+
   it('says which agent made a batch when it is not the usual one, and what was only asked of it', async () => {
     const project = await delivered();
     await make(project);

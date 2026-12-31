@@ -66,6 +66,18 @@ describe('the line under a box', () => {
       '12 tests, 12 passed, fewer than 13 · 4 min ago',
     ],
     [
+      'that some tests of before do not run any more, though there are as many',
+      { status: 'ticked', last: proof({ count: count(12), gone: { count: 2, tests: [] } }) },
+      'ok',
+      '12 tests, 12 passed. 2 of the last batch no longer run · 4 min ago',
+    ],
+    [
+      'that one of them does not',
+      { status: 'ticked', last: proof({ count: count(12), gone: { count: 1, tests: [] } }) },
+      'ok',
+      '12 tests, 12 passed. 1 of the last batch no longer runs · 4 min ago',
+    ],
+    [
       'how many ran, when one that was green is skipped',
       { last: proof({ reason: 'fewer-tests', atLeast: 12, count: count(12, 0, 0, 1) }) },
       'failed',

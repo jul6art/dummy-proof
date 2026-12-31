@@ -51,6 +51,26 @@ import { BRIDGE } from './preferences';
           }
         </ul>
       }
+      @for (moved of tests(); track moved.title) {
+        <details class="sheet-tests" [open]="moved.isOpen">
+          <summary class="overline">{{ moved.title | t: { count: moved.count } }}</summary>
+          <ul class="sheet-faults" tabindex="0" [attr.aria-label]="moved.title | t: { count: moved.count }">
+            @for (one of moved.tests; track $index) {
+              <li>
+                <code>{{ one.name }}</code>
+                @if (one.why) {
+                  <span class="hint">{{ one.why }}</span>
+                } @else if (moved.isOpen) {
+                  <span class="hint">{{ 'sheet.gone.mute' | t }}</span>
+                }
+              </li>
+            }
+            @if (moved.more > 0) {
+              <li class="hint">{{ 'sheet.tests.more' | t: { count: moved.more } }}</li>
+            }
+          </ul>
+        </details>
+      }
       @if (proof.output) {
         <h3 class="overline">{{ 'sheet.output' | t }}</h3>
         @if (output(); as text) {
@@ -93,6 +113,26 @@ export class ProofSheet {
       // On the page as a whole, there is no place to name.
       const at = !where && count === 1 ? screen : this.translator.text(key, { screen, count, where });
       return { rule: drawn(rule), about: drawn(about), at: drawn(at) };
+    });
+  });
+  /** What the suite has lost since the last batch, then what it has gained. The other boxes that run the tests say less. */
+  protected readonly tests = computed(() => {
+    const { expects, last } = this.box();
+    if (expects.type !== 'tests') return [];
+    return (['gone', 'came'] as const).flatMap((which) => {
+      const moved = last?.[which];
+      if (!moved) return [];
+      const { count, tests } = moved;
+      const all = tests.map(({ name, why = '' }) => ({ name: drawn(name), why: drawn(why) }));
+      return [
+        {
+          title: which === 'gone' ? ('sheet.gone' as const) : ('sheet.came' as const),
+          count,
+          tests: all,
+          more: count - tests.length,
+          isOpen: which === 'gone',
+        },
+      ];
     });
   });
   protected readonly commandLine = commandLine;

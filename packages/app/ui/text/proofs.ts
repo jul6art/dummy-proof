@@ -44,6 +44,13 @@ function suiteOf({ count, toCome = 0 }: Proof, t: Translator): string {
     : t.text('proof.to-come', { text, count: toCome });
 }
 
+/** The same, and how many of the last batch are not there any more: a suite can have as many as before without them. */
+function greenSuiteOf(proof: Proof, t: Translator): string {
+  const [text, count] = [suiteOf(proof, t), proof.gone?.count ?? 0];
+  if (count === 0) return text;
+  return count === 1 ? t.text('proof.gone.one', { text }) : t.text('proof.gone', { text, count });
+}
+
 const imagesOf = (count: number, t: Translator): string =>
   count === 1 ? t.text('proof.images.one') : t.text('proof.images', { count });
 
@@ -177,7 +184,7 @@ function provenText(proof: Proof, t: Translator): string {
   } = proof;
   switch (expected.type) {
     case 'tests':
-      return suiteOf(proof, t);
+      return greenSuiteOf(proof, t);
     case 'coverage':
       if (!files?.length) return t.text('proof.coverage.none');
       return files.length === 1

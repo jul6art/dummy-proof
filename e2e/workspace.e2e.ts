@@ -6,10 +6,12 @@ import {
   type BoxTemplate,
   createProject,
   type Expected,
+  explainGone,
   type Project,
   planBatches,
   prove,
   readState,
+  type State,
   startBatch,
 } from '@dummy-proof/engine';
 import { waive } from '@dummy-proof/engine/person';
@@ -290,6 +292,85 @@ test('the person signs an open gate, and the project goes to its next stage', as
   await expect(gate(window)).toContainText('Stage 1 · Planning');
   await quit(app);
 });
+
+/** Its suite has the tests that `names.txt` names, a line for each. */
+const named: Expected = {
+  type: 'tests',
+  command: ['node', 'named.mjs'],
+  report: 'out/named.xml',
+  atLeast: 'last-batch',
+};
+const namedRunner = `
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+mkdirSync('out', { recursive: true });
+const cases = readFileSync('names.txt', 'utf8').trim().split('\\n').map((name) => '<testcase classname="tests/booking.test.js" name="' + name + '"/>');
+writeFileSync('out/named.xml', '<testsuites>' + cases.join('') + '</testsuites>');
+`;
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`a test that went away is named with its reason, though there are as many as before: ${theme}`, async () => {
+    const checklist = [box('full', 'The whole suite is green', 'La suite complète est verte', named)];
+    const made = await project(checklist);
+    const has = (...names: string[]) => writeFile(join(made.root, 'names.txt'), names.join('\n'));
+    const kept = Array.from({ length: 40 }, (_, i) => `keeps the day of the patient number ${i + 1}`);
+    await writeFile(join(made.root, 'named.mjs'), namedRunner);
+    await planBatches(
+      made,
+      ['0001-the-base', batch].map((id) => ({ id, adr: `docs/adr/${id}.md`, tests: ['It works'] })),
+    );
+    /** The gates before are not what is tried here. */
+    const goOn = async (more: Partial<State>) =>
+      writeFile(
+        join(made.root, '.dummy-proof/state.json'),
+        JSON.stringify({ ...(await readState(made)), stage: 4, ...more }),
+      );
+    await goOn({});
+    await startBatch(made, '0001-the-base', checklist);
+    await has('refuses a double booking', 'opens on Monday', ...kept);
+    await prove(made, { batch: '0001-the-base' }, 'full');
+    const { batches } = await readState(made);
+    await goOn({ batches: batches.map((one, i) => (i === 0 ? { ...one, status: 'done' } : one)) });
+    await startBatch(made, batch, checklist);
+    await has(
+      'opens on Monday',
+      ...kept.map((one) => one.replace('keeps', 'shows')),
+      'shows a pretty colour',
+    );
+    await prove(made, { batch }, 'full');
+    await explainGone(made, [{ tests: 'keeps the day', why: 'Renamed: “shows the day of the patient”' }]);
+    await prove(made, { batch }, 'full');
+
+    const { app, window } = await open({ settings: { theme, language: 'en' } });
+    await tab(window, 'Stages').click();
+    const row = gate(window).getByRole('button', { name: /The whole suite is green/ });
+    await expect(row).toContainText('42 tests, 42 passed. 41 of the last batch no longer run');
+    await row.click();
+    const sheet = window.getByRole('group', { name: 'The proof' });
+    const gone = sheet
+      .getByRole('group')
+      .filter({ hasText: 'Tests of the last batch that no longer run (41)' });
+    // The one that nobody explained is the first to be read.
+    await expect(gone.getByRole('listitem').first()).toHaveText(
+      /^tests\/booking\.test\.js > refuses a double booking\s*No reason was given$/,
+    );
+    await expect(gone.getByRole('listitem').nth(1)).toContainText('Renamed: “shows the day of the patient”');
+    const [list, screen] = [await gone.getByRole('list').boundingBox(), window.viewportSize()];
+    // A long list scrolls in its place.
+    expect(list?.height).toBeLessThan((screen?.height ?? 0) / 2);
+    const came = sheet.getByText('New tests (41)');
+    await expect(sheet.getByText('shows a pretty colour')).toBeHidden();
+    await came.focus();
+    await window.keyboard.press('Enter');
+    await expect(sheet.getByText('shows a pretty colour')).toBeVisible();
+    await came.press('Enter');
+    await picture(window, `tests-gone-${theme}`);
+    await window.getByRole('button', { name: 'Passer en français' }).click();
+    await expect(gate(window)).toContainText('41 du lot précédent ne tournent plus');
+    await expect(gate(window)).toContainText('Tests du lot précédent qui ne tournent plus (41)');
+    await picture(window, `tests-gone-${theme}-fr`);
+    await quit(app);
+  });
+}
 
 test('what a command printed is read as it is, and does nothing', async () => {
   const made = await project([box('suite', 'The suite is green', 'La suite est verte', suite('suite', 12))]);
