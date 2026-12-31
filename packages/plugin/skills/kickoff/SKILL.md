@@ -34,7 +34,8 @@ ask about `documents` and `reads` too.
 - `visibility`: whether the repository is private or public.
 - `documents`: whether the specs and the decisions go in the repository, `repository`, or stay on this computer, `local`.
 - `conversation`, `documentsLanguage`, `codeLanguage` and `interfaceLanguages`: a language by its code, like `fr`, and
-  several with commas, `en, fr`.
+  several with commas, `en, fr`. For `conversation`, recommend the language of the brief, whatever the usual one is: it is
+  the one that they are spoken to in, from one session to the next.
 - `push`: `on-request`, `each-batch` or `never`.
 - `reads`: whether they have house rules or a project that you would take after: `none`, `rules` or `model`. They choose the
   folder or the file themselves, in the app, with their answer. Do not ask it when `readings` names something already, nor when
