@@ -201,7 +201,10 @@ describe('the command line of Codex', () => {
     const args = codex.argumentsOf(files, 'some-id', false);
     expect(args.filter((_, i) => i % 2 === 0)).toEqual(args.map(() => '-c').slice(args.length / 2));
     const names = settingsIn(args);
-    expect(names.every((name) => /^(mcp_servers\.dummy_proof|hooks|tui)\./.test(name))).toBe(true);
+    // The rules of a project are in the file that the starter kit writes, and it reads only its own by itself.
+    expect(args).toContain('project_doc_fallback_filenames=["CLAUDE.md"]');
+    const others = names.filter((name) => name !== 'project_doc_fallback_filenames');
+    expect(others.every((name) => /^(mcp_servers\.dummy_proof|hooks|tui)\./.test(name))).toBe(true);
     expect(names).toEqual(expect.arrayContaining(['hooks.PreToolUse', 'hooks.Stop']));
     expect(args).toContain('mcp_servers.dummy_proof.env_vars=["DUMMY_PROOF_RUNTIME", "DUMMY_PROOF_AGENT"]');
     // Its permissions, its sandbox and its trust in the hooks are for the person.

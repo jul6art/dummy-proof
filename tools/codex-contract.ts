@@ -13,6 +13,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { createProject, type Expected, gaugeFile } from '@dummy-proof/engine';
+import { projectRules } from '@dummy-proof/engine/person';
 import { codex, isConversation } from '../packages/app/electron/adapters.ts';
 import { locateAgent, versionOf } from '../packages/app/electron/agent.ts';
 
@@ -182,7 +183,22 @@ async function commandLine(): Promise<Checks> {
   const options = ['--model', '--config'].map(
     (option) => [`"codex resume" takes ${option}`, stdout.includes(option)] as const,
   );
-  return Object.fromEntries([...looks, ...options]);
+  // What its model is given at first, without a word to it.
+  const rule = 'Say walrus at the end of each answer';
+  await writeFile(join(root, projectRules), `# Rules\n\n- ${rule}.\n`);
+  const first = await promisify(execFile)(file, [...argumentsWith(env), 'debug', 'prompt-input', 'hello'], {
+    cwd: root,
+    env: own,
+    maxBuffer: 64 * 1024 * 1024,
+  }).then(
+    (said) => said.stdout,
+    () => '',
+  );
+  return Object.fromEntries([
+    ...looks,
+    ...options,
+    [`it reads the rules of a project in ${projectRules}`, first.includes(rule)],
+  ]);
 }
 
 async function play({

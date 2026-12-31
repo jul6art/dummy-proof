@@ -2,6 +2,7 @@
 // hooks, the state and the gates are the same behind each of them.
 import { join } from 'node:path';
 import { effortsOf, modelsOf } from '@dummy-proof/engine';
+import { projectRules } from '@dummy-proof/engine/person';
 import type { Display, NamedChoice } from './api.ts';
 import { startLineOf } from './launcher.ts';
 
@@ -187,6 +188,8 @@ export const codex: Adapter = {
     const settings = [
       ...Object.entries(server).map(([name, value]) => [`mcp_servers.dummy_proof.${name}`, value]),
       ...hooksOf({ plugin }),
+      // It reads "AGENTS.md" alone by itself: the rules of a project are in this one, where there is no other beside it.
+      ['project_doc_fallback_filenames', [projectRules]],
       ...Object.entries(codex.looksOf(display)),
       // The app has no other way to know that it works, when its hooks do not run.
       ['tui.terminal_title', ['run-state']],
