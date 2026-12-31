@@ -13,12 +13,12 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-FFC400" alt="Status: beta">
-  <a href="https://github.com/jul6art/dummy-proof/releases"><img src="https://img.shields.io/badge/version-0.1.6-FFC400" alt="The version"></a>
+  <a href="https://github.com/jul6art/dummy-proof/releases"><img src="https://img.shields.io/badge/version-0.2.0-FFC400" alt="The version"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%20%2B%20permissions-101418" alt="License: PolyForm Strict 1.0.0 with additional permissions"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-101418" alt="macOS, Windows and Linux">
 </p>
 
-Dummy-Proof wraps a coding agent — Claude Code first — and takes a project from an idea to a release in
+Dummy-Proof wraps a coding agent — Claude Code or Codex — and takes a project from an idea to a release in
 eight stages. Each stage has a checklist. A box is ticked by **proof**, never on the agent's word: a test
 count, a measured score, a file that exists. A stage is left through its **gate**, and the agent cannot
 write outside what the current stage allows. **The project never waits for you**: say as much, or as
@@ -44,14 +44,15 @@ A first project was led with the real Claude Code, from its brief to its signed 
 What stood in its way is corrected in this version.
 
 Each version also goes through more than 2,500 tests and 170 journeys in the window of the app, with a stand-in for
-the agent. A shorter run holds the real Claude Code to what the app expects of it.
+the agent. A shorter run holds the real Claude Code, and the real Codex, to what the app expects of each.
 
 Expect rough edges, keep your work in git, as the app does, and
 [tell what goes wrong](https://github.com/jul6art/dummy-proof/issues): it is still time to change it.
 
 ## Install it
 
-1. Have [Claude Code](https://code.claude.com/docs/en/overview) installed and signed in, and git.
+1. Have [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/cli/)
+   installed and signed in, and git.
 2. Take the file of your system, in its last version:
    - macOS, with an [Apple chip](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-mac-arm64.dmg)
      or an [Intel one](https://github.com/jul6art/dummy-proof/releases/latest/download/Dummy-Proof-mac-x64.dmg);
@@ -218,10 +219,10 @@ In the beta:
 
 ## Roadmap
 
-The beta is the smallest product that has the whole chain: one agent, the eight stages, gates and proof, the
+The beta is the smallest product that has the whole chain: two agents, the eight stages, gates and proof, the
 delivery record. What follows is already designed, and what you say of the beta comes first:
 
-- Codex, then other agents, checked one by one;
+- other agents, checked one by one;
 - packs for other stacks, and more optional gates;
 - signed updates.
 
@@ -229,11 +230,12 @@ Nothing on this list is in the beta. It is here so that you know what it leaves 
 
 ## How it works with your agent
 
-Dummy-Proof launches the Claude Code **you installed**, unmodified, in an embedded terminal. It never
-touches the sign-in: you log in yourself, with your own plan or key, exactly as you do without it, and
-your usage is billed to you as before. It takes Claude Code 2.1.328 or later, and git 2.38 or later.
+Dummy-Proof launches the Claude Code or the Codex **you installed**, unmodified, in an embedded
+terminal. It never touches the sign-in: you log in yourself, with your own plan or key, exactly as you
+do without it, and your usage is billed to you as before. It takes Claude Code 2.1.328 or later, or
+Codex 0.180.0 or later, and git 2.38 or later. You choose the agent of a project when it starts.
 
-It adds a plugin to the agent:
+It adds to the agent, for its session alone:
 
 - **hooks**, which refuse a write outside the stage, refuse a stop with empty boxes, and report events
   to the app;
@@ -244,9 +246,10 @@ It adds a plugin to the agent:
 When a sub-agent ends, Claude Code names the file of its conversation to these hooks. The app reads that
 one, to show you what was done, and no other file of the agent.
 
-Codex comes next: its hooks allow the same blocking. Other agents are checked one by one; without
-hooks the state is still readable, and the tool says plainly that a rule is then an instruction, not a
-gate.
+With Codex, the same gates hold, and the app says what differs: you read and trust the hooks in it once,
+one rule is asked and not held — to read nothing out of the project — and it tells the app its model, but
+neither its plan nor its costs. The real one was tried on macOS alone so far. Other agents are checked one by one; without hooks the state is still
+readable, and the tool says plainly that a rule is then an instruction, not a gate.
 
 There is no server of ours and no telemetry. Your code and your prompts go from your machine to the
 provider of your model, as they do without Dummy-Proof.
