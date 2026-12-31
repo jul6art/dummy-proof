@@ -96,10 +96,16 @@ it('has the agent know which question a message of the terminal may answer', asy
     options: ['npm test', 'npm run check'],
     recommended: 'npm test',
   };
-  const [id = '', other = ''] = await ask(project, [question, command]);
+  const later: Question = {
+    ...question,
+    text: 'Which colour?',
+    options: ['Red', 'Blue'],
+    recommended: 'Red',
+  };
+  const [id = '', other = ''] = await ask(project, [question, command, later]);
   const [heard, own, where] = await play(project.root, [
     typed('the first one'),
-    // The app has recorded an answer, and says the question again.
+    // The app has recorded an answer, and says the question again. Nobody typed it: it answers none of the others either.
     typed('Which name? Alpha'),
     typed('/dummy-proof:where'),
   ]);

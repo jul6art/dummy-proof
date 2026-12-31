@@ -375,11 +375,10 @@ async function welcome(project: Project, isShortened: boolean): Promise<{ words:
 
 /** The questions that the message of the person may answer, for the answer to count without another gesture of theirs. */
 async function sayable(project: Project, event: string, prompt: string): Promise<object | undefined> {
-  // The app says the question again when it types an answer that it has recorded.
-  const asked = (await toSayIn(project).catch(() => [])).filter(
-    ({ question }) => !prompt.includes(question.text),
-  );
-  if (asked.length === 0) return undefined;
+  const asked = await toSayIn(project).catch(() => []);
+  // The app says the question again when it types an answer that it has recorded: these are its words, and an agent that took
+  // them for the ones of the person would give them back for each of the other questions, and be refused for each.
+  if (asked.length === 0 || asked.some(({ question }) => prompt.includes(question.text))) return undefined;
   const lines = asked.map(({ id, question, taken }) => {
     const now = taken === undefined ? 'no answer yet' : `the project goes on with "${taken}"`;
     return `- ${id}: ${short(question.text)} (${question.options.join(' · ')}; ${now})`;
